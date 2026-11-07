@@ -1,6 +1,7 @@
 /*
- * BLE application protocol: the work thread that takes packets from the NUS
- * receive queue, the "#..." debug-command filter in front of it, pkcs7 packet
+ * BLE application protocol: the work thread that hands the phone link's
+ * messages to ble_link.c and takes packets from the BLE packet queue, the
+ * "#..." debug-command filter in front of it, pkcs7 packet
  * reassembly, dispatch of a request to the PUT / GET / POST / report handler
  * by command range, and the hand-over of a staged request to the master-side
  * request processing.  Owns the kernel objects the handlers share (the
@@ -14,6 +15,7 @@
 
 #include "system/logging.h"
 #include "comm/ble/ble.h"
+#include "comm/ble/ble_link.h"
 #include "comm/ble/proto.h"
 #include "comm/ble/proto_internal.h"
 #include "comm/ble/report.h"
@@ -275,6 +277,9 @@ static void ble_work_thread(void *p1, void *p2, void *p3)
 			k_sem_take(&ctx->rx_sem, K_FOREVER);
 			ctx->receiver_thd_is_running = 1;
 			if (ctx->rx_pending == 0 && ctx->rx_len == 0) {
+				if (link_process_pending(ctx)) {
+					continue;
+				}
 				if (last_ble_cmd != 0xff) {
 					ctx->rx_pending = 1;
 					ctx->small_buf[0] = 0xf5;

@@ -20,11 +20,11 @@
 #include "system/logging.h"
 #include "comm/ble/ble.h"
 #include "comm/ble/ancs.h"
+#include "comm/ble/ble_link.h"
 #include "main.h"
 #include "services/notifications/notify.h"
 #include "services/production_test/production_test.h"
 #include "system/system_state.h"
-#include "system/work_mode.h"
 #include "services/storage/settings_records.h"
 
 #define DEVICE_NAME     "Even G1"
@@ -56,9 +56,6 @@ static void mtu_updated(struct bt_conn *conn, uint16_t tx, uint16_t rx)
 	printk("Updated MTU: TX: %d RX: %d bytes\n", tx, rx);
 	if (tx >= 100) {
 		k_sem_give(&link_ctx->tx_sem);
-		if (tx == 498) {
-			change_work_mode(1);
-		}
 	}
 }
 
@@ -122,6 +119,7 @@ static void ble_security_changed(struct bt_conn *conn, bt_security_t level,
 		}
 		link_ctx->security_pending = 0;
 		security_fail_count = 0;
+		link_kick();
 	} else {
 		G1_LOG_INF("Security failed: %s level %u err %d\n\n", addr, level, err);
 		security_fail_count++;
@@ -161,6 +159,7 @@ static void ble_connected(struct bt_conn *conn, uint8_t err)
 	link_ctx->connected = 1;
 	link_ctx->security_pending = 1;
 	current_conn = conn;
+	link_on_connected(conn);
 }
 
 static void on_pairing_complete(struct bt_conn *conn, bool bonded)
@@ -202,6 +201,7 @@ static void ble_disconnected(struct bt_conn *conn, uint8_t reason)
 
 	link_ctx->connected = 0;
 	current_conn = NULL;
+	link_on_disconnected();
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 	G1_LOG_ERR("from %s (reason 0x%02x)\n", addr, reason);
 	link_ctx->security_pending = 0;
@@ -243,68 +243,28 @@ int bt_start(void)
 
 	printk("c->esb_channel %d\r\n", get_dashboard_state()->esb_channel);
 
-	if (is_master() == 1) {
-		if (get_pt_test_mode() == 1) {
-			if (get_dashboard_state()->esb_channel != 0xff) {
-				sprintf(device_name, "%sV%d%d%d_%d_R_%02X%02X%02X", DEVICE_NAME,
-					get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
-					get_dashboard_state()->esb_channel,
-					get_dashboard_state()->master_mac[2],
-					get_dashboard_state()->master_mac[1],
-					get_dashboard_state()->master_mac[0]);
-			} else {
-				sprintf(device_name, "%sV%d%d%d_R_%02X%02X%02X", DEVICE_NAME,
-					get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
-					get_dashboard_state()->master_mac[2],
-					get_dashboard_state()->master_mac[1],
-					get_dashboard_state()->master_mac[0]);
-			}
+	if (get_pt_test_mode() == 1) {
+		const uint8_t *mac = is_master() == 1 ? get_dashboard_state()->master_mac
+						      : get_dashboard_state()->slave_mac;
+
+		if (get_dashboard_state()->esb_channel != 0xff) {
+			sprintf(device_name, "%sV%d%d%d_%d_%c_%02X%02X%02X", DEVICE_NAME,
+				get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
+				get_dashboard_state()->esb_channel, is_master() == 1 ? 'R' : 'L',
+				mac[2], mac[1], mac[0]);
 		} else {
-			if (get_dashboard_state()->esb_channel != 0xff) {
-				sprintf(device_name, "%s_%d_R_%02X%02X%02X", DEVICE_NAME,
-					get_dashboard_state()->esb_channel,
-					get_dashboard_state()->master_mac[2],
-					get_dashboard_state()->master_mac[1],
-					get_dashboard_state()->master_mac[0]);
-			} else {
-				sprintf(device_name, "%s_R_%02X%02X%02X", DEVICE_NAME,
-					get_dashboard_state()->master_mac[2],
-					get_dashboard_state()->master_mac[1],
-					get_dashboard_state()->master_mac[0]);
-			}
+			sprintf(device_name, "%sV%d%d%d_%c_%02X%02X%02X", DEVICE_NAME,
+				get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
+				is_master() == 1 ? 'R' : 'L', mac[2], mac[1], mac[0]);
 		}
 	} else {
-		if (get_pt_test_mode() == 1) {
-			if (get_dashboard_state()->esb_channel != 0xff) {
-				sprintf(device_name, "%sV%d%d%d_%d_L_%02X%02X%02X", DEVICE_NAME,
-					get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
-					get_dashboard_state()->esb_channel,
-					get_dashboard_state()->slave_mac[2],
-					get_dashboard_state()->slave_mac[1],
-					get_dashboard_state()->slave_mac[0]);
-			} else {
-				sprintf(device_name, "%sV%d%d%d_L_%02X%02X%02X", DEVICE_NAME,
-					get_pt_version_major(), APP_VERSION_MINOR, APP_PATCHLEVEL,
-					get_dashboard_state()->slave_mac[2],
-					get_dashboard_state()->slave_mac[1],
-					get_dashboard_state()->slave_mac[0]);
-			}
-		} else {
-			if (get_dashboard_state()->esb_channel != 0xff) {
-				sprintf(device_name, "%s_%d_L_%02X%02X%02X", DEVICE_NAME,
-					get_dashboard_state()->esb_channel,
-					get_dashboard_state()->slave_mac[2],
-					get_dashboard_state()->slave_mac[1],
-					get_dashboard_state()->slave_mac[0]);
-			} else {
-				sprintf(device_name, "%s_L_%02X%02X%02X", DEVICE_NAME,
-					get_dashboard_state()->slave_mac[2],
-					get_dashboard_state()->slave_mac[1],
-					get_dashboard_state()->slave_mac[0]);
-			}
-		}
-	}
+		size_t manuf_len;
 
+		/* the pair name and manufacturer data the phone app discovers */
+		link_device_name(device_name, sizeof(device_name));
+		ad[1].data = link_manufacturer_buf(&manuf_len);
+		ad[1].data_len = manuf_len;
+	}
 	sd[0].data = device_name;
 	sd[0].data_len = strlen(device_name);
 
@@ -378,11 +338,6 @@ int ble_link_start(struct ble_context *ctx)
 	}
 	bt_gatt_cb_register(&gatt_callbacks);
 
-	err = init_nus();
-	if (err) {
-		printk("Failed to init nus.\n");
-		goto fail;
-	}
 	err = bt_start();
 	if (err) {
 		printk("Advertising %s failed to start (err %d)\n", device_name, err);

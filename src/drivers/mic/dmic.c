@@ -17,6 +17,7 @@
 #include "system/logging.h"
 #include "drivers/mic/dmic.h"
 #include "comm/ble/ble.h"
+#include "comm/ble/ble_link.h"
 #include "services/production_test/production_test.h"
 #include "util/common_utils.h"
 #include "system/clock.h"
@@ -39,9 +40,10 @@
 #define MAX_BLOCK_SIZE BLOCK_SIZE(MAX_SAMPLE_RATE, 1)
 #define BLOCK_COUNT    10
 
-#define LC3_FRAME_US    10000
-#define LC3_SAMPLE_RATE 16000
-#define LC3_FRAME_BYTES 20
+#define LC3_FRAME_US          10000
+#define LC3_SAMPLE_RATE       16000
+#define LC3_FRAME_BYTES       20 /* 16 kbit/s, recordings */
+#define LC3_FRAME_BYTES_PHONE 40 /* 32 kbit/s, the phone's microphone stream */
 
 #define DMIC_MSGQ_LEN 10
 
@@ -128,7 +130,8 @@ void app_codec_lc3_test(void *pcm, int len)
 	void *enc_mem = malloc(enc_size);
 	void *pcm_buf = malloc(frame_size);
 	uint16_t frames = len / frame_size;
-	uint8_t *out = malloc(frames * LC3_FRAME_BYTES);
+	uint16_t frame_bytes = link_audio_wanted() ? LC3_FRAME_BYTES_PHONE : LC3_FRAME_BYTES;
+	uint8_t *out = malloc(frames * frame_bytes);
 	lc3_encoder_t encoder;
 	int ret = 0;
 
@@ -140,8 +143,8 @@ void app_codec_lc3_test(void *pcm, int len)
 		encoder = lc3_setup_encoder(LC3_FRAME_US, LC3_SAMPLE_RATE, 0, enc_mem);
 		for (int i = 0; i < frames; i++) {
 			ret = lc3_encode(encoder, LC3_PCM_FORMAT_S16,
-					 (uint8_t *)pcm + i * frame_size, 1, LC3_FRAME_BYTES,
-					 out + i * LC3_FRAME_BYTES);
+					 (uint8_t *)pcm + i * frame_size, 1, frame_bytes,
+					 out + i * frame_bytes);
 			if (ret) {
 				G1_LOG_ERR("lc3_encode did not return zero %d\n", ret);
 				break;
@@ -169,6 +172,12 @@ void app_codec_lc3_test(void *pcm, int len)
 					"send audio stream data to storage thread,timestemp = %lld\n",
 					ts);
 				sendAudioStram2Cache(out);
+			} else if (frame_bytes == LC3_FRAME_BYTES_PHONE) {
+				/* a queue entry holds 200 bytes: five 40-byte frames per entry */
+				for (uint16_t off = 0; off + DMIC_MSG_SIZE <= frames * frame_bytes;
+				     off += DMIC_MSG_SIZE) {
+					enqueue_dmic(out + off);
+				}
 			} else {
 				enqueue_dmic(out);
 			}

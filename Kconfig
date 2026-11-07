@@ -6,4 +6,12 @@ config NCS_SAMPLE_EMPTY_NET_CORE_CHILD_IMAGE
 	bool "Add NCS's empty network core image"
 	depends on SOC_NRF5340_CPUAPP && BOARD_ENABLE_CPUNET
 
+config PAIR_SERIAL
+	string "Pair serial advertised to the phone app"
+	default ""
+	help
+	  The 14-character serial in the manufacturer data. The app only pairs lenses
+	  whose serial starts with one of S20, S21, S22, S28, S29, P10, P11 and is the
+	  same on both lenses. Empty: the lens serial with its prefix replaced by S21.
+
 source "Kconfig.zephyr"
