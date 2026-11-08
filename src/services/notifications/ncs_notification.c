@@ -1,0 +1,111 @@
+/*
+ * NCS (Android) notification JSON parser, called by
+ * post_notification_cmd_process() (notification.c).
+ */
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
+
+#include "system/logging.h"
+#include "services/notifications/notify.h"
+#include "util/common_utils.h"
+#include "system/clock.h"
+
+/* cut a UTF-8 sequence left incomplete at the end of s */
+static void utf8_drop_partial_tail(char *s)
+{
+	size_t len = strlen(s);
+	size_t lead = len;
+	size_t need;
+
+	while (lead > 0 && ((uint8_t)s[lead - 1] & 0xc0) == 0x80) {
+		lead--;
+	}
+	if (lead == 0 || ((uint8_t)s[lead - 1] & 0xc0) != 0xc0) {
+		return;
+	}
+	lead--;
+	if (((uint8_t)s[lead] & 0xf0) == 0xf0) {
+		need = 4;
+	} else if (((uint8_t)s[lead] & 0xe0) == 0xe0) {
+		need = 3;
+	} else {
+		need = 2;
+	}
+	if (len - lead < need) {
+		s[lead] = 0;
+	}
+}
+
+/* returns 0, or -EINVAL with msg untouched when json holds no ncs_notification object */
+int parse_ncs_notification(char *json, struct notif_msg *msg)
+{
+	cJSON *root;
+	cJSON *ncs;
+	cJSON *app_identifier;
+	cJSON *title;
+	cJSON *subtitle;
+	cJSON *message;
+	cJSON *date;
+	cJSON *display_name;
+	cJSON *msg_id;
+	cJSON *action;
+
+	root = cJSON_Parse(json);
+	if (root == NULL) {
+		G1_LOG_ERR("error root JSON NODE!\n");
+		return -EINVAL;
+	}
+	ncs = cJSON_GetObjectItem(root, "ncs_notification");
+	if (ncs == NULL) {
+		G1_LOG_ERR("NOT FOUND NCS JSON NODE!\n");
+		cJSON_Delete(root);
+		return -EINVAL;
+	}
+	app_identifier = cJSON_GetObjectItem(ncs, "app_identifier");
+	title = cJSON_GetObjectItem(ncs, "title");
+	subtitle = cJSON_GetObjectItem(ncs, "subtitle");
+	message = cJSON_GetObjectItem(ncs, "message");
+	date = cJSON_GetObjectItem(ncs, "date");
+	display_name = cJSON_GetObjectItem(ncs, "display_name");
+	msg_id = cJSON_GetObjectItem(ncs, "msg_id");
+	action = cJSON_GetObjectItem(ncs, "action");
+
+	memset(msg, 0, sizeof(*msg));
+	if (cJSON_IsString(app_identifier)) {
+		strncpy(msg->app_identifier, app_identifier->valuestring, 31);
+		if (strcmp(app_identifier->valuestring, "com.android.phone_incall") == 0) {
+			msg->start_show_time = get_date();
+		}
+	}
+	if (cJSON_IsString(title)) {
+		strncpy(msg->title, title->valuestring, 31);
+		utf8_drop_partial_tail(msg->title);
+	}
+	if (cJSON_IsString(message)) {
+		strncpy(msg->message, message->valuestring, 255);
+	}
+	if (cJSON_IsString(subtitle)) {
+		strncpy(msg->subtitle, subtitle->valuestring, 31);
+	}
+	if (cJSON_IsString(date)) {
+		strncpy(msg->date, date->valuestring, sizeof(msg->date) - 1);
+	}
+	if (cJSON_IsString(display_name)) {
+		strncpy(msg->display_name, display_name->valuestring, 31);
+	}
+	if (msg_id) {
+		/* u32 id (negative ones wrap); valueint saturates at INT_MAX */
+		msg->uid = (uint32_t)(int64_t)msg_id->valuedouble;
+	}
+	if (action) {
+		msg->action = action->valueint;
+	}
+	msg->recv_time = get_date();
+	cJSON_Delete(root);
+	dump_ancs("#device-receiver", msg);
+	return 0;
+}

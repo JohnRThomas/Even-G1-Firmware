@@ -4,7 +4,7 @@ Unofficial opensource FW for the Even Realities G1 Smart glasses. This project a
 
 ## Building
 
-The build is setup to produce a `dfu_application.zip` in the `build`. This is the standard Over The Air image that can be flashed to the glasses over Bluetooth.
+The build is setup to produce a `dfu_application_<major>.<minor>.<patch>.zip` in the repository root, versioned from [VERSION](./VERSION). This is the standard Over The Air image that can be flashed to the glasses over Bluetooth.
 
 Current nRF Connect SDK: 2.6.0
 
@@ -49,6 +49,8 @@ python3 tests/reg/run.py          # regression scenarios in the simulator, compa
 ```
 
 See [tests/README.md](tests/README.md) for what each layer covers, what it needs and how to add a test.
+
+> The tests are still the 1.6.7 copy: `tests/unit` does not build against this source layout yet. See the note at the top of [tests/README.md](tests/README.md).
 
 ## Contributing
 

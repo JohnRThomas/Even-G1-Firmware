@@ -1,5 +1,21 @@
 # Tests
 
+> **To do (for a future agent): port these tests to this branch.** This directory is the copy from
+> 1.6.7 and came along when 1.7.0 was rebased onto it; nothing in it has been adapted.
+>
+> - `unit/` names the 1.6.7 source layout (`src/ble/ble_proto.c`, `src/notify/`, `src/threads/`, ...).
+>   It does not build against the restructured tree, so `tests/unit/run.sh` and the `unit` job of
+>   `.github/workflows/tests.yml` fail here. The suites' source lists, include paths and fakes need
+>   the new paths (`src/comm/`, `src/services/`, `src/ui/`, `src/drivers/`), and the hook
+>   `ble_proto_test_reset()` of the old `ble_proto.c` has no counterpart in `src/comm/ble/proto*.c`
+>   yet.
+> - `reg/` works on the update zip and does not depend on the layout, but it is the older
+>   recorded-reference suite; the current one is on branch `testing`.
+> - On 2.0.0 the firmware speaks the G2 protocol: the G1 cases, vectors and references here do not
+>   apply to it. Its regression suite is being written on branch `testing` (`tests/reg/g2reg`).
+>
+> Until that is done, the text below describes 1.6.7.
+
 Two layers that answer different questions. The design, and the reasons behind it, are in
 [PLAN.md](PLAN.md).
 
