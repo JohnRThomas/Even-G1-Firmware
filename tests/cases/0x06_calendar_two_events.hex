@@ -1,0 +1,23 @@
+# Dashboard Set (0x06) sub 3: calendar chunk 1/1, dual mode, schedule mode 3, 2 events of (type,
+# length, text) strings: 01 title, 02 time, 03 location; seq at byte 3
+06
+53 00
+0a
+03
+01 00
+01 00
+01
+03
+03
+02
+01 15
+54 65 6e 6e 69 73 20 63 6c 61 73 73 20 77 2f 20
+47 61 72 74 68
+02 0f
+54 6d 72 20 30 38 3a 33 30 2d 30 39 3a 33 30
+03 00
+01 07
+41 6c 6c 20 64 61 79
+02 0f
+54 6d 72 20 30 30 3a 30 30 2d 31 32 3a 30 30
+03 00

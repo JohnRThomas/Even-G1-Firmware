@@ -1,0 +1,9 @@
+# Translate Text (0x0D, the app's translated text; ble_cmd.h names it SRC): line reset (text 0D),
+# position 0 (u16 BE); seq at byte 1
+0d
+00
+01
+00
+00
+00 00
+0d

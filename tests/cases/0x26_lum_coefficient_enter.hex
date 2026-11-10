@@ -1,0 +1,6 @@
+# Hardware Set (0x26) sub 6: enter brightness calibration; seq at byte 3
+26
+06 00
+10
+06
+01

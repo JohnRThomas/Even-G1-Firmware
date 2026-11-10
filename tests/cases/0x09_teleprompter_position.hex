@@ -1,0 +1,9 @@
+# Teleprompter Control (0x09) sub 2: scroll 50 %, mark 20 (u16 LE), timestamp (i64 LE ms); seq at
+# byte 3
+09
+10 00
+01
+02
+32
+14 00
+95 4d de 79 9a 01 00 00

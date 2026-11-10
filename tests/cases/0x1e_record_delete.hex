@@ -1,0 +1,6 @@
+# Quick Note Control (0x1E) sub 4: delete audio record 1; seq at byte 3
+1e
+06 00
+1d
+04
+01

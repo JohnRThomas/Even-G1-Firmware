@@ -1,0 +1,31 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-09T07:28:58",
+ "scenario": "hw_battery_temp",
+ "values": {
+  "event_hot": "F5 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "events_master": [
+   "silent_mode_on",
+   "dashboard_close",
+   "head_up",
+   "dashboard_open",
+   "head_down",
+   "dashboard_close",
+   "head_up",
+   "dashboard_open"
+  ],
+  "events_slave": [
+   "double_tap",
+   "dashboard_close",
+   "dashboard_open",
+   "dashboard_close",
+   "dashboard_open"
+  ],
+  "silent_off_picture_lit_master": 335,
+  "silent_off_picture_lit_slave": 335
+ }
+}

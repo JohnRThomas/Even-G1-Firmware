@@ -1,0 +1,13 @@
+# Dashboard Set (0x06) sub 1: local time encoded as UTC (u32 s, i64 ms), no weather (FF FF), bytes
+# 19..21 = 01 01 00; seq at byte 3
+06
+16 00
+09
+01
+4e f5 14 69
+0d 3a de 79 9a 01 00 00
+ff
+ff
+01
+01
+00

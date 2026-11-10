@@ -1,0 +1,37 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "even_ai_timeout_listening_master": {
+   "file": "even_ai_timeout_listening_master.png",
+   "frame": "frame #8578 at 17.981 s (1402 lit pixels)"
+  },
+  "even_ai_timeout_listening_slave": {
+   "file": "even_ai_timeout_listening_slave.png",
+   "frame": "frame #8349 at 17.961 s (1306 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:10:50",
+ "scenario": "even_ai_timeout",
+ "values": {
+  "events_after_exit_master": [
+   "dashboard_open"
+  ],
+  "events_after_exit_slave": [
+   "dashboard_open"
+  ],
+  "events_long_press_master": [
+   "dashboard_close"
+  ],
+  "events_long_press_slave": [
+   "long_press_held",
+   "dashboard_close",
+   "long_press_released"
+  ],
+  "lc3_payload_even_ai_timeout": "CE 8A E1 82 F4 1F 98 83 F8 8B 5A B8 69 35 52 54 08 7F CE 19 00 0F 08 00 7F 0B 89 58 E5 4B 28 38 68 1D 62 15 49 F5 9A 1B 00 0F 08 00 7F 0B 89 58 E5 42 68 38 6A 1D 62 15 49 F5 9C 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0E D8 93 29 8F 17 34 A0 A9 64 38 6A 1D 62 15 49 F5 A2 1F",
+  "seconds_to_self_exit_master": 20.5,
+  "seconds_to_self_exit_slave": 20.5
+ }
+}

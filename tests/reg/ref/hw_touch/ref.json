@@ -1,0 +1,86 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "dashboard_after_double_tap_master": {
+   "file": "dashboard_after_double_tap_master.png",
+   "frame": "frame #17433 at 27.887 s (3457 lit pixels)"
+  },
+  "dashboard_after_double_tap_slave": {
+   "file": "dashboard_after_double_tap_slave.png",
+   "frame": "frame #17433 at 27.887 s (3457 lit pixels)"
+  },
+  "even_ai_listening_master": {
+   "file": "even_ai_listening_master.png",
+   "frame": "frame #23449 at 42.960 s (1290 lit pixels)"
+  },
+  "even_ai_listening_slave": {
+   "file": "even_ai_listening_slave.png",
+   "frame": "frame #23441 at 42.993 s (1370 lit pixels)"
+  },
+  "silent_off_master": {
+   "file": "silent_off_master.png",
+   "frame": "frame #20844 at 37.711 s (331 lit pixels)"
+  },
+  "silent_off_slave": {
+   "file": "silent_off_slave.png",
+   "frame": "frame #20782 at 37.714 s (331 lit pixels)"
+  },
+  "silent_on_master": {
+   "file": "silent_on_master.png",
+   "frame": "frame #20246 at 32.870 s (244 lit pixels)"
+  },
+  "silent_on_slave": {
+   "file": "silent_on_slave.png",
+   "frame": "frame #20184 at 32.861 s (244 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-08T19:45:21",
+ "scenario": "hw_touch",
+ "values": {
+  "double_tap_action_reply": "26 06 00 00 05 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "events_double_close_2_master": [
+   "double_tap",
+   "dashboard_close"
+  ],
+  "events_double_close_2_slave": [
+   "dashboard_close"
+  ],
+  "events_double_close_master": [
+   "double_tap",
+   "dashboard_close"
+  ],
+  "events_double_close_slave": [
+   "dashboard_close"
+  ],
+  "events_double_open_master": [
+   "dashboard_open"
+  ],
+  "events_double_open_slave": [
+   "dashboard_open"
+  ],
+  "events_long_press_master": [],
+  "events_long_press_slave": [
+   "long_press_held",
+   "long_press_released"
+  ],
+  "events_single_master": [
+   "status_tap 22 08 00 00 02 00 00 01"
+  ],
+  "events_single_slave": [],
+  "events_triple_off_master": [
+   "silent_mode_off"
+  ],
+  "events_triple_off_slave": [],
+  "events_triple_on_master": [
+   "silent_mode_on"
+  ],
+  "events_triple_on_slave": [],
+  "silent_mode_off_master": "2B 69 0A 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "silent_mode_off_slave": "2B 69 0A 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "silent_mode_on_master": "2B 69 0C 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "silent_mode_on_slave": "2B 69 0C 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+ }
+}

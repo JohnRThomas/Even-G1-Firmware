@@ -1,0 +1,34 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "countdown_master": {
+   "file": "countdown_master.png",
+   "frame": "frame #4306 at 18.145 s (142 lit pixels)"
+  },
+  "countdown_slave": {
+   "file": "countdown_slave.png",
+   "frame": "frame #4304 at 18.189 s (142 lit pixels)"
+  },
+  "time_up_slave": {
+   "file": "time_up_slave.png",
+   "frame": "frame #4426 at 22.572 s (2717 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T08:51:10",
+ "scenario": "countdown",
+ "values": {
+  "replies_master": [
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "replies_slave": [
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "07 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ]
+ }
+}

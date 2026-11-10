@@ -1,0 +1,15 @@
+# Teleprompter Control (0x09) sub 1: chunk 1/1, countdown 3, mode 1, scroll 0, text, then timestamp
+# (i64 LE ms); seq at byte 3
+09
+3f 00
+00
+01
+01 00
+01 00
+03
+01
+00
+54 65 6c 65 70 72 6f 6d 70 74 65 72 20 74 65 73
+74 20 74 65 78 74 2e 20 4c 69 6e 65 20 6f 6e 65
+2e 0a 4c 69 6e 65 20 74 77 6f 2e
+0d 3a de 79 9a 01 00 00

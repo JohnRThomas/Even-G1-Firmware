@@ -1,0 +1,22 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T19:46:31",
+ "scenario": "events_long_press",
+ "values": {
+  "master_long_press_master": [
+   "dashboard_close"
+  ],
+  "master_long_press_slave": [
+   "dashboard_close"
+  ],
+  "slave_long_press_master": [],
+  "slave_long_press_slave": [
+   "long_press_held",
+   "long_press_released"
+  ]
+ }
+}

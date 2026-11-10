@@ -1,0 +1,7 @@
+# Head-Up Calibration (0x10) sub 2: calibration mode off; seq at byte 3
+10
+07 00
+02
+02
+00
+00

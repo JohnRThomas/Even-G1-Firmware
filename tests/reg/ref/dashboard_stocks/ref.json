@@ -1,0 +1,66 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "news1_dual": {
+   "file": "news1_dual.png",
+   "frame": "frame #24384 at 33.384 s (4072 lit pixels)"
+  },
+  "news1_dual_with_two": {
+   "file": "news1_dual_with_two.png",
+   "frame": "frame #27472 at 35.577 s (4138 lit pixels)"
+  },
+  "news1_full": {
+   "file": "news1_full.png",
+   "frame": "frame #37705 at 41.996 s (4511 lit pixels)"
+  },
+  "news2_dual": {
+   "file": "news2_dual.png",
+   "frame": "frame #30492 at 37.953 s (3951 lit pixels)"
+  },
+  "news2_full": {
+   "file": "news2_full.png",
+   "frame": "frame #33785 at 39.394 s (4324 lit pixels)"
+  },
+  "stock1_dual": {
+   "file": "stock1_dual.png",
+   "frame": "frame #6305 at 22.544 s (4338 lit pixels)"
+  },
+  "stock1_dual_with_two": {
+   "file": "stock1_dual_with_two.png",
+   "frame": "frame #12456 at 26.620 s (4349 lit pixels)"
+  },
+  "stock2_dual": {
+   "file": "stock2_dual.png",
+   "frame": "frame #15700 at 28.955 s (4261 lit pixels)"
+  },
+  "stock2_full": {
+   "file": "stock2_full.png",
+   "frame": "frame #18414 at 30.361 s (4634 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-08T19:56:40",
+ "scenario": "dashboard_stocks",
+ "values": {
+  "status_head_up": "22 0A 00 00 01 00 00 00 02 01",
+  "tap_status": [
+   [
+    1,
+    1,
+    2
+   ],
+   [
+    1,
+    2,
+    2
+   ],
+   [
+    0,
+    2,
+    1
+   ]
+  ]
+ }
+}

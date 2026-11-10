@@ -1,0 +1,6 @@
+# Hardware Set (0x26) sub 8: mic on head-up disabled (01, inverted flag); seq at byte 3
+26
+06 00
+00
+08
+01

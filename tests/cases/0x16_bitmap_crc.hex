@@ -1,0 +1,4 @@
+# Bitmap Show (0x16): CRC-32 (zlib) of address 00 1C 00 00 + the test BMP from
+# 0x15_bitmap_first_packet, u32 BE = 0x8FCE7992
+16
+8f ce 79 92

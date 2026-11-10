@@ -1,0 +1,58 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "after_head_up": {
+   "file": "after_head_up.png",
+   "frame": "frame #38318 at 49.000 s (3789 lit pixels)"
+  },
+  "fahrenheit_12h": {
+   "file": "fahrenheit_12h.png",
+   "frame": "frame #29742 at 39.644 s (3789 lit pixels)"
+  },
+  "full_notes_no_weather": {
+   "file": "full_notes_no_weather.png",
+   "frame": "frame #4821 at 21.691 s (3229 lit pixels)"
+  },
+  "icon1": {
+   "file": "icon1.png",
+   "frame": "frame #7582 at 23.643 s (3517 lit pixels)"
+  },
+  "icon10": {
+   "file": "icon10.png",
+   "frame": "frame #18745 at 31.644 s (3485 lit pixels)"
+  },
+  "icon13": {
+   "file": "icon13.png",
+   "frame": "frame #21713 at 33.644 s (3461 lit pixels)"
+  },
+  "icon16": {
+   "file": "icon16.png",
+   "frame": "frame #24034 at 35.643 s (3505 lit pixels)"
+  },
+  "icon3": {
+   "file": "icon3.png",
+   "frame": "frame #10488 at 25.644 s (3437 lit pixels)"
+  },
+  "icon5": {
+   "file": "icon5.png",
+   "frame": "frame #13394 at 27.573 s (3489 lit pixels)"
+  },
+  "icon7": {
+   "file": "icon7.png",
+   "frame": "frame #16424 at 29.644 s (3547 lit pixels)"
+  },
+  "no_weather_keeps_last": {
+   "file": "no_weather_keeps_last.png",
+   "frame": "frame #26857 at 37.620 s (3505 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:03:35",
+ "scenario": "dashboard_time",
+ "values": {
+  "status_get_reply": "22 05 00 1E 01 00 01 00",
+  "status_head_up": "22 0A 00 00 01 00 00 00 00 01"
+ }
+}

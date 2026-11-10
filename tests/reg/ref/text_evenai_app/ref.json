@@ -1,0 +1,56 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "answer_master": {
+   "file": "answer_master.png",
+   "frame": "frame #10344 at 26.981 s (670 lit pixels)"
+  },
+  "answer_slave": {
+   "file": "answer_slave.png",
+   "frame": "frame #9648 at 26.965 s (670 lit pixels)"
+  },
+  "dashboard_after_off_master": {
+   "file": "dashboard_after_off_master.png",
+   "frame": "frame #16586 at 43.073 s (3457 lit pixels)"
+  },
+  "dashboard_after_off_slave": {
+   "file": "dashboard_after_off_slave.png",
+   "frame": "frame #15911 at 43.073 s (3457 lit pixels)"
+  },
+  "listening_master": {
+   "file": "listening_master.png",
+   "frame": "frame #9166 at 23.999 s (892 lit pixels)"
+  },
+  "listening_slave": {
+   "file": "listening_slave.png",
+   "frame": "frame #8443 at 23.922 s (904 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T08:13:15",
+ "scenario": "text_evenai_app",
+ "values": {
+  "answer_ack_master": "54 0A 00 00 03 01 00 01 00 C9",
+  "answer_ack_slave": "54 0A 00 00 03 01 00 01 00 C9",
+  "events_master": [
+   "dashboard_close",
+   "dashboard_open"
+  ],
+  "events_slave": [
+   "dashboard_close",
+   "dashboard_open"
+  ],
+  "exit_ack_master": "56 07 00 02 08 00 00",
+  "exit_ack_slave": "56 07 00 02 08 00 00",
+  "heartbeat_ack1_master": "55 07 00 01 05 C9 00",
+  "heartbeat_ack1_slave": "55 07 00 01 05 C9 00",
+  "heartbeat_ack2_master": "55 07 00 02 05 C9 00",
+  "heartbeat_ack2_slave": "55 07 00 02 05 C9 00",
+  "off_ack_master": "54 07 00 03 01 C9 00",
+  "off_ack_slave": "54 07 00 03 01 C9 00",
+  "start_ack_master": "54 07 00 01 01 C9 01",
+  "start_ack_slave": "54 07 00 01 01 C9 01"
+ }
+}

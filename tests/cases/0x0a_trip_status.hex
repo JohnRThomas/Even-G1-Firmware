@@ -1,0 +1,15 @@
+# Navigation Control (0x0A) sub 1: trip status, icon 3, x 211, y 123 (u16 LE), then 5 NUL-terminated
+# strings (road name ends in a space); seq at byte 3
+0a
+34 00
+75
+01
+03
+d3 00
+7b 00
+31 35 20 6d 69 6e 00
+35 6b 6d 00
+45 64 65 6e 20 42 6f 77 65 72 20 43 6f 75 72 74
+20 00
+31 31 31 6d 00
+30 2e 30 6b 6d 2f 68 00

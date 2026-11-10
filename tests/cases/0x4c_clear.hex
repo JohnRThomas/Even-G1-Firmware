@@ -1,0 +1,3 @@
+# Notification Clear (0x4C): message id 424 (u32 BE)
+4c
+00 00 01 a8

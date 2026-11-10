@@ -1,0 +1,42 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "paused_master": {
+   "file": "paused_master.png",
+   "frame": "frame #11155 at 28.900 s (1662 lit pixels)"
+  },
+  "paused_slave": {
+   "file": "paused_slave.png",
+   "frame": "frame #10788 at 28.891 s (1662 lit pixels)"
+  },
+  "text_master": {
+   "file": "text_master.png",
+   "frame": "frame #7876 at 22.845 s (1574 lit pixels)"
+  },
+  "text_slave": {
+   "file": "text_slave.png",
+   "frame": "frame #7509 at 22.863 s (1574 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T06:57:43",
+ "scenario": "teleprompter",
+ "values": {
+  "replies_master": [
+   "09 3F 00 00 01 01 00 01 00 00",
+   "09 10 00 01 02 00",
+   "24 12 00 03 06 01",
+   "24 12 00 05 06 00",
+   "09 06 00 02 05 01"
+  ],
+  "replies_slave": [
+   "09 3F 00 00 01 01 00 01 00 00",
+   "09 10 00 01 02 00",
+   "24 12 00 03 06 01",
+   "24 12 00 05 06 00",
+   "09 06 00 02 05 01"
+  ]
+ }
+}

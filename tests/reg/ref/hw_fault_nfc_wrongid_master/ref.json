@@ -1,0 +1,31 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T17:43:37",
+ "scenario": "hw_fault_nfc_wrongid_master",
+ "values": {
+  "lit_master": 2979,
+  "lit_slave": 2979,
+  "models_master": {
+   "imu.AccelerometerEnabled": true,
+   "pmic.WatchdogResetCount": 0,
+   "touch.CommitWritten": true,
+   "touch.ConfigWriteCount": 45,
+   "touch.EventsArmed": true,
+   "touch.MagicWritten": true,
+   "touch.PressesDelivered": 2
+  },
+  "models_slave": {
+   "imu.AccelerometerEnabled": false,
+   "pmic.WatchdogResetCount": 0,
+   "touch.CommitWritten": true,
+   "touch.ConfigWriteCount": 45,
+   "touch.EventsArmed": true,
+   "touch.MagicWritten": true,
+   "touch.PressesDelivered": 2
+  }
+ }
+}

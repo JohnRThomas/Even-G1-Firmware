@@ -1,0 +1,19 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "dashboard_master": {
+   "file": "dashboard_master.png",
+   "frame": "frame #7088 at 17.870 s (3457 lit pixels)"
+  },
+  "dashboard_slave": {
+   "file": "dashboard_slave.png",
+   "frame": "frame #7026 at 17.894 s (3457 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T08:59:21",
+ "scenario": "esb_reboot_slave",
+ "values": {}
+}

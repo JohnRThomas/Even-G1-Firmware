@@ -1,0 +1,62 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "even_ai_answer_after_0x56_master": {
+   "file": "even_ai_answer_after_0x56_master.png",
+   "frame": "frame #14155 at 29.846 s (626 lit pixels)"
+  },
+  "even_ai_answer_after_0x56_slave": {
+   "file": "even_ai_answer_after_0x56_slave.png",
+   "frame": "frame #14327 at 29.843 s (638 lit pixels)"
+  },
+  "even_ai_answer_master": {
+   "file": "even_ai_answer_master.png",
+   "frame": "frame #12601 at 24.871 s (610 lit pixels)"
+  },
+  "even_ai_answer_slave": {
+   "file": "even_ai_answer_slave.png",
+   "frame": "frame #12773 at 24.888 s (626 lit pixels)"
+  },
+  "even_ai_listening_master": {
+   "file": "even_ai_listening_master.png",
+   "frame": "frame #10727 at 19.948 s (1290 lit pixels)"
+  },
+  "even_ai_listening_slave": {
+   "file": "even_ai_listening_slave.png",
+   "frame": "frame #10920 at 19.984 s (1306 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:10:37",
+ "scenario": "even_ai",
+ "values": {
+  "answer_reply_master": "54 0A 00 10 03 01 00 01 00 C9",
+  "answer_reply_slave": "54 0A 00 10 03 01 00 01 00 C9",
+  "audio_with_dashboard_after_end": true,
+  "end_reply_master": "54 07 00 13 01 C9 02",
+  "end_reply_slave": "54 07 00 13 01 C9 02",
+  "events_after_end_master": [
+   "dashboard_open"
+  ],
+  "events_after_end_slave": [
+   "dashboard_open"
+  ],
+  "events_long_press_master": [
+   "dashboard_close"
+  ],
+  "events_long_press_slave": [
+   "long_press_held",
+   "dashboard_close",
+   "long_press_released"
+  ],
+  "exit_reply_master": "56 07 00 12 08 00 00",
+  "exit_reply_slave": "56 07 00 12 08 00 00",
+  "heartbeat_reply_master": "55 07 00 11 05 C9 00",
+  "heartbeat_reply_slave": "55 07 00 11 05 C9 00",
+  "lc3_payload_even_ai": "CE 8A E1 82 F4 1F 98 83 F8 8B 5A B8 69 35 52 54 08 7F CE 19 00 0F 08 00 7F 0B 89 58 E5 4B 28 38 68 1D 62 15 49 F5 9A 1B 00 0F 08 00 7F 0B 89 58 E5 42 68 38 6A 1D 62 15 49 F5 9C 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 08 00 7F 0B 54 CD A5 6A 68 38 6A 1D 62 15 49 F5 9E 1B 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0F 00 5A 46 F9 2E A1 45 62 08 38 6A 1D 62 15 49 F5 A0 1D 00 0E D8 93 29 8F 17 34 A0 A9 64 38 6A 1D 62 15 49 F5 A2 1F",
+  "seconds_end_to_dashboard_master": 5.66,
+  "seconds_end_to_dashboard_slave": 6.11
+ }
+}

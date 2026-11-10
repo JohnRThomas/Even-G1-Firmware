@@ -1,0 +1,4 @@
+# Silent Mode Set (0x03): on (0C), suppress exit picture
+03
+0c
+01

@@ -1,0 +1,20 @@
+# File Upload (0x15): packet 0, address 0x001C0000 (u32 BE), BMP bytes 0..193; seq at byte 1
+# (checked, starts at 00).
+# Test BMP: 576x136 1 bpp, 9854 B, 72-byte rows bottom-up: rows 0 and 135 00, others FF with a 0 bit
+# at each end; 194 B per packet, 51 packets.
+15
+00
+00 1c 00 00
+42 4d 7e 26 00 00 00 00 00 00 3e 00 00 00 28 00
+00 00 40 02 00 00 88 00 00 00 01 00 01 00 00 00
+00 00 40 26 00 00 00 00 00 00 00 00 00 00 02 00
+00 00 00 00 00 00 00 00 00 00 ff ff ff 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 7f ff ff ff ff ff ff ff
+ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+ff ff ff ff

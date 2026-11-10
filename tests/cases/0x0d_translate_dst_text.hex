@@ -1,0 +1,9 @@
+# Translate Text (0x0D, translated text): space CR space CR + "Hello.", status 2, position 0; seq at
+# byte 1
+0d
+01
+01
+00
+02
+00 00
+20 0d 20 0d 48 65 6c 6c 6f 2e

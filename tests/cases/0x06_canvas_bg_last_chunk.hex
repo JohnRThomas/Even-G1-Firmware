@@ -1,0 +1,15 @@
+# Dashboard Set (0x06) sub 7: map background chunk 36/36; after 41 bytes, bitmap[i] = i & 0xFF; seq
+# at byte 3
+06
+69 00
+43
+07
+24 00
+24 00
+00 00 00 c0 00 86 62 10 80 01 0c 30 30 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 dc ff ff 7f 00 00
+c1 c2 c3 c4 c5 c6 c7 c8 c9 ca cb cc cd ce cf d0
+d1 d2 d3 d4 d5 d6 d7 d8 d9 da db dc dd de df e0
+e1 e2 e3 e4 e5 e6 e7 e8 e9 ea eb ec ed ee ef f0
+f1 f2 f3 f4 f5 f6 f7

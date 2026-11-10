@@ -1,0 +1,94 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "auto1_master": {
+   "file": "auto1_master.png",
+   "frame": "frame #10624 at 23.942 s (893 lit pixels)"
+  },
+  "auto1_slave": {
+   "file": "auto1_slave.png",
+   "frame": "frame #10080 at 23.942 s (861 lit pixels)"
+  },
+  "auto2_master": {
+   "file": "auto2_master.png",
+   "frame": "frame #13086 at 30.409 s (834 lit pixels)"
+  },
+  "auto2_slave": {
+   "file": "auto2_slave.png",
+   "frame": "frame #12542 at 30.408 s (834 lit pixels)"
+  },
+  "auto3_master": {
+   "file": "auto3_master.png",
+   "frame": "frame #24315 at 42.988 s (899 lit pixels)"
+  },
+  "auto3_slave": {
+   "file": "auto3_slave.png",
+   "frame": "frame #23311 at 42.958 s (947 lit pixels)"
+  },
+  "dashboard_after_auto_master": {
+   "file": "dashboard_after_auto_master.png",
+   "frame": "frame #15800 at 38.815 s (3457 lit pixels)"
+  },
+  "dashboard_after_auto_slave": {
+   "file": "dashboard_after_auto_slave.png",
+   "frame": "frame #15256 at 38.814 s (3457 lit pixels)"
+  },
+  "error_master": {
+   "file": "error_master.png",
+   "frame": "frame #27114 at 53.447 s (1019 lit pixels)"
+  },
+  "error_slave": {
+   "file": "error_slave.png",
+   "frame": "frame #26131 at 53.446 s (1019 lit pixels)"
+  },
+  "manual1_master": {
+   "file": "manual1_master.png",
+   "frame": "frame #25496 at 45.359 s (808 lit pixels)"
+  },
+  "manual1_slave": {
+   "file": "manual1_slave.png",
+   "frame": "frame #24513 at 45.358 s (808 lit pixels)"
+  },
+  "manual2_master": {
+   "file": "manual2_master.png",
+   "frame": "frame #25784 at 49.345 s (806 lit pixels)"
+  },
+  "manual2_slave": {
+   "file": "manual2_slave.png",
+   "frame": "frame #24801 at 49.339 s (806 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T08:21:07",
+ "scenario": "text_evenai",
+ "values": {
+  "ack_auto1_master": "4E C9 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_auto1_slave": "4E C9 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_auto2_master": "4E C9 03 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_auto2_slave": "4E C9 03 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_auto3_master": "4E C9 04 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_auto3_slave": "4E C9 04 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_error_master": "4E C9 07 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_error_slave": "4E C9 07 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_manual1_master": "4E C9 05 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_manual1_slave": "4E C9 05 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_manual2_master": "4E C9 06 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "ack_manual2_slave": "4E C9 06 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "auto2_closed_after_master": 7.98,
+  "auto2_closed_after_slave": 7.97,
+  "events_master": [
+   "dashboard_close",
+   "double_tap",
+   "dashboard_open",
+   "dashboard_close",
+   "single_tap"
+  ],
+  "events_slave": [
+   "dashboard_close",
+   "dashboard_open",
+   "dashboard_close"
+  ]
+ }
+}

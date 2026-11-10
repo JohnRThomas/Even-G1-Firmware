@@ -1,0 +1,56 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "arrived_master": {
+   "file": "arrived_master.png",
+   "frame": "frame #8137 at 29.126 s (784 lit pixels)"
+  },
+  "arrived_slave": {
+   "file": "arrived_slave.png",
+   "frame": "frame #7722 at 29.126 s (784 lit pixels)"
+  },
+  "route_generating_master": {
+   "file": "route_generating_master.png",
+   "frame": "frame #5277 at 18.449 s (728 lit pixels)"
+  },
+  "route_generating_slave": {
+   "file": "route_generating_slave.png",
+   "frame": "frame #4820 at 18.449 s (728 lit pixels)"
+  },
+  "trip_master": {
+   "file": "trip_master.png",
+   "frame": "frame #8078 at 23.312 s (2954 lit pixels)"
+  },
+  "trip_slave": {
+   "file": "trip_slave.png",
+   "frame": "frame #7663 at 23.312 s (2954 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T06:58:24",
+ "scenario": "navigation",
+ "values": {
+  "replies_master": [
+   "0A 06 00 6D 00 00",
+   "0A 34 00 75 01 00",
+   "0A C2 00 78 02 0E 00 01 00 00",
+   "0A 8A 00 85 02 0E 00 0E 00 00",
+   "0A C3 00 81 03 5A 00 01 00 00 00",
+   "0A 89 00 DA 03 5A 00 5A 00 00 00",
+   "0A 1A 00 AE 06 00",
+   "0A 06 00 B2 05 01"
+  ],
+  "replies_slave": [
+   "0A 06 00 6D 00 00",
+   "0A 34 00 75 01 00",
+   "0A C2 00 78 02 0E 00 01 00 00",
+   "0A 8A 00 85 02 0E 00 0E 00 00",
+   "0A C3 00 81 03 5A 00 01 00 00 00",
+   "0A 89 00 DA 03 5A 00 5A 00 00 00",
+   "0A 1A 00 AE 06 00",
+   "0A 06 00 B2 05 01"
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+# Head-Up Action (0x08) sub 3: set, show the dashboard (00); seq at byte 3
+08
+06 00
+00
+03
+00

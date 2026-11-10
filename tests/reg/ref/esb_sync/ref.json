@@ -1,0 +1,32 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "dashboard_master": {
+   "file": "dashboard_master.png",
+   "frame": "frame #7087 at 25.787 s (3204 lit pixels)"
+  },
+  "dashboard_slave": {
+   "file": "dashboard_slave.png",
+   "frame": "frame #7121 at 25.788 s (3309 lit pixels)"
+  },
+  "text_master": {
+   "file": "text_master.png",
+   "frame": "frame #10479 at 26.430 s (671 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:23:08",
+ "scenario": "esb_sync",
+ "values": {
+  "replies_master": [
+   "06 07 00 05 06 00",
+   "06 16 00 06 01 00",
+   "4E C9 07 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "18 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "4A C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "same_dashboard_on_both": false
+ }
+}

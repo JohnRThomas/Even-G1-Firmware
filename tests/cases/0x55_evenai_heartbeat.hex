@@ -1,0 +1,6 @@
+# Even AI Status (0x55) sub 5: heartbeat, byte 5 = 00 (not decoded); seq at byte 3
+55
+06 00
+01
+05
+00

@@ -1,0 +1,7 @@
+# Head-Up Calibration (0x10) sub 2: mode on, capture current pitch as zero; seq at byte 3
+10
+07 00
+03
+02
+01
+01

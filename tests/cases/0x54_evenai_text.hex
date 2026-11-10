@@ -1,0 +1,13 @@
+# Even AI (0x54) sub 3: answer "Paris is the capital of France.", status 0, scroll 100 %; seq at
+# byte 3
+54
+2b 00
+00
+03
+01 00
+01 00
+00
+00
+64
+50 61 72 69 73 20 69 73 20 74 68 65 20 63 61 70
+69 74 61 6c 20 6f 66 20 46 72 61 6e 63 65 2e

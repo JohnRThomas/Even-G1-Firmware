@@ -1,0 +1,11 @@
+# Dashboard Set (0x06) sub 3: calendar chunk 1/1, dual mode, schedule mode 2 (no event list); seq at
+# byte 3
+06
+0c 00
+09
+03
+01 00
+01 00
+01
+03
+02

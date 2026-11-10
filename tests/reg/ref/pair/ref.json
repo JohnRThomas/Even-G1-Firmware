@@ -1,0 +1,31 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T17:45:29",
+ "scenario": "pair",
+ "values": {
+  "device_info_master": "2C 66 .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "device_info_slave": "2C 66 .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "events_after_session_master": [
+   "worn",
+   "battery",
+   "charging"
+  ],
+  "events_after_session_slave": [
+   "worn",
+   "battery",
+   "charging"
+  ],
+  "first_reply_after_enable_master": 1.28,
+  "first_reply_after_enable_slave": 1.09,
+  "mtu_line_master": "Updated MTU: TX: 251 RX: 498 bytes",
+  "mtu_line_slave": "Updated MTU: TX: 251 RX: 498 bytes",
+  "mtu_reply_master": "4D C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "mtu_reply_slave": "4D C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "session_reply_master": "F5 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "session_reply_slave": "F5 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "low_battery_icon_master": {
+   "file": "low_battery_icon_master.png",
+   "frame": "frame #11105 at 21.454 s (3081 lit pixels)"
+  },
+  "low_battery_icon_slave": {
+   "file": "low_battery_icon_slave.png",
+   "frame": "frame #10648 at 21.445 s (3081 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-08T19:13:00",
+ "scenario": "hw_battery_low",
+ "values": {
+  "lit_master": 3081,
+  "lit_slave": 3081,
+  "master_soc": 2.67
+ }
+}

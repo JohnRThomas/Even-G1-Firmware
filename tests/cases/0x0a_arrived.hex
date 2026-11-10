@@ -1,0 +1,8 @@
+# Navigation Control (0x0A) sub 6: arrived, status 2, prompt "Navigation Complete"; seq at byte 3
+0a
+1a 00
+ae
+06
+02
+4e 61 76 69 67 61 74 69 6f 6e 20 43 6f 6d 70 6c
+65 74 65 00

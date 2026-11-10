@@ -41,7 +41,14 @@ Run `git submodule update --init tools/simulator`.
 
 Then follow the directions here: https://github.com/JohnRThomas/Even-G1-Simulator
 
-> TODO: how to run unit and regression tests.
+### Unit and regression tests
+
+```
+tests/unit/run.sh                 # host unit tests (Zephyr ztest on native_sim)
+python3 tests/reg/run.py          # regression scenarios in the simulator, compared with the vendor 1.6.6 image
+```
+
+See [tests/README.md](tests/README.md) for what each layer covers, what it needs and how to add a test.
 
 ## Contributing
 

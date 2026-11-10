@@ -1,0 +1,7 @@
+# Dashboard Set (0x06) sub 6: mode dual (01), secondary pane stocks (01); seq at byte 3
+06
+07 00
+08
+06
+01
+01

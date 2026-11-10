@@ -1,0 +1,43 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-09T07:10:21",
+ "scenario": "hw_battery_case",
+ "values": {
+  "battery_line_in_case": "B:53, V:389, A:-40, T:25",
+  "battery_line_out_of_case": "B:53, V:389, A:0, T:25",
+  "case_events": [
+   "in_case_lid_open",
+   "charging",
+   "case_charging",
+   "case_battery",
+   "in_case_lid_closed",
+   "case_charging",
+   "in_case_lid_open",
+   "worn",
+   "charging"
+  ],
+  "charger_model": [
+   [
+    true,
+    1
+   ],
+   [
+    true,
+    9
+   ],
+   [
+    true,
+    1
+   ]
+  ],
+  "device_info_in_case": "2C 66 35 35 BD 58 19 .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "device_info_out_of_case": "2C 66 35 35 BD 80 19 .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "left_case_after_last_message": 4.5,
+  "mailbox_reply0": "13-01-02-06-00-17-70-35-01-27-00",
+  "mailbox_reply1": "13-01-02-06-00-17-70-35-01-27-00"
+ }
+}

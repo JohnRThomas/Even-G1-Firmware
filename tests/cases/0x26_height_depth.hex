@@ -1,0 +1,8 @@
+# Hardware Set (0x26) sub 2: preview off, height 6, depth 9; seq at byte 3
+26
+08 00
+00
+02
+00
+06
+09

@@ -1,0 +1,13 @@
+# Quick Note Control (0x1E) sub 3: empty note (flag 00, deletes) in slot 1; seq at byte 3
+1e
+10 00
+0f
+03
+01 00
+01 00
+01
+00
+01
+00
+01 00
+00

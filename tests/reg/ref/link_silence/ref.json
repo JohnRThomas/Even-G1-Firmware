@@ -1,0 +1,13 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T17:55:28",
+ "scenario": "link_silence",
+ "values": {
+  "device_info_ios_slave": "2C 66 .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "silence_before_drop_master": 30.67
+ }
+}

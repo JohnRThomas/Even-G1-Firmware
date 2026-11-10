@@ -1,0 +1,36 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "dashboard_note_master": {
+   "file": "dashboard_note_master.png",
+   "frame": "frame #11185 at 22.832 s (2998 lit pixels)"
+  },
+  "dashboard_note_slave": {
+   "file": "dashboard_note_slave.png",
+   "frame": "frame #10178 at 22.831 s (2998 lit pixels)"
+  },
+  "prompt_master": {
+   "file": "prompt_master.png",
+   "frame": "frame #15161 at 25.418 s (627 lit pixels)"
+  },
+  "prompt_slave": {
+   "file": "prompt_slave.png",
+   "frame": "frame #14154 at 25.417 s (627 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:05:19",
+ "scenario": "quicknote",
+ "values": {
+  "replies_master": [
+   "1E 20 00 11 03 01 00 01 00 00",
+   "51 06 00 30 01 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "replies_slave": [
+   "1E 20 00 11 03 01 00 01 00 00",
+   "51 06 00 30 01 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ]
+ }
+}

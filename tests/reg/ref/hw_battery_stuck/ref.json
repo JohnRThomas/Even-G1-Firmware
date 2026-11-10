@@ -1,0 +1,13 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-09T08:11:37",
+ "scenario": "hw_battery_stuck",
+ "values": {
+  "reboot_at": 152.1,
+  "stuck_soc": 1.57
+ }
+}

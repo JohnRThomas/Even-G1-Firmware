@@ -1,0 +1,6 @@
+# Navigation Control (0x0A) sub 5: exit; seq at byte 3
+0a
+06 00
+b2
+05
+01

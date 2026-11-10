@@ -1,0 +1,13 @@
+# Quick Note Control (0x1E) sub 3: slot 1, title "testing Your", text "Oh wow"; seq at byte 3
+1e
+20 00
+11
+03
+01 00
+01 00
+01
+01
+0c
+74 65 73 74 69 6e 67 20 59 6f 75 72
+06 00
+4f 68 20 77 6f 77

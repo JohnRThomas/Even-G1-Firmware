@@ -1,0 +1,7 @@
+# Hardware Set (0x26) sub 6: brightness coefficient 100 % (needs enter first); seq at byte 3
+26
+07 00
+11
+06
+02
+64

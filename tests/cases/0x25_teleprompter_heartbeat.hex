@@ -1,0 +1,6 @@
+# Teleprompter Position Set (0x25) sub 4: heartbeat, counter 1; seq at byte 3
+25
+06 00
+04
+04
+01

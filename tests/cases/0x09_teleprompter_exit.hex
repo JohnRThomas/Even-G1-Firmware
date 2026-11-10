@@ -1,0 +1,6 @@
+# Teleprompter Control (0x09) sub 5: exit; seq at byte 3
+09
+06 00
+02
+05
+01

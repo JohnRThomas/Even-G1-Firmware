@@ -1,0 +1,10 @@
+# Translate Text (0x0F, original text): space CR space CR + Korean 'Hello.' (UTF-8), status 0,
+# position 0; seq at byte 1
+0f
+01
+01
+00
+00
+00 00
+20 0d 20 0d ec 95 88 eb 85 95 ed 95 98 ec 84 b8
+ec 9a 94 2e

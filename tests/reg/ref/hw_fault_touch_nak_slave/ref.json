@@ -1,0 +1,33 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T17:43:28",
+ "scenario": "hw_fault_touch_nak_slave",
+ "values": {
+  "boots_slave": 1,
+  "hci_watchdog_reset_slave": false,
+  "lit_master": 2979,
+  "lit_slave": 2979,
+  "models_master": {
+   "imu.AccelerometerEnabled": true,
+   "pmic.WatchdogResetCount": 0,
+   "touch.CommitWritten": true,
+   "touch.ConfigWriteCount": 45,
+   "touch.EventsArmed": true,
+   "touch.MagicWritten": true,
+   "touch.PressesDelivered": 2
+  },
+  "models_slave": {
+   "imu.AccelerometerEnabled": false,
+   "pmic.WatchdogResetCount": 0,
+   "touch.CommitWritten": false,
+   "touch.ConfigWriteCount": 0,
+   "touch.EventsArmed": false,
+   "touch.MagicWritten": false,
+   "touch.PressesDelivered": 0
+  }
+ }
+}

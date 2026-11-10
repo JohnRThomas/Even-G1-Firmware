@@ -1,0 +1,6 @@
+# Navigation Control (0x0A) sub 0: init; seq at byte 3
+0a
+06 00
+6d
+00
+01

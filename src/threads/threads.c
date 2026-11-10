@@ -18,6 +18,7 @@
 #include "../aw9320x/aw9320x.h"
 #include "../ble/ble_ancs.h"
 #include "../ble/hci_cmd_timeout.h"
+#include "../ble/phone_silence.h"
 #include "../button/button.h"
 #include "../dashboard/dashboard.h"
 #include "../display/display_thread.h"
@@ -2988,11 +2989,7 @@ static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3)
 			try_enter_low_power_mode();
 			check_work_mode(in_box, lid_closed, connected);
 			check_disp_onboarding(in_box);
-			if (conn && !state->phone_is_ios &&
-			    (uint32_t)(k_uptime_get() - state->ble_context.last_rx_time) > 30000 && state->work_mode != 1) {
-				state->ble_context.last_rx_time = k_uptime_get();
-				bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-			}
+			ble_drop_silent_phone(state, conn, k_uptime_get());
 			if (state->user_data_reset_pending) {
 				state->user_data_reset_pending = 0;
 				exit_running_task(get_dashboard_state(), 0);

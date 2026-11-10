@@ -1,0 +1,22 @@
+# Dashboard Set (0x06) sub 7: map 32x32 1-bpp arrow icon at x 172, y 52 (u16 LE); rows 0..8 00, rows
+# 9..31 bar 00 FF FF 00; seq at byte 3
+06
+90 00
+46
+07
+01 00
+01 00
+01
+04
+03
+ac 00
+34 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00 00 ff ff 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00 00 ff ff 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00 00 ff ff 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00 00 ff ff 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00 00 ff ff 00
+00 ff ff 00 00 ff ff 00 00 ff ff 00

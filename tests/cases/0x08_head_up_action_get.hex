@@ -1,0 +1,6 @@
+# Head-Up Action (0x08) sub 4: get (byte 5 placeholder); seq at byte 3
+08
+06 00
+00
+04
+00

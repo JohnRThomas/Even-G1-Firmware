@@ -1,0 +1,23 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "dashboard_master": {
+   "file": "dashboard_master.png",
+   "frame": "frame #20611 at 29.494 s (2979 lit pixels)"
+  },
+  "dashboard_slave": {
+   "file": "dashboard_slave.png",
+   "frame": "frame #20154 at 29.493 s (2979 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-08T17:07:32",
+ "scenario": "boot",
+ "values": {
+  "build_info": "[Build Info: Ver:v1.6.6 Commit:<commit>] [Build Time:<time>]",
+  "lit_master": 2979,
+  "lit_slave": 2979
+ }
+}

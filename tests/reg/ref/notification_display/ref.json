@@ -1,0 +1,48 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {
+  "notification_on_head_up": {
+   "file": "notification_on_head_up.png",
+   "frame": "frame #14652 at 48.145 s (1601 lit pixels)"
+  },
+  "popup": {
+   "file": "popup.png",
+   "frame": "frame #9617 at 27.009 s (1670 lit pixels)"
+  },
+  "unread_icon": {
+   "file": "unread_icon.png",
+   "frame": "frame #12829 at 39.676 s (160 lit pixels)"
+  }
+ },
+ "recorded": "2026-11-09T07:33:11",
+ "scenario": "notification_display",
+ "values": {
+  "off_replies": [
+   "4B CB 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "4B C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "on_replies": [
+   "4B CB 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "4B C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "popup_seconds_master": 5.9,
+  "popup_seconds_slave": 5.9,
+  "status_get": "22 05 00 01 01 00 01 00",
+  "unknown_app_replies": [
+   "rx 4B CB 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+   "rx F6 06 00 7B 22 77 68 69 74 65 6C 69 73 74 5F 61 70 70 5F 61",
+   "rx F6 06 01 64 64 22 3A 20 7B 22 61 70 70 5F 69 64 65 6E 74 69",
+   "rx F6 06 02 66 69 65 72 22 3A 20 20 22 63 6F 6D 2E 65 78 61 6D",
+   "rx F6 06 03 70 6C 65 2E 75 6E 6B 6E 6F 77 6E 22 2C 22 64 69 73",
+   "rx F6 06 04 70 6C 61 79 5F 6E 61 6D 65 22 3A 20 22 55 6E 6B 6E",
+   "rx F6 06 05 6F 77 6E 22 7D 7D",
+   "rx 4B C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "whitelist_replies": [
+   "04 C9"
+  ]
+ }
+}

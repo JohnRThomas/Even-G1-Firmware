@@ -1,0 +1,15 @@
+{
+ "firmware": {
+  "file": "even_g1_1.66.zip",
+  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+ },
+ "images": {},
+ "recorded": "2026-11-08T17:58:40",
+ "scenario": "link_unbond",
+ "values": {
+  "device_info_after_repair_master": "2C 66 .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "device_info_after_repair_slave": "2C 66 .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "unpair_reply_master": "47 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "unpair_reply_slave": "47 C9 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+ }
+}
