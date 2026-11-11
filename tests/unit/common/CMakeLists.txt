@@ -18,8 +18,7 @@ set(G1_FW_GROUP_ble_req threads/ble_req.c)
 set(G1_FW_GROUP_notify notify/notification.c notify/ncs_notification.c notify/whitelist.c)
 set(G1_FW_GROUP_common_utils utils/common_utils.c)
 set(G1_FW_GROUP_md5 utils/md5.c)
-set(G1_FW_GROUP_burial_point utils/burial_point.c)
-set(G1_FW_GROUP_utils utils/common_utils.c utils/md5.c utils/burial_point.c)
+set(G1_FW_GROUP_utils utils/common_utils.c utils/md5.c)
 set(G1_FW_GROUP_storage storage/settings_records.c storage/setting_store.c
     storage/quicknote_store.c storage/file_storage.c)
 set(G1_FW_GROUP_protocol
@@ -46,6 +45,21 @@ target_include_directories(g1_unit_common INTERFACE
   ${G1_UNIT_FW_SRC_DIR}
 )
 target_sources(g1_unit_common INTERFACE ${G1_UNIT_COMMON_DIR}/harness.c)
+
+# app_version.h from the firmware's VERSION: Zephyr generates it only for an application
+# directory that has a VERSION file of its own.
+set(_g1_app_version_h ${CMAKE_CURRENT_BINARY_DIR}/include/app_version.h)
+add_custom_command(
+  OUTPUT ${_g1_app_version_h}
+  COMMAND ${CMAKE_COMMAND} -DZEPHYR_BASE=${ZEPHYR_BASE} -DOUT_FILE=${_g1_app_version_h}
+          -DVERSION_TYPE=APP -DVERSION_FILE=${G1_UNIT_REPO_DIR}/VERSION
+          -DAPP_BUILD_VERSION=${G1_UNIT_GIT_COMMIT}
+          -P ${ZEPHYR_BASE}/cmake/gen_version_h.cmake
+  DEPENDS ${G1_UNIT_REPO_DIR}/VERSION
+  VERBATIM)
+add_custom_target(g1_unit_app_version DEPENDS ${_g1_app_version_h})
+add_dependencies(app g1_unit_app_version)
+target_include_directories(g1_unit_common INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/include)
 # Plain char is unsigned on the lens (Arm) but signed on x86; build with the lens's signedness.
 target_compile_options(g1_unit_common INTERFACE -funsigned-char)
 target_link_libraries(app PRIVATE g1_unit_common)

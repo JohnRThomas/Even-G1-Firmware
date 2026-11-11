@@ -1,5 +1,5 @@
-"""Fuel gauge, battery events, temperature and charging case. A lens above 96 % reports the other
-lens as 100 (firmware bug, pinned).
+"""Fuel gauge, battery events, temperature and charging case. 0x2C reports the other lens's own level
+whatever the level of the lens answering.
 """
 import re
 
@@ -18,6 +18,9 @@ DARK = lit_between(0, 0)
 LEVEL = (0.342, 0.0, 0.940)
 LOOK_UP = (0.988, 0.0, 0.156)
 NPM = pmic.PERIPHERAL
+# The model encodes a charge current against the charge current setting; the nPM1300 charger
+# driver (calc_current()) reads it against 1.25 x the setting, so -40 mA on the model reads -0.049 A.
+CHARGE_READ_SCALE = 1.25
 
 
 def event_level(soc, soc_flag=False):
@@ -26,6 +29,11 @@ def event_level(soc, soc_flag=False):
     if soc == 94:
         return 0x61 if soc_flag else 0x60
     return {95: 0x62, 96: 0x63}.get(soc, 100 if soc > 96 else soc)
+
+
+def reported_level(soc):
+    """0x2C's battery byte for a gauge SoC: the F5 0A mapping of the whole percent (93..96 up)."""
+    return event_level(min(int(soc), 100), 93.5 <= soc < 94.0 or 94.5 <= soc < 95.0)
 
 
 def gauge(run, lens, after=None, before=None):
@@ -61,7 +69,7 @@ def common(c, run, lenses=LENSES):
 class Sweep(Scenario):
     name = "hw_battery_sweep"
     seconds = 55
-    description = "master 4200 -> 3400 mV (slave 3900): gauge lines, F5 0A, 0x2C (other-lens bug), #v, current +/-"
+    description = "master 4200 -> 3400 mV (slave 3900): gauge lines, F5 0A, 0x2C (both lenses), #v, current +/-"
     frames = False
 
     SLAVE_MV = 3900
@@ -138,27 +146,29 @@ class Sweep(Scenario):
             if info is None or text is None or not recent:
                 continue
             d = proto.decode(info.data)
-            c.true(any(d["battery_left"] == min(int(k[4]), 100) for k in recent),
+            c.true(any(d["battery_left"] == reported_level(k[4]) for k in recent),
                    "0x2C battery %d, gauge %s %%" % (d["battery_left"], [k[4] for k in recent]), MASTER,
                    (ask, ask + 1.5))
             c.true(any(d["voltage"] == int(k[1] * 100 - 200) & 0xFF for k in recent),
                    "0x2C voltage byte %d, gauge %s V" % (d["voltage"], [k[1] for k in recent]), MASTER,
                    (ask, ask + 1.5))
-            c.equal(proto.decode(text.data).text, "B:%d, V:%d, A:%d, T:%d"
-                    % (d["battery_left"], d["voltage"] + 200, d["current"] - 128, d["temperature"]),
-                    "#v reply after the %d mV step" % mv, MASTER)
+            # #v prints the whole percent, not 0x2C's mapped level
+            expected = ["B:%d, V:%d, A:%d, T:%d" % (min(int(k[4]), 100), d["voltage"] + 200, d["current"] - 128,
+                                                    d["temperature"]) for k in recent]
+            c.true(proto.decode(text.data).text in expected, "#v reply after the %d mV step: %r, expected one of %s"
+                   % (mv, proto.decode(text.data).text, expected), MASTER, (ask, ask + 1.5))
         _, early = link.check_answered(c, MASTER, proto.device_info_get(), b"\x2C\x66", link.ENABLE_AT, 2.0)
         _, late = link.check_answered(c, MASTER, proto.device_info_get(), b"\x2C\x66", self.STEPS[-1][0], 3.0)
         if early and late and slave:
-            c.equal((proto.decode(early.data)["battery_left"], proto.decode(early.data)["battery_right"]), (100, 100),
-                    "master 0x2C at full battery: own, slave (the slave is at %.0f %%)" % slave[4], MASTER)
-            c.equal(proto.decode(late.data)["battery_right"], min(int(slave[4]), 100),
-                    "master 0x2C slave battery once its own is below 97 %", MASTER)
+            c.equal((proto.decode(early.data)["battery_left"], proto.decode(early.data)["battery_right"]),
+                    (100, reported_level(slave[4])), "master 0x2C at full battery: own, slave", MASTER)
+            c.equal(proto.decode(late.data)["battery_right"], reported_level(slave[4]),
+                    "master 0x2C slave battery at the end of the sweep", MASTER)
         _, info = link.check_answered(c, SLAVE, proto.device_info_get(), b"\x2C\x66", first + self.ASK_OFFSET, 1.5)
         if info and slave:
-            c.equal(proto.decode(info.data)["battery_left"], min(int(slave[4]), 100), "slave 0x2C own battery", SLAVE)
+            c.equal(proto.decode(info.data)["battery_left"], reported_level(slave[4]), "slave 0x2C own battery", SLAVE)
 
-        # positive = discharging (model sign)
+        # positive = discharging (model sign); a charge current reads CHARGE_READ_SCALE x the model's
         for at, ma in ((self.DISCHARGE_ASK_AT, 50), (self.CHARGE_ASK_AT, -40)):
             _, info = link.check_answered(c, MASTER, proto.device_info_get(), b"\x2C\x66", at, 1.5)
             _, text = link.check_answered(c, MASTER, proto.battery_line(), b"B:", at, 1.5)
@@ -169,8 +179,9 @@ class Sweep(Scenario):
                                                                      proto.decode(text.data).text), MASTER)
             tick = last_tick(ticks, at)
             if tick:
-                c.true(abs(abs(tick[2] * 1000) - abs(ma)) <= 2, "gauge current %.3f A for %d mA" % (tick[2], ma),
-                       MASTER)
+                read = ma * CHARGE_READ_SCALE if ma < 0 else ma
+                c.true(abs(abs(tick[2] * 1000) - abs(read)) <= 2, "gauge current %.3f A for %d mA on the model"
+                       " (reads %.0f mA)" % (tick[2], ma, read), MASTER)
                 c.ref_equal("gauge_current_sign_%d" % ma, 1 if tick[2] > 0 else -1 if tick[2] < 0 else 0, MASTER)
 
     @staticmethod
@@ -222,6 +233,8 @@ class Low(Scenario):
 
 class Stuck(Scenario):
     """Stuck = SoC bit-for-bit unchanged for 120 s. The slave, as a master reboot breaks ESB sync.
+    The gauge's SoC still moves in its last bits (below the log's 0.01 %) over its first SETTLE_TICKS
+    ticks, so the 120 s count from the last of them.
     """
     name = "hw_battery_stuck"
     seconds = 175
@@ -230,6 +243,7 @@ class Stuck(Scenario):
 
     STUCK, FULL = SLAVE, MASTER
     STUCK_MV = 3400
+    SETTLE_TICKS = 4
     QUERY_AT = 174.0
 
     def build(self, tl):
@@ -242,8 +256,9 @@ class Stuck(Scenario):
         c.boots(full, 1)
         c.no_fatal(full)
         c.equal(c.value("wdt_resets", full), 0, "PMIC watchdog resets", full)
+        # the gauge caps the SoC at 100; at 100 the firmware never takes it as stuck
         socs = sorted({k[4] for k in gauge(run, full)})
-        c.equal(socs, [105.0], "SoC values at 4500 mV", full)
+        c.equal(socs, [100.0], "SoC values at 4500 mV", full)
         c.boots(stuck, 2)
         banners = run.log.boots(stuck)
         ticks = gauge(run, stuck)
@@ -257,7 +272,7 @@ class Stuck(Scenario):
         # the unfed PMIC watchdog (30 s) resets
         c.equal(c.value("wdt_resets", stuck), 1, "PMIC watchdog resets", stuck)
         if reboot is not None:
-            stuck_at = before[0][0] + 120.0
+            stuck_at = before[min(self.SETTLE_TICKS, len(before)) - 1][0] + 120.0
             c.true(stuck_at < reboot <= stuck_at + 32.0, "reboot at %.1f s, the gauge stuck from %.1f s"
                    % (reboot, stuck_at), stuck)
             c.ref_close("reboot_at", round(reboot, 1), abs_tol=5.0, lens=stuck, message="reboot time")
@@ -456,7 +471,9 @@ class Case(Scenario):
         if c.true(len(reply) == 11, "mailbox reply to 0x13: %r" % reply, MASTER):
             c.equal(reply[:9], ["13", "01", "02", "06", "00", "17", "70", "35", "01"],
                     "mailbox reply to 0x13 (header, state 0, field 6000 mV, soc 53, charging)", MASTER)
-            c.true(38 <= int(reply[9], 16) <= 42, "charge current in the mailbox reply: %s" % reply[9], MASTER)
+            c.true(abs(int(reply[9], 16) - 40 * CHARGE_READ_SCALE) <= 2,
+                   "charge current in the mailbox reply: %s, expected %.0f mA" % (reply[9], 40 * CHARGE_READ_SCALE),
+                   MASTER)
             c.equal(int(reply[10], 16), sum(int(b, 16) for b in reply[:10]) & 0xFF, "mailbox reply checksum", MASTER)
         state = [(c.value("charging_enabled%d" % i, MASTER), c.value("charger_status%d" % i, MASTER))
                  for i in range(len(self.CHARGER_AT))]
@@ -465,8 +482,8 @@ class Case(Scenario):
         ticks = gauge(run, MASTER)
         tick = last_tick(ticks, self.ASK_IN_AT)
         if tick:
-            c.true(abs(tick[2] * 1000 + 40) <= 2, "gauge current in the case %.3f A, expected -0.040" % tick[2],
-                   MASTER)
+            c.true(abs(tick[2] * 1000 + 40 * CHARGE_READ_SCALE) <= 2, "gauge current in the case %.3f A, expected %.3f"
+                   % (tick[2], -0.040 * CHARGE_READ_SCALE), MASTER)
         for at, tag in ((self.ASK_IN_AT, "in_case"), (self.ASK_OUT_AT, "out_of_case")):
             _, info = link.check_answered(c, MASTER, proto.device_info_get(), b"\x2C\x66", at, 1.5)
             if info:

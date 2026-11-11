@@ -32,25 +32,38 @@ ZTEST(proto_dispatch, test_0x23_c_followed_by_more_text_is_not_an_unpair)
 }
 
 /*
- * DEFECT: the hook chunks with the glasses -> phone framing; the 0x4B handler rejects every chunk.
+ * The hook chunks the notification with the phone -> glasses 0x4B framing. com.tencent.xin is not
+ * on the reset whitelist, so the 0x4B handler also announces the app with F6 frames
+ * (test_0x4b_app_not_on_the_list_is_announced_with_f6_and_not_queued).
  */
-ZTEST_EXPECT_FAIL(proto_dispatch, test_0x23_1_title_message_goes_through_the_0x4b_path);
 ZTEST(proto_dispatch, test_0x23_1_title_message_goes_through_the_0x4b_path)
 {
 	const struct notif_msg *msg;
-	int n;
+	int total;
+	int n = 0;
+	int seen = 0;
 
 	g1_send((const uint8_t *)"#1@title@msg", strlen("#1@title@msg"));
 
-	n = g1_frame_count();
-	zassert_true(n >= 2, "%d reply frames", n);
-	for (int i = 0; i < n; i++) {
+	total = g1_frame_count();
+	for (int i = 0; i < total; i++) {
 		size_t len;
 		const uint8_t *f = g1_frame_peek(i, &len);
-		uint8_t want = i == n - 1 ? 0xc9 : 0xcb;
 
-		zassert_true(len >= 2 && f[0] == 0x4b, "frame %d: %02x", i, f[0]);
-		zassert_equal(f[1], want, "chunk %d of %d: status %02x, want %02x", i + 1, n, f[1],
+		zassert_true(len >= 2 && (f[0] == 0x4b || f[0] == 0xf6), "frame %d: %02x", i, f[0]);
+		n += f[0] == 0x4b;
+	}
+	zassert_true(n >= 2, "%d 0x4b reply frames", n);
+	for (int i = 0; i < total; i++) {
+		size_t len;
+		const uint8_t *f = g1_frame_peek(i, &len);
+		uint8_t want;
+
+		if (f[0] != 0x4b) {
+			continue;
+		}
+		want = ++seen == n ? 0xc9 : 0xcb;
+		zassert_equal(f[1], want, "chunk %d of %d: status %02x, want %02x", seen, n, f[1],
 			      want);
 	}
 	g1_frames_clear();
@@ -59,21 +72,17 @@ ZTEST(proto_dispatch, test_0x23_1_title_message_goes_through_the_0x4b_path)
 	zassert_equal(strcmp(msg->message, "msg"), 0, "message \"%s\"", msg->message);
 }
 
-/* DEFECT (skipped): the unbounded scan for the second '@' reads the stack. */
+/* The scan for the second '@' stops at the end of the packet. */
 ZTEST(proto_dispatch, test_0x23_1_without_second_at_stays_inside_the_packet)
 {
-	ztest_test_skip();
-
 	g1_send((const uint8_t *)"#1@no second at", strlen("#1@no second at"));
 	zassert_true(g1_frame_count() <= 32);
 }
 
-/* DEFECT (skipped): strncpy / strcpy overflow title[32] / message[128]. */
+/* Title and message are cut to fit title[32] / message[128]. */
 ZTEST(proto_dispatch, test_0x23_1_long_title_and_message_are_cut)
 {
 	char pkt[201];
-
-	ztest_test_skip();
 
 	memset(pkt, 'm', sizeof(pkt) - 1);
 	memcpy(pkt, "#1@", 3);
@@ -83,11 +92,9 @@ ZTEST(proto_dispatch, test_0x23_1_long_title_and_message_are_cut)
 	zassert_true(g1_frame_count() > 0);
 }
 
-/* DEFECT (skipped): unbounded '@' scan; memcpy of n bytes into cmd_type[4]. */
+/* The command number does not fit cmd_type[4]. */
 ZTEST(proto_dispatch, test_0x23_cmd_with_long_command_number_stays_inside_the_buffer)
 {
-	ztest_test_skip();
-
 	g1_send((const uint8_t *)"#cmd@123456789@1", strlen("#cmd@123456789@1"));
 }
 
@@ -171,12 +178,10 @@ ZTEST(proto_dispatch, test_0x23_t_in_an_unterminated_255_byte_string_replies_bui
 	g1_frames_clear();
 }
 
-/* DEFECT (skipped): 256 bytes fill buf[256] and leave no NUL terminator. */
+/* The hook's buf[256] keeps its NUL terminator: the 256th byte is not read. */
 ZTEST(proto_dispatch, test_0x23_256_byte_packet_is_read_inside_the_buffer)
 {
 	uint8_t pkt[256];
-
-	ztest_test_skip();
 
 	memset(pkt, 'x', sizeof(pkt));
 	pkt[0] = '#';
@@ -184,20 +189,14 @@ ZTEST(proto_dispatch, test_0x23_256_byte_packet_is_read_inside_the_buffer)
 	expect_error_reply(0x23, "error put req.");
 }
 
-/* DEFECT (skipped): flash_ops.fn is never set and is called unchecked. */
+/* No flash callback is registered. */
 ZTEST(proto_dispatch, test_0x23_j_does_not_call_an_unset_flash_callback)
 {
-	ztest_test_skip();
-
 	g1_send_hex("23 6a 31");
 	expect_frame_padded("69 6e 69 74 20 66 6c 61 73 68", 20);
 }
 
-/*
- * DEFECT: the hook strstr()s every packet, so "#2@" in an app name turns a whitelist chunk into a
- * head-up.
- */
-ZTEST_EXPECT_FAIL(proto_dispatch, test_debug_marker_inside_a_packet_is_not_a_debug_command);
+/* A debug marker counts only at the start of a packet: "#2@" in an app name is no head-up. */
 ZTEST(proto_dispatch, test_debug_marker_inside_a_packet_is_not_a_debug_command)
 {
 	uint8_t pkt[256];

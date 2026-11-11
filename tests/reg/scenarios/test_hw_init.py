@@ -107,7 +107,7 @@ class HwInit(Scenario):
         c.log_lacks("[opt3007 init] fail", lens=lens)
 
     def check_imu(self, c, lens):
-        c.log_has("lsm6dso_init_chip chip id 0x6c", lens, before=BOOT_DONE)
+        c.log_has("LSM6DSO: chip id 0x6c", lens, before=BOOT_DONE)     # Zephyr's driver, at boot
         if lens == "master":
             c.log_has("sensor device is ready", lens, before=BOOT_DONE)
             c.log_has("sensor_fusion_init", lens, before=BOOT_DONE)

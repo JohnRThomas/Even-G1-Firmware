@@ -16,7 +16,7 @@
  "recorded": "2026-11-08T17:07:32",
  "scenario": "boot",
  "values": {
-  "build_info": "[Build Info: Ver:v1.6.6 Commit:<commit>] [Build Time:<time>]",
+  "build_info": "[Build Info: Ver:v<version> Commit:<commit>] [Build Time:<time>]",
   "lit_master": 2979,
   "lit_slave": 2979
  }

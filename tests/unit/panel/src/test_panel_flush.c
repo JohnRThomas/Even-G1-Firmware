@@ -92,8 +92,7 @@ ZTEST(panel_flush, test_flush_leaves_the_frame_buffer_as_it_was)
 	zassert_mem_equal(start, snapshot, sizeof(snapshot));
 }
 
-/* Defect: no trailing dummy clocks, so the panel drops each row's last pixel. */
-ZTEST_EXPECT_FAIL(panel_flush, test_row_window_ends_with_the_dummy_clocks);
+/* one trailing dummy byte: without it the panel drops each row's last pixel */
 ZTEST(panel_flush, test_row_window_ends_with_the_dummy_clocks)
 {
 	zassert_equal(_reflash_fb_data_to_lcd(0x20, 0x10, 100, 10, 300, 10), 0);
@@ -102,8 +101,7 @@ ZTEST(panel_flush, test_row_window_ends_with_the_dummy_clocks)
 		      panel_xfer(0)->len);
 }
 
-/* Defect: y_end is clipped to 200, not 199, so row 200 is read past the frame buffer. */
-ZTEST_EXPECT_FAIL(panel_flush, test_flush_stops_at_the_last_frame_row);
+/* y_end is clipped to row 199 */
 ZTEST(panel_flush, test_flush_stops_at_the_last_frame_row)
 {
 	zassert_equal(_reflash_fb_data_to_lcd(0, 0, 0, 195, 20, 250), 0);

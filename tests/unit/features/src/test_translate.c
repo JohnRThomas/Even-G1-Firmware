@@ -192,8 +192,6 @@ ZTEST(features, test_0x0f_last_chunk_with_the_mic_running_switches_to_the_transl
 	zassert_equal(update_persist_task_status_fake.arg2_val, 2);
 }
 
-/* DEFECT: chunks append at data + len without a size check. */
-ZTEST_EXPECT_FAIL(features, test_0x0f_text_longer_than_the_translate_buffer_is_not_written_past_it);
 ZTEST(features, test_0x0f_text_longer_than_the_translate_buffer_is_not_written_past_it)
 {
 	static uint8_t text[NUS_RX_MAX - TR_HDR];
@@ -211,22 +209,17 @@ ZTEST(features, test_0x0f_text_longer_than_the_translate_buffer_is_not_written_p
 	zassert_true(t->len <= TR_DATA, "translate_dst->len %u", t->len);
 }
 
-/* DEFECT: copies hdr->len - 7 bytes, which underflows. */
 ZTEST(features, test_0x0d_packet_shorter_than_its_header_is_refused)
 {
-	ztest_test_skip();
-
 	g1_send_hex("0d 01 01 00");
 	zassert_equal(tr_src()->len, 0);
 }
 
-/* DEFECT: unbounded copy into text_packet_buf. Dispatched directly: the link caps rx at 0x100. */
+/* Dispatched directly: the link caps rx at 0x100. */
 ZTEST(features, test_0x0d_chunk_longer_than_text_packet_buf_is_rejected)
 {
 	static uint8_t pkt[TR_HDR + TEXT_PKT_BUF + 1];
 	struct ble_req_hdr hdr = {.cmd = 0x0d, .source = 1, .len = sizeof(pkt)};
-
-	ztest_test_skip();
 
 	memset(pkt, 'x', sizeof(pkt));
 	tr_pkt(pkt, 0x0d, 0x01, 1, 0, 0, 0, "", 0);

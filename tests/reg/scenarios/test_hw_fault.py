@@ -28,7 +28,15 @@ MODEL_QUERIES = {
 # Drawn when the fuel gauge cannot be read.
 LOW_BATTERY_ICON = (176, 319, 16, 21)
 
-TWIM_NAK = "i2c_nrfx_twim: Error 0x0BAE0001"     # Zephyr's TWIM driver on an address NACK
+# Zephyr's TWIM driver does not log an address NACK; the simulator's TWIM model does (a model line,
+# without a time).
+TWIM_NAK = "Device at address 0x%02X has FaultNak set"
+ADDRESS = {LIGHT: 0x45, imu.PERIPHERAL: 0x6B, touch.PERIPHERAL: 0x12, pmic.PERIPHERAL: 0x6B}
+# Zephyr's LSM6DSO driver initialises the chip at boot; it logs these at info level (its error
+# lines are debug level and not built in). Deferred: they come about 1 s after boot.
+IMU_INIT = "LSM6DSO: Initialize device"
+IMU_CHIP_ID = "LSM6DSO: chip id 0x"
+IMU_CHIP_ID_OK = IMU_CHIP_ID + "6c"
 SINGLE_CLICK = "#############################single click"
 
 
@@ -116,6 +124,12 @@ class HwFault(Scenario):
     def count(run, pattern, lens, after=None, before=None):
         return len(run.log.findall(pattern, lens, "app", after, before))
 
+    @staticmethod
+    def nacked(c, run, lens, peripheral):
+        bus, address = peripheral.split(".")[1], ADDRESS[peripheral]
+        c.true(run.log.model_lines(TWIM_NAK % address, lens, bus),
+               "the %s model NACKed no transfer to 0x%02X" % (bus, address), lens)
+
 
 class LightFault(HwFault):
     kind = "FaultWrongId"
@@ -133,7 +147,7 @@ class LightFault(HwFault):
                 c.log_has("[opt3007 init] fail: 0xffffff7a", lens, before=BOOT_DONE)          # -ENOTSUP
                 marker = "opt3007 Bad manufacturer id 0xffff"
             else:
-                c.log_has(TWIM_NAK, lens, before=BOOT_DONE)
+                self.nacked(c, run, lens, LIGHT)
                 c.log_has("ERR: opt3007 i2c read addr=0x45", lens, before=BOOT_DONE)
                 c.log_has("opt3007 mfg id=0x0, err", lens, before=BOOT_DONE)
                 c.log_has("[opt3007 init] fail: 0xfffffffb", lens, before=BOOT_DONE)          # -EIO
@@ -164,15 +178,14 @@ class ImuFault(HwFault):
         other = OTHER[lens]
         if self.fault_at is not None:
             return self.expect_mid(c, run, lens)
-        # Not loose: a split match would take the "Invalid chip id" line for it.
+        # The driver's init fails: it rejects the id, or stops at its first access, before the id.
         if self.kind == "FaultWrongId":
-            c.log_has("lsm6dso_init_chip chip id 0xff", lens, before=BOOT_DONE, loose=False)
-            c.log_has("Invalid chip id 0xff", lens, before=BOOT_DONE)
+            c.log_has(IMU_CHIP_ID + "ff", lens, before=BOOT_DONE)
         else:
-            c.log_has("Failed to set user bank", lens, before=BOOT_DONE)
-            c.log_has(TWIM_NAK, lens, before=BOOT_DONE)
-        c.log_has("failed to initialize chip", lens, before=BOOT_DONE)
-        c.log_lacks("failed to initialize chip", lens=other)
+            c.log_has(IMU_INIT, lens, before=BOOT_DONE)
+            c.log_lacks(IMU_CHIP_ID, lens=lens)
+            self.nacked(c, run, lens, imu.PERIPHERAL)
+        c.log_has(IMU_CHIP_ID_OK, other, before=BOOT_DONE)
         if lens == "slave":
             self.check_dashboard(c, run, lens, True)
             self.check_clicks(c, run, lens, True)
@@ -192,12 +205,13 @@ class ImuFault(HwFault):
         self.check_clicks(c, run, lens, True)
 
     def expect_mid(self, c, run, lens):
-        c.log_lacks("failed to initialize chip", lens=lens)
+        c.log_has(IMU_CHIP_ID_OK, lens, before=BOOT_DONE)
         for one in LENSES:
             c.frame_appears(one, lit_between(1000, 640 * 480), after=DON_AT, before=self.fault_at)
-        c.log_lacks("Failed to read sample", lens=lens, before=self.fault_at)
-        c.log_has("Failed to read sample", lens, after=self.fault_at, before=self.fault_at + 1)
-        # The fusion takes it as a head-down.
+        # The failed sample reads are not logged (the driver's line is debug level); the fusion
+        # takes what they leave as a head-down.
+        self.nacked(c, run, lens, imu.PERIPHERAL)
+        c.log_lacks("bow head####", lens=lens, before=self.fault_at)
         c.log_has("bow head####", lens, after=self.fault_at, before=self.fault_at + 2)
         c.log_has("dashboard:imu-trigger-off-imm", lens, after=self.fault_at, before=self.fault_at + 2)
         for one in LENSES:
@@ -211,7 +225,7 @@ class ImuFault(HwFault):
             # The slave's dashboard follows the master's gestures.
             c.boots(lens, 1)
             c.no_fatal(lens)
-            c.log_lacks("failed to initialize chip", lens=lens)
+            c.log_has(IMU_CHIP_ID_OK, lens, before=BOOT_DONE)
             if self.fault_at is None:
                 self.check_clicks(c, run, lens, True)
             return
@@ -232,8 +246,9 @@ class TouchFault(HwFault):
                 {"touch.ConfigWriteCount": 0, "touch.CommitWritten": False, "touch.MagicWritten": False,
                  "touch.EventsArmed": False, "touch.PressesDelivered": 0},
                 "touch controller state", lens)
-        c.log_has(TWIM_NAK, lens, before=BOOT_DONE)
-        # The master reboots once via the PMIC watchdog; pinned.
+        # The controller's driver logs nothing.
+        self.nacked(c, run, lens, touch.PERIPHERAL)
+        # Pinned: the lens boots once, without a watchdog reset.
         boots = run.log.boots(lens)
         c.ref_equal("boots_" + lens, len(boots), lens=lens, message="number of boots")
         reset = run.log.find("watch dog reset becase bt hci cmd send sync failed", lens, "app", loose=True)
@@ -323,7 +338,7 @@ class PmicFault(HwFault):
             return self.expect_mid(c, run, lens)
         c.boots(lens, 1)
         c.no_fatal(lens)
-        self.boot_state(c, lens, 0.0, BOOT_DONE)
+        self.boot_state(c, run, lens, 0.0, BOOT_DONE)
         c.log_lacks("PMIC device ok", lens=lens)
         c.log_lacks("enable ldsw2 for imu and mic", lens=lens)
         # component_init() returns before the panel init.
@@ -331,7 +346,9 @@ class PmicFault(HwFault):
         c.true(early is None, "the panel was written before the gesture: %s" % (early.describe() if early else ""),
                lens, (0.0, DON_AT))
         c.log_has("Could not enable charger", lens, before=BOOT_DONE)
-        c.log_has("Error: Could not read from charger device", lens, before=BOOT_DONE)
+        # The fuel gauge was not initialised, so it is never read.
+        c.log_lacks("fuel_gauge_update(): V:", lens=lens)
+        c.log_lacks("Error: Could not read from charger device", lens=lens)
         c.log_has("Could not get charger status", lens, after=BOOT_DONE, before=self.seconds)
         c.log_has("power_for_panel(): Could not set ldsw1.", lens, after=DON_AT, before=DASHBOARD_BY)
         models = self.models(c, lens)
@@ -342,10 +359,10 @@ class PmicFault(HwFault):
         if shown is not None:
             self.check_battery_icon(c, run, lens, shown)
 
-    @staticmethod
-    def boot_state(c, lens, after, before):
-        c.log_has(TWIM_NAK, lens, after=after, before=before)
-        c.log_has("power_for_imu_and_mic(): Could not set ldsw2.", lens, after=after, before=before)
+    def boot_state(self, c, run, lens, after, before):
+        self.nacked(c, run, lens, pmic.PERIPHERAL)
+        # A SYS_INIT: logged just before the boot banner.
+        c.log_has("power_for_imu_and_mic(): ldsw2 not ready.", lens, after=max(0.0, after - 0.5), before=before)
         c.log_has("Charger device not ready.", lens, after=after, before=before)
         c.log_has("watchdog: device not ready.", lens, after=after, before=before)
 
@@ -378,7 +395,7 @@ class PmicFault(HwFault):
                    "reboot at %.2f s, expected 25..32 s after the fault at %.1f s" % (reboot, self.fault_at), lens)
             c.no_fatal(lens)
             # The frame stream keeps the old frame; the counter resets.
-            self.boot_state(c, lens, reboot, reboot + BOOT_DONE)
+            self.boot_state(c, run, lens, reboot, reboot + BOOT_DONE)
             c.equal(c.value("frame_counter", lens), 0, "display FrameCounter at the end", lens)
             c.ref_close("reboot_at_" + lens, reboot, abs_tol=0.5, lens=lens)
             c.log_has("loss package new_data_pkg->package_id 1", other, after=reboot, before=self.seconds)

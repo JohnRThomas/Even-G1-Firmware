@@ -11,6 +11,8 @@ SETTLE = 2.0                    # after it first appears
 ADVERTISING = {"master": "Advertising Even G1_34_R_2970D9 successfully started",
                "slave": "Advertising Even G1_34_L_5BEB85 successfully started"}
 ROLE = {"master": "role_init(): Master!------", "slave": "role_init(): Slave!------"}
+# the firmware version differs between releases
+VERSION = re.compile(r"Ver:v\d+\.\d+\.\d+")
 
 
 class Boot(Scenario):
@@ -34,7 +36,8 @@ class Boot(Scenario):
 
         build = c.log_has(re.compile(r"\[Build Info: Ver:v\d+\.\d+\.\d+"), "master", before=1.0)
         if build:
-            c.ref_equal("build_info", normalise(build.text[build.text.index("[Build Info"):]))
+            c.ref_equal("build_info", VERSION.sub("Ver:v<version>",
+                                                  normalise(build.text[build.text.index("[Build Info"):])))
 
         for lens in ("master", "slave"):
             frames = run.frames[lens]

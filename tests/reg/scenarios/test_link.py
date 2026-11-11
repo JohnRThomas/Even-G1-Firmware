@@ -80,10 +80,10 @@ class Keepalive(Scenario):
 class Silence(Scenario):
     name = "link_silence"
     seconds = 64
-    description = "no heartbeat: Android phone (master) dropped 30 s after its last packet, reconnects bonded; iOS (slave) kept"
+    description = "no heartbeat: neither the Android phone (master) nor the iOS phone (slave) is dropped for silence"
     frames = False
     STATE_AT = 63.0
-    # After the latest possible drop and reconnect.
+    # More than 30 s after the master's bring-up.
     MTU_AGAIN_AT = 48.0
 
     def build(self, tl):
@@ -97,33 +97,15 @@ class Silence(Scenario):
             _common(c, run, lens)
             link.check_state(c, lens, "end")
             c.phone_lacks("link dropped", lens)
+            c.phone_lacks("disconnected", lens)
 
-        drop = c.phone_has("disconnected: the lens closed the link", "master", ENABLE)
-        if drop is not None:
-            c.true(drop.t < self.MTU_AGAIN_AT - 1.0, "the drop at %.2f s came too late for this timeline" % drop.t,
-                   "master")
-            c.equal(_reason(drop), "0x13", "reason the lens closed the link with "
-                    "(BT_HCI_ERR_REMOTE_USER_TERM_CONN, ble_drop_silent_phone)", "master")
-            last = run.log.packets_of("master", "tx", ENABLE, drop.t)
-            if c.true(last, "the master's phone sent nothing before the drop", "master"):
-                silence = drop.t - last[-1].t
-                # 1 s monitor loop after 30 s
-                c.true(30.0 < silence <= 33.0, "dropped %.2f s after the last packet (%s), expected 30..33 s"
-                       % (silence, last[-1]), "master")
-                c.ref_close("silence_before_drop_master", round(silence, 2), abs_tol=1.5, lens="master",
-                            message="seconds from the last packet to the drop")
-            # 0x16, or 0x22 ~2 s later if the phone's LL_TERMINATE_IND ack was missed
-            gone = c.log_has("ancs_disconnected(): from %s (reason 0x" % link.PHONE, "master",
-                             after=drop.t - 0.5, before=drop.t + link.RECONNECT_WITHIN)
-            if gone is not None:
-                c.true(_reason(gone) in ("0x16", "0x22"), "the lens reported reason %s" % _reason(gone), "master")
-                c.note("master: the lens reported the end of the link with reason %s" % _reason(gone))
-            connect = link.check_reconnected(c, "master", drop.t, bonded=True)
-            if connect is not None:
-                _session_again(c, "master", connect, self.MTU_AGAIN_AT)
-            c.equal(len(run.log.phone_lines("disconnected", "master")), 1, "drops of the master's link", "master")
+        last = run.log.packets_of("master", "tx", ENABLE, self.MTU_AGAIN_AT - 0.5)
+        if c.true(last, "the master's phone sent its bring-up", "master"):
+            c.true(self.MTU_AGAIN_AT - last[-1].t > 30.0, "the master's phone was silent for only %.1f s"
+                   % (self.MTU_AGAIN_AT - last[-1].t), "master")
+        # the link is still up and answers after the silence
+        link.check_answered(c, "master", proto.mtu_set(), b"\x4D\xC9", self.MTU_AGAIN_AT - 0.5)
 
-        c.phone_lacks("disconnected", "slave")
         last = run.log.packets_of("slave", "tx")
         if c.true(last, "the slave's phone sent its bring-up", "slave"):
             c.true(self.STATE_AT - last[-1].t > 45.0, "the slave's phone was silent for only %.1f s"

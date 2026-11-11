@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/ztest.h>
 #include <zephyr/fff.h>
+#include <app_version.h>
 
 #include "harness.h"
 #include "g1_log.h"
@@ -65,6 +67,7 @@ void ble_proto_test_reset(void);
 #pragma weak ble_handle_rx_data
 #pragma weak ble_proto_test_reset
 #pragma weak BLE_DEBUG
+#pragma weak ble_printk
 #pragma weak app_list_init
 #pragma weak load_app_white_list_from_flash
 #pragma weak setting_msgq
@@ -82,6 +85,22 @@ void ble_proto_test_reset(void);
 #pragma weak glasses_name
 #pragma weak init_boot_seconds
 #pragma weak set_wall_clock_ms
+
+/* routes like ble_proto.c's: ble_printk() when BLE_DEBUG is set, otherwise printk() */
+__weak void g1_printk(const char *fmt, ...)
+{
+	char buf[200];
+	va_list ap;
+
+	va_start(ap, fmt);
+	if (&BLE_DEBUG && BLE_DEBUG && ble_printk) {
+		vsnprintf(buf, sizeof(buf), fmt, ap);
+		ble_printk("%s", buf);
+	} else {
+		vprintk(fmt, ap);
+	}
+	va_end(ap);
+}
 
 extern struct k_msgq setting_msgq;
 extern struct k_msgq quicknote_msgq;
@@ -491,9 +510,9 @@ static void state_build(void)
 	s->spi.ss = 11;
 	s->spi.speed_mhz = 0x20;
 
-	s->master_fw_ver.major = 1;
-	s->master_fw_ver.minor = 6;
-	s->master_fw_ver.patch = 6;
+	s->master_fw_ver.major = APP_VERSION_MAJOR;
+	s->master_fw_ver.minor = APP_VERSION_MINOR;
+	s->master_fw_ver.patch = APP_PATCHLEVEL;
 	s->sync.flags |= BIT(2);
 
 	ble_context_setup(&s->ble_context);
@@ -514,14 +533,14 @@ void g1_unit_set_role(int role)
 	s->esb_pkt.flags &= ~BIT(2);
 	s->is_master = role;
 	if (role == G1_ROLE_MASTER) {
-		s->master_fw_ver.major = 1;
-		s->master_fw_ver.minor = 6;
-		s->master_fw_ver.patch = 6;
+		s->master_fw_ver.major = APP_VERSION_MAJOR;
+		s->master_fw_ver.minor = APP_VERSION_MINOR;
+		s->master_fw_ver.patch = APP_PATCHLEVEL;
 		s->sync.flags |= BIT(2);
 	} else {
-		s->fw_ver.major = 1;
-		s->fw_ver.minor = 6;
-		s->fw_ver.patch = 6;
+		s->fw_ver.major = APP_VERSION_MAJOR;
+		s->fw_ver.minor = APP_VERSION_MINOR;
+		s->fw_ver.patch = APP_PATCHLEVEL;
 		s->esb_pkt.flags |= BIT(2);
 	}
 }

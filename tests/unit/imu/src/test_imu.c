@@ -123,7 +123,11 @@ ZTEST(imu, test_thresholds_without_any_reference_at_angle_0)
 	zassert_equal(c->thr_high, -9300);
 }
 
-/* DEFECT: without a reference the top is t - 6300, so a larger angle needs less lift. */
+/*
+ * DEFECT: without a reference the top is t - 6300, so a larger angle needs less lift. Kept:
+ * -6300 - t moves the default window too and head-up no longer triggers in the hw_imu_head,
+ * events_gestures and hw_light_lux scenarios.
+ */
 ZTEST_EXPECT_FAIL(imu, test_without_a_reference_a_larger_angle_needs_more_lift);
 ZTEST(imu, test_without_a_reference_a_larger_angle_needs_more_lift)
 {

@@ -29,7 +29,9 @@ static struct {
 
 #define PT_COMM_DEV()                                                               \
 	(pt_comm.type == PT_COMM_NFC ? pt_comm.nfc : (void *)pt_comm.uart)
-static uint8_t pt_resp_buf[50];         /* response buffer */
+/* the largest reply (0x1b, 249 bytes) with the lpuart frame header and checksum */
+#define PT_RESP_BUF_SIZE 256
+static uint8_t pt_resp_buf[PT_RESP_BUF_SIZE]; /* response buffer */
 
 static uint8_t pt_req_buf[256];        /* request buffer */
 
@@ -125,6 +127,8 @@ int process_pt_data(void *arg)
 	if (resp[9] == 0x80) {
 		k_msleep(1000);
 		resp[9] = 0;
+		resp_len--;
+		pt_resp_checksum(&resp, (uint8_t *)&resp_len);
 		pt_comm_busy_set();
 		comm_write(pt_comm.type, pt_comm.nfc, resp, (uint8_t)resp_len);
 		pt_comm_busy_clear();

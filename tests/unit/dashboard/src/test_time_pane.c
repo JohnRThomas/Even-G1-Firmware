@@ -245,8 +245,6 @@ ZTEST(dashboard, test_0x06_pane_mode_pane_id_5_and_above_is_stored_as_empty)
 	zassert_equal(dts()->area, 9);
 }
 
-/* Defect: mode 03 is stored unchecked and acknowledged with 00. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_pane_mode_invalid_mode_id_is_rejected);
 ZTEST(dashboard, test_0x06_pane_mode_invalid_mode_id_is_rejected)
 {
 	size_t n = load("0x06_pane_mode");

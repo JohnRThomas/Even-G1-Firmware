@@ -116,8 +116,7 @@ ZTEST(gui, test_utf8_to_unicode_1023_code_points_fit)
 	zassert_equal(u[1022], 'y', NULL);
 }
 
-/* Defect: a 3-byte lead is taken without checking its continuation bytes. */
-ZTEST_EXPECT_FAIL(gui, test_utf8_to_unicode_truncated_sequence_keeps_following_ascii);
+/* a lead byte without its continuation bytes is skipped, the bytes after it are decoded */
 ZTEST(gui, test_utf8_to_unicode_truncated_sequence_keeps_following_ascii)
 {
 	uint16_t n = 0;
@@ -147,8 +146,7 @@ ZTEST(gui, test_expand_1bpp_writes_four_bytes_per_source_byte)
 	}
 }
 
-/* Defect (latent): bit 7 goes to the low nibble, but the left pixel is the high one. */
-ZTEST_EXPECT_FAIL(gui, test_expand_1bpp_msb_is_left_pixel_in_high_nibble);
+/* bit 7 is the left pixel, which is the high nibble */
 ZTEST(gui, test_expand_1bpp_msb_is_left_pixel_in_high_nibble)
 {
 	static const uint8_t src[] = {0x80, 0x01, 0xa5};
@@ -166,11 +164,9 @@ ZTEST(gui, test_find_chinese_bitmap_ascii_has_no_glyph)
 	zassert_is_null(find_chinese_bitmap_by_unicode('A', 12, 36), NULL);
 }
 
-/* Defect, skipped (corrupts memory): 12 x 36 expands 1728 bytes into the 432-byte buffer. */
+/* 12 x 36: 108 bytes of 1 bpp expand into the 432-byte glyph buffer */
 ZTEST(gui, test_find_chinese_bitmap_expands_glyph_within_buffer)
 {
-	ztest_test_skip();
-
 	zassert_not_null(find_chinese_bitmap_by_unicode(CJK_ZHONG, 12, 36), NULL);
 }
 

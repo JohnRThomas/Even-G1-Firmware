@@ -1,5 +1,6 @@
 #include <string.h>
 #include <zephyr/ztest.h>
+#include <app_version.h>
 
 #include "harness.h"
 #include "fakes_display.h"
@@ -113,9 +114,9 @@ ZTEST(harness, test_reset_2_state_is_rebuilt_like_init_context)
 	zassert_equal(gs->module_mask, 0x0dfb);
 	zassert_mem_equal(gs->master_mac, ff, 6);
 	zassert_mem_equal(gs->slave_mac, ff, 6);
-	zassert_equal(gs->master_fw_ver.major, 1);
-	zassert_equal(gs->master_fw_ver.minor, 6);
-	zassert_equal(gs->master_fw_ver.patch, 6);
+	zassert_equal(gs->master_fw_ver.major, APP_VERSION_MAJOR);
+	zassert_equal(gs->master_fw_ver.minor, APP_VERSION_MINOR);
+	zassert_equal(gs->master_fw_ver.patch, APP_PATCHLEVEL);
 	zassert_equal(k_sem_count_get(&gs->ble_context.tx_sem), 0);
 	zassert_equal(gs->ble_context.large_buf_0, (uint8_t *)&gs->ble_context + 0x394);
 	expect_no_frame();
@@ -132,7 +133,7 @@ ZTEST(harness, test_set_role_slave_like_role_init)
 
 	g1_unit_set_role(G1_ROLE_SLAVE);
 	zassert_equal(gs->is_master, 2);
-	zassert_equal(gs->fw_ver.minor, 6);
+	zassert_equal(gs->fw_ver.minor, APP_VERSION_MINOR);
 	zassert_equal(gs->master_fw_ver.minor, 0);
 	zassert_true(gs->esb_pkt.flags & BIT(2));
 	zassert_false(gs->sync.flags & BIT(2));

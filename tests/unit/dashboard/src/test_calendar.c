@@ -182,8 +182,7 @@ ZTEST(dashboard, test_0x06_calendar_ninth_event_keeps_the_stored_schedule)
 	zassert_equal(dts()->sched_num, 1);
 }
 
-/* Defect: an oversized list gets no reply, though the app retries unanswered packets. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_calendar_ninth_event_gets_an_error_reply);
+/* the app retries unanswered packets */
 ZTEST(dashboard, test_0x06_calendar_ninth_event_gets_an_error_reply)
 {
 	uint8_t *p = put_list_header(body, 9);
@@ -326,8 +325,6 @@ ZTEST(dashboard, test_0x06_calendar_chunked_strings_one_below_the_field_sizes_ar
 	assert_event(1, "Next", "9", "");
 }
 
-/* Defect: the chunked path copies up to the full field size, leaving no NUL. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_calendar_chunked_strings_of_the_field_sizes_are_cut_and_terminated);
 ZTEST(dashboard, test_0x06_calendar_chunked_strings_of_the_field_sizes_are_cut_and_terminated)
 {
 	uint8_t *p = put_list_header(body, 2);

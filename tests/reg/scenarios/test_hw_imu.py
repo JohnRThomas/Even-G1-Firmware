@@ -218,8 +218,11 @@ class ImuWear(Scenario):
         c.packet(MASTER, "rx", b"\xF5\x02", self.UP_AT, self.UP_AT + 2.5)
         dashboard_opens(c, run, self.UP_AT)
 
-        c.log_lacks("Failed to read sample", lens=MASTER, before=self.FAULT_AT)
-        c.log_has("Failed to read sample", MASTER, after=self.FAULT_AT, before=self.FAULT_AT + 1.0)
+        # The failed sample reads are not logged (Zephyr's driver line is debug level): the TWIM
+        # model NACKs them, and the fusion takes what they leave as a head-down.
+        c.true(run.log.model_lines("Device at address 0x6B has FaultNak set", MASTER, "twim2"),
+               "the twim2 model NACKed no IMU transfer", MASTER)
+        c.log_lacks(BOW_HEAD, lens=MASTER, after=self.UP_AT, before=self.FAULT_AT)
         c.log_has(BOW_HEAD, MASTER, after=self.FAULT_AT, before=self.FAULT_AT + 2.0)
         c.packet(MASTER, "rx", b"\xF5\x03", self.FAULT_AT, self.FAULT_AT + 2.5)
         dashboard_closes(c, run, self.FAULT_AT, end)

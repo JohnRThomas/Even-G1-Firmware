@@ -301,14 +301,7 @@ ZTEST(nfc_wlc, test_no_field_without_an_earlier_field_changes_nothing)
 	zassert_equal(w.state, 10);
 }
 
-/* DEFECT: tick counts are compared with ms constants; waits are 32.768x too short. */
-#if CONFIG_SYS_CLOCK_TICKS_PER_SEC != 1000
-ZTEST_EXPECT_FAIL(nfc_wlc, test_tick_elapsed_counts_milliseconds);
-ZTEST_EXPECT_FAIL(nfc_wlc, test_listener_settles_150ms_after_writing_its_records);
-ZTEST_EXPECT_FAIL(nfc_wlc, test_listener_waits_the_wlc_interval_before_polling_again);
-ZTEST_EXPECT_FAIL(nfc_wlc, test_field_loss_is_reported_after_3s_without_field);
-#endif
-
+/* the waits are in milliseconds at any tick rate (the suite runs at 32768 Hz) */
 ZTEST(nfc_wlc, test_tick_elapsed_counts_milliseconds)
 {
 	nfc_tick_reset();
@@ -434,8 +427,7 @@ ZTEST(nfc_wlc, test_8_byte_cc_puts_the_ndef_tlv_at_offset_8)
 	zassert_equal(CCFileStruct.State, TT5_INITIALIZED);
 }
 
-/* DEFECT: a proprietary TLV is skipped by L only, without its T and L bytes. */
-ZTEST_EXPECT_FAIL(nfc_wlc, test_proprietary_tlv_is_skipped_to_the_ndef_tlv);
+/* T, L and V of the proprietary TLV are skipped */
 ZTEST(nfc_wlc, test_proprietary_tlv_is_skipped_to_the_ndef_tlv)
 {
 	put(0, (const uint8_t *)"\xe1\x40\x40\x01\xfd\x02\x55\x55\x03\x00", 10);
@@ -494,8 +486,7 @@ ZTEST(nfc_wlc, test_ndef_of_255_bytes_or_more_has_a_3_byte_tlv_length)
 	zassert_equal(mem()[8 + 255], 0xfe);
 }
 
-/* DEFECT: the chip takes 256 bytes per write; the failure returns NDEF_OK. */
-ZTEST_EXPECT_FAIL(nfc_wlc, test_ndef_longer_than_256_bytes_is_written);
+/* the chip takes at most 256 bytes per write */
 ZTEST(nfc_wlc, test_ndef_longer_than_256_bytes_is_written)
 {
 	static uint8_t msg[300];
@@ -512,8 +503,6 @@ ZTEST(nfc_wlc, test_ndef_longer_than_256_bytes_is_written)
 	zassert_equal(mem()[8 + 300], 0xfe);
 }
 
-/* DEFECT: NDEF_ERROR_MEMORY_TAG is returned as NDEF_OK. */
-ZTEST_EXPECT_FAIL(nfc_wlc, test_ndef_larger_than_the_tag_is_reported_as_an_error);
 ZTEST(nfc_wlc, test_ndef_larger_than_the_tag_is_reported_as_an_error)
 {
 	static uint8_t msg[600];
@@ -560,8 +549,6 @@ ZTEST(nfc_wlc, test_wlc_message_without_status_is_the_capability_record_alone)
 	expect_mem(0, exp, sizeof(exp));
 }
 
-/* DEFECT: WLCFOD is decoded from the encode buffer and comes out as WLCCAP. */
-ZTEST_EXPECT_FAIL(nfc_wlc, test_wlc_foreign_object_record_is_wlcfod_with_its_two_bytes);
 ZTEST(nfc_wlc, test_wlc_foreign_object_record_is_wlcfod_with_its_two_bytes)
 {
 	static const uint8_t stai[9] = {0};
@@ -577,8 +564,7 @@ ZTEST(nfc_wlc, test_wlc_foreign_object_record_is_wlcfod_with_its_two_bytes)
 	expect_mem(0, exp, sizeof(exp));
 }
 
-/* DEFECT: 39 bytes are encoded into a 32-byte buffer. */
-ZTEST_EXPECT_FAIL(nfc_wlc, test_wlc_message_with_all_three_records_is_written_whole);
+/* 15 + 13 + 11 bytes */
 ZTEST(nfc_wlc, test_wlc_message_with_all_three_records_is_written_whole)
 {
 	static const uint8_t stai[9] = {1, 0x05, 0x32, 0, 0x01, 0, 0, 0, 0};

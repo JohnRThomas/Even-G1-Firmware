@@ -1,43 +1,43 @@
 {
  "firmware": {
-  "file": "even_g1_1.66.zip",
-  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+  "file": "dfu_application_1.6.7.zip",
+  "sha256": "6f1160cba13c1e040eebd6ecd689b099f3fd2b28bad099d9d5b0b6793740d129"
  },
  "images": {
   "dual_calendar_loading": {
    "file": "dual_calendar_loading.png",
-   "frame": "frame #5923 at 21.674 s (2302 lit pixels)"
+   "frame": "frame #4774 at 21.711 s (2302 lit pixels)"
   },
   "five_events_page1": {
    "file": "five_events_page1.png",
-   "frame": "frame #12439 at 25.608 s (4010 lit pixels)"
+   "frame": "frame #12827 at 26.685 s (4010 lit pixels)"
   },
   "five_events_page1_again": {
    "file": "five_events_page1_again.png",
-   "frame": "frame #22227 at 31.974 s (4010 lit pixels)"
+   "frame": "frame #20954 at 31.974 s (3937 lit pixels)"
   },
   "five_events_page2": {
    "file": "five_events_page2.png",
-   "frame": "frame #16236 at 27.972 s (3834 lit pixels)"
+   "frame": "frame #14963 at 27.984 s (3834 lit pixels)"
   },
   "five_events_page3": {
    "file": "five_events_page3.png",
-   "frame": "frame #18908 at 29.964 s (3233 lit pixels)"
+   "frame": "frame #18197 at 30.365 s (3233 lit pixels)"
   },
   "full_calendar": {
    "file": "full_calendar.png",
-   "frame": "frame #24888 at 33.624 s (3064 lit pixels)"
+   "frame": "frame #23553 at 33.616 s (3064 lit pixels)"
   },
   "no_events": {
    "file": "no_events.png",
-   "frame": "frame #29113 at 36.592 s (2728 lit pixels)"
+   "frame": "frame #29209 at 37.711 s (2728 lit pixels)"
   },
   "one_event": {
    "file": "one_event.png",
-   "frame": "frame #8802 at 23.601 s (3331 lit pixels)"
+   "frame": "frame #9168 at 24.709 s (3331 lit pixels)"
   }
  },
- "recorded": "2026-11-09T07:03:39",
+ "recorded": "2026-11-10T23:08:23",
  "scenario": "dashboard_calendar",
  "values": {
   "lock_reply_master": "50 06 00 00 01 02",

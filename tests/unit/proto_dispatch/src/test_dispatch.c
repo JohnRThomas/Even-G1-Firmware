@@ -122,7 +122,7 @@ ZTEST(proto_dispatch, test_report_0xf5_is_sent_as_a_21_byte_event)
 	expect_no_frame();
 }
 
-/* Byte 0 is covered by the EXPECT_FAIL test below. */
+/* Byte 0 is checked by test_unknown_report_ids_echo_the_command_in_the_error_reply. */
 ZTEST(proto_dispatch, test_report_range_ends_at_0xf6)
 {
 	uint8_t want[20] = {0xf6, 0xca, 'e', 'r', 'r', 'o', 'r', ' ', 'p', 'o', 's', 't',
@@ -139,8 +139,6 @@ ZTEST(proto_dispatch, test_report_range_ends_at_0xf6)
 	g1_frames_clear();
 }
 
-/* DEFECT: ble_process_report_response() never sets resp[0], so these start with 00. */
-ZTEST_EXPECT_FAIL(proto_dispatch, test_unknown_report_ids_echo_the_command_in_the_error_reply);
 ZTEST(proto_dispatch, test_unknown_report_ids_echo_the_command_in_the_error_reply)
 {
 	static const uint8_t ids[] = {0xf2, 0xf3, 0xf6};
@@ -225,15 +223,10 @@ ZTEST(proto_dispatch, test_replies_are_20_byte_frames_padded_with_zeros)
 	expect_no_frame();
 }
 
-/*
- * DEFECT (skipped, crashes): length 0 dispatches the stale data[0] with hdr.len 0, and PUT
- * memcpy()s (size_t)-1 bytes.
- */
+/* The stale byte 0 of the rx buffer is not dispatched. */
 ZTEST(proto_dispatch, test_zero_length_packet_is_ignored)
 {
 	uint8_t none[1] = {0};
-
-	ztest_test_skip();
 
 	g1_send_vector("0x01_brightness");
 	g1_frames_clear();
@@ -241,11 +234,9 @@ ZTEST(proto_dispatch, test_zero_length_packet_is_ignored)
 	expect_no_frame();
 }
 
-/* DEFECT (skipped): switch_to_dfu_cb is never set and is called unchecked. */
+/* No DFU callback is registered. */
 ZTEST(proto_dispatch, test_0x4a_dfu_bit_without_a_dfu_callback_is_safe)
 {
-	ztest_test_skip();
-
 	g1_send_hex("4a 01");
 	expect_frame_padded("4a c9", 20);
 }

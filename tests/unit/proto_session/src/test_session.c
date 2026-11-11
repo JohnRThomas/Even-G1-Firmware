@@ -114,8 +114,7 @@ ZTEST(proto_session, test_0x2c_other_sub_leaves_the_phone_type_unchanged)
 	zassert_equal(g1_frame_count(), 2);
 }
 
-/* Defect: data[1] is read without a length check, so a lone 2C takes a stale byte. */
-ZTEST_EXPECT_FAIL(proto_session, test_0x2c_without_sub_byte_leaves_the_phone_type_unchanged);
+/* A lone 2C has no sub byte; byte 1 of the rx buffer is stale. */
 ZTEST(proto_session, test_0x2c_without_sub_byte_leaves_the_phone_type_unchanged)
 {
 	g1_send_hex("3f 02"); /* leaves 02 at byte 1 of the rx buffer */
@@ -172,8 +171,7 @@ ZTEST(proto_session, test_0x2c_slave_reply_has_no_master_version_and_its_own_ver
 	expect_no_frame();
 }
 
-/* Defect: the second battery reads 100 whenever the own battery is above 96. */
-ZTEST_EXPECT_FAIL(proto_session, test_0x2c_other_battery_is_not_replaced_by_a_full_own_battery);
+/* The other battery is scaled from its own level, not from the own battery. */
 ZTEST(proto_session, test_0x2c_other_battery_is_not_replaced_by_a_full_own_battery)
 {
 	size_t len;
@@ -287,12 +285,10 @@ ZTEST(proto_session, test_0x3d_length_mismatch_is_dropped)
 	zassert_equal(CURRENT_LANGUAGE.magic, 0);
 }
 
-/* Defect, skipped (stack overflow): data_len bytes are copied into a 21-byte reply. */
+/* The reply echoes the request in 21 bytes; a longer request is dropped. */
 ZTEST(proto_session, test_0x3d_long_packet_does_not_overflow_the_reply)
 {
 	uint8_t pkt[30] = {0x3d, 30, 0x00, 0x1a, 0x01, 0x02};
-
-	ztest_test_skip();
 
 	g1_send(pkt, sizeof(pkt));
 	zassert_true(g1_frame_count() <= 1);

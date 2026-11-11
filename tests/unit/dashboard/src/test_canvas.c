@@ -215,8 +215,6 @@ ZTEST(dashboard, test_0x06_canvas_full_sized_background_in_dual_mode_is_dropped)
 	zassert_not_equal(dts()->citywalk_state, 2, "5032-byte background kept in dual mode");
 }
 
-/* Defect: the canvas case always answers 00. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_canvas_dropped_background_is_reported_with_status_1);
 ZTEST(dashboard, test_0x06_canvas_dropped_background_is_reported_with_status_1)
 {
 	size_t len;
@@ -250,8 +248,6 @@ ZTEST(dashboard, test_0x06_canvas_chunk_count_mismatch_drops_the_background)
 	zassert_equal(citywalk_canvas_valid, 0);
 }
 
-/* Defect: a packet order error returns before the reply. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_canvas_chunk_count_mismatch_gets_an_error_reply);
 ZTEST(dashboard, test_0x06_canvas_chunk_count_mismatch_gets_an_error_reply)
 {
 	size_t len;
@@ -328,8 +324,6 @@ ZTEST(dashboard, test_0x06_canvas_icon_limits_in_full_mode)
 	g1_frames_clear();
 }
 
-/* Defect: data_len - 0x10 bytes are copied, however many. */
-ZTEST_EXPECT_FAIL(dashboard, test_0x06_canvas_icon_one_byte_too_many_writes_nothing_behind_it);
 ZTEST(dashboard, test_0x06_canvas_icon_one_byte_too_many_writes_nothing_behind_it)
 {
 	select_map_pane(0x01);

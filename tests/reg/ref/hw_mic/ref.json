@@ -20,7 +20,6 @@
   "reply_0E01_master_26": "0E C9 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
   "reply_0E01_slave_31": "0E C9 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
   "seq_first_stream_starts_at": 0,
-  "seq_step_on_reenable": 1,
   "slave_seq_starts_at": 0,
   "slave_streams_after_0E00": true
  }

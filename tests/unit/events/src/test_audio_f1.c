@@ -143,8 +143,6 @@ ZTEST(events, test_f1_cc_packet_through_the_dispatcher_sends_the_queued_audio)
 	expect_no_frame();
 }
 
-/* DEFECT: 0x0E does not reset dmic_seq, so the sequence continues. */
-ZTEST_EXPECT_FAIL(events, test_audio_sequence_restarts_at_0_when_the_mic_is_switched_on_again);
 ZTEST(events, test_audio_sequence_restarts_at_0_when_the_mic_is_switched_on_again)
 {
 	queue_audio(3, 0x20);

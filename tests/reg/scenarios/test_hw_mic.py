@@ -1,5 +1,5 @@
-"""Mic on/off with 0E: the lens that gets 0E 01 streams LC3 as F1. 0E 00/01 does not reset the
-sequence byte, and 0E 00 stops the master only.
+"""Mic on/off with 0E: the lens that gets 0E 01 streams LC3 as F1. Each 0E 01 restarts the
+sequence byte at 0, and 0E 00 stops the master only.
 """
 from collections import Counter
 
@@ -91,12 +91,11 @@ class HwMic(Scenario):
             rate = len(flowing) / (MIC_OFF_1 - SILENCE_AT - 0.5)
             c.true(RATE[0] <= rate <= RATE[1], "%.1f F1 packets/s while the PDM is silent" % rate, "master")
         if first and second:
-            step = (second[0].data[1] - first[-1].data[1]) % 256
             c.note("sequence byte: first stream %d..%d, second stream from %d"
                    % (first[0].data[1], first[-1].data[1], second[0].data[1]))
             c.ref_equal("seq_first_stream_starts_at", first[0].data[1], lens="master")
-            c.ref_equal("seq_step_on_reenable", step, lens="master",
-                        message="sequence step from the last packet of a stream to the first of the next")
+            c.equal(second[0].data[1], 0, "sequence byte of the first packet after the second 0E 01",
+                    "master")
 
         slave = audio(run, "slave", SLAVE_ON, None)
         if s_on is not None:

@@ -370,12 +370,12 @@ uint32_t nfc_get_field_mv(void)
 
 uint32_t nfc_tick_elapsed(void)
 {
-	return (uint32_t)k_uptime_ticks() - nfc_tick_start;
+	return k_uptime_get_32() - nfc_tick_start;
 }
 
 void nfc_tick_reset(void)
 {
-	nfc_tick_start = k_uptime_ticks();
+	nfc_tick_start = k_uptime_get_32();
 }
 
 /* ------------------------------------------------------------------ */
@@ -471,9 +471,10 @@ int NfcType5_NDEFDetection(void)
 		/* If Proprietary NDEF jump to end of proprietary message */
 		else if (tlv_detect.Type == NFCT5_PROPRIETARY_TLV) {
 			if (tlv_detect.Length == NFCT5_3_BYTES_L_TLV) {
-				CCFileStruct.NDEF_offset += tlv_detect.Length16;
+				CCFileStruct.NDEF_offset += sizeof(TT5_TLV_t) +
+							    sys_be16_to_cpu(tlv_detect.Length16);
 			} else {
-				CCFileStruct.NDEF_offset += tlv_detect.Length;
+				CCFileStruct.NDEF_offset += 2 * sizeof(uint8_t) + tlv_detect.Length;
 			}
 			continue;
 		}
@@ -622,8 +623,9 @@ int nfc_write_ndef(const uint8_t *pData, uint32_t Length)
 {
 	int status;
 
-	if (NfcType5_WriteNDEF(Length, pData) != NDEF_ERROR) {
-		return NDEF_OK;
+	status = NfcType5_WriteNDEF(Length, pData);
+	if (status != NDEF_ERROR) {
+		return status;
 	}
 
 	/* not formatted: write a fresh CC file (E1 40 40 01) and retry */
@@ -632,9 +634,11 @@ int nfc_write_ndef(const uint8_t *pData, uint32_t Length)
 	CCFileStruct.MemorySize = 0x40;
 	CCFileStruct.TT5Tag = 0x01;
 	status = NfcType5_TT5Init();
-	NfcType5_WriteNDEF(Length, pData);
+	if (status != NDEF_OK) {
+		return status;
+	}
 
-	return status;
+	return NfcType5_WriteNDEF(Length, pData);
 }
 
 /* ------------------------------------------------------------------ */
@@ -724,6 +728,10 @@ static ReturnCode ndefMessageInit(ndefMessage *message)
 	return ERR_NONE;
 }
 
+#define WLC_FOD_RECORD_SIZE	11
+/* WLCCAP (15 bytes), WLCSTAI (up to 19 bytes) and WLCFOD records */
+#define WLC_NDEF_MESSAGE_SIZE	(15 + 19 + WLC_FOD_RECORD_SIZE)
+
 int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, const uint8_t *fod_info)
 {
 	ndefBuffer bufPayload;
@@ -732,7 +740,8 @@ int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, co
 	ndefRecord recordCap;
 	ndefRecord recordFod;
 	ndefRecord recordStai;
-	uint8_t buf[32];
+	uint8_t buf[WLC_FOD_RECORD_SIZE];
+	uint8_t msg[WLC_NDEF_MESSAGE_SIZE];
 	ndefType typeCap;
 	ndefType typeStai;
 	ndefRecord records[4];
@@ -801,8 +810,8 @@ int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, co
 			err |= ndefMessageAppend(&message, &records[i]);
 		}
 
-		bufPayload.buffer = buf;
-		bufPayload.length = sizeof(buf);
+		bufPayload.buffer = msg;
+		bufPayload.length = sizeof(msg);
 		err |= ndefMessageEncode(&message, &bufPayload);
 	}
 
@@ -1550,7 +1559,7 @@ void nfc_charge_update(struct nfc_charge *chg, struct wlc_listener *wlc)
 		nfc_low_field = 0;
 		break;
 	case 2:
-		if ((int64_t)(k_uptime_ticks() - nfc_charge_tick) <= 3000) {
+		if (k_uptime_get_32() - nfc_charge_tick <= 3000) {
 			return;
 		}
 		if (wlc->state == 10) {
@@ -1560,7 +1569,7 @@ void nfc_charge_update(struct nfc_charge *chg, struct wlc_listener *wlc)
 			wlc->fod_req = 1;
 		}
 		wlc->field_lost = 1;
-		nfc_charge_tick = k_uptime_ticks();
+		nfc_charge_tick = k_uptime_get_32();
 		return;
 	case 4:
 		if (wlc->state == 10) {
@@ -1577,7 +1586,7 @@ void nfc_charge_update(struct nfc_charge *chg, struct wlc_listener *wlc)
 		break;
 	}
 
-	nfc_charge_tick = k_uptime_ticks();
+	nfc_charge_tick = k_uptime_get_32();
 }
 
 void nfc_field_voltage_update(void)

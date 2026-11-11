@@ -28,11 +28,8 @@ static void lens_in_use(void)
 	gs->message_stay_time = 30;
 	save_usr_settings(gs, 0);
 
-	gs->bp.id = 0x11223344;
-	gs->bp.wear_sum_time = 7200;
-	gs->bp.version = 7;
-	gs->bp.valid = 1;
-	update_burial_point_to_flash(gs);
+	/* usage statistics an earlier firmware left behind */
+	fill_flash(FLASH_BURIAL_POINT, BURIAL_POINT_LEN, 0x00);
 
 	for (int i = 0; i < 4; i++) {
 		fill_flash(FLASH_QUICKNOTES + i * QUICKNOTE_LEN, QUICKNOTE_LEN, 0x00);
@@ -172,15 +169,11 @@ ZTEST(persistence, test_after_user_data_reset_and_reboot_the_records_load_as_new
 	reset_user_data(1);
 
 	g1_unit_reboot();
-	z_impl_sys_rand32_get_fake.return_val = 0x2468ace0;
 	load_usr_setting(g1_state());
-	load_burial_point(g1_state());
 
 	zassert_equal(g1_state()->panel.panel_brightness_level, 0x15);
 	zassert_equal(g1_state()->message_stay_time, 15);
 	zassert_equal(g1_state()->bonded, 0);
-	zassert_equal(g1_state()->bp.id, 0x2468ace0);
-	zassert_equal(g1_state()->bp.wear_sum_time, 0);
 	zassert_equal(get_current_language(), 2);
 	zassert_equal(get_dashboard_startup_mode(), 0);
 }

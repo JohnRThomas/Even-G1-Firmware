@@ -82,8 +82,6 @@ ZTEST(gui, test_resource_font3_ascii_glyph)
 	zassert_not_null(d, NULL);
 }
 
-/* Defect: a missing glyph returns 0 with data NULL; callers then copy from NULL. */
-ZTEST_EXPECT_FAIL(gui, test_resource_font3_missing_glyph_returns_error);
 ZTEST(gui, test_resource_font3_missing_glyph_returns_error)
 {
 	int w = 0, h = 0;

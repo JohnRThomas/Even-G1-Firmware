@@ -1495,18 +1495,20 @@ int process_pt_protocol(int type, const uint8_t *req, uint32_t req_len, uint8_t 
 
 	for (i = 0; i < ARRAY_SIZE(pt_cmd_table); i++) {
 		if (pt_cmd_table[i].cmd == req[0] && pt_cmd_table[i].handler != NULL) {
-			pt_cmd_table[i].handler(req, req_len, resp, resp_len, arg);
+			ret = pt_cmd_table[i].handler(req, req_len, resp, resp_len, arg);
 			break;
 		}
 	}
-	if (i == ARRAY_SIZE(pt_cmd_table)) {
+	/* unknown command: status 2; refused by its handler: status 1 */
+	if (i == ARRAY_SIZE(pt_cmd_table) || ret != 0) {
 		p = *resp;
 		p[0] = req[0];
 		p[1] = 1;
 		p[2] = 3;
 		p[3] = 1;
-		p[4] = 2;
+		p[4] = ret != 0 ? 1 : 2;
 		*resp_len = 5;
+		ret = 0;
 	}
 
 	if (type == PT_COMM_NFC) {

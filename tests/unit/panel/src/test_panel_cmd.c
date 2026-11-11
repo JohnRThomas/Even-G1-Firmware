@@ -215,10 +215,6 @@ ZTEST(panel_cmd, test_full_frame_draw_splits_at_192_rows)
 	zassert_equal(g1_fake_spim.too_long, 0);
 }
 
-/*
- * Defect: spi_wr_buffer() ignores its buffer argument, so rows 0..7 are resent instead of 192..199.
- */
-ZTEST_EXPECT_FAIL(panel_cmd, test_full_frame_draw_sends_rows_192_to_199_last);
 ZTEST(panel_cmd, test_full_frame_draw_sends_rows_192_to_199_last)
 {
 	struct jbd_panel_context *c = panel_ctx();

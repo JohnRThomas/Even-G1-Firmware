@@ -270,8 +270,7 @@ ZTEST(production_test, test_pt_version_request_over_uart_reply_is_framed)
 	zassert_equal(g1_pt_mailbox_tx.count, 0, NULL);
 }
 
-/* DEFECT: a refusing handler leaves the reply empty: a lone 00 checksum is sent. */
-ZTEST_EXPECT_FAIL(production_test, test_pt_refused_command_reply_names_the_command);
+/* 0x32 is refused outside test mode */
 ZTEST(production_test, test_pt_refused_command_reply_names_the_command)
 {
 	static const uint8_t req[] = {0x32, 0x01, 0x01, 0x01, 0x01};
@@ -287,12 +286,10 @@ ZTEST(production_test, test_pt_refused_command_reply_names_the_command)
 	zassert_not_equal(g1_pt_mailbox_tx.data[0][4], 0, NULL);
 }
 
-/* DEFECT (skipped, corrupts memory): 0x1e builds an 0x52-byte reply in the 50-byte pt_resp_buf. */
+/* an 0x52-byte reply and its checksum */
 ZTEST(production_test, test_pt_flash_info_reply_fits_response_buffer)
 {
 	static const uint8_t req[] = {0x1e, 0x01, 0x01, 0x00};
-
-	ztest_test_skip();
 
 	setNFCDevice((void *)&nfc_dev);
 	mailbox_put(req, sizeof(req));
@@ -420,8 +417,7 @@ ZTEST(production_test, test_pt_case_battery_flagged_reply_is_sent_again_after_1s
 	zassert_true(g1_clock_uptime_ms() - start >= 10001 + 1000, NULL);
 }
 
-/* DEFECT: byte 9 is cleared after the checksum, so the resent sum is wrong. */
-ZTEST_EXPECT_FAIL(production_test, test_pt_case_battery_repeated_reply_has_valid_checksum);
+/* the resent reply's checksum covers the cleared byte 9 */
 ZTEST(production_test, test_pt_case_battery_repeated_reply_has_valid_checksum)
 {
 	four_high_field_polls();

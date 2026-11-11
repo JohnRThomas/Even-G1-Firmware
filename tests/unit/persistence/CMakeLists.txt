@@ -10,7 +10,6 @@ target_sources(app PRIVATE
   src/persistence.c
   src/test_sys_settings.c
   src/test_usr_settings.c
-  src/test_burial_record.c
   src/test_factory_reset.c
   src/test_setting_store.c
   src/test_quicknote_store.c

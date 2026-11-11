@@ -75,3 +75,24 @@ ZTEST(proto_session, test_0x36_reports_the_unread_notification_count)
 	expect_frame_padded("36 c9 02", 20);
 	expect_no_frame();
 }
+
+/*
+ * Usage statistics are not collected; the reply keeps the 286-byte record the app reads
+ * (3E C9, then version 7 at 0x14 and valid at 0x16 of the record), every counter zero.
+ */
+ZTEST(proto_session, test_0x3e_replies_an_empty_usage_record)
+{
+	uint8_t want[286] = {0x3e, 0xc9};
+	uint8_t got[300];
+	int n;
+
+	want[2 + 0x14] = 7;
+	want[2 + 0x16] = 1;
+
+	g1_send_vector("0x3e_burial_point");
+
+	n = g1_frame_pop(got, sizeof(got));
+	zassert_equal(n, sizeof(want), "reply of %d bytes", n);
+	zassert_mem_equal(got, want, sizeof(want));
+	expect_no_frame();
+}

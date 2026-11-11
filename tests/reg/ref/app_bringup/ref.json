@@ -1,14 +1,14 @@
 {
  "firmware": {
-  "file": "even_g1_1.66.zip",
-  "sha256": "748836f2d9d092b0783cbb7672fdccec4f730051cad27f095bbb156ac3e5d316"
+  "file": "dfu_application_1.6.7.zip",
+  "sha256": "6f1160cba13c1e040eebd6ecd689b099f3fd2b28bad099d9d5b0b6793740d129"
  },
  "images": {},
- "recorded": "2026-11-08T19:17:15",
+ "recorded": "2026-11-10T23:07:42",
  "scenario": "app_bringup",
  "values": {
   "device_info_battery_master": "2C 66 64 64 F9 80 19 .. .. .. .. .. .. .. .. .. .. .. .. 00",
-  "device_info_battery_slave": "2C 66 64 64 F9 80 19 .. .. .. .. .. .. .. .. .. .. .. .. 00",
+  "device_info_battery_slave": "2C 66 64 00 F9 80 19 .. .. .. .. .. .. .. .. .. .. .. .. 00",
   "events_master": [
    "paired",
    "worn",

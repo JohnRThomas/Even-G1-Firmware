@@ -35,7 +35,7 @@ python3 tests/unit/tools/audit_commands.py        # command ids in the app logs 
 | Area | Suites |
 |---|---|
 | Phone protocol | `proto_dispatch`, `proto_session`, `dashboard`, `notifications`, `features`, `events`, `pkcs7`, `json`, `link` |
-| Storage and utilities | `persistence`, `storage_drivers`, `burial`, `util` |
+| Storage and utilities | `persistence`, `storage_drivers`, `util` |
 | Screens and threads | `screen_state`, `display_threads`, `gui` (golden images), `canvas_position`, `audio` |
 | Drivers and sensors | `panel`, `touch`, `imu`, `ahrs`, `light`, `nfc`, `power`, `buttons_gpio`, `ipc_watchdog`, `production_test` |
 | The harness itself | `harness` |

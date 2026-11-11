@@ -174,8 +174,6 @@ ZTEST(events, test_debug_logging_set_23_6c_00_enables_the_channel)
 	expect_no_frame();
 }
 
-/* DEFECT: "#l" disables only when atoi() of the arg is 1 (ASCII '1'), so C1 enables. */
-ZTEST_EXPECT_FAIL(events, test_debug_logging_set_23_6c_c1_disables_the_channel);
 ZTEST(events, test_debug_logging_set_23_6c_c1_disables_the_channel)
 {
 	BLE_DEBUG = 1;
