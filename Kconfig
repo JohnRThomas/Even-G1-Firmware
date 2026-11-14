@@ -14,4 +14,20 @@ config PAIR_SERIAL
 	  whose serial starts with one of S20, S21, S22, S28, S29, P10, P11 and is the
 	  same on both lenses. Empty: the lens serial with its prefix replaced by S21.
 
+config HUB_SYNC_SELFTEST
+	bool "Hub lens sync self-test"
+	help
+	  Every operation the master sends for its hub page is also applied, through the
+	  slave's receive path, to a second page model, which is compared with the master's
+	  after each operation; differences are logged as "hub selftest:" lines. Debug only:
+	  it takes the transport (hub_sync_set_tx()) and a second copy of the page.
+
+config HUB_SYNC_SELFTEST_DROP
+	int "Lose every n-th hub operation in the self-test (0: none)"
+	depends on HUB_SYNC_SELFTEST
+	default 0
+	help
+	  Exercises the resync: the second model misses these operations and asks for the
+	  whole page.
+
 source "Kconfig.zephyr"

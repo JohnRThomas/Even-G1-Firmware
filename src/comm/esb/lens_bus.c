@@ -71,7 +71,7 @@
 #define LB_STALL_MS      2000
 #define LB_STALL_DOWN_MS 500
 
-#define LB_STACK_SIZE 1536
+#define LB_STACK_SIZE 2048 /* the receive callbacks run on it (hub operations) */
 #define LB_PRIORITY   (-11)
 
 struct lb_msg {

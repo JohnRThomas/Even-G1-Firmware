@@ -8,6 +8,7 @@
 #include "system/logging.h"
 #include "ui/display_thread.h"
 #include "services/tasks/tasks.h"
+#include "ui/screen_ids.h"
 
 #define TASK_RUNNING 2
 #define TASK_PAUSE   3
@@ -98,7 +99,11 @@ int update_temp_task_status(struct GlassesState *state, int task, int status)
 		return status;
 	}
 	if (state->dashboard_mode != 0 && state->dashboard_mode != 1) {
-		if (status == TASK_RUNNING && task != 4 && task != 6) {
+		/* the notification screens and the dashboard cover a running screen; the new
+		 * message hint covers the hub, which comes back when it is gone */
+		if (status == TASK_RUNNING && task != SCREEN_NOTIFICATION &&
+		    task != SCREEN_DASHBOARD &&
+		    !(task == SCREEN_NEW_MESSAGE && state->dashboard_mode == SCREEN_HUB)) {
 			task_status_lock = 0;
 			return status;
 		}

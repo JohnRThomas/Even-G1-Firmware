@@ -27,6 +27,8 @@
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
 #include "services/storage/setting_store.h"
+#include "ui/hub/hub.h"
+#include "ui/screen_ids.h"
 
 uint8_t msg_busy;
 uint8_t new_msg_signal_received;
@@ -290,6 +292,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 					state->evenai_buf->state = 0;
 				}
 				trigger_screen_state_change("BLE:wakeup:persist_task", state, 1);
+				break;
+			}
+			/* a hub page comes up from idle, and back after what covered it */
+			if (hub_screen_wanted()) {
+				update_persist_task_status(state, SCREEN_HUB, 2);
+				trigger_screen_state_change("hub:page", state, 1);
 				break;
 			}
 			if (get_pt_test_mode() != 1) {
@@ -1068,6 +1076,44 @@ static int process_for_even_ai_v2_show(struct GlassesState *state, const char **
 	}
 }
 
+/*
+ * The hub's page (ui/hub/hub.h), until it closes or silent mode, the case or a DFU hides it;
+ * a new notification covers it. A hidden page that stays open comes back from idle.
+ */
+static int process_for_hub(struct GlassesState *state, const char **reason)
+{
+	int64_t kicked = 0;
+
+	hub_screen_enter();
+	while (1) {
+		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12 ||
+		    is_in_box()) {
+			hub_screen_leave();
+			update_persist_task_status_to_idle(state);
+			TASK_EXIT("hub:closed");
+		}
+		if (state->dashboard_mode != SCREEN_HUB) {
+			hub_screen_leave();
+			return SCREEN_CHANGED;
+		}
+		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible()) {
+			hub_screen_leave();
+			sync_message_signal_to_slave(0);
+			update_temp_task_status(state, SCREEN_NEW_MESSAGE, 2);
+			trigger_screen_state_change("hub:new-unread_msg", state, 1);
+			return SCREEN_CHANGED;
+		}
+		/* the screen refresh thread opens the screen on the display thread; a slave's only
+		 * does it on a sync round of the master: make sure the page gets drawn */
+		if (hub_draw_pending() && state->suspend_state == 0 &&
+		    k_uptime_get() - kicked > 300) {
+			kicked = k_uptime_get();
+			display_reflash_screen(SCREEN_HUB);
+		}
+		k_sleep(K_MSEC(50));
+	}
+}
+
 /* screen 5: a new notification came in; show it until it times out or the user acts */
 static int process_for_new_message_come_on(struct GlassesState *state, struct imu_ctx *ctx,
 					   const char **reason)
@@ -1212,6 +1258,9 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 			break;
 		case 19:
 			ret = process_for_transcribe(state, &reason);
+			break;
+		case SCREEN_HUB:
+			ret = process_for_hub(state, &reason);
 			break;
 		case 0:
 			ret = process_for_IDLE(state, ctx);

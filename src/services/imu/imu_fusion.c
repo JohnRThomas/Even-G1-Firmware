@@ -26,6 +26,7 @@
 #include "ui/screen_dispatch.h"
 #include "services/tasks/tasks.h"
 #include "services/storage/setting_store.h"
+#include "ui/screen_ids.h"
 
 #define IMU_FUSION_STACK_SIZE 0x700
 #define IMU_FUSION_PRIORITY   (-11)
@@ -349,7 +350,8 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 					    sync->screen_id == 7 || sync->screen_id == 14 ||
 					    sync->screen_id == 15 || sync->screen_id == 16 ||
 					    sync->screen_id == 20 || sync->screen_id == 17 ||
-					    sync->screen_id == 18 || sync->screen_id == 19) {
+					    sync->screen_id == 18 || sync->screen_id == 19 ||
+					    sync->screen_id == SCREEN_HUB) {
 						c->mode = 2;
 						screen_switch_busy = 0;
 						return;

@@ -1702,3 +1702,188 @@ int gui_string_draw(int font, const char *str, int x0, int y0, int x1, int y1, i
 	}
 	return 0;
 }
+
+/* ---- primitives of the hub renderer ---- */
+
+/* immediate mode (GUI_FLAG_NOTIFICATION_SHOWING): show what was just drawn */
+static void gui_flush_if_immediate(int x0, int y0, int x1, int y1)
+{
+	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
+		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
+				       get_dashboard_state()->panel.current_column, x0, y0, x1, y1);
+	}
+}
+
+/*
+ * Entries of a code point in the built-in font index, at most 2: the spacing after a glyph is
+ * this count for it and for the next one, at most 2 (what gui_font_kerning() computes, without
+ * its two scans of the index per character). Printable ASCII is cached with its width:
+ * bit 7 known, bits 4..5 the count, bits 0..3 the width in bytes.
+ */
+static uint8_t ascii_metrics[0x5f];
+
+static int font26_entries(uint16_t code)
+{
+	int n = 0;
+
+	if (code >= 0x2714) {
+		return 0;
+	}
+	for (int i = 0; i < font26_glyph_count && n < 2; i++) {
+		if (font26_index[i].code == code) {
+			n++;
+		}
+	}
+	return n;
+}
+
+static int glyph_spacing_count(uint16_t code)
+{
+	if (code >= 0x20 && code < 0x7f) {
+		uint8_t *m = &ascii_metrics[code - 0x20];
+
+		if (!(*m & 0x80)) {
+			int w = 0, h;
+
+			font26_lookup(code, &w, &h);
+			*m = 0x80 | (font26_entries(code) << 4) | ((w / 2) & 0x0f);
+		}
+		return (*m >> 4) & 3;
+	}
+	return font26_entries(code);
+}
+
+static int glyph_spacing(uint16_t code, uint16_t next)
+{
+	return MIN(2, glyph_spacing_count(code) + glyph_spacing_count(next));
+}
+
+int gui_glyph_advance(uint16_t code, uint16_t next)
+{
+	const uint8_t *data;
+	int w = 0, h;
+
+	if (check_printable_code(code) != 0) {
+		return 0;
+	}
+	if (code >= 0x20 && code < 0x7f) {
+		glyph_spacing_count(code);
+		w = (ascii_metrics[code - 0x20] & 0x0f) * 2;
+	} else if (resource_manger_get(0, code, &w, &h, &data, NULL) < 0) {
+		return 0;
+	}
+	return w + glyph_spacing(code, next);
+}
+
+int gui_glyph_draw(uint16_t code, uint16_t next, int x, int y, int x_end, uint8_t mask)
+{
+	uint8_t glyph[676];
+	const uint8_t *data;
+	int w = 0, h = 0;
+	int size;
+
+	if (check_printable_code(code) != 0 ||
+	    resource_manger_get(0, code, &w, &h, &data, NULL) < 0) {
+		return 0;
+	}
+	size = h * (w / 2);
+	if (x + w <= x_end && size <= (int)sizeof(glyph)) {
+		if (mask != 0xff) {
+			for (int k = 0; k < size; k++) {
+				glyph[k] = data[k] & mask;
+			}
+			data = glyph;
+		}
+		copy_to_frame_buffer(frame_buffer, data, w / 2, h, x, y);
+		gui_flush_if_immediate(x, y, x + w, y + h);
+	}
+	return w + glyph_spacing(code, next);
+}
+
+static void fb_pixel(int x, int y, uint8_t grey)
+{
+	uint8_t *p;
+
+	if ((unsigned int)x >= GUI_SCREEN_WIDTH || (unsigned int)y >= GUI_FB_ROWS) {
+		return;
+	}
+	p = &frame_buffer[y][x >> 1];
+	*p = (x & 1) ? (*p & 0xf0) | grey : (*p & 0x0f) | (uint8_t)(grey << 4);
+}
+
+void gui_hline(int x0, int x1, int y, uint8_t grey)
+{
+	for (int x = x0; x <= x1; x++) {
+		fb_pixel(x, y, grey & 0x0f);
+	}
+	gui_flush_if_immediate(x0, y, x1, y);
+}
+
+void gui_vline(int x, int y0, int y1, uint8_t grey)
+{
+	for (int y = y0; y <= y1; y++) {
+		fb_pixel(x, y, grey & 0x0f);
+	}
+	gui_flush_if_immediate(x, y0, x, y1);
+}
+
+/* one-pixel outline, quarter circles of radius r in the corners (midpoint circle) */
+static void rect_outline(int x0, int y0, int x1, int y1, uint8_t grey, int r)
+{
+	int cx0 = x0 + r, cx1 = x1 - r, cy0 = y0 + r, cy1 = y1 - r;
+	int x = r, y = 0, err = 1 - r;
+
+	for (int i = cx0; i <= cx1; i++) {
+		fb_pixel(i, y0, grey);
+		fb_pixel(i, y1, grey);
+	}
+	for (int i = cy0; i <= cy1; i++) {
+		fb_pixel(x0, i, grey);
+		fb_pixel(x1, i, grey);
+	}
+	while (r > 0 && x >= y) {
+		fb_pixel(cx0 - x, cy0 - y, grey);
+		fb_pixel(cx0 - y, cy0 - x, grey);
+		fb_pixel(cx1 + x, cy0 - y, grey);
+		fb_pixel(cx1 + y, cy0 - x, grey);
+		fb_pixel(cx0 - x, cy1 + y, grey);
+		fb_pixel(cx0 - y, cy1 + x, grey);
+		fb_pixel(cx1 + x, cy1 + y, grey);
+		fb_pixel(cx1 + y, cy1 + x, grey);
+		y++;
+		if (err < 0) {
+			err += 2 * y + 1;
+		} else {
+			x--;
+			err += 2 * (y - x) + 1;
+		}
+	}
+}
+
+void gui_rect_draw(int x0, int y0, int x1, int y1, int width, uint8_t grey, int radius)
+{
+	for (int t = 0; t < width && x0 + t <= x1 - t && y0 + t <= y1 - t; t++) {
+		int r = MIN(MAX(radius - t, 0), MIN(x1 - x0 - 2 * t, y1 - y0 - 2 * t) / 2);
+
+		rect_outline(x0 + t, y0 + t, x1 - t, y1 - t, grey & 0x0f, r);
+	}
+	gui_flush_if_immediate(x0, y0, x1, y1);
+}
+
+void gui_4bpp_blit(int x, int y, int w, int h, const uint8_t *px, int x1, int y1)
+{
+	int stride = (w + 1) / 2;
+	int n;
+
+	x &= ~1;
+	x1 = MIN(x1, GUI_SCREEN_WIDTH - 1);
+	y1 = MIN(y1, GUI_FB_ROWS - 1);
+	n = MIN(stride, (x1 - x + 1) / 2);
+	if (x < 0 || y < 0 || n <= 0) {
+		return;
+	}
+	for (int r = 0; r < h && y + r <= y1; r++) {
+		memcpy(&frame_buffer[y + r][x / 2], px + r * stride, n);
+	}
+	gui_flush_if_immediate(x, y, x1, y1);
+}

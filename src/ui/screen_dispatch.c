@@ -23,6 +23,8 @@
 #include "ui/screens/ui_countdown.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/production_test/pt_touch.h"
+#include "ui/hub/hub.h"
+#include "ui/screen_ids.h"
 
 uint8_t deferred_text_ack_cmd; /* 0x0d / 0x0f / 0x4e whose last-packet ack waits for the display
 				  refresh */
@@ -54,6 +56,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 	uint8_t prev_changed;
 	uint8_t screen;
 	bool refresh;
+	uint32_t hub_changes;
 
 	G1_LOG_WRN("enter\n");
 	state->panel.f_360 = 0x12;
@@ -352,6 +355,12 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 			case 19:
 				len = sizeof(struct transcribe_buf);
 				data = (uint8_t *)state->transcribe_buf;
+				break;
+			case SCREEN_HUB:
+				/* drawn by the hub; a change starts a round with the slave */
+				hub_changes = hub_change_count();
+				len = sizeof(hub_changes);
+				data = (uint8_t *)&hub_changes;
 				break;
 			case 3: {
 				uint32_t now = k_uptime_get();

@@ -6,4 +6,5 @@ target_sources(app PRIVATE
 )
 
 add_subdirectory(gui)
+add_subdirectory(hub)
 add_subdirectory(screens)

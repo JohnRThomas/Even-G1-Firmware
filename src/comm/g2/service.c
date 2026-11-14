@@ -14,6 +14,8 @@
 #include "comm/ble/proto.h"
 #include "comm/g2/service.h"
 #include "comm/g2/g1_bridge.h"
+#include "comm/esb/lens_bus.h"
+#include "ui/hub/hub.h"
 
 static const struct g2_service *find_service(uint8_t sid)
 {
@@ -36,9 +38,17 @@ static void service_event(uint8_t sid, struct ble_context *ctx, const uint8_t *p
 	}
 }
 
+/* hub pages reach the other lens as hub operations over the lens bus */
+static int hub_to_lens(const void *hdr, size_t hdr_len, const void *data, size_t len)
+{
+	return lens_bus_send(LENS_BUS_HUB, hdr, hdr_len, data, len);
+}
+
 void apps_init(void)
 {
 	g1_bridge_init();
+	hub_sync_set_tx(hub_to_lens);
+	lens_bus_register(LENS_BUS_HUB, hub_sync_rx);
 	STRUCT_SECTION_FOREACH(g2_service, svc)
 	{
 		if (svc->init != NULL) {
@@ -69,6 +79,10 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		}
 		break;
 	case BLE_CMD_EVENT:
+		/* while a hub page is up, the other lens's gestures are the page's */
+		if (hub_take_forwarded(pkt_in[1])) {
+			break;
+		}
 		switch (pkt_in[1]) {
 		case 0x00: /* running app exited: its service is told, then app sync */
 			if (g1_running.app == APP_TELEPROMPTER) {

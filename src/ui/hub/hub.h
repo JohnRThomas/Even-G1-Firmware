@@ -1,0 +1,331 @@
+/*
+ * Hub: one renderer for "pages of containers".
+ *
+ * A page belongs to one owner (a phone service id such as SID_EVENHUB, or a built-in app id
+ * from HUB_OWNER_APP_FIRST up) and holds up to HUB_MAX_CONTAINERS containers, each a text, a
+ * list or an image with a position, a size, a border and a padding on the logical canvas of
+ * HUB_CANVAS_W x HUB_CANVAS_H (the G2's). Only one page exists at a time; it is shown on its
+ * own screen (SCREEN_HUB) on both lenses, and the owner hears what happens to it through its
+ * event callback.
+ *
+ * Canvas transform. The G1 panel shows HUB_SCREEN_H rows below the canvas origin
+ * (gui_screen_x_offset(), gui_screen_y_offset()) where the G2 shows 288, so x and widths are
+ * kept and every vertical length is scaled by HUB_SCREEN_H / HUB_CANVAS_H (17 / 36):
+ *     screen_x = X0 + x                 screen_w = w
+ *     screen_y = Y0 + y * 17 / 36       screen_h = h * 17 / 36   (also the padding)
+ * Border widths are not scaled. Text is drawn in the 26 px font on 27 px lines, as many lines
+ * as fit between the insets (border + padding), at least one: a text or list container shorter
+ * than a line grows to one line. Image containers keep their height (screen_h = h): an image
+ * is shown pixel for pixel from the scaled top-left corner (x rounded down to even). Whatever
+ * falls outside the canvas is clipped; geometry outside it is clamped onto it.
+ *
+ * Memory. A page's containers and content are one block of the kernel heap (k_malloc(),
+ * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
+ * sized when the page opens: 56 bytes a container plus the content's capacities (at most
+ * HUB_TEXT_POOL_MAX). Each image is a block of its own, HUB_IMAGE_POOL_MAX for all of a page.
+ * Replacing a page holds the old and the new block for a moment.
+ *
+ * Threads and locking. Every function here may be called from any thread (the BLE work
+ * thread, the screen task, the system work queue...). One mutex guards the page; functions
+ * take it for the time of the change and never block on anything else while holding it. The
+ * display thread draws under the same mutex. Event callbacks are called on the system work
+ * queue, one at a time, in order, without the mutex held: they may call any hub function.
+ *
+ * Lenses. The master (right lens) owns the page: the functions that change it work on the
+ * master only (-EPERM on the slave). Each change is applied locally and replicated to the
+ * slave as an operation through the transport set with hub_sync_set_tx(); the slave applies
+ * them with hub_sync_rx(). Both lenses open and close the hub screen from their own copy.
+ *
+ * Usage, a built-in page in flash:
+ *
+ *     static const struct hub_str menu_items[] = {HUB_S("Start"), HUB_S("Stop")};
+ *     static const struct hub_container_def demo_containers[] = {
+ *         {.kind = HUB_KIND_TEXT, .id = 1, .x = 0, .y = 0, .w = 576, .h = 60,
+ *          .flags = HUB_CF_CENTER, .text = HUB_SID(0x42)},
+ *         {.kind = HUB_KIND_LIST, .id = 2, .x = 0, .y = 80, .w = 576, .h = 208,
+ *          .flags = HUB_CF_CAPTURE, .border_width = 1, .border_color = 15, .padding = 4,
+ *          .items = menu_items, .item_count = ARRAY_SIZE(menu_items)},
+ *     };
+ *     static void demo_event(const struct hub_event *e)
+ *     {
+ *         if (e->type == HUB_EVT_CLICK && e->id == 2) { ... e->index is the item ... }
+ *         if (e->type == HUB_EVT_DOUBLE_CLICK) { hub_close(HUB_OWNER_APP_FIRST); }
+ *     }
+ *     static const struct hub_page_def demo_page = {
+ *         .owner = HUB_OWNER_APP_FIRST, .containers = demo_containers,
+ *         .count = ARRAY_SIZE(demo_containers), .flags = HUB_PF_TIMEOUT(30),
+ *         .on_event = demo_event,
+ *     };
+ *     ...
+ *     hub_open(&demo_page);
+ *     hub_set_text(HUB_OWNER_APP_FIRST, 1, "Ready", 5);
+ */
+#ifndef G1_UI_HUB_HUB_H_
+#define G1_UI_HUB_HUB_H_
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* ---- limits ---- */
+#define HUB_CANVAS_W       576   /* logical canvas */
+#define HUB_CANVAS_H       288
+#define HUB_SCREEN_H       136   /* G1 rows the canvas is scaled onto */
+#define HUB_LINE_H         27    /* text line pitch on the G1 panel */
+#define HUB_MAX_CONTAINERS 12
+#define HUB_NAME_MAX       16    /* bytes of a container name */
+#define HUB_TEXT_POOL_MAX  6144  /* text and list item bytes of a page */
+#define HUB_LIST_MAX_ITEMS 20
+#define HUB_ITEM_MAX       63    /* bytes of one list item */
+#define HUB_IMAGE_MAX_W    200
+#define HUB_IMAGE_MAX_H    100
+#define HUB_IMAGE_POOL_MAX 12288 /* bytes of all images of a page (4 bpp) */
+
+/* ---- owners ---- */
+#define HUB_OWNER_NONE      0x00 /* hub_owner() without a page; hub_close(): any page */
+#define HUB_OWNER_APP_FIRST 0xf0 /* built-in apps use 0xf0..0xfe, phone services their sid */
+
+/* ---- containers ---- */
+enum hub_kind {
+	HUB_KIND_TEXT = 0,
+	HUB_KIND_LIST = 1,
+	HUB_KIND_IMAGE = 2,
+	HUB_KIND_NONE = 0xff, /* in events not tied to a container */
+};
+
+/* container flags (hub_container_def.flags) */
+#define HUB_CF_CAPTURE 0x01 /* takes the touch input; at most one container of a page */
+#define HUB_CF_TAIL    0x02 /* text: shows its last lines (streamed text); hub_scroll ignored */
+#define HUB_CF_CENTER  0x04 /* text: every line centred horizontally */
+
+/*
+ * A string of a definition: UTF-8 bytes and their length. len 0 means s is NUL-terminated
+ * (NULL: empty); HUB_LEN_SID means s is a gui_strings id (get_string()), resolved in the
+ * current language when the page opens.
+ */
+struct hub_str {
+	const char *s;
+	uint16_t len;
+};
+#define HUB_LEN_SID 0xffff
+#define HUB_S(lit)  {(lit), sizeof(lit) - 1}                  /* a string literal */
+#define HUB_SID(id) {(const char *)(uintptr_t)(id), HUB_LEN_SID} /* a localised string */
+
+/*
+ * One container. Positions and sizes are on the logical canvas. The content is copied when
+ * the page opens: a definition can be a constant in flash or built on the stack.
+ */
+struct hub_container_def {
+	uint8_t kind;          /* enum hub_kind */
+	uint8_t id;            /* chosen by the owner, unique in the page */
+	uint8_t flags;         /* HUB_CF_* */
+	uint8_t border_width;  /* px, 0 = no border */
+	uint8_t border_color;  /* grey level 0..15 */
+	uint8_t border_radius; /* px */
+	uint8_t padding;       /* px between the border and the content */
+	uint8_t item_count;    /* list: entries of items[] (<= HUB_LIST_MAX_ITEMS) */
+	uint8_t selected;      /* list: item selected when the page opens */
+	uint8_t img_w;         /* image: size of pixels[] (<= HUB_IMAGE_MAX_W x _H) */
+	uint8_t img_h;
+	uint16_t x, y, w, h;
+	/*
+	 * Bytes kept for the content in the page block: text, its UTF-8 text; list, its items
+	 * (each item counts its length plus one). 0 = what the initial content needs; set it to
+	 * let hub_set_text() / hub_append_text() / hub_set_list() store more later.
+	 */
+	uint16_t cap;
+	struct hub_str name; /* <= HUB_NAME_MAX bytes, reported back in events */
+	union {
+		struct hub_str text;          /* text: initial content */
+		const struct hub_str *items;  /* list: item_count items (<= HUB_ITEM_MAX bytes) */
+		const uint8_t *pixels;        /* image: 4 bpp, 2 pixels a byte (high nibble left),
+					       * (img_w + 1) / 2 bytes a row; NULL = no image */
+	};
+};
+
+/* page flags (low 16 bits of hub_page_def.flags) */
+#define HUB_PF_NO_INTERRUPT 0x0001 /* a new notification waits until the page closes */
+/* high 16 bits: the page closes after this many seconds without a change by its owner or
+ * hub_keepalive() (0 = never); the owner gets SYSTEM_EXIT with HUB_EXIT_TIMEOUT */
+#define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)
+
+/* ---- events ---- */
+enum hub_event_type { /* the EvenHub OsEventTypeList values */
+	HUB_EVT_CLICK = 0,
+	HUB_EVT_SCROLL_TOP = 1,
+	HUB_EVT_SCROLL_BOTTOM = 2,
+	HUB_EVT_DOUBLE_CLICK = 3,
+	HUB_EVT_FOREGROUND_ENTER = 4, /* the page is on the panel again after an interruption */
+	HUB_EVT_FOREGROUND_EXIT = 5,  /* a notification, silent mode or the case hides it */
+	HUB_EVT_ABNORMAL_EXIT = 6,    /* the page could not be kept (its content failed) */
+	HUB_EVT_SYSTEM_EXIT = 7,      /* the page was closed by someone else than its owner */
+	HUB_EVT_LONG_PRESS = 9,
+	HUB_EVT_LONG_PRESS_RELEASE = 10,
+};
+
+enum hub_exit_reason { /* hub_event.reason of the exit events */
+	HUB_EXIT_REPLACED = 1, /* another owner opened a page */
+	HUB_EXIT_TIMEOUT = 2,  /* HUB_PF_TIMEOUT expired */
+	HUB_EXIT_SYSTEM = 3,   /* hub_close(HUB_OWNER_NONE) */
+};
+
+enum hub_lens {
+	HUB_LENS_RIGHT = 0, /* the master's touch bar */
+	HUB_LENS_LEFT = 1,  /* the slave's, forwarded to the master */
+};
+
+struct hub_event {
+	uint8_t type;  /* enum hub_event_type */
+	uint8_t owner; /* the page's owner */
+	uint8_t id;    /* input events: the capturing container (0 and HUB_KIND_NONE: none) */
+	uint8_t kind;  /* its enum hub_kind */
+	int16_t index; /* list: the selected item, -1 otherwise */
+	uint8_t lens;  /* input events: enum hub_lens */
+	uint8_t reason; /* exit events: enum hub_exit_reason */
+};
+
+typedef void (*hub_event_cb)(const struct hub_event *evt);
+
+struct hub_page_def {
+	uint8_t owner;                               /* != HUB_OWNER_NONE */
+	uint8_t count;                               /* containers */
+	uint32_t flags;                              /* HUB_PF_* | HUB_PF_TIMEOUT(s) */
+	const struct hub_container_def *containers;
+	hub_event_cb on_event;                       /* may be NULL */
+};
+
+/*
+ * Input mapping on the master while the page is on the panel:
+ *   tap (either lens)         CLICK on the capturing container (a list: its selected item)
+ *   tap on the left lens      a capturing list moves its selection to the next item (wrapping
+ *                             after the last) instead; no event
+ *   double tap                DOUBLE_CLICK (the page stays: the owner decides)
+ *   long press / release      LONG_PRESS / LONG_PRESS_RELEASE
+ * Events of a page without a capturing container carry id 0 and kind HUB_KIND_NONE.
+ */
+
+/* ---- pages ---- */
+
+/*
+ * Opens a page, replacing the open one (whose owner, if another, gets SYSTEM_EXIT with
+ * HUB_EXIT_REPLACED). The screen comes up as soon as the running screen allows it (at once
+ * from idle; after the dashboard or a notification otherwise). Returns 0, or -EINVAL (bad
+ * definition: count, kind, duplicate id, two capturing containers, too many items),
+ * -E2BIG (content over HUB_TEXT_POOL_MAX / HUB_IMAGE_POOL_MAX), -ENOMEM (no heap), -EPERM
+ * (slave). A failed open leaves the previous page as it was.
+ */
+int hub_open(const struct hub_page_def *def);
+/* The same with the definition's parts as arguments (pages built at run time). */
+int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+			hub_event_cb on_event);
+/*
+ * Replaces the containers of the owner's open page; owner, flags and callback stay. Errors
+ * as hub_open(), and -ENOENT when the owner has no open page.
+ */
+int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n);
+/* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */
+int hub_close(uint8_t owner);
+/* Owner of the open page, HUB_OWNER_NONE without one. */
+uint8_t hub_owner(void);
+/* Restarts the page's HUB_PF_TIMEOUT; 0 or -ENOENT. */
+int hub_keepalive(uint8_t owner);
+
+/*
+ * The functions below change one container of the owner's page. They return 0, or -ENOENT
+ * (no such page or container), -EINVAL (the container is of another kind, or a bad
+ * argument), -EPERM (slave).
+ */
+
+/*
+ * Text. Text longer than the container's capacity is cut at a character boundary (a TAIL
+ * container keeps the end, the others the start) and -E2BIG is returned with the rest
+ * stored. hub_append_text() on a full TAIL container drops text from the start.
+ */
+int hub_set_text(uint8_t owner, uint8_t id, const char *text, size_t len);
+int hub_append_text(uint8_t owner, uint8_t id, const char *text, size_t len);
+/* Draws the first `chars` characters dimmed (a teleprompter's part already read). */
+int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars);
+/* First wrapped line shown (0 = the top, HUB_SCROLL_END = the last page). */
+#define HUB_SCROLL_END (-1)
+int hub_scroll(uint8_t owner, uint8_t id, int line);
+/* Wrapped lines of the text and how many the container shows at once (pages = ceil). */
+int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
+
+/* List: replaces the items (<= HUB_LIST_MAX_ITEMS, within the container's cap). */
+int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
+		 uint8_t selected);
+int hub_select(uint8_t owner, uint8_t id, int index);
+/* Selected item (>= 0) or a negative error. */
+int hub_selected(uint8_t owner, uint8_t id);
+/* Copies a list item / the container's name, NUL-terminated; returns its length or < 0. */
+int hub_get_item(uint8_t owner, uint8_t id, int index, char *out, size_t size);
+int hub_get_name(uint8_t owner, uint8_t id, char *out, size_t size);
+
+/*
+ * Image content arriving in fragments: begin sizes it (w <= HUB_IMAGE_MAX_W, h <=
+ * HUB_IMAGE_MAX_H; the previous image is dropped and nothing is shown), data stores 4 bpp
+ * bytes at a byte offset of the (w + 1) / 2 bytes a row image, end shows it. begin returns
+ * -E2BIG over HUB_IMAGE_POOL_MAX for the page, -ENOMEM without heap.
+ */
+int hub_image_begin(uint8_t owner, uint8_t id, uint8_t w, uint8_t h);
+int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *data, size_t len);
+int hub_image_end(uint8_t owner, uint8_t id);
+
+/* ---- input (input.c, the G2 event path) ---- */
+enum hub_key {
+	HUB_KEY_TAP,
+	HUB_KEY_DOUBLE_TAP,
+	HUB_KEY_LONG_PRESS,
+	HUB_KEY_LONG_RELEASE,
+};
+/*
+ * A touch gesture while the page is on the panel (master only). Returns true when the page
+ * took it: the caller then does nothing else with it.
+ */
+bool hub_input(enum hub_key key, enum hub_lens lens);
+/*
+ * The touch bar's gesture of this lens (input.c key types 1 tap, 2 double, 4 long press,
+ * 5 / 6 release): the master hands it to hub_input(), the slave reports it as its G1 event
+ * so that it reaches the master. True when the hub page took it.
+ */
+bool hub_take_key(int key_type);
+/*
+ * A G1 event code that reached the master's event path (services_event()) while the page is
+ * on the panel: the master's own gestures go to hub_input() directly, so these are the
+ * slave's (0x01 tap, 0x00 double tap, 0x17 / 0x18 long press / release). True when taken.
+ */
+bool hub_take_forwarded(uint8_t g1_event);
+
+/* ---- screen (screen_task.c, display_thread.c, screen_dispatch.c) ---- */
+/* A page waits for its screen: process_for_IDLE() opens SCREEN_HUB. */
+bool hub_screen_wanted(void);
+/* The hub screen is on this lens's panel. */
+bool hub_shown(void);
+/* A new notification may cover the page (no HUB_PF_NO_INTERRUPT). */
+bool hub_interruptible(void);
+/*
+ * The hub screen's loop (process_for_hub): called when it starts and leaves. leave() with
+ * the page still open sends FOREGROUND_EXIT; the next enter() FOREGROUND_ENTER.
+ */
+void hub_screen_enter(void);
+void hub_screen_leave(void);
+/* Changes with every change of the page, for the screen refresh thread. */
+uint32_t hub_change_count(void);
+/* The display thread has not drawn the page since the screen opened. */
+bool hub_draw_pending(void);
+/* The screen's ui_*_task() handler (display thread). */
+int ui_hub_task(void *panel, void *ctx, int event);
+
+/* ---- lens sync ---- */
+/*
+ * The transport to the other lens: sends one operation, hdr then data as one message, in
+ * order, without blocking; returns 0 or -errno (the message was not queued). Set on both
+ * lenses (the slave uses it to ask for a resync); NULL (the default) = no other lens.
+ */
+typedef int (*hub_sync_tx_t)(const void *hdr, size_t hdr_len, const void *data, size_t len);
+void hub_sync_set_tx(hub_sync_tx_t tx);
+/* One message from the other lens (the slave applies operations, the master answers resync
+ * requests). */
+void hub_sync_rx(const uint8_t *data, size_t len);
+
+#endif /* G1_UI_HUB_HUB_H_ */
