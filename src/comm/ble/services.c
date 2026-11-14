@@ -693,7 +693,11 @@ static void handle_settings(struct ble_context *ctx, struct link_msg *msg, uint3
 	}
 }
 
-/* Pushes the settings read-back unprompted (battery, charging, brightness changes). */
+/*
+ * Pushes the settings read-back unprompted (battery, charging, brightness changes): the G2's
+ * status report is type 2 with the read-back in field 4 (captured: "08 02 10 a6 01 22 ...");
+ * type 3 is its recalibration / silent mode notice.
+ */
 static void push_settings_event(struct ble_context *ctx)
 {
 	struct pb_writer w;
@@ -701,7 +705,7 @@ static void push_settings_event(struct ble_context *ctx)
 	if (!link_authenticated()) {
 		return;
 	}
-	reply_begin(&w, SETTING_EVENT, link_next_seq());
+	reply_begin(&w, SETTING_READ, link_next_seq());
 	put_settings_readback(ctx, &w, 0, false);
 	if (!w.err) {
 		link_notify(SID_SETTINGS, w.buf, w.len);
