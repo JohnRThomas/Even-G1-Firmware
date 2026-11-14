@@ -1,8 +1,7 @@
 /*
- * ASCII glyph helpers of the font code; the CJK glyphs are in font_bitmap.c.
+ * The printable-code check of the text drawing.
  */
 #include <stdint.h>
-#include <stddef.h>
 
 #include "ui/gui/fonts/font_bitmap.h"
 

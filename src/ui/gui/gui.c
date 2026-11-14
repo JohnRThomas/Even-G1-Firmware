@@ -134,31 +134,18 @@ int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, in
 		return 0;
 	}
 
-	if (id < 0x16 || id > 0x87) {
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x, y, x + 24, y + 24);
-		}
-		data = get_small_glyph_bitmap((uint8_t)id, 0x120);
-		copy_to_frame_buffer(frame_buffer, data, 12, 24, x, y);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-					       get_dashboard_state()->panel.current_column, x, y,
-					       x + 24, y + 24);
-		}
-	} else {
-		if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
-			G1_LOG_WRN("can't find resource,please check resource name !\n");
-			return -1;
-		}
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x, y, w + 2 + x, y + h);
-		}
-		copy_to_frame_buffer(frame_buffer, data, w / 2, h, x, y);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-					       get_dashboard_state()->panel.current_column, x, y,
-					       w + 2 + x, y + h);
-		}
+	if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
+		G1_LOG_WRN("can't find resource,please check resource name !\n");
+		return -1;
+	}
+	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
+		clean_fb_data(frame_buffer, 0, x, y, w + 2 + x, y + h);
+	}
+	copy_to_frame_buffer(frame_buffer, data, w / 2, h, x, y);
+	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
+		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
+				       get_dashboard_state()->panel.current_column, x, y, w + 2 + x,
+				       y + h);
 	}
 	return 0;
 }
