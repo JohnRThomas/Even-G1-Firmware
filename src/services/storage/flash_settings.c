@@ -227,7 +227,9 @@ int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len)
 		printk("write data too long %d\n", (int)len);
 		return -EINVAL;
 	}
-	buf = malloc(EXT_FLASH_SECTOR_SIZE);
+	/* from the kernel heap: the C library's arena is what static data leaves of the RAM,
+	 * a few KB, and cannot be relied on for a whole sector */
+	buf = k_malloc(EXT_FLASH_SECTOR_SIZE);
 	if (buf == NULL) {
 		BLE_PRINTK("[%s-%d]error, have no memory ! \n", __func__, __LINE__);
 		return -1;
@@ -272,7 +274,7 @@ int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len)
 			}
 		}
 	}
-	free(buf);
+	k_free(buf);
 	return ret;
 }
 
