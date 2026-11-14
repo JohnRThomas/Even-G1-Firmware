@@ -528,6 +528,7 @@ bool services_mirrored(const struct link_msg *msg)
 	case SID_TRANSLATE:
 	case SID_TELEPROMPTER:
 	case SID_EVEN_AI:
+	case SID_NAVIGATION:
 	case SID_TRANSCRIBE:
 	case SID_CONVERSATE:
 	case SID_NOTE:
