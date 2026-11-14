@@ -17,7 +17,6 @@
  * switched off, its app not on the whitelist), as on a G2.
  */
 #include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include "system/logging.h"
@@ -47,6 +46,13 @@ static const uint16_t efs_max_len[] = {
 	[EFS_TYPE_NOTIFICATION] = 0x2136,
 };
 
+/*
+ * The file is held in the kernel heap (CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone
+ * link's queues, the lens bus and the hub pages), not the C library's malloc arena: that is
+ * what static data and the start-up buffers leave of the RAM, about 7 KB, and storing a
+ * whitelist takes a 4 KiB sector buffer from it (flash_settings_write_and_verify()) while
+ * the file is still held.
+ */
 static struct {
 	char *buf; /* the file; NULL while no transfer is open */
 	uint32_t type;
@@ -71,7 +77,7 @@ static uint32_t crc32c_update(uint32_t crc, const uint8_t *data, size_t len)
 
 static void efs_close(void)
 {
-	free(efs.buf);
+	k_free(efs.buf);
 	memset(&efs, 0, sizeof(efs));
 }
 
@@ -122,7 +128,7 @@ static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint3
 			efs_reply(msg, EFS_START, EFS_REJECTED);
 			return;
 		}
-		efs.buf = malloc(MAX(meta[1], 1));
+		efs.buf = k_malloc(MAX(meta[1], 1));
 		if (efs.buf == NULL) {
 			efs_reply(msg, EFS_START, EFS_NO_RESOURCES);
 			return;
