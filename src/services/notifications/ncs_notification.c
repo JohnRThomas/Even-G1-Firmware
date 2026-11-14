@@ -19,8 +19,8 @@
 /*
  * The notification object, read with json_scan.h. Keys are matched as
  * cJSON_GetObjectItem() did: ASCII case ignored, the first of a name counts, the others
- * are skipped. The root key is "android_notification" (G2 app) or else
- * "ncs_notification" (G1 app); its value must be an object. Its fields, all optional:
+ * are skipped. The root key is "android_notification"; its value must be an object. Its
+ * fields, all optional:
  * strings cut to the record's fields at a UTF-8 character (31 bytes, the message 255),
  * a field of another type left empty; msg_id and action numbers, truncated to integers
  * (msg_id a u32, negative ones wrap; action saturated to the int32 range), 0 when not a
@@ -43,7 +43,7 @@ static const char *const notif_keys[] = {
 	[NK_MSG_ID] = "msg_id",      [NK_ACTION] = "action",
 };
 
-static const char *const notif_roots[] = {"android_notification", "ncs_notification"};
+#define NOTIF_ROOT "android_notification"
 
 /* the string field a key fills, NULL for the numbers */
 static char *notif_field(struct notif_msg *msg, enum notif_key k, size_t *size)
@@ -121,19 +121,16 @@ static void notif_scan(struct json_scan *s, struct notif_msg *msg)
 int parse_ncs_notification(const char *json, size_t len, struct notif_msg *msg)
 {
 	struct json_scan s;
-	const char *at[ARRAY_SIZE(notif_roots)] = {NULL};
+	const char *at = NULL;
 	char key[24];
 
 	/* the whole text is checked first: a malformed one leaves msg untouched */
 	json_scan_init(&s, json, len);
 	if (json_enter_object(&s)) {
 		while (json_next_key(&s, key, sizeof(key))) {
-			for (size_t i = 0; i < ARRAY_SIZE(notif_roots); i++) {
-				if (at[i] == NULL && json_key_is(key, notif_roots[i]) &&
-				    json_peek(&s) != JSON_NONE) {
-					at[i] = s.p;
-					break;
-				}
+			if (at == NULL && json_key_is(key, NOTIF_ROOT) &&
+			    json_peek(&s) != JSON_NONE) {
+				at = s.p;
 			}
 			json_skip(&s);
 		}
@@ -142,15 +139,12 @@ int parse_ncs_notification(const char *json, size_t len, struct notif_msg *msg)
 		G1_LOG_ERR("notification: %u bytes are not JSON\n", (unsigned int)len);
 		return -EINVAL;
 	}
-	if (at[0] == NULL) {
-		at[0] = at[1];
-	}
-	if (at[0] == NULL || *at[0] != '{') {
+	if (at == NULL || *at != '{') {
 		G1_LOG_ERR("notification: no notification object\n");
 		return -EINVAL;
 	}
 	memset(msg, 0, sizeof(*msg));
-	json_scan_init(&s, at[0], len - (size_t)(at[0] - json));
+	json_scan_init(&s, at, len - (size_t)(at - json));
 	notif_scan(&s, msg);
 	if (strcmp(msg->app_identifier, "com.android.phone_incall") == 0) {
 		msg->start_show_time = get_date();
