@@ -83,6 +83,16 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 			g1_running.hub_page_shown = false;
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
+		case 0x06: /* worn */
+		case 0x07: /* not worn, out of the case */
+		case 0x08: /* in the case, lid open */
+		case 0x0b: /* in the case, lid closed */
+			service_event(SID_ONBOARDING, ctx, pkt_in, len);
+			__fallthrough;
+		case 0x0e: /* the case's charging */
+		case 0x0f: /* the case's battery */
+			service_event(SID_CASE, ctx, pkt_in, len);
+			break;
 		case 0x17: /* long press: the user asks for Even AI */
 		case 0x18: /* recording ended */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);
