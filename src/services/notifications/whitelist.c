@@ -3,6 +3,7 @@
  * flash storage, JSON exchange with the phone app and look-up.
  * Record layout and limits: whitelist.h.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -18,6 +19,7 @@
 
 static char *whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
+static bool whitelist_off;
 
 static void dump_whitelist(void);
 
@@ -69,8 +71,31 @@ uint8_t *get_app_whitelist_info(void)
 	return (uint8_t *)&g_appWhiteListInfo;
 }
 
+void whitelist_set_disabled(bool disabled)
+{
+	whitelist_off = disabled;
+}
+
+bool whitelist_disabled(void)
+{
+	return whitelist_off;
+}
+
+bool whitelist_file_crc(uint32_t *crc)
+{
+	*crc = g_appWhiteListInfo.file_crc;
+	return g_appWhiteListInfo.file_crc_valid == 1;
+}
+
+/*
+ * 2: the app's notifications are shown, 1: they are not (the app is not on the list, or
+ * its kind is switched off), 3: part of the iOS calendar id (ANCS: a schedule), 0: bad id.
+ */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 {
+	if (whitelist_off) {
+		return 2;
+	}
 	if (pkg_name == NULL) {
 		BLE_PRINTK("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
 		return 0;
@@ -80,6 +105,11 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 		return 0;
 	}
 	BLE_PRINTK("pkg_name is %s \n", pkg_name);
+	/* the Even apps' own notifications pass whatever the list holds (G2 firmware,
+	 * SVC_IsOnWhitelistByIdentifier) */
+	if (strncmp("com.even.sg", pkg_name, 11) == 0 || strncmp("com.even.g1", pkg_name, 11) == 0) {
+		return 2;
+	}
 	if (strncmp("com.apple.mobilephone", pkg_name, 21) == 0 ||
 	    strncmp("com.apple.mobilephone_missed", pkg_name, 28) == 0 ||
 	    strncmp("com.android.phone_incall", pkg_name, 24) == 0 ||
@@ -166,6 +196,17 @@ void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uin
 		}
 	}
 	ctx->write(rsp, 2);
+}
+
+int whitelist_import(const char *json, uint32_t crc)
+{
+	if (!parse_app_white_list_json(json)) {
+		return -EINVAL;
+	}
+	g_appWhiteListInfo.file_crc_valid = 1;
+	g_appWhiteListInfo.file_crc = crc;
+	/* each lens keeps its own copy; an unchanged record is not written again */
+	return store_whitelist();
 }
 
 int parse_app_white_list_json(const char *json)
