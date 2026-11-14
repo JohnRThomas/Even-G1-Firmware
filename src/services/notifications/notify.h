@@ -55,6 +55,8 @@ uint8_t push_message(struct notif_msg *msg);
  * lens-to-lens sync (sync_push_message), which carries what only one lens received.
  */
 void notification_store(struct notif_msg *msg);
+/* slave: the master signalled to show the newest message (it may not be filed here yet) */
+void notification_show_signalled(void);
 /*
  * A notification of the ANCS client (ancs.c, the slave lens), its whitelist already
  * checked: queued for the lens-to-lens sync that files it on both lenses, or, for an iOS

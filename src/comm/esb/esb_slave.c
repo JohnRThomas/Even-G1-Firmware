@@ -368,6 +368,7 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				clear_timeout_message(0);
 				set_msg_timeout_flag();
 				mark_cur_message_read();
+				notification_show_signalled();
 				update_temp_task_status(state, 4, 2);
 				trigger_screen_state_change("IMU:wakeup:uncomplete msg", state, 1);
 				break;

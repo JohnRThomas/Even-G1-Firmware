@@ -12,6 +12,7 @@
 #include "comm/ble/proto.h"
 #include "services/notifications/whitelist.h"
 #include "ui/screen_task.h"
+#include "ui/display_thread.h"
 #include "system/clock.h"
 #include "services/power/charger_box.h"
 #include "services/storage/file_storage.h"
@@ -554,6 +555,19 @@ void confirm_message(uint32_t uid)
 	msg_array_busy = 0;
 }
 
+/*
+ * Slave: the master's signal to show the new message (esb_slave.c, message signal 1) can
+ * overtake the mirrored message itself. The screen it opened then has nothing to show: the
+ * signal is remembered for SHOW_WAIT_MS and the message shown when it is filed.
+ */
+#define SHOW_WAIT_MS 2000
+static int64_t show_waiting_ms;
+
+void notification_show_signalled(void)
+{
+	show_waiting_ms = g_arrMsgContent[g_curShowMsgIdx].read ? 0 : k_uptime_get();
+}
+
 void notification_store(struct notif_msg *msg)
 {
 	msg_array_busy = 1;
@@ -564,6 +578,13 @@ void notification_store(struct notif_msg *msg)
 		msg->sync_state = 4;
 		file_message(msg);
 		message_filed(msg->action);
+		if (msg->action == 0 && show_waiting_ms != 0 &&
+		    k_uptime_get() - show_waiting_ms < SHOW_WAIT_MS) {
+			mark_cur_message_read();
+			set_msg_timeout_flag();
+			display_reflash_screen(4);
+		}
+		show_waiting_ms = 0;
 	}
 	msg_array_busy = 0;
 }
