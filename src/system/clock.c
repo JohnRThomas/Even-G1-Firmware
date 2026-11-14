@@ -7,6 +7,7 @@
 #include "system/clock.h"
 #include "system/glasses_state.h"
 #include "system/logging.h"
+#include "system/retained_mem.h"
 
 static uint32_t boot_uptime_s;
 static uint32_t duration_ref_ms[4];
@@ -39,6 +40,24 @@ void set_wall_clock_ms(int64_t ts)
 {
 	time_base = ts;
 	time_base_uptime = k_uptime_get();
+}
+
+/* Sets the clock to a local time: the dashboard shows it, the master hands it to the other
+ * lens in every sync packet, and it is kept across a restart. */
+void set_local_time(uint32_t s)
+{
+	struct GlassesState *gs = get_dashboard_state();
+
+	gs->dashboard_ts->ts = s;
+	gs->dashboard_ts->ms_ts = (uint64_t)s * 1000;
+	if (gs->user_sched_info->ts != 0) {
+		gs->user_sched_info->ts = s;
+	}
+	set_wall_clock_ms(gs->dashboard_ts->ms_ts);
+	/* the clock counts on from now (update_dashboard_clock()) */
+	accumulate_elapsed_seconds((uint32_t *)(void *)gs->dashboard_ts, 0, 1);
+	save_dashboard_ts_to_ncs_mem();
+	set_ncs_mem_initialized();
 }
 
 /* current wall clock */

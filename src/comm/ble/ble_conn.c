@@ -145,7 +145,10 @@ static void ble_connected(struct bt_conn *conn, uint8_t err)
 		return;
 	}
 
-	if (!get_pt_test_mode() && !get_dashboard_state()->force_bind &&
+	/* a lens bound to a phone takes no other one unless in bind mode; an unbound one (after
+	 * the app's factory restore, service 0x80) takes the phone that pairs with it, as the
+	 * G2 app sets glasses up without the case */
+	if (!get_pt_test_mode() && !get_dashboard_state()->force_bind && is_ble_device_bound() &&
 	    memcmp(&get_dashboard_state()->bonded_addr, dst, sizeof(bt_addr_le_t)) != 0) {
 		G1_LOG_ERR("disconnect because invalid mac %s -- type: 0x%x, role:0x%x \n\n", addr,
 			   conn->type, conn->role);

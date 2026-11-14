@@ -1,0 +1,117 @@
+/*
+ * Phone protocol: onboarding (0x10, OnboardingDataPackage of the app), the on-glasses part of
+ * a new user's first steps (the G2's pb_service_onboarding.c).
+ *
+ * {1 commandId, 2 magic, 3 OnboardingConfig {1 processId, 2 errorCode, 3 touchProcess} |
+ * 4 OnboardingHeartbeat {1 errorCode} | 5 OnboardingEvent {1 event, 2 eventParam,
+ * 3 errorCode}}; each command is answered with its id, the magic and its message, errorCode
+ * SUCCESS left out. The onboarding runs from START_UP to FINISH; while it runs the glasses
+ * push the wear state on their own. Its pages are the app's: the glasses draw nothing for
+ * them (the G1 tutorial pages answer the G1 app's steps, which the G2 app does not send).
+ */
+#include "comm/g2/service.h"
+#include "system/monitor.h"
+
+/* eOnboardingCommandId */
+enum onboarding_cmd {
+	OB_CONFIG = 1,
+	OB_HEARTBEAT = 2,
+	OB_EVENT = 3,
+};
+
+/* eOnboardingProcessId */
+#define OB_FINISH 4
+
+/* eOnboardingEvent */
+#define OB_GLS_WEAR_STATUS 1
+
+/* the monitor's last wear / case event: 6 = worn, out of the case; 0xff = none yet */
+#define WEAR_EVENT_WORN 6
+#define WEAR_EVENT_NONE 0xff
+
+static struct {
+	bool running; /* START_UP .. FINISH */
+	uint8_t worn; /* the wear state last told: 0, 1, or WEAR_EVENT_NONE before the first */
+} ob;
+
+/* {5 {1 GLS_WEAR_STATUS, 2 worn}}: eventParam 1 when worn, left out when not */
+static void put_wear(struct pb_writer *w, uint32_t magic, bool worn)
+{
+	size_t mark;
+
+	reply_begin(w, OB_EVENT, magic);
+	mark = pb_sub_begin(w, 5);
+	pb_put_varint(w, 1, OB_GLS_WEAR_STATUS);
+	if (worn) {
+		pb_put_varint(w, 2, 1);
+	}
+	pb_sub_end(w, mark);
+}
+
+static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
+			      uint32_t magic)
+{
+	struct pb_writer w;
+	const uint8_t *sub;
+	uint32_t sub_len;
+	uint32_t val;
+	size_t mark;
+
+	sub = pb_get_bytes(msg->payload, msg->len, cmd + 2, &sub_len);
+	switch (cmd) {
+	case OB_CONFIG:
+		/* a step of the onboarding, or its end; the answer carries the process id */
+		val = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		ob.running = val != OB_FINISH;
+		ob.worn = get_wear_state_event();
+		if (ob.worn != WEAR_EVENT_NONE) {
+			ob.worn = ob.worn == WEAR_EVENT_WORN;
+		}
+		reply_begin(&w, cmd, magic);
+		mark = pb_sub_begin(&w, 3);
+		pb_put_varint(&w, 1, val);
+		pb_sub_end(&w, mark);
+		break;
+	case OB_HEARTBEAT:
+		/* errorCode SUCCESS while the onboarding runs, NOT_SUPPORT otherwise */
+		reply_begin(&w, cmd, magic);
+		mark = pb_sub_begin(&w, 4);
+		if (!ob.running) {
+			pb_put_varint(&w, 1, RESULT_NOT_SUPPORT);
+		}
+		pb_sub_end(&w, mark);
+		break;
+	case OB_EVENT:
+		/* GLS_WEAR_STATUS is answered with the wear state, other events are echoed */
+		val = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		if (val == OB_GLS_WEAR_STATUS) {
+			put_wear(&w, magic, get_wear_state_event() == WEAR_EVENT_WORN);
+			break;
+		}
+		reply_begin(&w, cmd, magic);
+		pb_put_bytes(&w, 5, sub, sub_len);
+		break;
+	default:
+		return;
+	}
+	reply_send(msg, &w);
+}
+
+/* the monitor's wear and case events: the wear state pushed while the onboarding runs */
+static void onboarding_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+{
+	struct pb_writer w;
+	uint8_t worn = pkt[1] == WEAR_EVENT_WORN;
+
+	if (!ob.running || worn == ob.worn) {
+		return;
+	}
+	ob.worn = worn;
+	put_wear(&w, link_next_seq(), worn);
+	if (!w.err) {
+		link_notify(SID_ONBOARDING, w.buf, w.len);
+	}
+}
+
+G2_SERVICE_DEFINE(onboarding, .sid = SID_ONBOARDING, .handle = handle_onboarding,
+		  .event = onboarding_event);

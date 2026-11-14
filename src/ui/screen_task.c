@@ -610,12 +610,23 @@ static int dashboard_goto_persist_task(struct GlassesState *state)
 	return SCREEN_CHANGED;
 }
 
+/* how long the dashboard stays up once shown (s), 0 = until the head goes down; set by the
+ * phone (comm/g2/svc_module.c) */
+static uint16_t dashboard_auto_close_s;
+
+void set_dashboard_auto_close(uint16_t s)
+{
+	dashboard_auto_close_s = s;
+}
+
 static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx,
 				      const char **reason)
 {
+	int64_t shown = k_uptime_get();
 	bool held = false;
 	uint8_t d[2];
 	bool do_close;
+	bool auto_close;
 
 	state->unknown_task_count = 0;
 	clear_dashboard_flag();
@@ -634,7 +645,11 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 		} else {
 			do_close = !state->dashboard_ts->dashboard_hold;
 		}
-		if (do_close) {
+		/* the auto-close time is over: the master closes it as on a head down */
+		auto_close = !do_close && !held && state->is_master == 1 &&
+			     dashboard_auto_close_s != 0 &&
+			     k_uptime_get() - shown >= dashboard_auto_close_s * MSEC_PER_SEC;
+		if (do_close || auto_close) {
 			clear_dashboard_flag();
 			if (is_persist_task_active(state, state->dashboard_mode) == 1 &&
 			    !state->dashboard_ts->exit_pending) {
@@ -643,6 +658,10 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 			dmic_stream_stop();
 			sync_to_slave(state, 8, NULL, 0);
 			update_persist_task_status_to_idle(state);
+			if (auto_close) {
+				/* the head is still up: only a new head-up opens it again */
+				ctx->mode = 1;
+			}
 			TASK_EXIT("dashboard:imu-trigger-off-imm");
 		}
 		if (!state->dashboard_ts->exit_pending) {
