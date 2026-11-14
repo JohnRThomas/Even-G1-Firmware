@@ -349,46 +349,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 			break;
 		}
 
-		case PROXY_MSG_LANGUAGE: {
-			uint8_t lang = msg.data[0];
-
-			buf[0] = 8;
-			buf[1] = lang;
-
-			for (int i = 1; i <= SYNC_RETRY_COUNT; i++) {
-				if (sync_to_slave(get_dashboard_state(), 6, buf, 2) >=
-				    SYNC_TIMEOUT) {
-					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec quick note start function.\n",
-						i);
-				} else {
-					upgradeAppLanguageInfoToFlash(lang);
-					break;
-				}
-			}
-			break;
-		}
-
-		case PROXY_MSG_STARTUP_MODE: {
-			uint8_t mode = msg.data[0];
-
-			buf[0] = 9;
-			buf[1] = mode;
-
-			for (int i = 1; i <= SYNC_RETRY_COUNT; i++) {
-				if (sync_to_slave(get_dashboard_state(), 6, buf, 2) >=
-				    SYNC_TIMEOUT) {
-					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec quick note start function.\n",
-						i);
-				} else {
-					upgradeDashboardStartupModeInfoToFlash(mode);
-					break;
-				}
-			}
-			break;
-		}
-
 		case PROXY_MSG_DOUBLE_CLICK:
 			if (get_dashboard_state()->double_tap_customize == 4 &&
 			    get_dashboard_state()->dashboard_mode == 0 &&
@@ -432,46 +392,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 				}
 			}
 			break;
-
-		case PROXY_MSG_DOUBLE_TAP: {
-			uint8_t mode = msg.data[0];
-
-			buf[0] = 0x0c;
-			buf[1] = mode;
-
-			for (int i = 1; i <= SYNC_RETRY_COUNT; i++) {
-				if (sync_to_slave(get_dashboard_state(), 6, buf, 2) >=
-				    SYNC_TIMEOUT) {
-					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec double_tap_customize\n",
-						i);
-				} else {
-					upgradeDoubleTapCustomizeToFlash(mode);
-					break;
-				}
-			}
-			break;
-		}
-
-		case PROXY_MSG_LONGPRESS_TAP: {
-			uint8_t mode = msg.data[0];
-
-			buf[0] = 0x0d;
-			buf[1] = mode;
-
-			for (int i = 1; i <= SYNC_RETRY_COUNT; i++) {
-				if (sync_to_slave(get_dashboard_state(), 6, buf, 2) >=
-				    SYNC_TIMEOUT) {
-					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec longpress_tap_customize\n",
-						i);
-				} else {
-					upgradeLongpressTapCustomizeToFlash(mode);
-					break;
-				}
-			}
-			break;
-		}
 
 		default:
 			G1_LOG_ERR("received unkonwn command,drop it\n");
@@ -550,53 +470,9 @@ int SendPowerInfoToSlave(uint8_t on)
 	return 0;
 }
 
-int SendSystemLanguageInfoToSlave(uint8_t lang)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_LANGUAGE, .len = 1, .data = {lang}};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
-int SendDashBoardStartupModeInfoToSlave(uint8_t mode)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_STARTUP_MODE, .len = 1, .data = {mode}};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
 int SlaveDoubleClickEventInject(void)
 {
 	struct proxy_msg msg = {.type = PROXY_MSG_DOUBLE_CLICK};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
-int SendDoubleTapCustomizeToSlave(uint8_t mode)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_DOUBLE_TAP, .len = 1, .data = {mode}};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
-int SendLongpressTapCustomizeToSlave(uint8_t mode)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_LONGPRESS_TAP, .len = 1, .data = {mode}};
 
 	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
 		printk("message queue send failed %s\r\n", __func__);

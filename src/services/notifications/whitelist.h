@@ -46,9 +46,6 @@ bool whitelist_disabled(void);
 int parse_app_white_list_json(const char *json, size_t len);
 uint8_t *get_app_whitelist_info(void); /* BLE whitelist buffer */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name);
-void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uint8_t *data,
-				uint16_t len, uint8_t *rsp);
-void get_whitelist_app_from_device(struct ble_context *ctx, const uint8_t *rsp);
 void load_app_white_list_from_flash(void);
 
 #endif /* G1_WHITELIST_H_ */

@@ -9,7 +9,6 @@
 #include "system/logging.h"
 #include "system/work_mode.h"
 #include "main.h"
-#include "comm/ble/report.h"
 #include "comm/esb/esb.h"
 #include "drivers/display/panel.h"
 #include "services/notifications/notify.h"
@@ -26,10 +25,6 @@
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 
-uint8_t deferred_text_ack_cmd; /* 0x0d / 0x0f / 0x4e whose last-packet ack waits for the display
-				  refresh */
-uint8_t deferred_text_ack_total;
-uint8_t deferred_text_ack_idx;
 uint8_t screen_switch_busy;
 struct k_mutex screen_payload_mutex;
 static uint8_t last_msg_screen;
@@ -68,7 +63,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 			       (int *)&get_dashboard_state()->panel.current_column);
 	state->sync_canvas_x = state->panel.current_row + state->canvas_x;
 	state->sync_canvas_y = state->panel.current_column + state->canvas_y;
-	state->imu.on = 0;
 	state->panel_on = 1;
 	state->dashboard_mode = 0;
 	if (state->display_mode == 11) {
@@ -451,22 +445,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 					   state->dashboard_mode);
 				changed = 0;
 			}
-		}
-		if (state->is_master == 1) {
-			switch (deferred_text_ack_cmd) {
-			case 0x0d:
-				report_event_to_phone(0xf0);
-				break;
-			case 0x0f:
-				report_event_to_phone(0xf1);
-				break;
-			case 0x4e:
-				report_event_to_phone(0xf2);
-				break;
-			default:
-				break;
-			}
-			deferred_text_ack_cmd = 0;
 		}
 		if (state->is_master == 1) {
 			if (wait < 70) {

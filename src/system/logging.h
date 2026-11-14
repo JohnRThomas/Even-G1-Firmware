@@ -30,8 +30,6 @@ void ble_printk(const char *fmt, ...);
 
 /* ble_printk() when BLE_DEBUG is set, otherwise printk() */
 void g1_printk(const char *fmt, ...) __printf_like(1, 2);
-/* hex dump of a buffer, 16 bytes per line */
-void dump_hex(const char *tag, const uint8_t *data, int len);
 
 #define G1_LOG(lvl, fmt, ...)                                                                      \
 	do {                                                                                       \

@@ -136,10 +136,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			change_work_mode(7);
 			break;
 		case 6:
-			if (state->sync_data[0] == 9) {
-				upgradeDashboardStartupModeInfoToFlash(state->sync_data[1]);
-				break;
-			}
 			switch (state->sync_data[0]) {
 			case 10:
 				atomic_or(&dashboard_flags, 2);
@@ -255,16 +251,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 						"The master Send the power notify command, but the slave's current ScreenID is not dashboard.drop this command..\n");
 				}
 				break;
-			case 8: {
-				uint8_t lang = state->sync_data[1];
-
-				if (CURRENT_LANGUAGE.magic != lang) {
-					G1_LOG_WRN(
-						"The information sent by the host is different from that of the APP\n");
-				}
-				upgradeAppLanguageInfoToFlash(lang);
-				break;
-			}
 			case 4: {
 				uint8_t show;
 
@@ -308,12 +294,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				show_not_disturb_bitmap(state->sync_data[1]);
 				trigger_screen_state_change("TOUCH:wakeup:not_disturb", state, 1);
 				k_sem_give(&state->sem_2);
-				break;
-			case 12:
-				upgradeDoubleTapCustomizeToFlash(state->sync_data[1]);
-				break;
-			case 13:
-				upgradeLongpressTapCustomizeToFlash(state->sync_data[1]);
 				break;
 			case 14:
 				if (state->sync_data[1] == 6) {

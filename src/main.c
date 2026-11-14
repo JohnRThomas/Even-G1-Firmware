@@ -144,7 +144,6 @@ static struct GlassesState *init_context(void)
 	k_sem_init(&s->sem_1, 0, 10);
 	k_sem_init(&s->sem_2, 0, 1);
 	k_sem_init(&s->screen_on_sem, 0, 1);
-	k_sem_init(&s->imu_sem, 0, 1);
 	k_sem_init(&s->main_sem, 0, 1);
 	k_sem_init(&s->dashboard_position_sem, 0, 1);
 	k_sem_init(&s->sem_7, 0, 1);
@@ -284,7 +283,6 @@ static struct GlassesState *init_context(void)
 	getAppLanguageInfofromFlash();
 	clearSettingStorageQueue();
 	clearQuickNoteQueue();
-	s->user_data_reset_pending = 0;
 	s->panel.brightness_max = s->panel.lum_gear;
 	s->mic_nocompress = 0;
 	G1_LOG(1, "exit!\n");
@@ -359,7 +357,6 @@ int main(void)
 {
 	struct GlassesState *s;
 
-	init_boot_seconds();
 	module_set_state(MODULE_STATE_READY);
 	G1_LOG(0, "Synchronization using %s driver\n", "mbox");
 	rtc_sync_start();

@@ -296,65 +296,6 @@ int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size)
 	return ret;
 }
 
-int write_font(uint32_t addr, const void *data, size_t len)
-{
-	uint8_t buf[EXT_FLASH_SECTOR_SIZE] = {0};
-	int retry = 0;
-	int ret;
-
-	if (len > sizeof(buf)) {
-		printk("font data too long %d\n", (int)len);
-		return -EINVAL;
-	}
-	while (1) {
-		if (!device_is_ready(FLASH_DEV)) {
-			printk(" [%s] device not ready.\n", FLASH_DEV->name);
-			ret = -1;
-		} else {
-			ret = get_dashboard_state()->flash_read(get_dashboard_state(), addr, buf,
-								EXT_FLASH_SECTOR_SIZE);
-			if (ret) {
-				printk("Flash read font failed! %d\n", ret);
-			} else if (memcmp(data, buf, len) == 0) {
-				printk("write font data and read data is same, exit\n");
-				return 0;
-			} else {
-				ret = get_dashboard_state()->flash_erase(
-					get_dashboard_state(), addr, EXT_FLASH_SECTOR_SIZE);
-				if (ret) {
-					printk("Flash erase font failed! %d\n", ret);
-				} else {
-					memset(buf, 0xff, sizeof(buf));
-					memcpy(buf, data, len);
-					ret = get_dashboard_state()->flash_write(
-						get_dashboard_state(), addr, buf,
-						ROUND_UP(len, FLASH_WRITE_ALIGN));
-					if (ret) {
-						printk("Flash write font failed! %d\n", ret);
-					} else {
-						ret = get_dashboard_state()->flash_read(
-							get_dashboard_state(), addr, buf,
-							EXT_FLASH_SECTOR_SIZE);
-						if (ret) {
-							printk("Flash read font failed! %d\n", ret);
-						} else if (memcmp(data, buf, len) == 0) {
-							return 0;
-						} else {
-							printk("flash verify font failed\n");
-							ret = 1;
-						}
-					}
-				}
-			}
-		}
-		retry++;
-		if (retry == 10) {
-			return ret;
-		}
-		k_sleep(K_MSEC(100));
-	}
-}
-
 #define FLASH_CRC_CHUNK_LEN 1024
 
 int calc_flash_crc(uint16_t *crc, int addr, uint32_t size)

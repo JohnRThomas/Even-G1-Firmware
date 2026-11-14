@@ -53,10 +53,6 @@ int sendAudioStreamFileToApp(uint8_t cmd, uint8_t block);
 void proxy_thread_handler(void *p1, void *p2, void *p3);
 int requestAudioInfoToApp(uint8_t cmd);
 int SendPowerInfoToSlave(uint8_t on);
-int SendSystemLanguageInfoToSlave(uint8_t lang);
-int SendDashBoardStartupModeInfoToSlave(uint8_t mode);
 int SlaveDoubleClickEventInject(void);
-int SendDoubleTapCustomizeToSlave(uint8_t mode);
-int SendLongpressTapCustomizeToSlave(uint8_t mode);
 
 #endif

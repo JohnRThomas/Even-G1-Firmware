@@ -1563,20 +1563,6 @@ int sync_dashboard_key_event_to_app(void)
 	return send_response_data_to_ble();
 }
 
-#define SEND_DASHBOARD_LOCK_INFO()                                                                 \
-	do {                                                                                       \
-		uint8_t lock[6] = {0};                                                             \
-		lock[0] = 0x50;                                                                    \
-		lock[1] = 0x06;                                                                    \
-		lock[4] = 0x01;                                                                    \
-		lock[5] = 0x02;                                                                    \
-                                                                                                   \
-		G1_LOG_INF("send dashboard lock info to app ,status = %d \n", 2);                  \
-		send_response_data_to_msgqueue(lock, 6);                                           \
-		send_response_data_to_ble();                                                       \
-		atomic_or(&dashboard_lock_reported, BIT(1));                                       \
-	} while (0)
-
 int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 {
 	struct GlassesState *gs = get_dashboard_state();
@@ -1593,7 +1579,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
 			report_event_to_phone(0x1f);
 			gui_screen_clear();
-			atomic_clear_bit(&dashboard_head_up_opened, 1);
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}
@@ -1712,20 +1697,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				dmic_stream_stop();
 			}
 		}
-		if (!atomic_test_bit(&dashboard_lock_requested, 1)) {
-			return 0;
-		}
-		if (atomic_test_bit(&dashboard_lock_reported, 1)) {
-			return 0;
-		}
-		SEND_DASHBOARD_LOCK_INFO();
 		return 0;
 
 	case 1:
-		if (atomic_test_bit(&dashboard_lock_requested, 1) &&
-		    !atomic_test_bit(&dashboard_lock_reported, 1)) {
-			SEND_DASHBOARD_LOCK_INFO();
-		}
 		if (count_unread_messages() != prv->msg_count) {
 			prv->msg_count = count_unread_messages();
 			G1_LOG_INF(
@@ -1741,7 +1715,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
 			report_event_to_phone(0x1f);
 			gui_screen_fade_out();
-			atomic_clear_bit(&dashboard_head_up_opened, 1);
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}

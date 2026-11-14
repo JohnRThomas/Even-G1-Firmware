@@ -1,7 +1,6 @@
 /*
- * Android notifications: the JSON the phone app sends for each notification (G2 app: a
- * file of the file service, svc_file.c; G1 app: post_notification_cmd_process()), its
- * parser and the filter in front of the notification store.
+ * Android notifications: the JSON the phone app sends for each notification (a file of the
+ * file service, svc_file.c), its parser and the filter in front of the notification store.
  */
 #include <errno.h>
 #include <stdio.h>

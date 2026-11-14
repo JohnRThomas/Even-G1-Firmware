@@ -20,7 +20,6 @@
 #define DEMO_IMAGE_FLASH_ADDR 0x180000
 #define DEMO_IMAGE_SIZE       0x3ebe
 #define DEMO_IMAGE_NUM        5
-#define FLASH_IMAGE_ADDR      0x1c0000
 #define LINE_BYTES            320
 #define BMP_READ_BUF_LEN      0x50   /* BMP headers, or one 1 bpp row of a 640 px image */
 
@@ -38,111 +37,10 @@ static uint8_t demo_shown = 0xff;
 static int demo_x = -1;
 static int demo_y = -1;
 
-static void pixelto4bithex_for_flash(uint8_t pix, int width, uint16_t row)
-{
-	if (line_buf == NULL) {
-		line_buf = malloc(LINE_BYTES);
-		if (line_buf == NULL) {
-			printk("[%s-%d]malloc error \n", __func__, __LINE__);
-			return;
-		}
-		memset(line_buf, 0, LINE_BYTES);
-	}
-	for (int shift = 0; shift < 8; shift += 2) {
-		uint8_t v;
-
-		if (line_x >= width) {
-			return;
-		}
-		line_x += 2;
-		v = (pix << shift) & 0xc0;
-		if (v == 0xc0) {
-			line_buf[line_idx] = 0xff;
-		} else if (v == 0x80) {
-			line_buf[line_idx] = 0xf0;
-		} else if (v == 0x40) {
-			line_buf[line_idx] = 0x0f;
-		} else if (v == 0) {
-			line_buf[line_idx] = 0;
-		} else {
-			line_buf[line_idx] = 0x99;
-		}
-		line_idx++;
-	}
-}
-
 static uint32_t bmp_read_u32(const void *p)
 {
 	return ((const uint8_t *)p)[0] | ((const uint8_t *)p)[1] << 8 |
 	       ((const uint8_t *)p)[2] << 16 | (uint32_t)((const uint8_t *)p)[3] << 24;
-}
-
-void get_demo_image_source_from_flash(void)
-{
-	struct bmp_file_header fh;
-	struct bmp_info_header ih;
-	uint8_t *buf;
-	uint32_t addr = FLASH_IMAGE_ADDR;
-	int width, off, height, bytes, stride, ret;
-
-	buf = malloc(BMP_READ_BUF_LEN);
-	if (buf == NULL) {
-		printk("[%s-%d]malloc error \n", __func__, __LINE__);
-		return;
-	}
-	memset(buf, 0, BMP_READ_BUF_LEN);
-	ret = get_dashboard_state()->flash_read(get_dashboard_state(), addr, buf, BMP_READ_BUF_LEN);
-	if (ret) {
-		printk("[%s-%d] read pic from flash failed !\n", __func__, __LINE__);
-	} else {
-		memcpy(&fh, buf, sizeof(fh));
-		if (strncmp(fh.type, "BM", 2) != 0) {
-			printk("File is not BMP format \n");
-		} else {
-			memcpy(&ih, buf + sizeof(fh), sizeof(ih));
-			off = bmp_read_u32(&fh.off_bits);
-			width = bmp_read_u32(&ih.width);
-			height = bmp_read_u32(&ih.height);
-			if (ih.bit_count != 1) {
-				printf("Unsupported bit depth - %d\r\n", ih.bit_count);
-			} else {
-				/*
-				 * Convert the picture row by row.  BMP stores the rows bottom-up
-				 * and pads each one to a multiple of 4 bytes (stride); only the
-				 * first (width + 7) / 8 bytes of a row hold pixels.  The panel
-				 * shows the inverse of the file: every byte is inverted before
-				 * pixelto4bithex_for_flash() expands it, two 1 bpp pixels into one
-				 * 4 bpp panel byte.  line_buf collects one panel row and is copied
-				 * to the frame buffer when the row is complete.
-				 */
-				bytes = (width + 7) / 8;
-				stride = (width + 31) / 32 * 4;
-				line_x = 0;
-				line_idx = 0;
-				for (int y = 0; y < height; y++) {
-					line_x = 0;
-					memset(buf, 0, BMP_READ_BUF_LEN);
-					addr = FLASH_IMAGE_ADDR + off + (height - 1 - y) * stride;
-					ret = get_dashboard_state()->flash_read(
-						get_dashboard_state(), addr, buf, bytes);
-					if (ret) {
-						printk("[%s-%d] read pic from flash failed !\n",
-						       __func__, __LINE__);
-						break;
-					}
-					for (int i = 0; i < bytes; i++) {
-						pixelto4bithex_for_flash(~buf[i], width, y);
-					}
-					if (line_buf) {
-						line_idx = 0;
-						memcpy(get_dashboard_state()->panel.panel_buffer[y],
-						       line_buf, LINE_BYTES);
-					}
-				}
-			}
-		}
-	}
-	free(buf);
 }
 
 static void pixelto4bithex(uint8_t pix, int width, uint16_t row)
@@ -214,13 +112,17 @@ static void get_demo_image_source(uint32_t idx)
 				printf("Unsupported bit depth - %d\r\n", ih.bit_count);
 			} else {
 				/*
-				 * Same conversion as get_demo_image_source_from_flash(), for
-				 * picture idx of the DEMO_IMAGE_NUM demo pictures.  They are stored
-				 * back to back, DEMO_IMAGE_SIZE bytes each, from
-				 * DEMO_IMAGE_FLASH_ADDR on. The rows go through pixelto4bithex(),
-				 * which also allocates line_buf on first use.  An index out of
-				 * range was reset to the first picture above, so the caller always
-				 * gets a picture on the panel.
+				 * Convert picture idx of the DEMO_IMAGE_NUM demo pictures row by
+				 * row. They are stored back to back, DEMO_IMAGE_SIZE bytes each,
+				 * from DEMO_IMAGE_FLASH_ADDR on. BMP stores the rows bottom-up and
+				 * pads each one to a multiple of 4 bytes (stride); only the first
+				 * (width + 7) / 8 bytes of a row hold pixels. The panel shows the
+				 * inverse of the file: every byte is inverted before
+				 * pixelto4bithex() expands it, two 1 bpp pixels into one 4 bpp panel
+				 * byte, into line_buf (allocated on first use), which is copied to
+				 * the frame buffer when the row is complete. An index out of range
+				 * was reset to the first picture above, so the caller always gets a
+				 * picture on the panel.
 				 */
 				bytes = (width + 7) / 8;
 				stride = (width + 31) / 32 * 4;

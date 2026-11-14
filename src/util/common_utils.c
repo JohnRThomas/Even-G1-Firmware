@@ -67,21 +67,6 @@ int format_float_2dp(float val, char *buf)
 	return n + 1;
 }
 
-int uint32_to_little_endian(uint8_t *buf, uint32_t val)
-{
-	if (buf == NULL) {
-		G1_LOG_WRN("buf is NULL !\n");
-		return 0;
-	}
-
-	buf[0] = val;
-	buf[1] = val >> 8;
-	buf[2] = val >> 16;
-	buf[3] = val >> 24;
-
-	return 1;
-}
-
 /* (count, value) pair run-length decoder; returns the decoded length */
 int rle_decode(const uint8_t *src, uint32_t len, uint8_t *dst)
 {

@@ -9,13 +9,10 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/sensor.h>
-#include <zephyr/sys/atomic.h>
 
 #include "system/logging.h"
 
 #include "services/imu/imu_fusion.h"
-#include "comm/ble/proto.h"
-#include "comm/proxy_thread.h"
 #include "main.h"
 #include "services/notifications/notify.h"
 #include "services/production_test/production_test.h"
@@ -60,7 +57,6 @@ static struct imu_motion imu_motion;
 uint32_t imu_pitch_x100;
 uint32_t imu_yaw_x100;
 uint32_t imu_roll_x100;
-atomic_t dashboard_head_up_opened;
 static int imu_last_ref;
 static int imu_last_base;
 static uint32_t imu_last_ms;
@@ -68,28 +64,6 @@ static int imu_last_pitch;
 static int imu_trigger_count;
 static int imu_level_pitch;
 static uint8_t imu_last_level;
-
-/* 6-byte "look up" notification for the app (cmd 0x0650) */
-struct imu_lookup_msg {
-	uint16_t cmd;
-	uint16_t f2;
-	uint8_t action;
-	uint8_t status;
-};
-
-static void send_dashboard_lock_info(void)
-{
-	if ((atomic_test_bit(&dashboard_lock_requested, 1) &&
-	     !atomic_test_bit(&dashboard_head_up_opened, 1)) &&
-	    (!atomic_test_bit(&dashboard_lock_reported, 1) &&
-	     atomic_test_bit(&dashboard_lock_requested, 1))) {
-		struct imu_lookup_msg msg = {.cmd = 0x0650, .action = 1, .status = 1};
-
-		send_response_data_to_msgqueue(&msg, sizeof(msg));
-		send_response_data_to_ble();
-		atomic_set_bit(&dashboard_lock_reported, 1);
-	}
-}
 
 static int update_head_up_thresholds(struct imu_ctx *c)
 {
@@ -295,7 +269,6 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 	if (sync->screen_id == 0 && abs(pitch - imu_last_pitch) < 50) {
 		imu_last_pitch = pitch;
 		imu_trigger_count = 0;
-		send_dashboard_lock_info();
 		goto level_check;
 	}
 
@@ -356,42 +329,7 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 						screen_switch_busy = 0;
 						return;
 					}
-					if (!get_dashboard_startup_mode()) {
-						if (atomic_test_bit(&dashboard_lock_requested, 1)) {
-							if ((!atomic_test_bit(
-								    &dashboard_head_up_opened,
-								    1)) &&
-							    (!atomic_test_bit(
-								     &dashboard_lock_reported, 1) &&
-							     atomic_test_bit(
-								     &dashboard_lock_requested,
-								     1))) {
-								struct imu_lookup_msg msg = {
-									.cmd = 0x0650,
-									.action = 1,
-									.status = 1,
-								};
-
-								send_response_data_to_msgqueue(
-									&msg, sizeof(msg));
-								send_response_data_to_ble();
-								atomic_set_bit(
-									&dashboard_lock_reported,
-									1);
-							}
-
-						} else {
-							c->mode = 2;
-							if (!atomic_test_bit(
-								    &dashboard_head_up_opened, 1)) {
-								atomic_set_bit(
-									&dashboard_head_up_opened,
-									1);
-							}
-						}
-					} else {
-						c->mode = 2;
-					}
+					c->mode = 2;
 					screen_switch_busy = 0;
 				}
 			}

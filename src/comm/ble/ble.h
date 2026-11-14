@@ -17,10 +17,11 @@
 
 #define BT_DATA_MSGQ_MAX 96
 
-/* One packet queued to the BLE work thread (enqueue_bt_data / dequeue_bt_data) */
+/* One report packet queued to the BLE work thread (enqueue_bt_data / dequeue_bt_data,
+ * report.h) */
 struct bt_data_msg {
 	uint8_t len;
-	uint8_t data[256];
+	uint8_t data[3];
 };
 
 /* ble_link.c */
@@ -38,10 +39,5 @@ int ble_link_start(struct ble_context *ctx);
 int bt_start(void);
 int stop_ble_advertising(void);
 bool is_ble_device_bound(void);
-
-/* link buffers */
-#define BLE_TX_BUF_SIZE    0x2b8
-#define BLE_SMALL_PKT_MAX  20
-#define BLE_SMALL_BUF_SIZE (BLE_SMALL_PKT_MAX + 1)
 
 #endif /* G1_BLE_H_ */

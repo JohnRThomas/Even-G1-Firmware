@@ -741,18 +741,6 @@ void start_ancs_work_thread(struct ble_context *ctx)
 	G1_LOG_INF("exit\n\n");
 }
 
-void ancs_delete_notification(uint32_t uid)
-{
-	struct ble_context *ctx = get_ble_context();
-	struct bt_ancs_evt_notif notif;
-
-	notif.notif_uid = uid;
-	notif.evt_id = BT_ANCS_EVENT_ID_NOTIFICATION_REMOVED;
-	if (!enqueue_uid(&notif)) {
-		k_sem_give(&ctx->ancs_get_attr_req_sem);
-	}
-}
-
 int set_ancs_enable(int enable)
 {
 	clear_ancs_discovery_flags();

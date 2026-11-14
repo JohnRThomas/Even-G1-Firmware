@@ -295,9 +295,7 @@ struct notif_msg {
 
 struct ble_context {
 	int (*init_cb)(struct ble_context *ctx);
-	int (*write)(const uint8_t *data, uint16_t len);
-	uint8_t *tx_buf;                         /* malloc(0x2b8) */
-	uint32_t tx_len;
+	int (*write)(const uint8_t *data, uint16_t len); /* a report packet (report.h) */
 	uint8_t charging;
 	struct notif_msg notif;
 	struct k_sem ancs_get_attr_data_sem;
@@ -305,11 +303,6 @@ struct ble_context {
 	struct k_sem rx_sem;
 	struct k_sem tx_sem;
 	uint8_t receiver_thd_is_running;
-	uint8_t *small_buf;                      /* packets of up to BLE_SMALL_PKT_MAX bytes */
-	uint8_t rx_data[0x100];
-	uint32_t rx_len;
-	uint32_t rx_pending;
-	uint32_t small_len;
 	uint8_t restart_adv;
 	uint8_t connected;
 	uint8_t send_enabled;
@@ -396,7 +389,6 @@ struct jbd_panel_context {
 /* imu_fusion_context */
 struct imu_ctx {
 	uint8_t mode;
-	uint32_t on;
 	int thr_low;
 	int thr_high;
 	uint8_t level;                           /* wakeup angle */
@@ -672,8 +664,6 @@ struct GlassesState {
 	struct ipc_service_context ipc_ctx;
 
 	struct ble_context ble_context;
-	struct k_sem imu_sem;
-	uint8_t imu_busy;
 	uint8_t schedule_notif_pending;
 	struct spi_master_ctx spi;
 	struct flash_ops flash_ops;
@@ -719,7 +709,6 @@ struct GlassesState {
 	uint8_t suspend_state;
 	uint8_t panel_on;
 	uint8_t screen_on;
-	uint8_t imu_event;
 	uint8_t display_mode;
 
 	/* per-feature contexts */
@@ -793,7 +782,6 @@ struct GlassesState {
 	uint8_t aging_charge_check_result;
 	uint8_t aging_no_charge_count;
 	uint8_t check_mode;
-	uint8_t user_data_reset_pending;
 	uint8_t message_mode;
 	uint8_t message_stay_time;
 	uint8_t charge_limit_upper;

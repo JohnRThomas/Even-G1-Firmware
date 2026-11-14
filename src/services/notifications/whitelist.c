@@ -1,24 +1,21 @@
 /*
  * Notification white list (which phone apps may raise notifications):
- * flash storage, JSON exchange with the phone app and look-up.
+ * flash storage, the phone app's whitelist file and look-up.
  * Record layout and limits: whitelist.h.
  */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <stdlib.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 #include "system/logging.h"
 #include "services/notifications/notify.h"
 #include "services/notifications/whitelist.h"
-#include "comm/ble/proto.h"
 #include "services/storage/storage.h"
 #include "services/storage/flash_settings.h"
 #include "util/json_scan.h"
 
-static char *whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
 static bool whitelist_off;
 
@@ -161,42 +158,6 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 		return 3;
 	}
 	return 1;
-}
-
-void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uint8_t *data,
-				uint16_t len, uint8_t *rsp)
-{
-	if (whitelist_buf == NULL) {
-		whitelist_buf = malloc(PKCS7_PACK_BUF_SIZE);
-		if (whitelist_buf == NULL) {
-			BLE_PRINTK("[%s-%d] malloc failed !!\n", __func__, __LINE__);
-		} else {
-			memset(whitelist_buf, 0, PKCS7_PACK_BUF_SIZE);
-		}
-	}
-	if (whitelist_buf != NULL) {
-		int ret = parse_receiver_pack_pkcs7((uint8_t *)whitelist_buf, data, len);
-
-		rsp[1] = ret;
-		if (ret == PKCS7_PACK_DONE) {
-			const char *nul = memchr(whitelist_buf, '\0', PKCS7_PACK_BUF_SIZE);
-			size_t n = nul ? (size_t)(nul - whitelist_buf) : PKCS7_PACK_BUF_SIZE;
-
-			/* an unchanged record is not written again */
-			if (parse_app_white_list_json(whitelist_buf, n)) {
-				if (store_whitelist()) {
-					BLE_PRINTK("store_write#whitelist_app: FAIL");
-					rsp[1] = 0xca;
-				}
-			} else {
-				BLE_PRINTK("invalid whilte list json ! \n");
-				rsp[1] = 0xca;
-			}
-			free(whitelist_buf);
-			whitelist_buf = NULL;
-		}
-	}
-	ctx->write(rsp, 2);
 }
 
 int whitelist_import(const char *json, size_t len, uint32_t crc)
@@ -385,19 +346,6 @@ int parse_app_white_list_json(const char *json, size_t len)
 	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
 	(void)wl_scan(json, len, &g_appWhiteListInfo);
 	return 1;
-}
-
-/*
- * G1 GET 0x2e (proto_get.c, the G1 dispatcher only): it answered the record as JSON text
- * made with cJSON, which the firmware no longer has. Not answered, as when that text could
- * not be made. (The G2 app reads the list as the export of the file service,
- * svc_file_export.c.)
- */
-void get_whitelist_app_from_device(struct ble_context *ctx, const uint8_t *rsp)
-{
-	ARG_UNUSED(ctx);
-	ARG_UNUSED(rsp);
-	G1_LOG_WRN("G1 whitelist read (0x2e) not supported\n");
 }
 
 void load_app_white_list_from_flash(void)

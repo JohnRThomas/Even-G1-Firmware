@@ -98,15 +98,3 @@ void g1_printk(const char *fmt, ...)
 	}
 	va_end(ap);
 }
-
-void dump_hex(const char *tag, const uint8_t *data, int len)
-{
-	printk("dump_hex(%s):", tag);
-	for (int i = 0; i < len; i++) {
-		if ((i & 7) == 0) {
-			printk("\n");
-		}
-		printk("0x%02x,", data[i]);
-	}
-	printk("\n");
-}

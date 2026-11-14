@@ -19,7 +19,6 @@ int dequeue_dmic(void *msg);
 void app_codec_lc3_test(void *pcm, int len);
 uint8_t dmic_get_stop_state(void);
 int dmic_stream_stop(void);
-int dmic_stream_pause(int pause);
 int dmic_stream_start(void);
 int erase_audio_buffer(void);
 

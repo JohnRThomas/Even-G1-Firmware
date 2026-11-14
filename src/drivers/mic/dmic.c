@@ -213,18 +213,6 @@ int dmic_stream_stop(void)
 	return 0;
 }
 
-int dmic_stream_pause(int pause)
-{
-	if (get_dashboard_state()->is_master == 1) {
-		if (pause) {
-			dmic_stop_state = 2;
-		} else {
-			dmic_stop_state = 0;
-		}
-	}
-	return 0;
-}
-
 /*
  * One capture block: read, store to flash or feed the LC3 test, free.  Every failure sets
  * ret = -1 itself (after logging the driver's error code), so the success/"flash full" paths

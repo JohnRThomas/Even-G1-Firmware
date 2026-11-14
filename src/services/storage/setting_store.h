@@ -13,7 +13,6 @@ int cleanAppLanguageInfo(void);
 int upgradeDashboardStartupModeInfoToFlash(uint8_t mode);
 int cleanDashBoardStartUpModeInfo(void);
 int upgradeDoubleTapCustomizeToFlash(uint32_t mode);
-int upgradeLongpressTapCustomizeToFlash(uint32_t mode);
 uint8_t getAppLanguageInfofromFlash(void);
 uint8_t getDashboardStartUpModeInfofromFlash(void);
 uint8_t get_current_language(void);

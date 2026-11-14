@@ -25,7 +25,5 @@ void clear_ancs_discovery_flags(void);
 
 /* enables (discovers) or disables the client for the bonded phone */
 int set_ancs_enable(int enable);
-/* queues a "notification removed" event for the given notification uid */
-void ancs_delete_notification(uint32_t uid);
 
 #endif /* G1_BLE_ANCS_H_ */

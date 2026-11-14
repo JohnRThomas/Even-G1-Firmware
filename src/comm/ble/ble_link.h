@@ -1,8 +1,7 @@
 /*
  * Phone link: GATT services, link state, message queue to the BLE work
- * thread, sending to the phone, and the bridge that runs G1 commands for the
- * service handlers. The BLE context itself is set up by ble_context_init()
- * (ble.h).
+ * thread and sending to the phone. The BLE context itself is set up by
+ * ble_context_init() (ble.h).
  */
 #ifndef BLE_LINK_H_
 #define BLE_LINK_H_
@@ -65,7 +64,7 @@ enum link_pipe {
 enum link_origin {
 	LINK_FROM_PHONE = 0,
 	LINK_FROM_MASTER, /* slave: a message the phone sent the master, mirrored */
-	LINK_FROM_SLAVE,  /* master: a glasses event of the slave (payload: the G1 packet) */
+	LINK_FROM_SLAVE,  /* master: a glasses event of the slave (payload: the report packet) */
 };
 
 /* a queued message from the phone */
@@ -123,25 +122,13 @@ int link_send_audio_raw(const uint8_t *data, uint16_t len);
 /* Header-only acknowledgement of `req` with a status. */
 int link_ack(const struct link_msg *req, uint8_t status);
 
-/*
- * Runs one G1 command synchronously through the G1 dispatcher. `pkt` is a
- * complete G1 request (command byte first). The response packets whose first
- * byte echoes the command are concatenated into `resp` (each prefixed by a
- * length byte); other writes made meanwhile are delivered as events. Returns
- * the number of response packets.
- */
-int g1_run(struct ble_context *ctx, const uint8_t *pkt, uint16_t len, uint8_t *resp,
-	   uint16_t resp_cap, uint16_t *resp_len);
-
-/* first G1 response packet of a g1_run() capture (NULL if none) */
-const uint8_t *g1_resp_first(const uint8_t *resp, uint16_t resp_len, uint8_t *len);
-
 /* ---- services.c ---- */
 void services_init(void);
 void services_handle(struct ble_context *ctx, struct link_msg *msg);
 /* master: whether the slave handles this phone message as well */
 bool services_mirrored(const struct link_msg *msg);
-/* translation of glasses-originated G1 packets (events, audio, debug) into phone messages */
+/* translation of the glasses' report packets (events, audio, debug; report.h) into phone
+ * messages */
 void services_event(const uint8_t *pkt, uint16_t len);
 /* master: the same for a packet the slave raised */
 void services_peer_event(const uint8_t *pkt, uint16_t len);

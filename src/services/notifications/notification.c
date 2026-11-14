@@ -1,15 +1,13 @@
 /*
- * Notification store: messages received from the phone (ANCS / NCS),
- * g_arrMsgContent bookkeeping and the BLE notification commands.
+ * Notification store: messages received from the phone (ANCS / NCS) and the
+ * g_arrMsgContent bookkeeping.
  */
 #include <string.h>
-#include <stdlib.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 #include "system/logging.h"
 #include "services/notifications/notify.h"
-#include "comm/ble/proto.h"
 #include "services/notifications/whitelist.h"
 #include "ui/screen_task.h"
 #include "ui/display_thread.h"
@@ -50,7 +48,6 @@ static char android_calendar_list[5][32] = {
 struct notif_msg g_arrMsgContent[MSG_TOTAL_NUM];
 uint8_t msg_array_busy; /* g_arrMsgContent is being rewritten */
 
-static char *ncs_buf;
 static struct notif_msg push_msg_copy;
 
 static uint8_t g_msg_num_push;
@@ -81,132 +78,6 @@ void send_whilelist_app_info_wrapper(struct notif_msg *msg)
 		}
 	}
 	notification_report_not_whitelisted(msg->app_identifier, msg->display_name);
-}
-
-int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, const uint8_t *src,
-				   uint8_t *hdr, const uint8_t *arg, uint8_t *out, uint32_t len)
-{
-	struct notif_msg *msg;
-
-	if (state == NULL || data == NULL || src == NULL || hdr == NULL || arg == NULL ||
-	    out == NULL) {
-		G1_LOG_WRN("input parm invalid !\n");
-		return 0;
-	}
-	G1_LOG_INF("BLE_REQ_POST_NOTIFICATION_MSG source:%d\n", hdr[1]);
-	if (hdr[1] == 4) {
-		strncpy(state->schedule_notif->title, (char *)data + 0x54, 16);
-		strncpy(state->schedule_notif->desc, (char *)data + 0x94, 0x96);
-		state->schedule_notif->ts = 0;
-		if (state->dashboard_mode == 0) {
-			state->schedule_notif_pending = 1;
-		}
-		G1_LOG_INF("schedule_notif#title:%s, desc:%s, ts:%d, date:%s\n",
-			   state->schedule_notif->title, state->schedule_notif->desc,
-			   state->schedule_notif->ts, data + 0x194);
-	} else {
-		if (*(uint16_t *)&hdr[2] != sizeof(struct notif_msg)) {
-			G1_LOG_ERR("[%s-%d] invliad  message len, data_len is %d\n\n", __FUNCTION__,
-				   __LINE__, *(uint16_t *)&hdr[2]);
-			return 0;
-		}
-		msg = (struct notif_msg *)(data + 4);
-		if (msg->action > 1) {
-			push_message(msg);
-		} else {
-			uint8_t ret = is_on_whitelist_by_identifier(msg->app_identifier);
-
-			if (ret == 2 || ret == 3) {
-				push_message(msg);
-			} else if (ret == 1) {
-				send_whilelist_app_info_wrapper(msg);
-			}
-		}
-	}
-	if (src[1] == 4) {
-		G1_LOG_INF("ble:ANCS通知界面来新消息处理逻辑.\n");
-	} else if (src[1] == 6) {
-		G1_LOG_INF("ble:dashboard界面来新消息处理逻辑.\n");
-	}
-	memcpy(out, "Good", 5);
-	return 5;
-}
-
-void post_notification_cmd_process(struct ble_context *ctx, const uint8_t *req, uint8_t *data)
-{
-	uint8_t resp[128];
-	uint8_t *tx;
-	struct notif_msg *msg;
-	int ret;
-
-	if (ctx == NULL || req == NULL || data == NULL) {
-		G1_LOG_WRN("input param invalid !\n");
-		return;
-	}
-	tx = ctx->tx_buf;
-	msg = (struct notif_msg *)&tx[4];
-	uint8_t rsp[20] = {0};
-
-	rsp[0] = req[0];
-	tx[0] = req[0];
-	tx[1] = req[1];
-	ctx->tx_len = *(uint16_t *)&tx[2] + 4;
-	if (tx[1] == 2 || tx[1] == 4) {
-		*(uint16_t *)&tx[2] = sizeof(struct notif_msg);
-		memcpy(msg, data, sizeof(struct notif_msg));
-		G1_LOG_INF("ANCS接收完成,封装头和数据,即将发送给master芯片,source:%d\n\n", tx[1]);
-		ble_process_req_local(ctx, resp, 8);
-		return;
-	}
-	if (ncs_buf == NULL) {
-		ncs_buf = malloc(PKCS7_MSG_PACK_BUF_SIZE);
-		if (ncs_buf == NULL) {
-			BLE_PRINTK("[%s-%d] malloc failed !!\n", __FUNCTION__, __LINE__);
-		} else {
-			memset(ncs_buf, 0, PKCS7_MSG_PACK_BUF_SIZE);
-		}
-	}
-	if (ncs_buf != NULL) {
-		ret = parse_receiver_msg_pack_pkcs7((uint8_t *)ncs_buf, data, tx[2]);
-		rsp[1] = ret;
-		rsp[2] = data[1];
-		if (ret == PKCS7_PACK_DONE) {
-			const char *nul = memchr(ncs_buf, '\0', PKCS7_MSG_PACK_BUF_SIZE);
-			size_t n = nul ? (size_t)(nul - ncs_buf) : PKCS7_MSG_PACK_BUF_SIZE;
-
-			if (parse_ncs_notification(ncs_buf, n, msg) == 0) {
-				G1_LOG_INF("ncs data receive okay !\n\n");
-				*(uint16_t *)&tx[2] = sizeof(struct notif_msg);
-				ble_process_req_local(ctx, resp, 8);
-				rsp[1] = PKCS7_PACK_DONE;
-			} else {
-				rsp[1] = PKCS7_PACK_ERR;
-			}
-			free(ncs_buf);
-			ncs_buf = NULL;
-		}
-	}
-	ctx->write(rsp, 0x14);
-}
-
-int get_notification_counts_cmd_response(struct GlassesState *state, uint8_t *out)
-{
-	if (state == NULL || out == NULL) {
-		G1_LOG_WRN("input param is error !\n");
-		return 0;
-	}
-	*out = state->unread_msg_num;
-	G1_LOG_INF("[csh_debug]unread_msg_num is: %d\n", *out);
-	return 1;
-}
-
-void get_notification_counts_cmd_process(struct ble_context *ctx, uint8_t *buf, uint8_t *rsp)
-{
-	ble_process_req_local(ctx, buf, 1);
-	rsp[1] = 0xc9;
-	rsp[2] = *buf;
-	G1_LOG_INF("BLE_REQ_GET_ESB_CHANNEL: %d\n", rsp[2]);
-	ctx->write(rsp, 0x14);
 }
 
 static void normal_g_arrMsgContent(void)
