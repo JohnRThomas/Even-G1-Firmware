@@ -213,10 +213,8 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				onboarding_request_redraw();
 				state->onboarding->ts = k_uptime_get();
 				if (state->task_status->task != 14 && !is_ble_device_bound()) {
-					if (!is_ble_device_bound()) {
-						G1_LOG_WRN(
-							"ble device unbound,prepare to show binding tip\n");
-					}
+					G1_LOG_WRN(
+						"ble device unbound,prepare to show binding tip\n");
 					if (show == 1) {
 						state->onboarding->active = 1;
 						update_persist_task_status(state, 14, 2);
