@@ -83,6 +83,11 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 			g1_running.hub_page_shown = false;
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
+		case 0x09: /* charging state */
+		case 0x0a: /* battery percent */
+		case 0x12: /* brightness level */
+			service_event(SID_SETTINGS, ctx, pkt_in, len);
+			break;
 		case 0x17: /* long press: the user asks for Even AI */
 		case 0x18: /* recording ended */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);

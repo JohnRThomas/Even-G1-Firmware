@@ -37,6 +37,8 @@ uint8_t g1_subcmd(struct ble_context *ctx, uint8_t cmd, uint8_t seq, uint8_t sub
 void services_set_weather(struct ble_context *ctx, uint8_t icon, int temperature_c);
 /* -1 leaves a unit unchanged */
 void services_set_display_units(struct ble_context *ctx, int half_day, int temp_fahrenheit);
+/* date format of the dashboard clock (0 yyyyMMdd, 1 MMddyyyy, 2 ddMMyyyy), kept with the time cache */
+void services_set_date_format(uint8_t format);
 
 /* ---- apps.c: content services ---- */
 void apps_init(void);

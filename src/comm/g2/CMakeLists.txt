@@ -13,6 +13,7 @@ target_sources(app PRIVATE
   svc_notification.c
   svc_ota.c
   svc_quicklist.c
+  svc_settings.c
   svc_stub.c
   svc_teleprompter.c
   svc_tracepoint.c
