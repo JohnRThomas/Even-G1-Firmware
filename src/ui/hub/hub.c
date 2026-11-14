@@ -1,0 +1,806 @@
+/*
+ * Hub: the page API (hub.h), its events, the input mapping and the screen's bookkeeping.
+ * The page model and its operations are in hub_sync.c, the renderer in hub_draw.c.
+ */
+#include <errno.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include "system/logging.h"
+#include "main.h"
+#include "comm/ble/report.h"
+#include "ui/gui/gui.h"
+#include "ui/hub/hub_internal.h"
+
+K_MUTEX_DEFINE(hub_lock);
+struct hub_page hub_page;
+
+static struct {
+	hub_event_cb cb;  /* the open page's */
+	int64_t alive_ms; /* last change or hub_keepalive() */
+	bool shown;       /* the hub screen is on the panel */
+	bool hidden;      /* it went away with the page open: FOREGROUND_ENTER when back */
+} hub;
+
+#define LOCK()   k_mutex_lock(&hub_lock, K_FOREVER)
+#define UNLOCK() k_mutex_unlock(&hub_lock)
+
+static bool on_master(void)
+{
+	return get_dashboard_state()->is_master != 2;
+}
+
+/* ---- events: delivered on the system work queue, in order ---- */
+
+struct hub_queued_event {
+	hub_event_cb cb;
+	struct hub_event e;
+};
+
+/* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
+K_MSGQ_DEFINE(hub_evq, sizeof(struct hub_queued_event), 8, 4);
+
+static void evq_fn(struct k_work *work)
+{
+	struct hub_queued_event q;
+
+	while (k_msgq_get(&hub_evq, &q, K_NO_WAIT) == 0) {
+		q.cb(&q.e);
+	}
+}
+
+static K_WORK_DEFINE(evq_work, evq_fn);
+
+static void post_event(hub_event_cb cb, uint8_t type, const struct hub_event *in)
+{
+	struct hub_queued_event q = {.cb = cb, .e = *in};
+
+	if (cb == NULL) {
+		return;
+	}
+	q.e.type = type;
+	if (k_msgq_put(&hub_evq, &q, K_NO_WAIT) != 0) {
+		G1_LOG_WRN("hub: event %d of 0x%02x dropped\n", type, in->owner);
+	}
+	k_work_submit(&evq_work);
+}
+
+static void post_exit(hub_event_cb cb, uint8_t owner, uint8_t type, uint8_t reason)
+{
+	struct hub_event e = {.owner = owner, .index = -1, .kind = HUB_KIND_NONE, .reason = reason};
+
+	post_event(cb, type, &e);
+}
+
+/* ---- opening ---- */
+
+/* a string of a definition: pointer and length (gui_strings ids resolved) */
+static const char *str_of(const struct hub_str *s, size_t *len)
+{
+	const char *p = s->s;
+
+	if (s->len == HUB_LEN_SID) {
+		p = get_string((uint8_t)(uintptr_t)s->s);
+	}
+	*len = p == NULL ? 0 : (s->len == 0 || s->len == HUB_LEN_SID) ? strlen(p) : s->len;
+	return p;
+}
+
+/* bytes a list's items take in its buffer (each with its NUL), or -EINVAL */
+static int items_size(const struct hub_str *items, uint8_t count)
+{
+	int size = 0;
+	size_t len;
+
+	if (count > HUB_LIST_MAX_ITEMS || (count && items == NULL)) {
+		return -EINVAL;
+	}
+	for (int i = 0; i < count; i++) {
+		str_of(&items[i], &len);
+		if (len > HUB_ITEM_MAX) {
+			return -EINVAL;
+		}
+		size += len + 1;
+	}
+	return size;
+}
+
+/* the containers of a definition as OPEN records; returns 0 or -EINVAL / -E2BIG */
+static int make_recs(const struct hub_container_def *c, uint8_t n, struct hub_rec *r)
+{
+	size_t pool = 0, img = 0, len;
+	int capture = 0;
+	int size;
+
+	if (n > HUB_MAX_CONTAINERS || (n && c == NULL)) {
+		return -EINVAL;
+	}
+	for (int i = 0; i < n; i++) {
+		const char *name = str_of(&c[i].name, &len);
+
+		for (int j = 0; j < i; j++) {
+			if (c[j].id == c[i].id) {
+				return -EINVAL;
+			}
+		}
+		capture += (c[i].flags & HUB_CF_CAPTURE) != 0;
+		r[i] = (struct hub_rec){
+			.kind = c[i].kind,
+			.id = c[i].id,
+			.flags = c[i].flags,
+			.bw = c[i].border_width,
+			.bc = MIN(c[i].border_color, 15),
+			.br = c[i].border_radius,
+			.pad = c[i].padding,
+			.name_len = MIN(len, HUB_NAME_MAX),
+			.x = c[i].x,
+			.y = c[i].y,
+			.w = c[i].w,
+			.h = c[i].h,
+		};
+		memcpy(r[i].name, name, r[i].name_len);
+		switch (c[i].kind) {
+		case HUB_KIND_TEXT:
+			str_of(&c[i].text, &len);
+			r[i].cap = MAX(c[i].cap, MIN(len, HUB_TEXT_POOL_MAX));
+			break;
+		case HUB_KIND_LIST:
+			size = items_size(c[i].items, c[i].item_count);
+			if (size < 0) {
+				return size;
+			}
+			r[i].cap = MAX(c[i].cap, size);
+			break;
+		case HUB_KIND_IMAGE:
+			if (c[i].pixels != NULL) {
+				if (c[i].img_w == 0 || c[i].img_h == 0 ||
+				    c[i].img_w > HUB_IMAGE_MAX_W || c[i].img_h > HUB_IMAGE_MAX_H) {
+					return -EINVAL;
+				}
+				img += (size_t)((c[i].img_w + 1) / 2) * c[i].img_h;
+			}
+			break;
+		default:
+			return -EINVAL;
+		}
+		pool += r[i].cap;
+	}
+	if (capture > 1) {
+		return -EINVAL;
+	}
+	return pool > HUB_TEXT_POOL_MAX || img > HUB_IMAGE_POOL_MAX ? -E2BIG : 0;
+}
+
+/* writes a list's items, NUL-separated, into its buffer and sends them (hub_lock held) */
+static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t count,
+		      uint8_t selected)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_LIST, .id = c->id, .a = count, .b = selected};
+	int size = items_size(items, count);
+	char *p = c->buf;
+	size_t len;
+
+	if (size < 0) {
+		return size;
+	}
+	if (size > c->cap) {
+		return -E2BIG;
+	}
+	for (int i = 0; i < count; i++) {
+		const char *s = str_of(&items[i], &len);
+
+		memcpy(p, s, len);
+		p[len] = '\0';
+		p += len + 1;
+	}
+	return hub_emit(&h, c->buf, size);
+}
+
+/* the image of a definition: begin, data, end (hub_lock held) */
+static int store_image(struct hub_cont *c, const uint8_t *px, uint8_t w, uint8_t hgt)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_IMG_BEGIN, .id = c->id, .a = w, .b = hgt};
+	int err = hub_emit(&h, NULL, 0);
+
+	if (err) {
+		return err;
+	}
+	memcpy(c->img, px, (size_t)((w + 1) / 2) * hgt);
+	hub_sync_send_image(c);
+	h.op = HUB_OP_IMG_END;
+	return hub_emit(&h, NULL, 0);
+}
+
+/* OPEN, then the content of every container (hub_lock held) */
+static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags)
+{
+	struct hub_rec recs[HUB_MAX_CONTAINERS];
+	struct hub_op_hdr h = {
+		.op = HUB_OP_OPEN, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
+	size_t len;
+	int err;
+
+	if (!on_master()) {
+		return -EPERM;
+	}
+	if (owner == HUB_OWNER_NONE) {
+		return -EINVAL;
+	}
+	err = make_recs(c, n, recs);
+	if (err == 0) {
+		err = hub_emit(&h, recs, n * sizeof(recs[0]));
+	}
+	if (err) {
+		G1_LOG_ERR("hub: page of 0x%02x not opened (%d)\n", owner, err);
+		return err;
+	}
+	for (int i = 0; i < n; i++) {
+		struct hub_cont *cont = &hub_page.c[i];
+		const char *s;
+
+		switch (c[i].kind) {
+		case HUB_KIND_TEXT:
+			s = str_of(&c[i].text, &len);
+			if (len) {
+				hub_emit_text(cont->id, s, MIN(len, cont->cap));
+			}
+			break;
+		case HUB_KIND_LIST:
+			store_list(cont, c[i].items, c[i].item_count, c[i].selected);
+			break;
+		default:
+			if (c[i].pixels != NULL &&
+			    store_image(cont, c[i].pixels, c[i].img_w, c[i].img_h) != 0) {
+				G1_LOG_ERR("hub: no memory for the image of container %d\n",
+					   cont->id);
+			}
+			break;
+		}
+	}
+	hub.alive_ms = k_uptime_get();
+	hub_sync_kick();
+	return 0;
+}
+
+int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+			hub_event_cb on_event)
+{
+	uint8_t old_owner;
+	hub_event_cb old_cb;
+	int err;
+
+	LOCK();
+	old_owner = hub_page.owner;
+	old_cb = hub.cb;
+	err = open_page(owner, c, n, flags);
+	if (err == 0) {
+		hub.cb = on_event;
+		hub.hidden = false;
+	}
+	UNLOCK();
+	if (err == 0 && old_owner != HUB_OWNER_NONE && old_owner != owner) {
+		post_exit(old_cb, old_owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
+	}
+	return err;
+}
+
+int hub_open(const struct hub_page_def *def)
+{
+	return hub_open_containers(def->owner, def->containers, def->count, def->flags,
+				   def->on_event);
+}
+
+int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+{
+	int err = -ENOENT;
+
+	LOCK();
+	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
+		err = open_page(owner, c, n, hub_page.flags);
+	}
+	UNLOCK();
+	return err;
+}
+
+static void close_page(void)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
+
+	hub_emit(&h, NULL, 0);
+	hub.cb = NULL;
+}
+
+int hub_close(uint8_t owner)
+{
+	hub_event_cb cb;
+	uint8_t was;
+
+	if (!on_master()) {
+		return -EPERM;
+	}
+	LOCK();
+	was = hub_page.owner;
+	cb = hub.cb;
+	if (was == HUB_OWNER_NONE || (owner != HUB_OWNER_NONE && owner != was)) {
+		UNLOCK();
+		return -ENOENT;
+	}
+	close_page();
+	UNLOCK();
+	if (owner == HUB_OWNER_NONE) {
+		post_exit(cb, was, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
+	}
+	return 0;
+}
+
+uint8_t hub_owner(void)
+{
+	return hub_page.owner;
+}
+
+int hub_keepalive(uint8_t owner)
+{
+	if (owner == HUB_OWNER_NONE || hub_page.owner != owner) {
+		return -ENOENT;
+	}
+	hub.alive_ms = k_uptime_get();
+	return 0;
+}
+
+void hub_check_timeout(void)
+{
+	uint32_t timeout_s = hub_page.flags >> 16;
+	uint8_t owner = hub_page.owner;
+	hub_event_cb cb = hub.cb;
+
+	if (owner == HUB_OWNER_NONE || timeout_s == 0 ||
+	    k_uptime_get() - hub.alive_ms < (int64_t)timeout_s * 1000) {
+		return;
+	}
+	G1_LOG_WRN("hub: page of 0x%02x timed out\n", owner);
+	close_page();
+	post_exit(cb, owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_TIMEOUT);
+}
+
+/* ---- containers ---- */
+
+/*
+ * The owner's container `id` of the given kind (-1: any), with hub_lock held; NULL and
+ * *err set otherwise. `change`: a change, refused on the slave.
+ */
+static struct hub_cont *get(uint8_t owner, uint8_t id, int kind, bool change, int *err)
+{
+	struct hub_cont *c;
+
+	if (change && !on_master()) {
+		*err = -EPERM;
+		return NULL;
+	}
+	c = owner != HUB_OWNER_NONE && hub_page.owner == owner ? hub_find(&hub_page, id) : NULL;
+	if (c == NULL) {
+		*err = -ENOENT;
+	} else if (kind >= 0 && c->kind != kind) {
+		*err = -EINVAL;
+		c = NULL;
+	}
+	return c;
+}
+
+/* end of a change: the page is alive */
+static int changed(int err)
+{
+	if (err == 0 || err == -E2BIG) {
+		hub.alive_ms = k_uptime_get();
+	}
+	UNLOCK();
+	return err;
+}
+
+/* bytes of text that fit in n bytes, cut before a split character */
+static size_t utf8_cut(const char *s, size_t len, size_t n)
+{
+	if (len <= n) {
+		return len;
+	}
+	while (n > 0 && (s[n] & 0xc0) == 0x80) {
+		n--;
+	}
+	return n;
+}
+
+int hub_set_text(uint8_t owner, uint8_t id, const char *text, size_t len)
+{
+	struct hub_cont *c;
+	size_t n;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_TEXT, true, &err);
+	if (c == NULL) {
+		return changed(err);
+	}
+	if (len > c->cap) {
+		err = -E2BIG;
+		if (c->flags & HUB_CF_TAIL) { /* the end, from a character's first byte */
+			text += len - c->cap;
+			len = c->cap;
+			while (len > 0 && (*text & 0xc0) == 0x80) {
+				text++;
+				len--;
+			}
+		}
+	}
+	n = utf8_cut(text, len, c->cap);
+	hub_emit_text(id, text, n);
+	return changed(err);
+}
+
+int hub_append_text(uint8_t owner, uint8_t id, const char *text, size_t len)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TEXT_APPEND, .id = id};
+	struct hub_cont *c;
+	size_t room;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_TEXT, true, &err);
+	if (c == NULL) {
+		return changed(err);
+	}
+	room = c->cap - c->len;
+	if (len > room) {
+		if (!(c->flags & HUB_CF_TAIL)) {
+			err = -E2BIG;
+			len = utf8_cut(text, len, room);
+		} else if (len >= c->cap) {
+			/* nothing of the old text stays: the new text's end replaces it */
+			UNLOCK();
+			err = hub_set_text(owner, id, text, len);
+			return err == -E2BIG ? 0 : err;
+		} else { /* drop whole characters from the start */
+			h.a = len - room;
+			while (h.a < c->len && (c->buf[h.a] & 0xc0) == 0x80) {
+				h.a++;
+			}
+		}
+	}
+	while (len > 0) {
+		size_t n = MIN(len, HUB_OP_DATA_MAX);
+
+		hub_emit(&h, text, n);
+		text += n;
+		len -= n;
+		h.a = 0;
+	}
+	return changed(err);
+}
+
+int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_DIM, .id = id, .a = chars};
+	int err = 0;
+
+	LOCK();
+	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
+		err = hub_emit(&h, NULL, 0);
+	}
+	return changed(err);
+}
+
+int hub_scroll(uint8_t owner, uint8_t id, int line)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_SCROLL, .id = id, .a = (uint16_t)(int16_t)line};
+	int err = 0;
+
+	if (line < HUB_SCROLL_END || line > INT16_MAX) {
+		return -EINVAL;
+	}
+	LOCK();
+	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
+		err = hub_emit(&h, NULL, 0);
+	}
+	return changed(err);
+}
+
+int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows)
+{
+	struct hub_rect outer, inner;
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_TEXT, false, &err);
+	if (c != NULL) {
+		hub_geometry(c, &outer, &inner);
+		*rows = hub_rows(&inner);
+		*lines = hub_wrap(c->buf, c->len, inner.x1 - inner.x0, 0, NULL, 0);
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
+		 uint8_t selected)
+{
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_LIST, true, &err);
+	if (c != NULL) {
+		err = store_list(c, items, count, selected);
+	}
+	return changed(err);
+}
+
+int hub_select(uint8_t owner, uint8_t id, int index)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = id, .a = (uint16_t)index};
+	int err = 0;
+
+	if (index < 0 || index >= HUB_LIST_MAX_ITEMS) {
+		return -EINVAL;
+	}
+	LOCK();
+	if (get(owner, id, HUB_KIND_LIST, true, &err) != NULL) {
+		err = hub_emit(&h, NULL, 0);
+	}
+	return changed(err);
+}
+
+int hub_selected(uint8_t owner, uint8_t id)
+{
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_LIST, false, &err);
+	if (c != NULL) {
+		err = c->selected;
+	}
+	UNLOCK();
+	return err;
+}
+
+static int copy_out(const char *s, size_t len, char *out, size_t size)
+{
+	len = MIN(len, size - 1);
+	memcpy(out, s, len);
+	out[len] = '\0';
+	return len;
+}
+
+int hub_get_item(uint8_t owner, uint8_t id, int index, char *out, size_t size)
+{
+	struct hub_cont *c;
+	const char *p;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_LIST, false, &err);
+	if (c != NULL) {
+		err = -EINVAL;
+		if (index >= 0 && index < c->item_count && size > 0) {
+			p = c->buf;
+			for (int i = 0; i < index; i++) {
+				p += strlen(p) + 1;
+			}
+			err = copy_out(p, strlen(p), out, size);
+		}
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_get_name(uint8_t owner, uint8_t id, char *out, size_t size)
+{
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, -1, false, &err);
+	if (c != NULL) {
+		err = size > 0 ? copy_out(c->name, c->name_len, out, size) : -EINVAL;
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_image_begin(uint8_t owner, uint8_t id, uint8_t w, uint8_t h)
+{
+	struct hub_op_hdr op = {.op = HUB_OP_IMG_BEGIN, .id = id, .a = w, .b = h};
+	int err = 0;
+
+	LOCK();
+	if (get(owner, id, HUB_KIND_IMAGE, true, &err) != NULL) {
+		err = hub_emit(&op, NULL, 0);
+	}
+	return changed(err);
+}
+
+int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *data, size_t len)
+{
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_IMAGE, true, &err);
+	if (c != NULL) {
+		/* kept here; the slave gets the whole image with hub_image_end() */
+		if (c->img_state != HUB_IMG_LOADING ||
+		    offset + len > (size_t)((c->img_w + 1) / 2) * c->img_h) {
+			err = -EINVAL;
+		} else {
+			memcpy(c->img + offset, data, len);
+		}
+	}
+	return changed(err);
+}
+
+int hub_image_end(uint8_t owner, uint8_t id)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_IMG_END, .id = id};
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_IMAGE, true, &err);
+	if (c != NULL) {
+		err = -EINVAL;
+		if (c->img_state == HUB_IMG_LOADING) {
+			hub_sync_send_image(c);
+			err = hub_emit(&h, NULL, 0);
+		}
+	}
+	return changed(err);
+}
+
+/* ---- input ---- */
+
+bool hub_input(enum hub_key key, enum hub_lens lens)
+{
+	static const uint8_t types[] = {
+		[HUB_KEY_TAP] = HUB_EVT_CLICK,
+		[HUB_KEY_DOUBLE_TAP] = HUB_EVT_DOUBLE_CLICK,
+		[HUB_KEY_LONG_PRESS] = HUB_EVT_LONG_PRESS,
+		[HUB_KEY_LONG_RELEASE] = HUB_EVT_LONG_PRESS_RELEASE,
+	};
+	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE, .lens = lens};
+	struct hub_cont *c = NULL;
+	hub_event_cb cb;
+
+	if (!on_master() || !hub.shown || key >= ARRAY_SIZE(types)) {
+		return false;
+	}
+	LOCK();
+	if (hub_page.owner == HUB_OWNER_NONE) {
+		UNLOCK();
+		return false;
+	}
+	for (int i = 0; i < hub_page.n; i++) {
+		if (hub_page.c[i].flags & HUB_CF_CAPTURE) {
+			c = &hub_page.c[i];
+		}
+	}
+	if (c != NULL) {
+		e.id = c->id;
+		e.kind = c->kind;
+		if (c->kind == HUB_KIND_LIST) {
+			e.index = c->selected;
+			/* the left touch bar moves the selection */
+			if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c->item_count) {
+				struct hub_op_hdr h = {.op = HUB_OP_SELECT,
+						       .id = c->id,
+						       .a = (c->selected + 1) % c->item_count};
+
+				hub_emit(&h, NULL, 0);
+				UNLOCK();
+				return true;
+			}
+		}
+	}
+	e.owner = hub_page.owner;
+	cb = hub.cb;
+	UNLOCK();
+	post_event(cb, types[key], &e);
+	return true;
+}
+
+/* input.c key types 1 tap, 2 double tap, 4 long press, 5 / 6 its end; G1 event codes */
+static const struct {
+	uint8_t key_type;
+	uint8_t g1_event;
+	uint8_t key;
+} key_map[] = {
+	{1, 0x01, HUB_KEY_TAP},          {2, 0x00, HUB_KEY_DOUBLE_TAP},
+	{4, 0x17, HUB_KEY_LONG_PRESS},   {5, 0x18, HUB_KEY_LONG_RELEASE},
+	{6, 0x18, HUB_KEY_LONG_RELEASE},
+};
+
+bool hub_take_key(int key_type)
+{
+	if (!hub.shown) {
+		return false;
+	}
+	for (int i = 0; i < ARRAY_SIZE(key_map); i++) {
+		if (key_map[i].key_type != key_type) {
+			continue;
+		}
+		if (on_master()) {
+			return hub_input(key_map[i].key, HUB_LENS_RIGHT);
+		}
+		/* the slave's gesture reaches the master as its G1 event */
+		report_event_to_phone(key_map[i].g1_event);
+		return true;
+	}
+	return false;
+}
+
+bool hub_take_forwarded(uint8_t g1_event)
+{
+	if (!hub.shown) {
+		return false;
+	}
+	for (int i = 0; i < ARRAY_SIZE(key_map); i++) {
+		if (key_map[i].g1_event == g1_event) {
+			if (on_master()) {
+				hub_input(key_map[i].key, HUB_LENS_LEFT);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+/* ---- screen ---- */
+
+bool hub_screen_wanted(void)
+{
+	return hub_page.owner != HUB_OWNER_NONE && !hub.shown;
+}
+
+bool hub_shown(void)
+{
+	return hub.shown;
+}
+
+bool hub_interruptible(void)
+{
+	return !(hub_page.flags & HUB_PF_NO_INTERRUPT);
+}
+
+void hub_screen_enter(void)
+{
+	hub_event_cb cb = NULL;
+	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE};
+
+	LOCK();
+	hub.shown = true;
+	if (hub.hidden && hub_page.owner != HUB_OWNER_NONE && on_master()) {
+		cb = hub.cb;
+		e.owner = hub_page.owner;
+	}
+	hub.hidden = false;
+	UNLOCK();
+	post_event(cb, HUB_EVT_FOREGROUND_ENTER, &e);
+}
+
+void hub_screen_leave(void)
+{
+	hub_event_cb cb = NULL;
+	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE};
+
+	LOCK();
+	hub.shown = false;
+	if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
+		hub.hidden = true;
+		cb = hub.cb;
+		e.owner = hub_page.owner;
+	}
+	UNLOCK();
+	post_event(cb, HUB_EVT_FOREGROUND_EXIT, &e);
+}
+
+uint32_t hub_change_count(void)
+{
+	return hub_page.changes;
+}
