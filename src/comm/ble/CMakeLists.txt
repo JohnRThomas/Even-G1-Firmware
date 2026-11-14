@@ -1,6 +1,5 @@
 target_sources(app PRIVATE
   ancs.c
-  apps.c
   ble_conn.c
   ble_link.c
   bt_conn_security.c
