@@ -10,6 +10,7 @@ target_sources(app PRIVATE
   svc_evenhub.c
   svc_file.c
   svc_file_export.c
+  svc_health.c
   svc_lists.c
   svc_logger.c
   svc_module.c
@@ -17,6 +18,7 @@ target_sources(app PRIVATE
   svc_notification.c
   svc_onboarding.c
   svc_ota.c
+  svc_ring.c
   svc_stub.c
   svc_teleprompter.c
   svc_tracepoint.c
