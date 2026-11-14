@@ -11,6 +11,7 @@ target_sources(app PRIVATE
   svc_notification.c
   svc_quicklist.c
   svc_stub.c
+  svc_sync_info.c
   svc_teleprompter.c
   svc_translate.c
 )
