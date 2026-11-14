@@ -10,7 +10,6 @@
 
 #define WHITELIST_FLASH_ADDR   0x131000
 #define MAX_WHITE_LIST_APP_NUM 100
-#define MAX_WHITE_LIST_BUF_LEN (sizeof(struct app_whitelist) + 1)
 
 struct app_info {
 	char id[40];
@@ -45,12 +44,11 @@ bool whitelist_disabled(void);
 /* The whitelist file of len bytes into the record (whitelist.c has the format): 1, or 0
  * with the record untouched when it is no whitelist. */
 int parse_app_white_list_json(const char *json, size_t len);
-int is_the_same_whitelist_app(const char *json);
 uint8_t *get_app_whitelist_info(void); /* BLE whitelist buffer */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name);
 void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uint8_t *data,
 				uint16_t len, uint8_t *rsp);
-void get_whitelist_app_from_device(struct ble_context *ctx, uint8_t *rsp);
+void get_whitelist_app_from_device(struct ble_context *ctx, const uint8_t *rsp);
 void load_app_white_list_from_flash(void);
 
 #endif /* G1_WHITELIST_H_ */

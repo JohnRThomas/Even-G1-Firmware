@@ -182,16 +182,15 @@ void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uin
 			const char *nul = memchr(whitelist_buf, '\0', PKCS7_PACK_BUF_SIZE);
 			size_t n = nul ? (size_t)(nul - whitelist_buf) : PKCS7_PACK_BUF_SIZE;
 
-			if (!is_the_same_whitelist_app(whitelist_buf)) {
-				if (parse_app_white_list_json(whitelist_buf, n)) {
-					if (store_whitelist()) {
-						BLE_PRINTK("store_write#whitelist_app: FAIL");
-						rsp[1] = 0xca;
-					}
-				} else {
-					BLE_PRINTK("invalid whilte list json ! \n");
+			/* an unchanged record is not written again */
+			if (parse_app_white_list_json(whitelist_buf, n)) {
+				if (store_whitelist()) {
+					BLE_PRINTK("store_write#whitelist_app: FAIL");
 					rsp[1] = 0xca;
 				}
+			} else {
+				BLE_PRINTK("invalid whilte list json ! \n");
+				rsp[1] = 0xca;
 			}
 			free(whitelist_buf);
 			whitelist_buf = NULL;
@@ -388,242 +387,17 @@ int parse_app_white_list_json(const char *json, size_t len)
 	return 1;
 }
 
-static int is_app_name_same(const char *id, const char *name)
+/*
+ * G1 GET 0x2e (proto_get.c, the G1 dispatcher only): it answered the record as JSON text
+ * made with cJSON, which the firmware no longer has. Not answered, as when that text could
+ * not be made. (The G2 app reads the list as the export of the file service,
+ * svc_file_export.c.)
+ */
+void get_whitelist_app_from_device(struct ble_context *ctx, const uint8_t *rsp)
 {
-	if (id == NULL || name == NULL) {
-		BLE_PRINTK("invalid param ! \n");
-		return 0;
-	}
-	for (uint8_t i = 0; i < g_appWhiteListInfo.app_count; i++) {
-		if (strncmp(g_appWhiteListInfo.list[i].id, id, 40) == 0 &&
-		    strncmp(g_appWhiteListInfo.list[i].name, name, 16) == 0) {
-			return 1;
-		}
-	}
-	return 0;
-}
-
-int is_the_same_whitelist_app(const char *json)
-{
-	cJSON *root;
-	cJSON *item;
-	cJSON *app;
-	cJSON *list;
-	cJSON *single;
-	cJSON *id;
-	cJSON *name;
-	char app_name[16];
-	char app_id[40];
-	uint8_t i;
-	uint8_t count;
-	uint8_t same;
-	int ret = 0;
-
-	root = cJSON_Parse(json);
-	if (root == NULL) {
-		BLE_PRINTK("error root JSON NODE !\n");
-		return 0;
-	}
-	item = cJSON_GetObjectItem(root, "call_enable");
-	if (item == NULL) {
-		BLE_PRINTK("callEnable is NULL !\n");
-		goto out;
-	}
-	if (g_appWhiteListInfo.call_enable != (item->type == cJSON_True)) {
-		BLE_PRINTK("callEnable is not the same !\n");
-		goto out;
-	}
-	item = cJSON_GetObjectItem(root, "msg_enable");
-	if (item == NULL) {
-		BLE_PRINTK("msgEnable is NULL !\n");
-		goto out;
-	}
-	if (g_appWhiteListInfo.msg_enable != (item->type == cJSON_True)) {
-		BLE_PRINTK("msgEnable is not the same !\n");
-		goto out;
-	}
-	item = cJSON_GetObjectItem(root, "calendar_enable");
-	if (item == NULL) {
-		BLE_PRINTK("jsonCalendarEnable is NULL !\n");
-		goto out;
-	}
-	if (g_appWhiteListInfo.calendar_enable != (item->type == cJSON_True)) {
-		BLE_PRINTK("calendarEnable is not the same !\n");
-		goto out;
-	}
-	item = cJSON_GetObjectItem(root, "ios_mail_enable");
-	if (item == NULL) {
-		BLE_PRINTK("iosMailEnableJson is NULL !\n");
-		goto out;
-	}
-	if (g_appWhiteListInfo.ios_mail_enable != (item->type == cJSON_True)) {
-		BLE_PRINTK("iosMailEnable is not the same !\n");
-		goto out;
-	}
-	app = cJSON_GetObjectItem(root, "app");
-	if (app == NULL) {
-		BLE_PRINTK("appJson is NULL !\n");
-		goto out;
-	}
-	item = cJSON_GetObjectItem(app, "enable");
-	if (item == NULL) {
-		BLE_PRINTK("appEnableJson is NULL !\n");
-		goto out;
-	}
-	if (g_appWhiteListInfo.app_enable != (item->type == cJSON_True)) {
-		BLE_PRINTK("appEnable is not the same !\n");
-		goto out;
-	}
-	list = cJSON_GetObjectItem(app, "list");
-	if (list == NULL) {
-		BLE_PRINTK("appListJson is NULL !\n");
-		goto out;
-	}
-	if (!cJSON_IsArray(list)) {
-		goto out;
-	}
-	count = cJSON_GetArraySize(list);
-	if (g_appWhiteListInfo.app_count != count) {
-		BLE_PRINTK("appCounts is not the same !\n");
-		goto out;
-	}
-	same = 0;
-	for (i = 0; i < count; i++) {
-		single = cJSON_GetArrayItem(list, i);
-		if (single == NULL) {
-			BLE_PRINTK("singleAppJson is NULL !\n");
-			continue;
-		}
-		id = cJSON_GetObjectItem(single, "id");
-		if (id == NULL) {
-			BLE_PRINTK("appIdJson is NULL !\n");
-			continue;
-		}
-		name = cJSON_GetObjectItem(single, "name");
-		if (name == NULL) {
-			BLE_PRINTK("appNameJson is NULL !\n");
-			continue;
-		}
-		app_id[39] = 0;
-		app_name[15] = 0;
-		strncpy(app_id, id->valuestring, 39);
-		strncpy(app_name, name->valuestring, 15);
-		if (!is_app_name_same(app_id, app_name)) {
-			break;
-		}
-		same++;
-	}
-	if (same == count) {
-		BLE_PRINTK("the same whitelist ! \n");
-		ret = 1;
-	}
-out:
-	cJSON_Delete(root);
-	BLE_PRINTK("is_the_same_whitelist_app ret is %d\n", ret);
-	return ret;
-}
-
-static uint16_t convert_app_whitelist_to_json(char *buf)
-{
-	cJSON *root;
-	cJSON *app;
-	cJSON *list;
-	cJSON *item;
-	char *str;
-	size_t len;
-
-	if (buf == NULL) {
-		BLE_PRINTK("[%s-%d]buf is null \n", __func__, __LINE__);
-		return 0;
-	}
-	root = cJSON_CreateObject();
-	if (root == NULL) {
-		BLE_PRINTK("[%s-%d]jsonRoot is null \n", __func__, __LINE__);
-		return 0;
-	}
-	cJSON_AddBoolToObject(root, "call_enable", g_appWhiteListInfo.call_enable);
-	cJSON_AddBoolToObject(root, "msg_enable", g_appWhiteListInfo.msg_enable);
-	cJSON_AddBoolToObject(root, "ios_mail_enable", g_appWhiteListInfo.ios_mail_enable);
-	cJSON_AddBoolToObject(root, "calendar_enable", g_appWhiteListInfo.calendar_enable);
-	app = cJSON_CreateObject();
-	if (app == NULL) {
-		BLE_PRINTK("[%s-%d]appJson is null \n", __func__, __LINE__);
-		cJSON_Delete(root);
-		return 0;
-	}
-	cJSON_AddBoolToObject(app, "enable", g_appWhiteListInfo.app_enable);
-	list = cJSON_CreateArray();
-	if (list == NULL) {
-		BLE_PRINTK("[%s-%d]appListInfoJson is null \n", __func__, __LINE__);
-		cJSON_Delete(root);
-		return 0;
-	}
-	for (uint8_t i = 0; i < g_appWhiteListInfo.app_count; i++) {
-		item = cJSON_CreateObject();
-		if (item == NULL) {
-			BLE_PRINTK("[%s-%d]appItem is null \n", __func__, __LINE__);
-			cJSON_Delete(root);
-			return 0;
-		}
-		cJSON_AddStringToObject(item, "id", g_appWhiteListInfo.list[i].id);
-		cJSON_AddStringToObject(item, "name", g_appWhiteListInfo.list[i].name);
-		cJSON_AddItemToArray(list, item);
-	}
-	cJSON_AddItemToObject(app, "list", list);
-	cJSON_AddItemToObject(root, "app", app);
-	str = cJSON_PrintUnformatted(root);
-	BLE_PRINTK("cJsonStr is %s \n", str);
-	strcpy(buf, str);
-	len = strlen(str);
-	free(str);
-	cJSON_Delete(root);
-	return len;
-}
-
-void get_whitelist_app_from_device(struct ble_context *ctx, uint8_t *rsp)
-{
-	char *buf;
-	char *src;
-	int len;
-	int rem;
-	uint8_t pad;
-	int i, n, total;
-
-	buf = malloc(MAX_WHITE_LIST_BUF_LEN);
-	if (buf == NULL) {
-		BLE_PRINTK("[%s-%d] buf is NULL \n", __func__, __LINE__);
-		return;
-	}
-	rsp[1] = 0x6a;
-	memset(buf, 0, MAX_WHITE_LIST_BUF_LEN);
-	/* the white list goes to the phone as JSON text, in 17-byte packets */
-	len = convert_app_whitelist_to_json(buf);
-	if (len == 0) {
-		BLE_PRINTK("[%s-%d] total_len is %d \n", __func__, __LINE__, len);
-		return;
-	}
-	rem = len % 17;
-	pad = 17 - rem;
-	n = len / 17;  /* full 17-byte chunks */
-	total = n + 1;  /* plus the (possibly empty) last packet */
-	rsp[1] = total;
-	src = buf;
-	for (i = 0; i < n; i++) {
-		rsp[2] = i;
-		memcpy(&rsp[3], src, 17);
-		src += 17;
-		ctx->write(rsp, 0x14);
-	}
-	rsp[2] = i;
-	if (rem == 0) {
-		memset(&rsp[3], 0, pad);
-		ctx->write(rsp, 3);
-	} else {
-		memcpy(&rsp[3], src, rem);
-		memset(&rsp[3 + rem], 0, pad);
-		ctx->write(rsp, rem + 3);
-	}
-	free(buf);
+	ARG_UNUSED(ctx);
+	ARG_UNUSED(rsp);
+	G1_LOG_WRN("G1 whitelist read (0x2e) not supported\n");
 }
 
 void load_app_white_list_from_flash(void)

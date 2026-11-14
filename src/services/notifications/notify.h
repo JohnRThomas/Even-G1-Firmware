@@ -10,7 +10,6 @@
 #include <stddef.h>
 #include <zephyr/kernel.h>
 #include "system/glasses_state.h"
-#include <cJSON.h>
 
 #include "system/logging.h"
 #include "util/date.h"
