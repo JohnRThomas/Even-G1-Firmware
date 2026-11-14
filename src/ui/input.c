@@ -76,28 +76,6 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 				}
 				if (state->onboarding->active) {
 					report_event_to_phone(1);
-					if (state->onboarding->action == 5) {
-						if (get_dashboard_state()->is_master != 2) {
-							continue;
-						}
-						data[0] = 0x13;
-						if (onboarding_sync_data(data, 1) == 0) {
-							state->onboarding->action = 0x13;
-						}
-					} else if (state->onboarding->action == 0x13) {
-						if (get_dashboard_state()->is_master != 2) {
-							continue;
-						}
-						data[0] = 0x14;
-						if (onboarding_sync_data(data, 1) == 0) {
-							state->onboarding->action = 0x14;
-						}
-					} else {
-						if (state->onboarding->action == 0x14 &&
-						    get_dashboard_state()->is_master == 1) {
-							state->onboarding->action = 0x15;
-						}
-					}
 					continue;
 				}
 				if (state->horiz_pitch_cfg[0]) {
@@ -143,7 +121,6 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 				break;
 			case 2:
 				if (state->onboarding->active) {
-					report_event_to_phone(0x19);
 					continue;
 				}
 				if (state->dashboard_mode == 7) {
@@ -184,11 +161,6 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 									break;
 								}
 							}
-						}
-					} else if (state->double_tap_customize != 0) {
-						report_event_to_phone(0x20);
-						for (n = 100; n != 0; n--) {
-							k_msleep(20);
 						}
 					}
 					continue;

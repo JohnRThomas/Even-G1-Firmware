@@ -347,18 +347,9 @@ struct bitmap_show_info {
 /* GlassesState->onboarding (cleared by init_onboarding_info) */
 struct onboarding_ctx {
 	uint8_t active;
-	uint8_t in_progress;
-	uint8_t action;
-	uint8_t sub_step;
+	uint8_t action;                          /* 0: the binding tip */
+	uint8_t sub_step;                        /* its language */
 	uint64_t ts;                             /* k_uptime_get() of the last step change */
-	uint8_t sync_arg;
-	uint8_t calib_state_a;
-	uint8_t calib_state_b;
-	uint32_t calib_data_a;
-	uint32_t calib_data_b;
-	uint32_t calib_data_c;
-	char step_str[4];                        /* "n/6" */
-	uint8_t flags;
 	uint8_t saved_brightness;
 } __packed;
 

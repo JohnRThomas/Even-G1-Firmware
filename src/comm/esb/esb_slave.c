@@ -207,14 +207,12 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				state->esb_down_id = state->onboarding->sub_step;
 				state->onboarding->action = state->sync_data[1];
 				state->onboarding->sub_step = state->sync_data[2];
-				onboarding_check_step_finished();
 				onboarding_shown_sub_step = state->sync_data[2];
 				show = state->sync_data[3];
 				gui_dynamic_bitmap_reset_thunk();
 				onboarding_request_redraw();
 				state->onboarding->ts = k_uptime_get();
-				if (state->task_status->task != 14 &&
-				    (!is_ble_device_bound() || state->onboarding->in_progress)) {
+				if (state->task_status->task != 14 && !is_ble_device_bound()) {
 					if (!is_ble_device_bound()) {
 						G1_LOG_WRN(
 							"ble device unbound,prepare to show binding tip\n");
@@ -226,15 +224,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 							state->panel.panel_brightness_level;
 						state->panel.panel_brightness_level = 0x2a;
 					}
-				} else if (state->onboarding->action == 3) {
-					if (onboarding_shown_sub_step == 0x12) {
-						state->onboarding->sync_arg = show;
-						state->onboarding->calib_state_a = 3;
-						state->onboarding->calib_state_b = 3;
-					}
-				} else if (state->onboarding->action == 11) {
-					get_dashboard_state()->onboarding->active = 0;
-					get_dashboard_state()->onboarding->in_progress = 0;
 				}
 				trigger_screen_state_change("IMU:wakeup:onboarding", state, 1);
 				k_sem_give(&state->sem_2);

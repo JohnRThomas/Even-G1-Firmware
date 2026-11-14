@@ -353,11 +353,9 @@ static void check_disp_onboarding(int force)
 		if ((is_wearing && get_dashboard_state()->task_status->task == 0 &&
 		     get_dashboard_state()->dashboard_mode == 0 &&
 		     get_dashboard_state()->is_master == 1) &&
-		    (!is_ble_device_bound() || get_dashboard_state()->onboarding->in_progress)) {
-			if (!is_ble_device_bound()) {
-				G1_LOG_WRN("ble device unbound,prepare to show binding tip\n");
-				get_dashboard_state()->onboarding->action = 0;
-			}
+		    !is_ble_device_bound()) {
+			G1_LOG_WRN("ble device unbound,prepare to show binding tip\n");
+			get_dashboard_state()->onboarding->action = 0;
 			get_dashboard_state()->onboarding->sub_step = 0;
 			onboarding_shown_sub_step = get_dashboard_state()->onboarding->sub_step;
 			data[0] = get_dashboard_state()->onboarding->action;

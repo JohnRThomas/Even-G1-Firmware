@@ -148,7 +148,7 @@ static struct {
 	bool from_slave;
 } event_seen[6];
 
-/* events about the state the lenses share (exit, dashboard, onboarding, wear, case ...) */
+/* events about the state the lenses share (exit, dashboard, wear, case ...) */
 static bool event_both_lenses(uint8_t code)
 {
 	switch (code) {
@@ -161,11 +161,7 @@ static bool event_both_lenses(uint8_t code)
 	case 0x0b: /* in the case, lid closed */
 	case 0x0e: /* case charging state */
 	case 0x0f: /* case battery */
-	case 0x10: /* onboarding */
-	case 0x13:
-	case 0x14:
-	case 0x15:
-	case 0x16:
+	case 0x18: /* long press released (a hub page's key, ui/hub) */
 	case 0x1e: /* dashboard shown */
 	case 0x1f: /* dashboard closed */
 		return true;

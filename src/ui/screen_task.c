@@ -295,13 +295,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 				break;
 			}
 			if (get_pt_test_mode() != 1) {
-				if (state->onboarding->in_progress || !is_ble_device_bound() ||
+				if (!is_ble_device_bound() ||
 				    get_dashboard_state()->bitmap_info->sync_pending) {
 					cnt++;
 					if ((cnt & 0x1f) == 0) {
 						G1_LOG_ERR(
-							"There is an unfinished task,skip the local tasks:%d,%d,%d\n",
-							state->onboarding->in_progress,
+							"There is an unfinished task,skip the local tasks:%d,%d\n",
 							is_ble_device_bound(),
 							get_dashboard_state()
 								->bitmap_info->sync_pending);

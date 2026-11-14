@@ -68,7 +68,6 @@ int clear_showing_notification_on_gui(void);
 int gui_dynamic_bitmap_reset(void);
 int gui_bmp_dynamic_bitmap_draw(int id, int x, int y, int a, int b, int c, uint8_t loop);
 int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, int no_draw);
-int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t *buf, uint8_t level);
 int gui_text_state_reset(void);
 int gui_utf_draw(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
 		 uint32_t max_lines, uint32_t dark_cnt, int effect, gui_effect_cb_t cb,
@@ -90,7 +89,6 @@ int gui_utf_Wordwrap_draw(int arg, const char *str, int font, int x0, int y0, in
 			  int no_draw);
 int gui_utf_adv_draw_configure(struct gui_utf_adv_cfg cfg);
 int gui_dynamic_bitmap_reset_thunk(void);
-int64_t abs_diff_u64(int64_t a, int64_t b);
 int gui_utf_adv_draw_reset(void);
 int gui_screen_x_offset(void);
 int gui_screen_y_offset(void);

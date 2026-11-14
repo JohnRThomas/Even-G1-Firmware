@@ -163,42 +163,6 @@ int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, in
 	return 0;
 }
 
-int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t *buf, uint8_t level)
-{
-	int w, h;
-	const uint8_t *data;
-	size_t size;
-
-	if (level == 0) {
-		G1_LOG_WRN("dark light value parampter error,exit!\n");
-		return -1;
-	}
-
-	if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
-		G1_LOG_WRN("can't find resource,please check resource name !\n");
-		return -1;
-	}
-
-	size = w / 2 * h;
-	memcpy(buf, data, size);
-	for (int i = 0; i < (int)size; i++) {
-		if (buf[i] != 0) {
-			buf[i] &= level;
-		}
-	}
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		clean_fb_data(frame_buffer, 0, x, y, w + 2 + x, y + h);
-	}
-	copy_to_frame_buffer(frame_buffer, buf, w / 2, h, x, y);
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x, y, w + 2 + x,
-				       y + h);
-	}
-	return 0;
-}
-
 int gui_text_state_reset(void)
 {
 	return 0;
@@ -998,14 +962,6 @@ int gui_utf_adv_draw_configure(struct gui_utf_adv_cfg cfg)
 int gui_dynamic_bitmap_reset_thunk(void)
 {
 	return gui_dynamic_bitmap_reset();
-}
-
-int64_t abs_diff_u64(int64_t a, int64_t b)
-{
-	if (a >= b) {
-		return a - b;
-	}
-	return b - a;
 }
 
 int gui_utf_adv_draw_reset(void)

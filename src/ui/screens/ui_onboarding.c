@@ -1,33 +1,18 @@
 /*
- * UI page: onboarding (first-use tutorial, driven by the phone app).
+ * UI page: onboarding, the binding tip shown while the glasses are worn and not bound to a
+ * phone (system/monitor.c): the request to pair, cycling through five languages.
  */
 #include "ui/screens/ui.h"
 #include "ui/screens/ui_onboarding.h"
-#include "comm/ble/proto.h"
-#include "comm/proxy_thread.h"
 #include "drivers/display/panel.h"
-#include "services/storage/storage.h"
 #include "comm/esb/esb.h"
-#include "comm/ble/report.h"
-#include "services/tasks/tasks.h"
-#include "services/power/charger_box.h"
 #include "drivers/display/jbd_panel_flush.h"
-#include "services/storage/setting_store.h"
 
 static uint8_t page_redraw;
-static uint8_t anim_drawn;
-static uint8_t step_finished;
-static uint8_t headup_hint_count;             /* repeat counter of the head-up hint */
 uint8_t onboarding_shown_sub_step;
 
 static int8_t last_action = -1;
 static uint8_t onboarding_languages[5] = {2, 6, 5, 7, 14};
-
-static struct {
-	uint8_t timeout_cnt;
-	int64_t ts;
-	uint8_t imu_mode;
-} onboarding_prv;
 
 static int fade_step;
 
@@ -40,14 +25,6 @@ int init_onboarding_info(void)
 
 void onboarding_request_redraw(void)
 {
-	if (last_action != get_dashboard_state()->onboarding->action ||
-	    (get_dashboard_state()->onboarding->action != 5 &&
-	     get_dashboard_state()->onboarding->action != 0x13 &&
-	     get_dashboard_state()->onboarding->action != 0x14 &&
-	     get_dashboard_state()->onboarding->action != 0x15)) {
-		anim_drawn = 0;
-		step_finished = 0;
-	}
 	page_redraw = 1;
 	last_action = get_dashboard_state()->onboarding->action;
 }
@@ -83,25 +60,7 @@ void onboarding_draw_static_page(int event)
 	page_redraw = 0;
 	gui_screen_clear();
 
-	if (get_dashboard_state()->onboarding->action != 0 &&
-	    get_dashboard_state()->onboarding->action != 10 &&
-	    get_dashboard_state()->onboarding->action != 11 &&
-	    get_dashboard_state()->onboarding->action != 5 &&
-	    get_dashboard_state()->onboarding->action != 6 &&
-	    get_dashboard_state()->onboarding->action != 0x13 &&
-	    get_dashboard_state()->onboarding->action != 0x14 &&
-	    get_dashboard_state()->onboarding->action != 0x15 &&
-	    get_dashboard_state()->onboarding->action != 0xe &&
-	    get_dashboard_state()->onboarding->action != 0xf &&
-	    get_dashboard_state()->onboarding->action != 0x10 &&
-	    get_dashboard_state()->onboarding->action != 0x11 &&
-	    (get_dashboard_state()->onboarding->action != 3 || onboarding_shown_sub_step != 2)) {
-		gui_utf_draw(0, get_dashboard_state()->onboarding->step_str, 3, X0, Y0 + 0x37,
-			     X0 + 0x28, Y0 + 0x52, 4, 0, 0, NULL, 0);
-	}
-
-	switch (get_dashboard_state()->onboarding->action) {
-	case 0:
+	if (get_dashboard_state()->onboarding->action == 0) {
 		clear_showing_notification_on_gui();
 		for (fade_step = 0; fade_step < 8; fade_step++) {
 			gui_bmp_bitmap_draw(0x16, X0, Y0 + 0x38, 0, 0, 0);
@@ -114,568 +73,26 @@ void onboarding_draw_static_page(int event)
 			ONB_REFLASH_FULL();
 		}
 		set_showing_notification_on_gui();
-		break;
-	case 1:
-		gui_utf_draw(0, get_string(6), 0, X0 + 0x8c, Y0 + 0x37, X0 + 0x240, Y0 + 0x88, 4, 0,
-			     0, NULL, 0);
-		break;
-	case 2:
-		gui_utf_draw(0, get_string(0x20), 0, X0 + 0x80, Y0 + 0x37, X0 + 0x240, Y0 + 0x88, 4,
-			     0, 0, NULL, 0);
-		break;
-	case 4:
-		gui_utf_draw(0, get_string(7), 0, X0 + 0xd2, Y0 + 0x37, X0 + 0x240, Y0 + 0x52, 1, 0,
-			     0, NULL, 0);
-		gui_utf_draw(0, get_string(0x1f), 0, X0 + 0xae, Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1,
-			     0, 0, NULL, 0);
-		break;
-	case 3:
-	case 5:
-	case 0x14:
-	case 0x15:
-		if (onboarding_shown_sub_step == 1) {
-			if (get_dashboard_state()->onboarding->action == 3) {
-				headup_hint_count = 0;
-				gui_utf_draw(0, get_string(8), 0, X0 + 0x8c, Y0 + 0x37, X0 + 0x240,
-					     Y0 + 0x88, 4, 0, 0, NULL, 0);
-			} else if (get_dashboard_state()->onboarding->action == 0x15) {
-				headup_hint_count = 0;
-				if ((get_dashboard_state()->onboarding->flags & 3) == 1) {
-					report_event_to_phone(0x14);
-					get_dashboard_state()->onboarding->flags |= 2;
-					get_dashboard_state()->onboarding->action = 0x17;
-				}
-			}
-		} else if (onboarding_shown_sub_step == 2) {
-			if (get_dashboard_state()->onboarding->action == 0x15 &&
-			    !(get_dashboard_state()->onboarding->flags & 1)) {
-				report_event_to_phone(0x13);
-				get_dashboard_state()->onboarding->flags |= 1;
-			}
-			if (step_finished) {
-				anim_drawn = 0;
-				break;
-			}
-			if (get_dashboard_state()->onboarding->action != 0x15 ||
-			    onboarding_prv.imu_mode == 1) {
-				clear_showing_notification_on_gui();
-			}
-			for (fade_step = 0; fade_step < 8; fade_step++) {
-				gui_utf_draw(0, get_string(0x14), 3, X0, Y0, X0 + 0x76, Y0 + 0x1b,
-					     1, 0, 0, NULL, 0);
-				gui_utf_draw(0, "12:47", 1, X0, Y0 + 0x1b, X0 + 0x68, Y0 + 0x42, 1,
-					     0, 0, NULL, 0);
-				gui_bmp_bitmap_draw(0x29, X0 + 0xa6, Y0 + 4, 0, 0, 0);
-				gui_utf_draw(0, "25", 3, X0 + 0xc2, Y0 + 3, X0 + 0xea, Y0 + 0x1e, 1,
-					     0, 0, NULL, 0);
-				gui_utf_draw(0, "*", 3, X0 + 0xde, Y0 + 3, X0 + 0xec, Y0 + 0x1e, 1,
-					     0, 0, NULL, 0);
-				gui_bmp_bitmap_draw(0x3c, X0 + 0xa6, Y0 + 0x23, 0, 0, 0);
-
-				const char *cnt;
-
-				if (get_dashboard_state()->onboarding->action == 5) {
-					cnt = "1";
-				} else if (get_dashboard_state()->onboarding->action == 3) {
-					cnt = "3";
-				} else {
-					cnt = "0";
-				}
-				gui_utf_draw(0, cnt, 3, X0 + 0xc2, Y0 + 0x23, X0 + 0xd6, Y0 + 0x3e,
-					     1, 0, 0, NULL, 0);
-				gui_bmp_bitmap_draw(0x39, X0, Y0 + 0x51, 0, 0, 0);
-				gui_utf_draw(0, get_string(0x16), 0, X0 + 0x1c, Y0 + 0x51,
-					     X0 + 0xf2, Y0 + 0x6c, 1, 0, 0, NULL, 0);
-				gui_utf_draw(0, get_string(0x15), 0, X0, Y0 + 0x6d, X0 + 0xf2,
-					     Y0 + 0x88, 1, 0, 0, NULL, 0);
-				gui_bmp_bitmap_draw(0x3b, X0 + 0x108, Y0 + 1, 0, 0, 0);
-				gui_utf_draw(0, get_string(0x17), 0, X0 + 0x126, Y0, X0 + 0x202,
-					     Y0 + 0x1b, 1, 0, 0, NULL, 0);
-				gui_utf_draw(0,
-					     get_dashboard_state()->onboarding->action == 0x15
-						     ? "2/2"
-						     : "1/2",
-					     3, X0 + 0x210, Y0 + 1, X0 + 0x234, Y0 + 0x1c, 1, 0, 0,
-					     NULL, 0);
-				gui_utf_draw(
-					0,
-					get_string(get_dashboard_state()->onboarding->action == 0x15
-							   ? 0xe
-							   : 0x18),
-					0, X0 + 0x108, Y0 + 0x1b, X0 + 0x232, Y0 + 0x87, 4, 0, 0,
-					NULL, 0);
-				gui_bmp_bitmap_draw(0x59, X0 + 0xfc, Y0, 0, 0, 0);
-				gui_bmp_bitmap_draw(0x5a, X0 + 0x23e, Y0, 0, 0, 0);
-				if (get_dashboard_state()->onboarding->action == 0x15 &&
-				    onboarding_prv.imu_mode != 1) {
-					break;
-				}
-				ONB_FADE_FRAME(gs);
-				ONB_REFLASH_FULL();
-			}
-			set_showing_notification_on_gui();
-		}
-		break;
-	case 6:
-	case 0x13:
-		if (onboarding_shown_sub_step == 1) {
-			if (get_dashboard_state()->onboarding->action == 6) {
-				gui_bmp_bitmap_draw(0x38, X0, Y0 + 0x37, 0, 0, 0);
-				if ((get_dashboard_state()->onboarding->flags & 0xc) == 4) {
-					report_event_to_phone(0x16);
-					get_dashboard_state()->onboarding->flags |= 8;
-					get_dashboard_state()->onboarding->action = 5;
-				}
-			} else if (get_dashboard_state()->onboarding->action == 0x13) {
-				gui_utf_draw(0, get_string(0x22), 0, X0 + 0xa6, Y0 + 0x6d,
-					     X0 + 0x240, Y0 + 0x88, 1, 0, 0, NULL, 0);
-			}
-		} else if (onboarding_shown_sub_step == 2) {
-			if (get_dashboard_state()->onboarding->action == 6) {
-				if (!(get_dashboard_state()->onboarding->flags & 4)) {
-					report_event_to_phone(0x15);
-					get_dashboard_state()->onboarding->flags |= 4;
-				}
-			} else if (get_dashboard_state()->onboarding->action == 0x13 &&
-				   step_finished) {
-				anim_drawn = 0;
-				break;
-			}
-			clear_showing_notification_on_gui();
-			for (fade_step = 0; fade_step < 8; fade_step++) {
-				gui_bmp_bitmap_draw(0x3c, X0 + 0x212, Y0 + 4, 0, 0, 0);
-				gui_utf_draw(0,
-					     get_dashboard_state()->onboarding->action == 6 ? "1"
-											    : "0",
-					     3, X0 + 0x22e, Y0 + 3, X0 + 0x23e, Y0 + 0x1e, 1, 0, 0,
-					     NULL, 0);
-				gui_bmp_bitmap_draw(0x38, X0, Y0 + 4, 0, 0, 0);
-				gui_utf_draw(0, get_string(0x1a), 0, X0 + 0x24, Y0 + 3, X0 + 0x150,
-					     Y0 + 0x1e, 1, 0, 0, NULL, 0);
-				gui_utf_draw(
-					0,
-					get_string(get_dashboard_state()->onboarding->action == 6
-							   ? 0x1c
-							   : 0xc),
-					0, X0, Y0 + 0x37, X0 + 0x240, Y0 + 0x6d, 2, 0, 0, NULL, 0);
-				ONB_FADE_FRAME(gs);
-				ONB_REFLASH_FULL();
-			}
-			set_showing_notification_on_gui();
-		}
-		break;
-	case 0x16:
-		gui_utf_draw(0, get_string(0x11), 0, X0 + 0x6a, Y0 + 0x37, X0 + 0x240, Y0 + 0x88, 4,
-			     0, 0, NULL, 0);
-		break;
-	case 0x17:
-		if (get_current_language() == 6) {
-			gui_utf_draw(0, get_string(0x12), 0, X0 + 0x48, Y0 + 0x37, X0 + 0x240,
-				     Y0 + 0x88, 4, 0, 0, NULL, 0);
-		} else {
-			gui_utf_draw(0, get_string(0x12), 0, X0 + 0x88, Y0 + 0x37, X0 + 0x240,
-				     Y0 + 0x88, 4, 0, 0, NULL, 0);
-		}
-		break;
-
-	case 8:
-		if (get_current_language() == 6) {
-			gui_utf_draw(0, get_string(7), 0, X0 + 0xc6, Y0 + 0x37, X0 + 0x240,
-				     Y0 + 0x52, 1, 0, 0, NULL, 0);
-			gui_utf_draw(0, get_string(0x1f), 0, X0 + 0xac, Y0 + 0x6d, X0 + 0x240,
-				     Y0 + 0x88, 1, 0, 0, NULL, 0);
-		} else {
-			gui_utf_draw(0, get_string(7), 0, X0 + 0xd2, Y0 + 0x37, X0 + 0x240,
-				     Y0 + 0x52, 1, 0, 0, NULL, 0);
-			gui_utf_draw(0, get_string(0x1f), 0, X0 + 0x8a, Y0 + 0x6d, X0 + 0x240,
-				     Y0 + 0x88, 1, 0, 0, NULL, 0);
-		}
-		break;
-	case 7:
-	case 9:
-	case 0xc:
-	case 0xd:
-		gui_utf_draw(0, get_string(0x21), 0, X0 + 0x72, Y0 + 0x37, X0 + 0x240, Y0 + 0x88, 4,
-			     0, 0, NULL, 0);
-		break;
-	case 0xe:
-	case 0xf:
-		gui_bmp_bitmap_draw(0x36, X0, Y0 + 0x37, 0, 0, 0);
-		if (get_dashboard_state()->onboarding->action != 0xf ||
-		    onboarding_shown_sub_step != 1) {
-			gui_utf_draw_middle(0, get_string(0x23), 0, X0, Y0 + 0x37, X0 + 0x240,
-					    Y0 + 0x88, 4, 0, 0, NULL, 0);
-		}
-		break;
-	case 0x10:
-	case 0x11:
-		if (get_dashboard_state()->onboarding->action != 0x11 ||
-		    onboarding_shown_sub_step != 1) {
-			gui_bmp_bitmap_draw(0x3c, X0 + 0x212, Y0 + 4, 0, 0, 0);
-			gui_utf_draw(0, "1", 3, X0 + 0x22e, Y0 + 3, X0 + 0x23e, Y0 + 0x1e, 1, 1, 0,
-				     NULL, 0);
-			gui_bmp_bitmap_draw(0x38, X0, Y0 + 4, 0, 0, 0);
-			gui_utf_draw(0, get_string(0x1a), 0, X0 + 0x24, Y0 + 3, X0 + 0x150,
-				     Y0 + 0x1e, 1, 0, 0, NULL, 0);
-			gui_utf_draw(0, get_string(0x1c), 0, X0, Y0 + 0x37, X0 + 0x240, Y0 + 0x6d,
-				     2, 0, 0, NULL, 0);
-		} else {
-			gui_bmp_bitmap_draw(0x38, X0, Y0 + 0x37, 0, 0, 0);
-		}
-		break;
-	default:
-		break;
 	}
-	onboarding_prv.imu_mode = get_dashboard_state()->imu.mode;
 }
 
 void onboarding_draw_animated_page(int event)
 {
-	uint8_t buf[0x400] = {0};
-
-	switch (get_dashboard_state()->onboarding->action) {
-	case 0:
-		if (k_uptime_get() - get_dashboard_state()->onboarding->ts > 4000) {
-			get_dashboard_state()->onboarding->sub_step++;
-			if (get_dashboard_state()->onboarding->sub_step >= 5) {
-				get_dashboard_state()->onboarding->sub_step = 0;
-			}
+	if (get_dashboard_state()->onboarding->action == 0 &&
+	    k_uptime_get() - get_dashboard_state()->onboarding->ts > 4000) {
+		get_dashboard_state()->onboarding->sub_step++;
+		if (get_dashboard_state()->onboarding->sub_step >= 5) {
+			get_dashboard_state()->onboarding->sub_step = 0;
 		}
-		break;
-	case 3:
-		get_dashboard_state()->onboarding->sub_step = get_dashboard_state()->imu.mode;
-		if (headup_hint_count > 5) {
-			break;
-		}
-		if (headup_hint_count == 0 ||
-		    k_uptime_get() - get_dashboard_state()->onboarding->ts > 1000) {
-			headup_hint_count++;
-			report_event_to_phone(0x10);
-			get_dashboard_state()->onboarding->ts = k_uptime_get();
-		}
-		break;
-	case 4:
-		gui_bmp_dynamic_bitmap_draw(0xc, X0 + 0x8a, Y0 + 0x70, 0, 0, 0, 0);
-		break;
-	case 5:
-	case 0x14:
-	case 0x15:
-		get_dashboard_state()->onboarding->sub_step = get_dashboard_state()->imu.mode;
-		if (onboarding_shown_sub_step == 1) {
-			if (get_dashboard_state()->onboarding->action == 5 && !step_finished &&
-			    k_uptime_get() - get_dashboard_state()->onboarding->ts < 500) {
-				break;
-			}
-			if (get_current_language() == 6) {
-				gui_bmp_dynamic_bitmap_draw(2, X0 + 0x42, Y0 + 0x70, 0, 0, 0, 0);
-				gui_utf_draw(0, get_string(0x13), 0, X0 + 0x66, Y0 + 0x6d,
-					     X0 + 0x240, Y0 + 0x88, 1, 0, 0, NULL, 0);
-			} else {
-				gui_bmp_dynamic_bitmap_draw(2, X0 + 0x82, Y0 + 0x70, 0, 0, 0, 0);
-				gui_utf_draw(0, get_string(0x13), 0, X0 + 0xa6, Y0 + 0x6d,
-					     X0 + 0x240, Y0 + 0x88, 1, 0, 0, NULL, 0);
-			}
-			break;
-		}
-		if (onboarding_shown_sub_step != 2) {
-			break;
-		}
-		if (k_uptime_get() - get_dashboard_state()->onboarding->ts > 2000 ||
-		    step_finished) {
-			if (!anim_drawn) {
-				anim_drawn = 1;
-				gui_utf_draw(0, get_string(0x14), 3, X0, Y0, X0 + 0x76, Y0 + 0x1b,
-					     1, strlen(get_string(0x14)), 0, NULL, 0);
-				gui_utf_draw(0, "12:47", 1, X0, Y0 + 0x1b, X0 + 0x68, Y0 + 0x42, 1,
-					     5, 0, NULL, 0);
-				gui_bmp_bitmap_draw_ex(0x29, X0 + 0xa6, Y0 + 4, buf, 0x55);
-				gui_utf_draw(0, "25", 3, X0 + 0xc2, Y0 + 3, X0 + 0xea, Y0 + 0x1e, 1,
-					     2, 0, NULL, 0);
-				gui_utf_draw(0, "*", 3, X0 + 0xde, Y0 + 3, X0 + 0xec, Y0 + 0x1e, 1,
-					     1, 0, NULL, 0);
-
-				if (get_dashboard_state()->onboarding->action == 5) {
-					gui_bmp_bitmap_draw(0x3c, X0 + 0xa6, Y0 + 0x23, 0, 0, 0);
-					gui_utf_draw(0, "1", 3, X0 + 0xc2, Y0 + 0x23, X0 + 0xd6,
-						     Y0 + 0x3e, 1, 0, 0, NULL, 0);
-				} else {
-					gui_bmp_bitmap_draw_ex(0x3c, X0 + 0xa6, Y0 + 0x23, buf,
-							       0x55);
-					gui_utf_draw(0, "0", 3, X0 + 0xc2, Y0 + 0x23, X0 + 0xd6,
-						     Y0 + 0x3e, 1, 1, 0, NULL, 0);
-				}
-				gui_bmp_bitmap_draw_ex(0x39, X0, Y0 + 0x51, buf, 0x55);
-				gui_utf_draw(0, get_string(0x16), 0, X0 + 0x1c, Y0 + 0x51,
-					     X0 + 0xf2, Y0 + 0x6c, 1, strlen(get_string(0x16)), 0,
-					     NULL, 0);
-				gui_utf_draw(0, get_string(0x15), 0, X0, Y0 + 0x6d, X0 + 0xf2,
-					     Y0 + 0x88, 1, strlen(get_string(0x15)), 0, NULL, 0);
-				if (get_dashboard_state()->onboarding->action == 0x14) {
-					gui_bmp_bitmap_draw(0x3b, X0 + 0x108, Y0 + 1, 0, 0, 0);
-					gui_utf_draw(0, get_string(0x17), 0, X0 + 0x126, Y0,
-						     X0 + 0x202, Y0 + 0x1b, 1, 0, 0, NULL, 0);
-					gui_utf_draw(0, "1/2", 3, X0 + 0x210, Y0 + 1, X0 + 0x234,
-						     Y0 + 0x1c, 1, 0, 0, NULL, 0);
-				} else {
-					gui_bmp_bitmap_draw_ex(0x3b, X0 + 0x108, Y0 + 1, buf, 0x55);
-					gui_utf_draw(0, get_string(0x17), 0, X0 + 0x126, Y0,
-						     X0 + 0x202, Y0 + 0x1b, 1,
-						     strlen(get_string(0x17)), 0, NULL, 0);
-					gui_utf_draw(0,
-						     get_dashboard_state()->onboarding->action ==
-								     0x15
-							     ? "2/2"
-							     : "1/2",
-						     3, X0 + 0x210, Y0 + 1, X0 + 0x234, Y0 + 0x1c,
-						     1, 3, 0, NULL, 0);
-				}
-				gui_utf_draw(
-					0,
-					get_string(get_dashboard_state()->onboarding->action == 0x15
-							   ? 0xe
-							   : 0x18),
-					0, X0 + 0x108, Y0 + 0x1b, X0 + 0x232, Y0 + 0x87, 4,
-					strlen(get_string(
-						get_dashboard_state()->onboarding->action == 0x15
-							? 0xe
-							: 0x18)),
-					0, NULL, 0);
-				gui_bmp_bitmap_draw_ex(0x59, X0 + 0xfc, Y0, buf, 0x55);
-				gui_bmp_bitmap_draw_ex(0x5a, X0 + 0x23e, Y0, buf, 0x55);
-				gui_utf_draw(0, " ", 0, X0, Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-					     0, NULL, 0);
-				if (get_dashboard_state()->onboarding->action == 5) {
-					if (get_current_language() == 6) {
-						gui_utf_draw(0, get_string(9), 0, X0 + 0x5c,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-						gui_bmp_bitmap_draw(0x85, X0 + 0xae, Y0 + 0x87, 0,
-								    0, 0);
-					} else {
-						gui_utf_draw(0, get_string(9), 0, X0 + 0x6a,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-						gui_bmp_bitmap_draw(0x85, X0 + 0xca, Y0 + 0x87, 0,
-								    0, 0);
-					}
-				} else if (get_dashboard_state()->onboarding->action == 0x14) {
-					gui_utf_draw(0, get_string(0xb), 0, X0 + 0x54, Y0 + 0x6d,
-						     X0 + 0x240, Y0 + 0x88, 1, 0, 0, NULL, 0);
-					if (get_current_language() == 6) {
-						gui_bmp_bitmap_draw(0x86, X0 + 0xaa, Y0 + 0x87, 0,
-								    0, 0);
-					} else {
-						gui_bmp_bitmap_draw(0x86, X0 + 0xb2, Y0 + 0x87, 0,
-								    0, 0);
-					}
-				} else if (get_dashboard_state()->onboarding->action == 0x15) {
-					if (get_current_language() == 6) {
-						gui_utf_draw(0, get_string(0xf), 0, X0 + 100,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					} else {
-						gui_utf_draw(0, get_string(0xf), 0, X0 + 0x92,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					}
-				}
-			}
-			if (get_dashboard_state()->onboarding->action == 5) {
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(0xb, X0 + 0x38, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(0xb, X0 + 0x46, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			} else if (get_dashboard_state()->onboarding->action == 0x14) {
-				gui_bmp_dynamic_bitmap_draw(0xb, X0 + 0x30, Y0 + 0x70, 0, 0, 0, 0);
-			} else if (get_dashboard_state()->onboarding->action == 0x15) {
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(3, X0 + 0x40, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(3, X0 + 0x6e, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			}
-		}
-		if (get_dashboard_state()->onboarding->sub_step == 1) {
-			step_finished = 1;
-		}
-		break;
-	case 6:
-	case 0x13:
-		get_dashboard_state()->onboarding->sub_step = get_dashboard_state()->imu.mode;
-		if (onboarding_shown_sub_step == 1) {
-			if (get_dashboard_state()->onboarding->action == 6) {
-				if (k_uptime_get() - get_dashboard_state()->onboarding->ts <=
-				    2000) {
-					break;
-				}
-				if (!anim_drawn) {
-					anim_drawn = 1;
-					gui_dynamic_bitmap_reset();
-					gui_bmp_bitmap_draw_ex(0x38, X0, Y0 + 0x37, buf, 0x55);
-					if (get_current_language() == 6) {
-						gui_utf_draw(0, get_string(0x19), 0, X0 + 0x34,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					} else {
-						gui_utf_draw(0, get_string(0x19), 0, X0 + 0x8c,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					}
-				}
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(2, X0 + 0x10, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(2, X0 + 0x68, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			} else if (get_dashboard_state()->onboarding->action == 0x13) {
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(2, X0 + 0x74, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(2, X0 + 0x82, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			}
-			break;
-		}
-		if (onboarding_shown_sub_step != 2) {
-			break;
-		}
-		if (k_uptime_get() - get_dashboard_state()->onboarding->ts > 2000 ||
-		    step_finished) {
-			if (!anim_drawn) {
-				anim_drawn = 1;
-				if (!(get_dashboard_state()->onboarding->flags & 4)) {
-					report_event_to_phone(0x15);
-					get_dashboard_state()->onboarding->flags |= 4;
-				}
-				if (get_dashboard_state()->onboarding->action == 6) {
-					gui_bmp_bitmap_draw_ex(0x3c, X0 + 0x212, Y0 + 4, buf, 0x55);
-					gui_utf_draw(0, "1", 3, X0 + 0x22e, Y0 + 3, X0 + 0x23e,
-						     Y0 + 0x1e, 1, 1, 0, NULL, 0);
-				} else if (get_dashboard_state()->onboarding->action == 0x13) {
-					gui_bmp_bitmap_draw(0x3c, X0 + 0x212, Y0 + 4, 0, 0, 0);
-					gui_utf_draw(0, "0", 3, X0 + 0x22e, Y0 + 3, X0 + 0x23e,
-						     Y0 + 0x1e, 1, 0, 0, NULL, 0);
-				}
-				gui_bmp_bitmap_draw_ex(0x38, X0, Y0 + 4, buf, 0x55);
-				gui_utf_draw(0, get_string(0x1a), 0, X0 + 0x24, Y0 + 3, X0 + 0x150,
-					     Y0 + 0x1e, 1, strlen(get_string(0x1a)), 0, NULL, 0);
-				if (get_dashboard_state()->onboarding->action == 6) {
-					gui_utf_draw(0, get_string(0x1c), 0, X0, Y0 + 0x37,
-						     X0 + 0x240, Y0 + 0x6d, 2,
-						     strlen(get_string(0x1c)), 0, NULL, 0);
-				} else if (get_dashboard_state()->onboarding->action == 0x13) {
-					gui_utf_draw(0, get_string(0xc), 0, X0, Y0 + 0x37,
-						     X0 + 0x240, Y0 + 0x6d, 2,
-						     strlen(get_string(0xc)), 0, NULL, 0);
-				}
-				if (get_dashboard_state()->onboarding->action == 6) {
-					if (get_current_language() == 6) {
-						gui_utf_draw(0, get_string(0x10), 0, X0 + 0x34,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					} else {
-						gui_utf_draw(0, get_string(0x10), 0, X0 + 0x72,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-					}
-				} else if (get_dashboard_state()->onboarding->action == 0x13) {
-					if (get_current_language() == 6) {
-						gui_utf_draw(0, get_string(10), 0, X0 + 0x8a,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-						gui_bmp_bitmap_draw(0x85, X0 + 0xdc, Y0 + 0x87, 0,
-								    0, 0);
-					} else {
-						gui_utf_draw(0, get_string(10), 0, X0 + 0x94,
-							     Y0 + 0x6d, X0 + 0x240, Y0 + 0x88, 1, 0,
-							     0, NULL, 0);
-						gui_bmp_bitmap_draw(0x85, X0 + 0xf4, Y0 + 0x87, 0,
-								    0, 0);
-					}
-				}
-			}
-			if (get_dashboard_state()->onboarding->action == 6) {
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(3, X0 + 0x10, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(3, X0 + 0x4e, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			} else if (get_dashboard_state()->onboarding->action == 0x13) {
-				if (get_current_language() == 6) {
-					gui_bmp_dynamic_bitmap_draw(0xb, X0 + 0x66, Y0 + 0x70, 0, 0,
-								    0, 0);
-				} else {
-					gui_bmp_dynamic_bitmap_draw(0xb, X0 + 0x70, Y0 + 0x70, 0, 0,
-								    0, 0);
-				}
-			}
-		}
-		if (get_dashboard_state()->onboarding->sub_step == 1) {
-			step_finished = 1;
-		}
-		break;
-	case 0x16:
-		if (k_uptime_get() - get_dashboard_state()->onboarding->ts > 4000) {
-			get_dashboard_state()->onboarding->action = 5;
-		}
-		break;
-	case 0x17:
-		if (headup_hint_count > 5) {
-			break;
-		}
-		if (headup_hint_count == 0 ||
-		    k_uptime_get() - get_dashboard_state()->onboarding->ts > 1000) {
-			headup_hint_count++;
-			report_event_to_phone(0x14);
-			get_dashboard_state()->onboarding->ts = k_uptime_get();
-		}
-		break;
-	case 8:
-		if (get_current_language() == 6) {
-			gui_bmp_dynamic_bitmap_draw(0xc, X0 + 0x88, Y0 + 0x70, 0, 0, 0, 0);
-		} else {
-			gui_bmp_dynamic_bitmap_draw(0xc, X0 + 0x66, Y0 + 0x70, 0, 0, 0, 0);
-		}
-		break;
-	case 0xf:
-	case 0x11:
-		get_dashboard_state()->onboarding->sub_step = get_dashboard_state()->imu.mode;
-		break;
-	default:
-		break;
-	}
-}
-
-void onboarding_check_step_finished(void)
-{
-	if ((get_dashboard_state()->onboarding->action == 5 ||
-	     get_dashboard_state()->onboarding->action == 0x13 ||
-	     get_dashboard_state()->onboarding->action == 0x14 ||
-	     get_dashboard_state()->onboarding->action == 0x15) &&
-	    onboarding_shown_sub_step == 2 && get_dashboard_state()->onboarding->sub_step == 1) {
-		step_finished = 1;
 	}
 }
 
 int ui_onboarding_task(struct jbd_panel_context *panel, void *arg, int event)
 {
-	struct GlassesState *gs = get_dashboard_state();
-
 	set_frame_buffer(panel->panel_buffer);
 	set_showing_notification_on_gui();
 
-	if (event == UI_EVT_EXIT || gs->ui.buf[2] > 0x17) {
+	if (event == UI_EVT_EXIT) {
 		get_dashboard_state()->onboarding->active = 0;
 		get_dashboard_state()->panel.panel_brightness_level =
 			get_dashboard_state()->onboarding->saved_brightness;
@@ -683,45 +100,18 @@ int ui_onboarding_task(struct jbd_panel_context *panel, void *arg, int event)
 		return 0;
 	}
 
-	if (get_dashboard_state()->is_master == 1 &&
-	    get_dashboard_state()->onboarding->action != 0 &&
-	    abs_diff_u64(k_uptime_get(), onboarding_prv.ts) > 1000) {
-		onboarding_prv.timeout_cnt++;
-		onboarding_prv.ts = k_uptime_get();
-		if (onboarding_prv.timeout_cnt >= 20) {
-			G1_LOG_WRN(
-				"onboarding: disconnection between the AR Glasses and the Bluetooth application!\n");
-			onboarding_prv.timeout_cnt = 20;
-			get_dashboard_state()->onboarding->action = 0xb;
-
-			uint8_t data[3] = {get_dashboard_state()->onboarding->action, 0, 0};
-
-			if (onboarding_sync_data(data, 3) == 0) {
-				get_dashboard_state()->onboarding->active = 0;
-				get_dashboard_state()->onboarding->in_progress = 0;
-			}
-			return 0;
-		}
-	}
-
 	if (get_dashboard_state()->onboarding->action != last_action ||
 	    get_dashboard_state()->onboarding->sub_step != onboarding_shown_sub_step) {
 		if (get_dashboard_state()->is_master == 1) {
-			onboarding_check_step_finished();
 			onboarding_shown_sub_step = get_dashboard_state()->onboarding->sub_step;
 
 			uint8_t data[3] = {get_dashboard_state()->onboarding->action,
-					   onboarding_shown_sub_step,
-					   get_dashboard_state()->onboarding->sync_arg};
+					   onboarding_shown_sub_step, 0};
 
-			if (get_dashboard_state()->onboarding->action != 10 &&
-			    get_dashboard_state()->onboarding->action != 11) {
-				G1_LOG_INF(
-					"SYNC onboarding action_cmd %d and sub_step %d to slave\n",
-					get_dashboard_state()->onboarding->action,
-					get_dashboard_state()->onboarding->sub_step);
-				onboarding_sync_data(data, 3);
-			}
+			G1_LOG_INF("SYNC onboarding action_cmd %d and sub_step %d to slave\n",
+				   get_dashboard_state()->onboarding->action,
+				   get_dashboard_state()->onboarding->sub_step);
+			onboarding_sync_data(data, 3);
 			gui_dynamic_bitmap_reset_thunk();
 			onboarding_request_redraw();
 			get_dashboard_state()->onboarding->ts = k_uptime_get();

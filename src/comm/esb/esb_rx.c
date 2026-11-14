@@ -254,9 +254,7 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		}
 		break;
 	case 14:
-		if (gs->esb_pkt.subcmd == 4) {
-			GLOBAL_STATE->onboarding->action = gs->esb_pkt.value;
-		} else if (gs->esb_pkt.subcmd == 5) {
+		if (gs->esb_pkt.subcmd == 5) {
 			request_not_disturb_bitmap(gs->esb_pkt.value);
 		}
 		break;
