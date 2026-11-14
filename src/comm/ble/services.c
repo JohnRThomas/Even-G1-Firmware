@@ -849,6 +849,31 @@ static void handle_module_config(struct ble_context *ctx, struct link_msg *msg, 
 
 /* ---- dispatch ---- */
 
+bool services_mirrored(const struct link_msg *msg)
+{
+	switch (msg->sid) {
+	case SID_DEVICE_CONFIG:
+		/* each lens has its own session with the phone; but the app sets the time on
+		 * the right lens only, and both lenses show it */
+		return pb_get_varint(msg->payload, msg->len, 1, 0) == DEVCFG_TIME_SYNC;
+	case SID_CASE:
+	case SID_APP_SYNC:
+	/* the app's view of the right lens's log and files, and the update engine: the left
+	 * lens has no way to answer */
+	case SID_LOGGER:
+	case SID_TRACEPOINT:
+	case SID_OTA_CMD:
+	case SID_OTA_DATA:
+	case SID_OTA_EXPORT_CMD:
+	case SID_OTA_EXPORT_DATA:
+	case SID_FILE_EXPORT_CMD:
+	case SID_FILE_EXPORT_DATA:
+		return false;
+	default:
+		return true;
+	}
+}
+
 void services_init(void)
 {
 	apps_init();
@@ -865,9 +890,11 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 	const uint8_t *sub;
 	uint32_t sub_len;
 
-	G1_LOG_INF("phone rx sid 0x%02x cmd %u magic %u len %d flags 0x%02x\n", msg->sid, cmd,
-		   magic, msg->len, msg->flags);
-	if (msg->sid != SID_DEVICE_CONFIG && !link_authenticated()) {
+	G1_LOG_INF("phone rx sid 0x%02x cmd %u magic %u len %d flags 0x%02x origin %d\n", msg->sid,
+		   cmd, magic, msg->len, msg->flags, msg->origin);
+	/* a mirrored message passed the master's check */
+	if (msg->sid != SID_DEVICE_CONFIG && msg->origin != LINK_FROM_MASTER &&
+	    !link_authenticated()) {
 		G1_LOG_ERR("phone sid 0x%02x before authentication\n", msg->sid);
 		link_ack(msg, FRAME_STATUS_ERR);
 		return;
@@ -897,13 +924,75 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 
 /* ---- glasses-originated G1 packets ---- */
 
-void services_event(const uint8_t *pkt, uint16_t len)
-{
-	struct ble_context *ctx = &get_dashboard_state()->ble_context;
+/*
+ * The app listens to the right lens only. The slave hands its events to the master
+ * (services_event_for_master()), except the status ones each lens pushes on its own link
+ * and its link's own events; audio and debug stay on each lens. Some events both lenses
+ * raise for one occurrence, as they keep their state in step: the master reports the first
+ * of the two copies and drops the other one when it comes within EVENT_PAIR_MS.
+ */
+#define EVENT_PAIR_MS 1500
 
-	if (len == 0 || !link_authenticated()) {
-		return;
+static struct {
+	int64_t ms; /* 0: free */
+	uint8_t code;
+	bool from_slave;
+} event_seen[6];
+
+/* events about the state the lenses share (exit, dashboard, onboarding, wear, case ...) */
+static bool event_both_lenses(uint8_t code)
+{
+	switch (code) {
+	case 0x00: /* running app exited */
+	case 0x02: /* head up */
+	case 0x03: /* head down */
+	case 0x06: /* worn */
+	case 0x07: /* taken off */
+	case 0x08: /* in the case, lid open */
+	case 0x0b: /* in the case, lid closed */
+	case 0x0e: /* case charging state */
+	case 0x0f: /* case battery */
+	case 0x10: /* onboarding */
+	case 0x13:
+	case 0x14:
+	case 0x15:
+	case 0x16:
+	case 0x18: /* recording ended */
+	case 0x1e: /* dashboard shown */
+	case 0x1f: /* dashboard closed */
+		return true;
+	default:
+		return false;
 	}
+}
+
+/* True if the other lens's copy of this event was reported already. */
+static bool event_paired(uint8_t code, bool from_slave)
+{
+	int64_t now = k_uptime_get();
+	size_t slot = 0;
+
+	for (size_t i = 0; i < ARRAY_SIZE(event_seen); i++) {
+		if (event_seen[i].ms != 0 && now - event_seen[i].ms > EVENT_PAIR_MS) {
+			event_seen[i].ms = 0;
+		}
+		if (event_seen[i].ms != 0 && event_seen[i].code == code &&
+		    event_seen[i].from_slave != from_slave) {
+			event_seen[i].ms = 0;
+			return true;
+		}
+		if (event_seen[i].ms < event_seen[slot].ms) {
+			slot = i;
+		}
+	}
+	event_seen[slot].ms = now;
+	event_seen[slot].code = code;
+	event_seen[slot].from_slave = from_slave;
+	return false;
+}
+
+static void event_dispatch(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+{
 	switch (pkt[0]) {
 	case BLE_CMD_EVENT:
 		if (len < 3) {
@@ -926,6 +1015,56 @@ void services_event(const uint8_t *pkt, uint16_t len)
 		apps_event(ctx, pkt, len);
 		break;
 	}
+}
+
+void services_event(const uint8_t *pkt, uint16_t len)
+{
+	struct ble_context *ctx = &get_dashboard_state()->ble_context;
+
+	if (len == 0 || !link_authenticated()) {
+		return;
+	}
+	if (is_master() == 1 && pkt[0] == BLE_CMD_EVENT && len >= 3 && event_both_lenses(pkt[1]) &&
+	    event_paired(pkt[1], false)) {
+		return;
+	}
+	event_dispatch(ctx, pkt, len);
+}
+
+void services_peer_event(const uint8_t *pkt, uint16_t len)
+{
+	struct ble_context *ctx = &get_dashboard_state()->ble_context;
+
+	if (len < 3 || pkt[0] != BLE_CMD_EVENT || !link_authenticated()) {
+		return;
+	}
+	if (event_both_lenses(pkt[1]) && event_paired(pkt[1], true)) {
+		G1_LOG_WRN("event 0x%02x of the slave: reported already\n", pkt[1]);
+		return;
+	}
+	G1_LOG_WRN("event 0x%02x of the slave\n", pkt[1]);
+	event_dispatch(ctx, pkt, len);
+}
+
+bool services_event_for_master(const uint8_t *pkt, uint16_t len)
+{
+	if (len < 3 || pkt[0] != BLE_CMD_EVENT) {
+		return false;
+	}
+	switch (pkt[1]) {
+	case 0x09: /* charging state, battery, brightness: this lens's status push */
+	case 0x0a:
+	case 0x12:
+	case 0x11: /* this lens's phone link bound */
+		return false;
+	default:
+		return true;
+	}
+}
+
+void services_event_follow(const uint8_t *pkt, uint16_t len)
+{
+	event_dispatch(&get_dashboard_state()->ble_context, pkt, len);
 }
 
 /* {1:4, 2:tick, 3:{1 secAuth=1}} with the notify flag, after the link is encrypted */

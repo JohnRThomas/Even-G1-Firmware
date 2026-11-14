@@ -31,4 +31,7 @@ int esb_rx_msgq_get(uint8_t *data);
 /* Reports the ESB link state to the application core. */
 void ipc_send_esb_status(uint8_t val);
 
+/* Wakes the ESB thread, which forwards received packets and lens bus reports. */
+void esb_thread_wake(void);
+
 #endif /* NET_MAIN_H_ */

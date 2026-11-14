@@ -15,6 +15,7 @@ struct app_esb_evt {
 	uint8_t *data;
 	uint32_t len;
 	int8_t rssi;
+	uint8_t status_offered; /* PRX, RX: the packet was acknowledged with esb_tx_buf */
 };
 
 typedef void (*app_esb_cb_t)(struct app_esb_evt *evt);

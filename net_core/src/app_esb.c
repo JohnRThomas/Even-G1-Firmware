@@ -13,6 +13,7 @@
 
 #include "net_common.h"
 #include "app_esb.h"
+#include "lens_link.h"
 #include "main.h"
 #include "timeslot.h"
 
@@ -33,9 +34,38 @@ static struct esb_ops *g_esb_ops;
 static uint8_t tx_busy;
 static uint8_t esb_prx;
 static uint8_t radio_active;
-static struct esb_payload ack_payload;
 static struct esb_payload rx_payload;
 static struct esb_payload tx_payload;
+
+/*
+ * What the ESB TX FIFO holds, oldest first. The PTX sends one packet at a time: the sync
+ * packet (or a lens bus frame, or an idle packet) first in a timeslot, then lens bus frames
+ * while LENS_EXCHANGES_MAX allows. The PRX keeps PRX_FIFO_DEPTH acknowledgement payloads
+ * queued; the ESB library sends the oldest with each acknowledgement and drops it (a TX
+ * success event) when the next new packet shows that the PTX got it.
+ */
+enum fifo_kind {
+	FIFO_SYNC = 1, /* esb_tx_buf: the master's sync or the slave's status packet */
+	FIFO_IDLE,
+	FIFO_LENS_DATA,
+	FIFO_LENS_ACK,
+};
+
+struct fifo_entry {
+	uint8_t kind;
+	uint8_t tag;     /* lens_link tag */
+	uint8_t offered; /* PRX: sent with an acknowledgement at least once */
+};
+
+#define LENS_EXCHANGES_MAX 3
+#define PRX_FIFO_DEPTH     2
+
+static struct fifo_entry fifo[CONFIG_ESB_TX_FIFO_SIZE];
+static uint8_t fifo_first;
+static uint8_t fifo_count;
+static uint8_t slot_exchanges; /* PTX: packets started in this timeslot */
+static uint8_t poll_more;      /* PTX: the PRX said it has more lens bus frames */
+static uint8_t status_offered; /* PRX: the last packet was acknowledged with the status packet */
 
 static K_THREAD_STACK_DEFINE(esb_thread_stack, 0x600);
 static struct k_thread esb_thread_data;
@@ -70,8 +100,8 @@ static void esb_thread(void)
 	struct net_ctx *ctx = CONTAINER_OF(ops, struct net_ctx, esb);
 	uint8_t buf[252] = {0};
 	uint8_t retry;
-
-	buf[0] = (ctx->role == 1) ? 6 : 4;
+	uint8_t lens_len;
+	size_t len;
 
 	esb_rx_msgq_init();
 
@@ -87,10 +117,20 @@ static void esb_thread(void)
 			esb_tx_done = 0;
 		}
 
-		if (esb_rx_msgq_get(&buf[1]) == 0) {
+		/* everything received, sync and status packets to their endpoint, lens bus
+		 * frames to theirs */
+		while (esb_rx_msgq_get(&buf[1]) == 0) {
+			lens_len = lens_link_frame_len(&buf[1], sizeof(buf) - 1);
+			if (lens_len) {
+				buf[0] = LENS_LINK_EP_ID;
+				len = 1 + lens_len;
+			} else {
+				buf[0] = (ctx->role == 1) ? 6 : 4;
+				len = sizeof(buf);
+			}
 			retry = 10;
 			while (1) {
-				if (ctx->ipc.send(buf, sizeof(buf)) > 0) {
+				if (ctx->ipc.send(buf, len) > 0) {
 					break;
 				}
 				retry--;
@@ -100,6 +140,7 @@ static void esb_thread(void)
 				k_sleep(K_MSEC(10));
 			}
 		}
+		lens_link_report();
 
 		k_sem_take(&ctx->sem1, K_FOREVER);
 	}
@@ -133,6 +174,7 @@ void esb_ops_init(struct esb_ops *ops)
 	ops->ep.cb = esb_ipc_recv;
 	ctx->ipc.reg(&ops->ep);
 	g_esb_ops = ops;
+	lens_link_init(ctx);
 }
 
 static void event_handler(struct esb_evt const *event);
@@ -199,58 +241,140 @@ static int esb_initialize(uint8_t prx)
 	return err;
 }
 
-static void esb_send(uint8_t load)
+/* Queues tx_payload (data and length set) in the ESB TX FIFO and notes what it is. */
+static int fifo_push(uint8_t kind, uint8_t tag)
 {
-	uint8_t tmp[CONFIG_ESB_MAX_PAYLOAD_LENGTH] = {0};
-	int len;
+	struct fifo_entry *e;
 
-	if (load) {
-		tx_payload.length = 0;
-		len = esb_tx_buf_len_get();
-		if (len) {
-			tx_payload.pipe = 0;
-			tx_payload.noack = 0;
-			memcpy(tx_payload.data, esb_tx_buf, len);
-			tx_payload.length = len;
-		} else {
-			tx_payload.pipe = 0;
-			tx_payload.noack = 0;
-			tmp[0] = esb_prx == 0 ? 0x11 : 0x10;
-			memcpy(tx_payload.data, tmp, sizeof(tmp));
-			tx_payload.length = 32;
+	tx_payload.pipe = 0;
+	tx_payload.noack = 0;
+	if (fifo_count >= ARRAY_SIZE(fifo) || esb_write_payload(&tx_payload)) {
+		return -ENOMEM;
+	}
+	e = &fifo[(fifo_first + fifo_count) % ARRAY_SIZE(fifo)];
+	e->kind = kind;
+	e->tag = tag;
+	e->offered = 0;
+	fifo_count++;
+	return 0;
+}
+
+/* The oldest queued payload left the ESB FIFO: the radio delivered it, or not. */
+static void fifo_pop(bool delivered)
+{
+	const struct fifo_entry *e = &fifo[fifo_first];
+
+	if (fifo_count == 0) {
+		return;
+	}
+	if (e->kind == FIFO_LENS_DATA) {
+		lens_link_resolved(LENS_LINK_KIND_DATA, e->tag, delivered);
+	} else if (e->kind == FIFO_LENS_ACK) {
+		lens_link_resolved(LENS_LINK_KIND_ACK, e->tag, delivered);
+	}
+	fifo_first = (fifo_first + 1) % ARRAY_SIZE(fifo);
+	fifo_count--;
+}
+
+static int load_sync(void)
+{
+	size_t len = esb_tx_buf_len_get();
+
+	memcpy(tx_payload.data, esb_tx_buf, len);
+	tx_payload.length = len;
+	return fifo_push(FIFO_SYNC, 0);
+}
+
+static int load_idle(void)
+{
+	memset(tx_payload.data, 0, 32);
+	tx_payload.data[0] = esb_prx == 0 ? 0x11 : 0x10;
+	tx_payload.length = 32;
+	return fifo_push(FIFO_IDLE, 0);
+}
+
+/* The next lens bus frame, data before acknowledgement. */
+static int load_lens(bool mark_more)
+{
+	uint8_t len = 0;
+	uint8_t tag = 0;
+	uint8_t kind = lens_link_load(tx_payload.data, &len, &tag, mark_more);
+
+	if (kind == 0) {
+		return -ENODATA;
+	}
+	tx_payload.length = len;
+	if (fifo_push(kind == LENS_LINK_KIND_DATA ? FIFO_LENS_DATA : FIFO_LENS_ACK, tag)) {
+		lens_link_unload(kind, tag);
+		return -ENOMEM;
+	}
+	return 0;
+}
+
+/* PTX, start of a timeslot: the sync packet, else a lens bus frame, else an idle packet. */
+static void ptx_load_first(void)
+{
+	if (esb_tx_buf_len_get()) {
+		if (load_sync() == 0) {
+			esb_tx_kind = 1;
 		}
+	} else if (load_lens(false) == 0 || load_idle() == 0) {
+		esb_tx_kind = 2;
+	}
+	if (esb_start_tx() == 0) {
+		tx_count++;
+		slot_exchanges++;
+	}
+}
 
-		if (esb_write_payload(&tx_payload)) {
+/* PTX, a packet went through: the next lens bus frame of this timeslot, if any. */
+static void ptx_load_next(void)
+{
+	if (!radio_active || fifo_count != 0 || slot_exchanges >= LENS_EXCHANGES_MAX) {
+		return;
+	}
+	if (load_lens(false) != 0) {
+		/* nothing of ours, but the PRX has more to send with acknowledgements */
+		if (!poll_more || load_idle() != 0) {
 			return;
 		}
+		poll_more = 0;
+	}
+	if (esb_start_tx() == 0) {
+		tx_count++;
+		slot_exchanges++;
+	}
+}
 
-		if (esb_prx == 1 && !esb_tx_full()) {
-			esb_write_payload(&tx_payload);
-		}
-
-		if (len) {
+/*
+ * PRX: keeps PRX_FIFO_DEPTH acknowledgement payloads queued: the status packet while there
+ * is one (so it goes out with consecutive packets, as before), else lens bus frames, else
+ * idle packets.
+ */
+static void prx_top_up(void)
+{
+	while (fifo_count < PRX_FIFO_DEPTH) {
+		if (esb_tx_buf_len_get()) {
+			if (load_sync()) {
+				return;
+			}
 			esb_tx_kind = 1;
-		} else {
+		} else if (load_lens(true) != 0) {
+			if (load_idle()) {
+				return;
+			}
 			esb_tx_kind = 2;
 		}
-	}
-
-	if (esb_prx == 0 && esb_start_tx() == 0) {
-		tx_count++;
 	}
 }
 
 static void esb_send_idle(void)
 {
-	uint8_t tmp[CONFIG_ESB_MAX_PAYLOAD_LENGTH] = {0};
+	memset(tx_payload.data, 0, sizeof(tx_payload.data));
+	tx_payload.data[0] = 0x11;
+	tx_payload.length = CONFIG_ESB_MAX_PAYLOAD_LENGTH;
 
-	ack_payload.pipe = 0;
-	ack_payload.noack = 0;
-	tmp[0] = 0x11;
-	memcpy(ack_payload.data, tmp, sizeof(tmp));
-	ack_payload.length = CONFIG_ESB_MAX_PAYLOAD_LENGTH;
-
-	if (esb_write_payload(&ack_payload)) {
+	if (fifo_push(FIFO_IDLE, 0)) {
 		NET_ERR("esb_write_payload failed\n");
 	}
 
@@ -266,11 +390,18 @@ static void event_handler(struct esb_evt const *event)
 	switch (id) {
 	case ESB_EVENT_TX_SUCCESS:
 		tx_busy = 0;
+		fifo_pop(true);
+		if (esb_prx == 0) {
+			ptx_load_next();
+		}
 		app_evt.type = id;
 		app_evt_cb(&app_evt);
 		break;
 	case ESB_EVENT_TX_FAILED:
-		esb_send(0);
+		/* the same packet again until the timeslot ends */
+		if (esb_prx == 0 && esb_start_tx() == 0) {
+			tx_count++;
+		}
 		if (radio_active && timeslot_radio_is_on()) {
 			app_evt.type = id;
 			app_evt_cb(&app_evt);
@@ -279,7 +410,12 @@ static void event_handler(struct esb_evt const *event)
 	case ESB_EVENT_RX_RECEIVED:
 		tx_busy = 0;
 		if (esb_prx == 1) {
-			esb_send(1);
+			/* the oldest queued payload went out with this packet's acknowledgement */
+			status_offered = fifo_count != 0 && fifo[fifo_first].kind == FIFO_SYNC;
+			if (fifo_count != 0) {
+				fifo[fifo_first].offered = 1;
+			}
+			prx_top_up();
 		}
 		while (esb_read_rx_payload(&rx_payload) == 0) {
 			if (esb_prx == 0 && rx_payload.data[0] == 0x11) {
@@ -287,12 +423,20 @@ static void event_handler(struct esb_evt const *event)
 				esb_send_idle();
 				continue;
 			}
+			if (esb_prx == 0 && rx_payload.data[0] == LENS_LINK_MAGIC &&
+			    (rx_payload.data[1] & LENS_LINK_F_MORE)) {
+				poll_more = 1;
+			}
 			esb_tx_state = 2;
 			app_evt.type = 2;
 			app_evt.data = rx_payload.data;
 			app_evt.len = rx_payload.length;
 			app_evt.rssi = rx_payload.rssi;
+			app_evt.status_offered = status_offered;
 			app_evt_cb(&app_evt);
+		}
+		if (esb_prx == 0) {
+			ptx_load_next();
 		}
 		break;
 	}
@@ -386,10 +530,27 @@ static int app_esb_resume(void)
 	int err;
 
 	NRF_P0->OUTSET = BIT(29);
+	/* What the last timeslot left in the ESB FIFO is gone: an acknowledgement payload the
+	 * PTX was sent counts as delivered (no new packet came to confirm it), everything else
+	 * is loaded again. Done here rather than when the timeslot ends, which can interrupt
+	 * the ESB event handler. */
+	if (esb_prx == 1 && fifo_count != 0 && fifo[fifo_first].offered) {
+		fifo_pop(true);
+	}
+	fifo_first = 0;
+	fifo_count = 0;
+	slot_exchanges = 0;
+	poll_more = 0;
+	lens_link_slot_start();
+
 	err = esb_initialize(esb_prx);
 	radio_active = 1;
 	tx_busy = 1;
-	esb_send(1);
+	if (esb_prx == 1) {
+		prx_top_up();
+	} else {
+		ptx_load_first();
+	}
 	NRF_P0->OUTCLR = BIT(29);
 	return err;
 }
