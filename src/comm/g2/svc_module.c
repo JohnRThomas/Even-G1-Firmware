@@ -1,32 +1,37 @@
 /*
- * Phone protocol: module configure (0x20), the interface language and the dashboard's
- * auto-close time.
+ * Phone protocol: module configure (0x20, module_configure_main_msg_ctx of the app), the
+ * interface language and how long the dashboard stays up once a raised head has brought it
+ * up (the G2's general_configure.c). Both lenses handle it (services_mirrored()).
  */
-#include "comm/ble/proto.h"
 #include "comm/g2/service.h"
+#include "services/storage/setting_store.h"
+#include "ui/screen_task.h"
 
-static struct {
-	uint16_t screen_off_s;
-	uint8_t language;
-} mc = {.screen_off_s = 30};
+/* module_configure_Cmd_list */
+enum module_cmd {
+	MODULE_GENERAL = 0,        /* SYSTEM_GENERAL_SETTING_PACKET {3 {1 languageIndex}} */
+	MODULE_AUTO_CLOSE_GET = 1, /* APP_INQUIRE_DASHBOARD_AUTO_CLOSE_VALUE */
+	MODULE_AUTO_CLOSE_SET = 2, /* APP_SET_DASHBOARD_AUTO_CLOSE_VALUE {4 {1 seconds}} */
+};
 
-/* G2 language index -> G1 language code (gui_strings.c) */
-static uint8_t g1_language(uint32_t app_index)
-{
-	static const uint8_t map[] = {
-		[0] = 0,  /* English */
-		[1] = 6,  /* German */
-		[2] = 5,  /* French */
-		[3] = 7,  /* Spanish */
-		[4] = 14, /* Italian */
-		[5] = 3,  /* Japanese */
-		[6] = 1,  /* Chinese (traditional): the one Chinese table */
-		[7] = 1,  /* Chinese (simplified) */
-		[8] = 4,  /* Korean */
-	};
+/* the app offers 3, 5, 10 and 15 s and shows anything above 20 as "never" */
+#define AUTO_CLOSE_MAX_S 20
 
-	return app_index < ARRAY_SIZE(map) ? map[app_index] : 0;
-}
+/* autoCloseValue in s: what a G2 reports before the app has set one */
+static uint32_t auto_close_s = 30;
+
+/* languageIndex (the app's glasses_language_sync map) -> language code (gui_strings.c) */
+static const uint8_t language_code[] = {
+	2, /* English */
+	6, /* German */
+	5, /* French */
+	7, /* Spanish */
+	14, /* Italian */
+	3, /* Japanese */
+	1, /* Chinese (traditional): the one Chinese table */
+	1, /* Chinese (simplified) */
+	4, /* Korean */
+};
 
 static void handle_module_config(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 				 uint32_t magic)
@@ -37,37 +42,42 @@ static void handle_module_config(struct ble_context *ctx, struct link_msg *msg, 
 	size_t mark;
 
 	switch (cmd) {
-	case 0: {
-		/* {3:{1 languageIndex}}: UI language */
-		uint8_t a[1];
+	case MODULE_GENERAL: {
+		uint32_t index;
 
 		sub = pb_get_bytes(msg->payload, msg->len, 3, &sub_len);
-		mc.language = (uint8_t)pb_get_varint(sub, sub_len, 1, 0);
-		a[0] = g1_language(mc.language);
-		g1_subcmd(ctx, BLE_CMD_LANGUAGE_SET, 0, 1, a, 1, NULL, NULL);
+		if (sub == NULL) {
+			return;
+		}
+		/* the language store applies it once written (SettingStoreHandler); the G2
+		 * keeps its language for an index it does not know and answers alike */
+		index = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		if (index < ARRAY_SIZE(language_code)) {
+			CURRENT_LANGUAGE.magic = language_code[index];
+			upgradeAppLanguageInfoToFlash(language_code[index]);
+		}
+		/* answered with the magic alone */
 		reply_begin(&w, cmd, magic);
-		pb_put_bytes(&w, 3, sub, sub_len);
 		reply_send(msg, &w);
 		break;
 	}
-	case 1:
-		/* read the dashboard auto-close time */
+	case MODULE_AUTO_CLOSE_SET:
+		sub = pb_get_bytes(msg->payload, msg->len, 4, &sub_len);
+		if (sub == NULL) {
+			return;
+		}
+		auto_close_s = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		set_dashboard_auto_close(auto_close_s <= AUTO_CLOSE_MAX_S ? auto_close_s : 0);
+		__fallthrough;
+	case MODULE_AUTO_CLOSE_GET:
+		/* {4 {1 autoCloseValue}}: the value now set */
 		reply_begin(&w, cmd, magic);
 		mark = pb_sub_begin(&w, 4);
-		pb_put_varint(&w, 1, mc.screen_off_s);
+		pb_put_varint(&w, 1, auto_close_s);
 		pb_sub_end(&w, mark);
 		reply_send(msg, &w);
 		break;
-	case 2:
-		/* set it; the G1 dashboard has no such timer, the value is kept for read-back */
-		sub = pb_get_bytes(msg->payload, msg->len, 4, &sub_len);
-		mc.screen_off_s = (uint16_t)pb_get_varint(sub, sub_len, 1, mc.screen_off_s);
-		reply_begin(&w, cmd, magic);
-		pb_put_bytes(&w, 4, sub, sub_len);
-		reply_send(msg, &w);
-		break;
 	default:
-		link_ack(msg, FRAME_STATUS_OK);
 		break;
 	}
 }
