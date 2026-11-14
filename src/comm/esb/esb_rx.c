@@ -222,13 +222,6 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		k_sem_give(&gs->dashboard_position_sem);
 		show_not_disturb_bitmap(1);
 		break;
-	case 6:
-		if (gs->esb_pkt.subcmd == 1) {
-			gs->quicknote_show_info->longpress_req = 1;
-		} else if (gs->esb_pkt.subcmd == 0) {
-			gs->quicknote_show_info->longpress_req = 2;
-		}
-		break;
 	case 7:
 		SlaveDoubleClickEventInject();
 		break;

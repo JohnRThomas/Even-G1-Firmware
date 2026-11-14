@@ -110,29 +110,7 @@ union screen_payload {
 		uint8_t pad_00;
 		uint8_t ui_action;               /* page action / step */
 	} __packed gui;                          /* IMU pitch page (horiz_pitch_cfg) */
-	struct {
-		uint8_t longpress_req;
-		uint8_t sub_mode;
-		uint8_t page;
-		uint8_t status;
-		uint8_t mode;
-		uint8_t scroll_line;
-		uint8_t pad_06[2];
-		char text[0x5d4];
-	} __packed qn;                           /* quicknote */
 } __packed;
-
-/* GlassesState->quicknote_show_info */
-struct quicknote_show_info {
-	uint8_t longpress_req;
-	uint8_t enable;
-	uint8_t started_by_app;
-	uint8_t action;
-	uint8_t result_code;
-	uint8_t scroll_line;
-	uint16_t len;
-	uint8_t data[0x14a];
-};
 
 /* ------------------------------------------------------------------ IPC */
 
@@ -384,18 +362,6 @@ struct onboarding_ctx {
 	uint8_t saved_brightness;
 } __packed;
 
-/* GlassesState->quicknote */
-struct quicknote_item {
-	uint8_t valid;
-	char title[0x29];
-	char text[0x119];
-};
-
-struct quicknote_ctx {
-	uint8_t hdr[3];
-	struct quicknote_item notes[4];
-};
-
 /* ------------------------------------------------------------------ GlassesState */
 
 #define HORIZ_PITCH_CFG_SIZE 2
@@ -509,8 +475,6 @@ struct GlassesState {
 	struct onboarding_ctx *onboarding;
 	uint8_t *raster_height_cfg;
 	uint8_t *horiz_pitch_cfg;                /* HORIZ_PITCH_CFG_SIZE bytes */
-	struct quicknote_ctx *quicknote;
-	struct quicknote_show_info *quicknote_show_info;
 	void (*switch_to_dfu_cb)(struct k_sem *sem);
 	int (*flash_read)(struct GlassesState *gs, uint32_t addr, void *buf, size_t len);
 	int (*flash_write)(struct GlassesState *gs, uint32_t addr, const void *buf, size_t len);

@@ -610,7 +610,6 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 				}
 				switch (state->sync_status.task) {
 				case 7:
-				case 12:
 				case 14:
 				case 15:
 				case 17:
@@ -667,34 +666,6 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 			return SCREEN_CHANGED;
 		}
 		get_dashboard_state();
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_quicknote(struct GlassesState *state, struct imu_ctx *ctx,
-				 const char **reason)
-{
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("quicknote:imu-trigger-off-imm");
-		}
-		if (!state->quicknote_show_info->enable) {
-			if (ctx->mode == 2) {
-				task_stop(state, ctx);
-				trigger_screen_state_change("IMU:wakeup:dashboard", state, 1);
-			} else {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-			}
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			TASK_EXIT("quicknote:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
-		}
 		k_sleep(K_MSEC(50));
 	}
 }
@@ -892,9 +863,6 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 			break;
 		case 6:
 			ret = process_for_DASHBOARD_show(state, ctx, &reason);
-			break;
-		case 12:
-			ret = process_for_quicknote(state, ctx, &reason);
 			break;
 		case 7:
 			ret = process_for_not_disturb(state, &reason);

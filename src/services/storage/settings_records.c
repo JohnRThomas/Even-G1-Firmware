@@ -21,10 +21,8 @@
 #include "system/retained_mem.h"
 #include "system/power.h"
 #include "system/system_state.h"
-#include "services/audio/audio_stream.h"
 #include "services/storage/flash_settings.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 
 char SERIAL_NUMBER[32] = "S100demodevice";
 char glasses_name[32] = "S100demoglasses";
@@ -327,22 +325,28 @@ static int erase_legacy_usage_stats(void)
 	return flash_settings_write_and_verify(LEGACY_USAGE_STATS_ADDR, blank, sizeof(blank));
 }
 
+/*
+ * The same for the G1's QuickNote texts and the table of its voice recordings (the
+ * recordings themselves follow from 0x421000 and are unreachable without the table).
+ */
+#define LEGACY_VOICE_TABLE_ADDR 0x400000
+#define LEGACY_QUICKNOTE_ADDR   0x403000
+
+static void erase_legacy_quicknote(struct GlassesState *gs)
+{
+	if (gs->flash_erase != NULL) {
+		gs->flash_erase(gs, LEGACY_VOICE_TABLE_ADDR, EXT_FLASH_SECTOR_SIZE);
+		gs->flash_erase(gs, LEGACY_QUICKNOTE_ADDR, EXT_FLASH_SECTOR_SIZE);
+	}
+}
+
 void reset_all_usr_data(struct GlassesState *gs, int reboot)
 {
-	int i;
-
 	cleanNotesIndex();
 	cleanStocksIndex();
 	cleanNewsIndex();
 	cleanCalenadrIndex();
-	if (gs->is_master == 1) {
-		delAudioStreamRecord(0xff);
-		k_msleep(1000);
-	}
-	for (i = 0; i < 4; i++) {
-		deleteQuickNoteData(i);
-		k_msleep(200);
-	}
+	erase_legacy_quicknote(gs);
 	cleanAppLanguageInfo();
 	k_msleep(200);
 	cleanDashBoardStartUpModeInfo();

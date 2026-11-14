@@ -118,10 +118,9 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				}
 			}
 			screen_switch_busy = 1;
-			if (state->dashboard_mode == 12 || state->dashboard_mode == 6 ||
-			    state->dashboard_mode == 7 || state->dashboard_mode == 14 ||
-			    state->dashboard_mode == 15 || state->dashboard_mode == 17 ||
-			    state->dashboard_mode == 0) {
+			if (state->dashboard_mode == 6 || state->dashboard_mode == 7 ||
+			    state->dashboard_mode == 14 || state->dashboard_mode == 15 ||
+			    state->dashboard_mode == 17 || state->dashboard_mode == 0) {
 				state->imu.mode = 2;
 			}
 			change_work_mode(2);
@@ -143,24 +142,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				} else if (state->sync_data[1] == 2) {
 					state->double_tap_dashboard_on = 0;
 					state->dashboard_ts->dashboard_hold = 0;
-				}
-				break;
-			case 1:
-				if (state->dashboard_mode == 12) {
-					if (state->sync_data[1] == 0) {
-						display_DelayClose(10000);
-						k_yield();
-					}
-				} else if (state->sync_data[1] == 1) {
-					exit_temp_task(state, 0);
-					state->esb_screen_id = 12;
-					state->quicknote_show_info->enable = 1;
-					state->quicknote_show_info->started_by_app = 0;
-					state->quicknote_show_info->action = 7;
-					memset(get_dashboard_state()->quicknote_show_info->data, 0,
-					       0x14a);
-					update_persist_task_status(state, 12, 2);
-					k_sem_give(&state->sem_2);
 				}
 				break;
 			case 2: {

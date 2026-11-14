@@ -31,12 +31,7 @@
 #include "drivers/display/panel_fb.h"
 #include "drivers/display/jbd_panel_flush.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 #include "comm/g2/svc_lists.h"
-
-#define QUICKNOTE_NUM       4
-#define QUICKNOTE_TITLE_LEN 0x29
-#define QUICKNOTE_TEXT_LEN  0x119
 
 struct stock_item stock_items[4];
 struct news_item news_items[5];
@@ -109,8 +104,6 @@ void dashboard_draw_add_note_hint_wide(void)
 
 void init_dashboard_info(void)
 {
-	int ret;
-
 	if (is_ncs_mem_initialized() == 0) {
 		G1_LOG_INF("system startup ,NCS memory is vaild\n");
 		restore_dashboard_ts_from_ncs_mem();
@@ -119,22 +112,6 @@ void init_dashboard_info(void)
 		get_dashboard_state()->dashboard_ts->ts = 1704067200;          /* 2024-01-01 */
 		get_dashboard_state()->dashboard_ts->ms_ts = 1704067200000ULL;
 		set_wall_clock_ms(get_dashboard_state()->dashboard_ts->ms_ts);
-	}
-	for (uint8_t i = 0; i < QUICKNOTE_NUM; i++) {
-		ret = getQuickNoteDataFromFlash(
-			i, get_dashboard_state()->quicknote->notes[i].title, QUICKNOTE_TITLE_LEN,
-			get_dashboard_state()->quicknote->notes[i].text, QUICKNOTE_TEXT_LEN);
-		if (ret == -1) {
-			get_dashboard_state()->quicknote->notes[i].valid = 0;
-			G1_LOG_INF("QuickNote %d is invaild,don't export\n", i);
-		} else if (ret == 0) {
-			get_dashboard_state()->quicknote->notes[i].valid = 1;
-			G1_LOG_INF(
-				"success export quicknote text from flash,quicknote index = %d\n",
-				i);
-		} else {
-			G1_LOG_ERR("!!!! getQuickNoteDataFromFlash return unknown value.\n");
-		}
 	}
 }
 

@@ -1,38 +1,20 @@
 /*
- * Proxy thread: streams QuickNote audio files to the
- * app and forwards settings / events to the slave arm.
+ * Proxy thread (master): forwards the dashboard's power state and a double tap of the
+ * slave to the slave lens, off the threads that raise them.
  */
 #include <stdint.h>
 #include <string.h>
 #include <zephyr/kernel.h>
-#include <zephyr/device.h>
-#include <zephyr/devicetree.h>
 #include <zephyr/sys/atomic.h>
-#include <zephyr/sys/byteorder.h>
-#include <zephyr/sys/util.h>
 
 #include "system/logging.h"
 #include "comm/proxy_thread.h"
 #include "ui/display_thread.h"
-#include "services/storage/storage.h"
-#include "util/common_utils.h"
 #include "comm/esb/esb.h"
 #include "ui/screen_task.h"
-#include "system/clock.h"
-#include "util/crc.h"
-#include "services/audio/audio_stream.h"
-#include "services/storage/setting_store.h"
 
-#define FLASH_DEV DEVICE_DT_GET(DT_NODELABEL(mx25r64))
-
-#define VOICE_MANAGER_ADDR  0x400000
-#define VOICE_MANAGER_MAGIC 0x5aa5aa5a
-#define VOICE_BLOCK_NUM     4
-#define AUDIO_CHUNK_SIZE    0xbe
-#define AUDIO_PKT_HDR_SIZE  10
-#define AUDIO_RETRY_COUNT   3
-#define SYNC_RETRY_COUNT    3
-#define SYNC_TIMEOUT        5000
+#define SYNC_RETRY_COUNT 3
+#define SYNC_TIMEOUT     5000
 
 #define PROXY_STACK_SIZE 0x800
 #define PROXY_PRIORITY   (-12)
@@ -44,19 +26,6 @@ static K_THREAD_STACK_DEFINE(proxy_stack, PROXY_STACK_SIZE);
 static struct k_thread proxy_thread;
 
 static k_tid_t proxy_tid;
-static int audio_file_start;
-static int audio_file_end;
-static int audio_pkt_total;
-static int audio_file_size;
-static int audio_pkt_index;
-static int audio_file_sent;
-static uint8_t audio_file_buf[0xe6];
-static uint8_t audio_block_idx;
-static uint8_t audio_response_packet_buf[0xe6];
-static uint8_t audio_pkt_seq;
-static uint8_t audio_sending;
-
-#define VOICE_MGR ((struct proxy_voice_manager *)audio_file_buf)
 
 int start_proxy_thread_handler(void *gs)
 {
@@ -71,8 +40,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 	struct GlassesState *gs = p1;
 	struct proxy_msg msg;
 	int ret;
-	int retry;
-	int n;
 	uint8_t buf[2];
 
 	memset(&msg, 0, sizeof(msg));
@@ -92,215 +59,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 		}
 
 		switch (msg.type) {
-		case PROXY_MSG_AUDIO_FILE:
-			if (msg.data[0] == 0) {
-				audio_block_idx = msg.data[1] - 1;
-				if (!device_is_ready(FLASH_DEV)) {
-					G1_LOG_ERR(" [%s] device not ready.\n\n", FLASH_DEV->name);
-					break;
-				}
-				memset(audio_file_buf, 0, sizeof(audio_file_buf));
-				if (get_dashboard_state()->flash_read(
-					    get_dashboard_state(), VOICE_MANAGER_ADDR,
-					    audio_file_buf, sizeof(audio_file_buf))) {
-					G1_LOG_ERR(" form address [%d] read data failed.\n\n",
-						   VOICE_MANAGER_ADDR);
-					break;
-				}
-				if (VOICE_MGR->magic == VOICE_MANAGER_MAGIC &&
-				    VOICE_MGR->blocks[audio_block_idx].state == 2) {
-					audio_file_start =
-						VOICE_MGR->blocks[audio_block_idx].start_addr;
-					audio_file_end =
-						VOICE_MGR->blocks[audio_block_idx].end_addr;
-				}
-				memset(audio_file_buf, 0, sizeof(audio_file_buf));
-				if (get_dashboard_state()->flash_read(
-					    get_dashboard_state(), audio_file_start, audio_file_buf,
-					    AUDIO_CHUNK_SIZE)) {
-					G1_LOG_ERR(" form address [%d] read data failed.\n\n",
-						   VOICE_MANAGER_ADDR);
-					break;
-				}
-				audio_pkt_total =
-					(audio_file_end - audio_file_start) / AUDIO_CHUNK_SIZE;
-				if ((audio_file_end - audio_file_start) % AUDIO_CHUNK_SIZE) {
-					audio_pkt_total++;
-				}
-				audio_file_size = audio_file_end - audio_file_start;
-				audio_pkt_seq = 0;
-				audio_pkt_index = 0;
-				audio_file_sent = 0;
-				memset(audio_response_packet_buf, 0,
-				       sizeof(audio_response_packet_buf));
-				audio_response_packet_buf[0] = 0x1e;
-				audio_response_packet_buf[2] = 0;
-				audio_response_packet_buf[3] = audio_pkt_seq;
-				audio_pkt_seq++;
-				audio_response_packet_buf[4] = 2;
-				audio_response_packet_buf[5] = audio_pkt_total;
-				audio_response_packet_buf[6] = audio_pkt_total >> 8;
-				audio_pkt_index++;
-				audio_response_packet_buf[7] = audio_pkt_index;
-				audio_response_packet_buf[8] = audio_pkt_index >> 8;
-				audio_response_packet_buf[9] = audio_block_idx + 1;
-				n = MIN(audio_file_size - audio_file_sent, AUDIO_CHUNK_SIZE);
-				memcpy(&audio_response_packet_buf[AUDIO_PKT_HDR_SIZE],
-				       audio_file_buf, n);
-				audio_response_packet_buf[1] = n + AUDIO_PKT_HDR_SIZE;
-				retry = AUDIO_RETRY_COUNT;
-				for (;;) {
-					ret = gs->ble_context.write(audio_response_packet_buf,
-								    audio_response_packet_buf[1]);
-					if (ret < 0) {
-						G1_LOG_WRN(
-							"Failed to send data over BLE connection: ret = %d \n",
-							ret);
-						if (--retry != 0) {
-							G1_LOG_WRN(
-								"retry send audio data first packet\n");
-						} else {
-							G1_LOG_WRN(
-								"send audio stream more than retry count,break audio send process....\n");
-							break;
-						}
-					} else {
-						audio_sending = 1;
-						audio_file_sent += n;
-						setAudioBlockInUse(audio_block_idx + 1);
-						sendAudioStreamFileToApp(1, 0);
-						break;
-					}
-				}
-			} else if (msg.data[0] == 1) {
-				if (!audio_sending) {
-					clearAudioBlockInUse();
-					break;
-				}
-				if (audio_file_sent >= audio_file_size) {
-					audio_sending = 0;
-					audio_pkt_total = 0;
-					audio_file_size = 0;
-					audio_file_sent = 0;
-					audio_pkt_seq = 0;
-					audio_pkt_index = 0;
-					audio_file_end = 0;
-					audio_file_start = 0;
-					clearAudioBlockInUse();
-					G1_LOG_ERR(
-						"app request over size data ,break,last packet timestamp = %d\n",
-						get_dashboard_state()->dashboard_ts->ts);
-				} else {
-					memset(audio_response_packet_buf, 0,
-					       sizeof(audio_response_packet_buf));
-					n = MIN(audio_file_size - audio_file_sent,
-						AUDIO_CHUNK_SIZE);
-					audio_response_packet_buf[0] = 0x1e;
-					audio_response_packet_buf[1] = n + AUDIO_PKT_HDR_SIZE;
-					audio_response_packet_buf[2] = 0;
-					audio_response_packet_buf[3] = audio_pkt_seq;
-					audio_pkt_seq++;
-					audio_response_packet_buf[4] = 2;
-					audio_response_packet_buf[5] = audio_pkt_total;
-					audio_response_packet_buf[6] = audio_pkt_total >> 8;
-					audio_pkt_index++;
-					audio_response_packet_buf[7] = audio_pkt_index;
-					audio_response_packet_buf[8] = audio_pkt_index >> 8;
-					audio_response_packet_buf[9] = audio_block_idx + 1;
-					memset(audio_file_buf, 0, sizeof(audio_file_buf));
-					if (get_dashboard_state()->flash_read(
-						    get_dashboard_state(),
-						    audio_file_start + audio_file_sent,
-						    audio_file_buf, n)) {
-						G1_LOG_ERR(
-							" form address [%d] read data failed.\n\n",
-							VOICE_MANAGER_ADDR);
-						audio_sending = 0;
-						clearAudioBlockInUse();
-						break;
-					}
-					memcpy(&audio_response_packet_buf[AUDIO_PKT_HDR_SIZE],
-					       audio_file_buf, n);
-					retry = AUDIO_RETRY_COUNT;
-					for (;;) {
-						ret = gs->ble_context.write(
-							audio_response_packet_buf,
-							audio_response_packet_buf[1]);
-						if (ret < 0) {
-							G1_LOG_WRN(
-								"Failed to send data over BLE connection: ret = %d \n",
-								ret);
-							if (--retry != 0) {
-								G1_LOG_WRN(
-									"retry send audio data\n");
-							} else {
-								G1_LOG_WRN(
-									"send audio stream more than retry count,break audio send process....\n");
-								audio_sending = 0;
-								clearAudioBlockInUse();
-								break;
-							}
-						} else {
-							audio_file_sent += n;
-							sendAudioStreamFileToApp(1, 0);
-							break;
-						}
-					}
-				}
-			}
-			break;
-
-		case PROXY_MSG_AUDIO_INFO: {
-			uint8_t *p;
-			int cnt = 0;
-
-			if (!device_is_ready(FLASH_DEV)) {
-				G1_LOG_ERR(" [%s] device not ready.\n\n", FLASH_DEV->name);
-				break;
-			}
-			memset(audio_file_buf, 0, sizeof(audio_file_buf));
-			if (get_dashboard_state()->flash_read(get_dashboard_state(),
-							      VOICE_MANAGER_ADDR, audio_file_buf,
-							      sizeof(audio_file_buf))) {
-				G1_LOG_ERR(" form address [%d] read data failed.\n\n",
-					   VOICE_MANAGER_ADDR);
-				break;
-			}
-			memset(audio_response_packet_buf, 0, sizeof(audio_response_packet_buf));
-			if (msg.data[0] == 0) {
-				audio_response_packet_buf[0] = 0x1e;
-			} else {
-				audio_response_packet_buf[0] = 0x21;
-			}
-			audio_response_packet_buf[2] = 0;
-			audio_response_packet_buf[3] = audio_pkt_seq;
-			audio_pkt_seq++;
-			audio_response_packet_buf[4] = 1;
-			p = &audio_response_packet_buf[6];
-			for (int i = 0; i < VOICE_BLOCK_NUM; i++) {
-				if (VOICE_MGR->blocks[i].state == 2) {
-					p[0] = i + 1;
-					cnt++;
-					sys_put_le32(VOICE_MGR->blocks[i].timestamp, &p[1]);
-					sys_put_le32(VOICE_MGR->blocks[i].crc32, &p[5]);
-					p += 9;
-				}
-			}
-			audio_response_packet_buf[1] = cnt * 9 + 6;
-			audio_response_packet_buf[5] = cnt;
-			for (int i = 0; i < audio_response_packet_buf[1]; i++) {
-				G1_LOG_DBG("audio_response_packet_buf[%d] = %d\n\n", i,
-					   audio_response_packet_buf[i]);
-			}
-			ret = gs->ble_context.write(audio_response_packet_buf,
-						    audio_response_packet_buf[1]);
-			if (ret < 0) {
-				G1_LOG_WRN("Failed to send data over BLE connection: ret = %d \n",
-					   ret);
-			}
-			break;
-		}
-
 		case PROXY_MSG_POWER: {
 			uint8_t on = msg.data[0];
 
@@ -311,7 +69,7 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 				if (sync_to_slave(get_dashboard_state(), 6, buf, 2) >=
 				    SYNC_TIMEOUT) {
 					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec quick note start function.\n",
+						"SYNC TO Slave failed %d times,don't exec power notify function.\n",
 						i);
 				} else {
 					display_powerEvent(on);
@@ -371,28 +129,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 			break;
 		}
 	}
-}
-
-int sendAudioStreamFileToApp(uint8_t cmd, uint8_t block)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_AUDIO_FILE, .len = 2, .data = {cmd, block}};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
-int requestAudioInfoToApp(uint8_t cmd)
-{
-	struct proxy_msg msg = {.type = PROXY_MSG_AUDIO_INFO, .len = 1, .data = {cmd}};
-
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
 }
 
 int SendPowerInfoToSlave(uint8_t on)

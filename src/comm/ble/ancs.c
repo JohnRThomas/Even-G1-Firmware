@@ -348,8 +348,7 @@ static int enqueue_ancs(struct notif_msg *data)
 
 /* the dashboard is not in a mode that suppresses notifications */
 #define ANCS_NOTIF_MODE_ALLOWED()                                                                  \
-	(get_dashboard_state()->dashboard_mode != 12 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 14 &&                                            \
+	(get_dashboard_state()->dashboard_mode != 14 &&                                            \
 	 get_dashboard_state()->dashboard_mode != 15 &&                                            \
 	 get_dashboard_state()->dashboard_mode != 17)
 

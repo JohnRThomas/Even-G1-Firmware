@@ -94,15 +94,3 @@ int copy_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, 
 	}
 	return y;
 }
-
-void copy_frame_buffer_rows(uint8_t **fb, int dst_x, int dst_y, int src_x, int src_y, int h, int w)
-{
-	int i;
-
-	for (i = 0; i < h; i++) {
-		/* moving down, the last row goes first: overlapping rows are read before written */
-		int r = dst_y > src_y ? h - 1 - i : i;
-
-		memcpy(fb[dst_y + r] + dst_x / 2, fb[src_y + r] + src_x / 2, w / 2);
-	}
-}

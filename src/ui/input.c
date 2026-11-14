@@ -236,82 +236,62 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 				while (state->suspend_state > 1 && --n) {
 					k_msleep(10);
 				}
-				if (state->dashboard_mode != 12 ||
-				    (state->dashboard_mode == 12 &&
-				     state->quicknote_show_info->action == 10)) {
-					report_event_to_phone(0);
-					if (state->is_master == 1) {
-						if (state->dashboard_mode == 4) {
-							expire_cur_message();
-							if (get_dashboard_state()->unread_msg_num) {
-								set_msg_show_state(6);
+				report_event_to_phone(0);
+				if (state->is_master == 1) {
+					if (state->dashboard_mode == 4) {
+						expire_cur_message();
+						if (get_dashboard_state()->unread_msg_num) {
+							set_msg_show_state(6);
+						} else {
+							set_msg_show_state(0);
+						}
+					}
+					data[0] = 1;
+					data[1] = 0;
+					if (state->dashboard_mode != 6) {
+						atomic_or(&close_app_flags, BIT(1));
+						for (i = 1; i != 4; i++) {
+							if (sync_to_slave(state, 8, data, 2) >=
+							    3000) {
+								G1_LOG_ERR(
+									"SYNC TO Slave failed %d times,don't exec double click close app function.\n",
+									i);
 							} else {
-								set_msg_show_state(0);
+								G1_LOG_ERR(
+									"SEND double click event to slave.\n");
+								exit_running_task(state, 0);
+								break;
 							}
 						}
-						data[0] = 1;
-						data[1] = 0;
-						if (state->dashboard_mode != 6) {
-							atomic_or(&close_app_flags, BIT(1));
-							for (i = 1; i != 4; i++) {
-								if (sync_to_slave(state, 8, data,
-										  2) >= 3000) {
-									G1_LOG_ERR(
-										"SYNC TO Slave failed %d times,don't exec double click close app function.\n",
-										i);
-								} else {
-									G1_LOG_ERR(
-										"SEND double click event to slave.\n");
-									exit_running_task(state, 0);
-									break;
-								}
-							}
-						} else if (state->dashboard_mode == 6) {
-							sync_to_slave(state, 8, data, 2);
-							exit_running_task(state, 0);
-							update_persist_task_status_to_idle(state);
-						}
-					} else if (state->dashboard_mode != 6) {
-						sync_to_master(state, 4, NULL, 0);
-						if (get_dashboard_state()->dashboard_mode == 4) {
-							expire_cur_message();
-							if (get_dashboard_state()->unread_msg_num) {
-								set_msg_show_state(6);
-							} else {
-								set_msg_show_state(0);
-							}
-						}
-						exit_running_task(state, 0);
 					} else if (state->dashboard_mode == 6) {
-						sync_to_master(state, 4, NULL, 0);
-						if (get_dashboard_state()->dashboard_mode == 4) {
-							expire_cur_message();
-							if (get_dashboard_state()->unread_msg_num) {
-								set_msg_show_state(6);
-							} else {
-								set_msg_show_state(0);
-							}
-						}
+						sync_to_slave(state, 8, data, 2);
 						exit_running_task(state, 0);
 						update_persist_task_status_to_idle(state);
 					}
-					break;
-				}
-				data[0] = 1;
-				data[1] = 0;
-				for (i = 1; i != 4; i++) {
-					if (sync_to_slave(state, 6, data, 2) >= 3000) {
-						G1_LOG_WRN(
-							"SYNC TO Slave failed %d times,don't exec quick note start function.\n",
-							i);
-					} else {
-						display_DelayClose(10000);
-						k_yield();
-						break;
+				} else if (state->dashboard_mode != 6) {
+					sync_to_master(state, 4, NULL, 0);
+					if (get_dashboard_state()->dashboard_mode == 4) {
+						expire_cur_message();
+						if (get_dashboard_state()->unread_msg_num) {
+							set_msg_show_state(6);
+						} else {
+							set_msg_show_state(0);
+						}
 					}
+					exit_running_task(state, 0);
+				} else if (state->dashboard_mode == 6) {
+					sync_to_master(state, 4, NULL, 0);
+					if (get_dashboard_state()->dashboard_mode == 4) {
+						expire_cur_message();
+						if (get_dashboard_state()->unread_msg_num) {
+							set_msg_show_state(6);
+						} else {
+							set_msg_show_state(0);
+						}
+					}
+					exit_running_task(state, 0);
+					update_persist_task_status_to_idle(state);
 				}
-				G1_LOG_WRN(
-					"Click event does not respond, close Quicknote to prevent exceptions\n");
 				break;
 			case 3:
 				if (state->onboarding->active ||

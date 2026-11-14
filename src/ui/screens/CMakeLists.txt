@@ -6,7 +6,6 @@ target_sources(app PRIVATE
   ui_new_message.c
   ui_notification.c
   ui_onboarding.c
-  ui_quicknote.c
   ui_raster_height.c
   ui_set_imu_pitch.c
 )

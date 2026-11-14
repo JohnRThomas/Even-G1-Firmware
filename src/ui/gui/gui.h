@@ -79,9 +79,6 @@ int gui_utf_draw_dark_light_split(int arg, const char *str, int font, int x0, in
 int gui_utf_draw_truncate(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
 			  uint32_t max_lines, uint32_t dark_cnt, int effect, gui_effect_cb_t cb,
 			  int no_draw);
-int gui_utf_draw_darkword_by_lines(int arg, const char *str, int font, int x0, int y0, int x1,
-				   int y1, uint32_t max_lines, uint8_t dark_lines, int effect,
-				   gui_effect_cb_t cb, int no_draw);
 int gui_utf_draw_middle(int arg, const char *str, int font, uint32_t x0, uint32_t y0, uint32_t x1,
 			uint32_t y1, uint32_t max_lines, uint32_t dark_cnt, int effect,
 			gui_effect_cb_t cb, int no_draw);
@@ -97,8 +94,6 @@ int64_t abs_diff_u64(int64_t a, int64_t b);
 int gui_utf_adv_draw_reset(void);
 int gui_screen_x_offset(void);
 int gui_screen_y_offset(void);
-int gui_utf_draw_scroll_line(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
-			     uint32_t max_lines, uint32_t dark_cnt);
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h);
 int gui_screen_fade_out(void);
 int hide_icon_notification_on_gui(void);

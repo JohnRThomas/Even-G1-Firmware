@@ -300,10 +300,9 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll)
 						k_sleep(K_MSEC(10));
 					}
 					report_event_to_phone(2);
-					if (sync->screen_id == 12 || sync->screen_id == 5 ||
-					    sync->screen_id == 4 || sync->screen_id == 7 ||
-					    sync->screen_id == 14 || sync->screen_id == 15 ||
-					    sync->screen_id == 17 ||
+					if (sync->screen_id == 5 || sync->screen_id == 4 ||
+					    sync->screen_id == 7 || sync->screen_id == 14 ||
+					    sync->screen_id == 15 || sync->screen_id == 17 ||
 					    sync->screen_id == SCREEN_HUB) {
 						c->mode = 2;
 						screen_switch_busy = 0;
@@ -325,8 +324,8 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll)
 		printk("bow head################################################\n");
 		report_event_to_phone(3);
 		c->mode = 1;
-		if (sync->screen_id == 12 || sync->screen_id == 7 || sync->screen_id == 14 ||
-		    sync->screen_id == 15 || sync->screen_id == 17 || sync->screen_id == 4 ||
+		if (sync->screen_id == 7 || sync->screen_id == 14 || sync->screen_id == 15 ||
+		    sync->screen_id == 17 || sync->screen_id == 4 ||
 		    is_persist_task_active(gs, sync->screen_id)) {
 			screen_switch_busy = 0;
 			return;

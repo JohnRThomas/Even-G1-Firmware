@@ -1,6 +1,6 @@
 /*
- * Flash storage threads: the flash ops worker (audio / quick note / setting
- * stores) and the storage commit thread (settings commit).
+ * Flash storage threads: the flash ops worker (setting store) and the storage
+ * commit thread (settings commit).
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -8,12 +8,9 @@
 #include "services/storage/storage.h"
 #include "services/storage/file_storage.h"
 #include "main.h"
-#include "util/crc.h"
-#include "services/audio/audio_stream.h"
 #include "services/storage/flash_settings.h"
 #include "services/storage/settings_records.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 
 uint8_t sys_settings_dirty;
 
@@ -29,12 +26,6 @@ static void flash_ops_thread(void *p1, void *p2, void *p3)
 	G1_LOG_INF("flash op thread startup ...\n");
 	while (1) {
 		k_sem_take(&flash_ops_sem, K_FOREVER);
-		while (getAudioMessageQueueNum()) {
-			audioStreamFileManagerHandler();
-		}
-		while (getQuickNoteQueueNum()) {
-			QuickNoteStoreHandler();
-		}
 		while (getSettingStorageQueueNum()) {
 			SettingStoreHandler();
 		}
@@ -46,7 +37,6 @@ static void storage_commit_thread(void *p1, void *p2, void *p3)
 	struct GlassesState *gs = p1;
 	uint32_t start;
 
-	crc32_init();
 	while (1) {
 		k_sem_take(&gs->dashboard_position_sem, K_FOREVER);
 		if (gs->dashboard_cmd == 3) {

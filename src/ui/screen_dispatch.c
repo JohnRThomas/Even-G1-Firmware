@@ -198,10 +198,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 				}
 				break;
 			}
-			case 12:
-				len = sizeof(struct quicknote_show_info);
-				data = (uint8_t *)state->quicknote_show_info;
-				break;
 			case 7:
 				len = sizeof(struct bitmap_show_info);
 				data = (uint8_t *)state->bitmap_info;

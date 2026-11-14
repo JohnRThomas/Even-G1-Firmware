@@ -17,11 +17,6 @@ void exit_running_task(struct GlassesState *state, int notify)
 	if (get_dashboard_state()->stay_time_left_s) {
 		get_dashboard_state()->stay_time_left_s = 0;
 	}
-	if (state->quicknote_show_info->enable) {
-		dmic_stream_stop();
-		state->quicknote_show_info->enable = 0;
-		changed = true;
-	}
 	if (state->dashboard_mode == 6) {
 		dmic_stream_stop();
 		state->dashboard_ts->dashboard_on = 0;
@@ -67,11 +62,6 @@ void exit_running_task_keep_status(struct GlassesState *state, int notify)
 	}
 	if (get_dashboard_state()->stay_time_left_s) {
 		get_dashboard_state()->stay_time_left_s = 0;
-	}
-	if (state->quicknote_show_info->enable) {
-		dmic_stream_stop();
-		changed = true;
-		state->quicknote_show_info->enable = 0;
 	}
 	if (state->dashboard_mode == 6) {
 		dmic_stream_stop();

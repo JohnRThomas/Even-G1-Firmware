@@ -17,7 +17,6 @@
 #include "services/production_test/production_test.h"
 #include "ui/screens/ui.h"
 #include "ui/screens/ui_new_message.h"
-#include "ui/screens/ui_quicknote.h"
 #include "ui/screens/ui_bitmap.h"
 #include "ui/screens/ui_onboarding.h"
 #include "ui/screens/ui_raster_height.h"
@@ -38,7 +37,6 @@ static struct k_timer display_timer;
 
 static k_tid_t display_tid;
 int last_ui_screen_id;
-static int display_delay_close_ms;
 
 static int display_wait_ms = 0x42;
 
@@ -72,8 +70,6 @@ int ui_task_handler(struct GlassesState *gs, int screen_id, void *ctx, int event
 		return ui_bitmap_task(panel, ctx, event);
 	case 6:
 		return ui_DashBoard_task(panel, ctx, event);
-	case 12:
-		return ui_QuickNote_task(panel, ctx, event);
 	case 4:
 		return ui_ancs_notificaton_task(panel, ctx, event);
 	case 5:
@@ -142,11 +138,6 @@ int display_reflash_handler(struct GlassesState *gs, int screen_id, void *ctx, i
 void display_timer_stop(void)
 {
 	k_timer_stop(&display_timer);
-}
-
-int get_display_delay_close_ms(void)
-{
-	return display_delay_close_ms;
 }
 
 void display_thread_boost_priority(void)
@@ -276,11 +267,6 @@ void display_thread_handler(struct GlassesState *gs)
 					display_timer_stop();
 					display_thread_close();
 					break;
-				case DISP_MSG_DELAY_CLOSE:
-					display_delay_close_ms = *(int *)msg.data;
-					display_reflash_handler(gs, gs->sync.screen_id, ctx,
-								DISP_UI_DELAY_CLOSE);
-					break;
 				case DISP_MSG_INPUT:
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
 								DISP_UI_INPUT);
@@ -390,18 +376,6 @@ int display_close_screen(int screen_id)
 		display_close(data, sizeof(data));
 		k_yield();
 		memset(get_dashboard_state()->ui.buf, 0, sizeof(get_dashboard_state()->ui.buf));
-	}
-	return 0;
-}
-
-int display_DelayClose(int ms)
-{
-	struct disp_msg msg = {.type = DISP_MSG_DELAY_CLOSE, .len = 4};
-
-	*(int *)msg.data = ms;
-	if (k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
 	}
 	return 0;
 }

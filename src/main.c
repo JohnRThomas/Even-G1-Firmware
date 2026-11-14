@@ -47,7 +47,6 @@
 #include "services/storage/flash_settings.h"
 #include "services/storage/settings_records.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 #include "drivers/pmic/npm1300.h"
 
 /* ------------------------------------------------------------------ */
@@ -164,14 +163,6 @@ static struct GlassesState *init_context(void)
 		s->task_status->task = 0;
 		s->task_status->status = 0;
 	}
-	s->quicknote = malloc(sizeof(struct quicknote_ctx));
-	if (s->quicknote) {
-		memset(s->quicknote, 0, sizeof(struct quicknote_ctx));
-	}
-	s->quicknote_show_info = malloc(sizeof(struct quicknote_show_info));
-	if (s->quicknote_show_info) {
-		memset(s->quicknote_show_info, 0, sizeof(struct quicknote_show_info));
-	}
 	s->bitmap_info = malloc(sizeof(struct bitmap_show_info));
 	if (s->bitmap_info) {
 		memset(s->bitmap_info, 0, sizeof(struct bitmap_show_info));
@@ -245,7 +236,6 @@ static struct GlassesState *init_context(void)
 	getDashboardStartUpModeInfofromFlash();
 	getAppLanguageInfofromFlash();
 	clearSettingStorageQueue();
-	clearQuickNoteQueue();
 	s->panel.brightness_max = s->panel.lum_gear;
 	s->mic_nocompress = 0;
 	G1_LOG(1, "exit!\n");

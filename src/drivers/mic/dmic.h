@@ -10,7 +10,6 @@
 
 #define DMIC_MSG_SIZE 200
 
-extern atomic_t audio_stream_recording;
 extern uint8_t dmic_send_pending; /* pending 0xf1 dmic request */
 
 int enqueue_dmic(void *msg);

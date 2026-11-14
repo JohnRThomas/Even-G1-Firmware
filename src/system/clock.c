@@ -56,12 +56,6 @@ void set_local_time(uint32_t s)
 	set_ncs_mem_initialized();
 }
 
-/* current wall clock */
-void get_wall_clock_ms(int64_t *ts)
-{
-	*ts = k_uptime_get() - time_base_uptime + time_base;
-}
-
 uint32_t get_date(void)
 {
 	return get_dashboard_state()->date_ts;
