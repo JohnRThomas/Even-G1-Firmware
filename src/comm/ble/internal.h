@@ -37,6 +37,8 @@ uint8_t g1_subcmd(struct ble_context *ctx, uint8_t cmd, uint8_t seq, uint8_t sub
 void services_set_weather(struct ble_context *ctx, uint8_t icon, int temperature_c);
 /* -1 leaves a unit unchanged */
 void services_set_display_units(struct ble_context *ctx, int half_day, int temp_fahrenheit);
+/* time sync (svc_devcfg.c) */
+void services_set_time(struct ble_context *ctx, uint32_t utc_s);
 
 /* ---- apps.c: content services ---- */
 void apps_init(void);
