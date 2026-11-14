@@ -1,19 +1,24 @@
 /*
- * Phone protocol: device config (0x80), the only service the phone sends to both lenses and
- * the only one accepted before the authentication (services_handle()).
+ * Phone protocol: device config (0x80, DevCfgDataPackage of the app's dev_config_protocol),
+ * the only service the phone sends to both lenses, each on its own link, and the only one
+ * accepted before the authentication (services_handle()). Of its commands only the time sync
+ * is mirrored to the left lens (services_mirrored()).
+ *
+ * Every request is {1 commandId, 2 magicRandom, <field> the command's message}; a reply
+ * echoes command and magic with the message whose result (eErrorCode, SUCCESS = 0) is left
+ * out. What each command does follows the G2 firmware (openCFW pb_service_dev_config.c,
+ * pb_service_pair_mgr.c, pb_service_dev_setting.c).
  */
 #include <zephyr/kernel.h>
 #include "system/logging.h"
 #include "comm/ble/ble.h"
-#include "comm/ble/proto.h"
 #include "comm/g2/service.h"
-#include "main.h"
-#include "system/system_state.h"
 #include "services/storage/settings_records.h"
+#include "services/tasks/tasks.h"
+#include "system/clock.h"
+#include "system/system_state.h"
 
-/* G1 brightness level range the G2 slider (1..50) is scaled to */
-#define G1_BRIGHTNESS_MAX 42
-
+/* eDevCfgCommandId */
 enum devcfg_cmd {
 	DEVCFG_AUTH = 4,
 	DEVCFG_ROLE = 5,
@@ -31,202 +36,41 @@ enum devcfg_cmd {
 	DEVCFG_AUDIO_CONTROL = 129,
 };
 
-/* ---- state kept for the phone session ---- */
-static struct {
-	uint8_t pipe_role; /* 0 both, 1 right, 2 left */
-	int64_t last_heartbeat_ms;
-	/* "authenticated" push, sent once the link is encrypted */
-	bool auth_push_pending;
-	int64_t auth_push_due_ms;
-} dc;
+/* eDevice */
+#define DEV_RING_GLASSES 2
+#define DEV_PHONE_IOS    3
 
-#define AUTH_PUSH_DELAY_MS 100
+/* the "authenticated" notice: 100 ms after the auth, again after 2 s unless a time sync
+ * comes first (PB_RxSecAuth, PB_RxTimeSyncInfo); not before the link is encrypted */
+#define AUTH_NOTICE_FIRST_MS 100
+#define AUTH_NOTICE_AGAIN_MS 2000
+#define AUTH_NOTICE_POLL_MS  100
 
-/* which field of the 0x80 package carries each command's sub-message */
+/* BleConnectParam.setSpeed FAST / SLOW: 15..30 ms or 90..105 ms (1.25 ms units) */
+#define CONN_FAST_MIN 12
+#define CONN_FAST_MAX 24
+#define CONN_SLOW_MIN 72
+#define CONN_SLOW_MAX 84
+#define CONN_TIMEOUT  800 /* 8 s, as at the connection (ble_conn.c) */
+
+/* uptime at which each notice is due, 0 = none */
+static int64_t auth_notice_ms[2];
+
+static void auth_notice_kick(struct k_timer *timer)
+{
+	link_kick();
+}
+
+static K_TIMER_DEFINE(auth_notice_timer, auth_notice_kick, NULL);
+
+/* which field of the package carries each command's message: 3..14 for 4..15, 128, 129 */
 static uint32_t devcfg_field(uint32_t cmd)
 {
-	switch (cmd) {
-	case DEVCFG_AUTH:
-		return 3;
-	case DEVCFG_ROLE:
-		return 4;
-	case DEVCFG_RING_INFO:
-		return 5;
-	case DEVCFG_BLE_PARAM:
-		return 6;
-	case DEVCFG_DISCONNECT:
-		return 7;
-	case DEVCFG_UNPAIR:
-		return 8;
-	case DEVCFG_EXCEPTION:
-		return 9;
-	case DEVCFG_SET_INFO:
-		return 10;
-	case DEVCFG_GET_INFO:
-		return 11;
-	case DEVCFG_FACTORY_RESET:
-		return 12;
-	case DEVCFG_HEARTBEAT:
-		return 13;
-	case DEVCFG_QUICK_RESTART:
-		return 14;
-	default:
-		return cmd; /* 128 and 129 use their own number */
-	}
+	return cmd >= DEVCFG_AUTH && cmd <= DEVCFG_QUICK_RESTART ? cmd - 1 : cmd;
 }
 
-static uint32_t g1_to_app_brightness_percent(uint8_t level)
-{
-	if (level > G1_BRIGHTNESS_MAX) {
-		level = G1_BRIGHTNESS_MAX;
-	}
-	return (level * 100 + G1_BRIGHTNESS_MAX / 2) / G1_BRIGHTNESS_MAX;
-}
-
-static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
-				 uint32_t magic)
-{
-	uint32_t field = devcfg_field(cmd);
-	uint32_t sub_len;
-	const uint8_t *sub = pb_get_bytes(msg->payload, msg->len, field, &sub_len);
-
-	switch (cmd) {
-	case DEVCFG_AUTH: {
-		/* AuthMgr {1 secAuth, 2 phoneType (3 iOS, 4 Android)}; reply {1 secAuth=1} */
-		uint32_t phone = pb_get_varint(sub, sub_len, 2, 4);
-
-		link_set_authenticated(true);
-		dc.last_heartbeat_ms = k_uptime_get();
-		dc.auth_push_due_ms = k_uptime_get() + AUTH_PUSH_DELAY_MS;
-		dc.auth_push_pending = true;
-		reply_sub(msg, cmd, magic, field, NULL, 0);
-		/* the G1 session: MTU set marks it established, device info records the phone type
-		 */
-		g1_simple(ctx, BLE_CMD_MTU_SET, 1, 0xfb, 0, 0, 0);
-		g1_simple(ctx, BLE_CMD_DEVICE_INFO_GET, 1, phone == 3 ? 2 : 1, 0, 0, 0);
-		break;
-	}
-	case DEVCFG_ROLE:
-		dc.pipe_role = (uint8_t)pb_get_varint(sub, sub_len, 1, 0);
-		reply_result(msg, cmd, magic, field, 2, 0);
-		break;
-	case DEVCFG_HEARTBEAT:
-		dc.last_heartbeat_ms = k_uptime_get();
-		reply_sub(msg, cmd, magic, field, NULL, 0);
-		break;
-	case DEVCFG_TIME_SYNC:
-		/* TimeSync {1 unix seconds, 2 time zone in 15-minute units (sint32)} */
-		reply_sub(msg, cmd, magic, field, NULL, 0);
-		services_set_time(ctx, (uint32_t)pb_get_varint(sub, sub_len, 1, 0));
-		break;
-	case DEVCFG_UNPAIR: {
-		/* UnpairInfo {1 dev (0 ring, 1 glasses, 2 both), 2 ringMac} */
-		uint32_t dev = pb_get_varint(sub, sub_len, 1, 1);
-
-		reply_result(msg, cmd, magic, field, 3, dev == 0 ? RESULT_NOT_SUPPORT : 0);
-		if (dev != 0) {
-			g1_simple(ctx, BLE_CMD_BT_UNPAIR, 0, 0, 0, 0, 0);
-		}
-		break;
-	}
-	case DEVCFG_DISCONNECT: {
-		struct bt_conn *conn;
-
-		reply_result(msg, cmd, magic, field, 3, 0);
-		conn = get_current_conn();
-		if (conn != NULL && pb_get_varint(sub, sub_len, 1, 1) != 0) {
-			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-		}
-		break;
-	}
-	case DEVCFG_FACTORY_RESET:
-		reply_result(msg, cmd, magic, field, 1, 0);
-		g1_subcmd(ctx, BLE_CMD_HARDWARE_SET, 0, HW_SUB_USER_DATA_RESET, NULL, 0, NULL,
-			  NULL);
-		break;
-	case DEVCFG_QUICK_RESTART:
-		reply_result(msg, cmd, magic, field, 1, 0);
-		system_reboot_delayed();
-		break;
-	case DEVCFG_GET_INFO: {
-		/* DeviceInfo {1 repeated DeviceInfoValue {1 item, 7 {1 glassesSn}, 8 {1 deviceSn},
-		 * 9 {1 mac}}} */
-		struct pb_writer w;
-		struct GlassesState *gs = get_dashboard_state();
-		size_t m1, m2, m3;
-		uint32_t item = 0;
-		const uint8_t *val;
-		uint32_t val_len;
-
-		val = pb_get_bytes(sub, sub_len, 1, &val_len);
-		if (val != NULL) {
-			item = (uint32_t)pb_get_varint(val, val_len, 1, 0);
-		}
-		reply_begin(&w, cmd, magic);
-		m1 = pb_sub_begin(&w, field);
-		m2 = pb_sub_begin(&w, 1);
-		pb_put_varint(&w, 1, item);
-		if (item == 0 || item == 1) {
-			uint8_t len;
-			const uint8_t *b = g1_get(ctx, BLE_CMD_BRIGHTNESS_GET, &len);
-
-			m3 = pb_sub_begin(&w, 2);
-			if (b != NULL && len >= 2) {
-				pb_put_varint(&w, 1, g1_to_app_brightness_percent(b[0]) / 2);
-				pb_put_varint(&w, 2, b[1]);
-			}
-			pb_sub_end(&w, m3);
-		}
-		if (item == 0 || item == 5) {
-			uint8_t len;
-			const uint8_t *a = g1_get(ctx, BLE_CMD_HEAD_UP_ANGLE_GET, &len);
-
-			m3 = pb_sub_begin(&w, 6);
-			if (a != NULL && len >= 1) {
-				pb_put_varint(&w, 1, a[0]);
-			}
-			pb_sub_end(&w, m3);
-		}
-		if (item == 0 || item == 6) {
-			m3 = pb_sub_begin(&w, 7);
-			pb_put_string(&w, 1, get_glasses_name());
-			pb_sub_end(&w, m3);
-		}
-		if (item == 0 || item == 7) {
-			m3 = pb_sub_begin(&w, 8);
-			pb_put_string(&w, 1, get_serial_number());
-			pb_sub_end(&w, m3);
-		}
-		if (item == 0 || item == 8) {
-			m3 = pb_sub_begin(&w, 9);
-			pb_put_bytes(&w, 1, is_master() == 1 ? gs->master_mac : gs->slave_mac, 6);
-			pb_sub_end(&w, m3);
-		}
-		pb_sub_end(&w, m2);
-		pb_sub_end(&w, m1);
-		reply_send(msg, &w);
-		break;
-	}
-	case DEVCFG_RING_INFO:
-	case DEVCFG_BLE_PARAM:
-		reply_result(msg, cmd, magic, field, 5, 0);
-		break;
-	case DEVCFG_EXCEPTION:
-	case DEVCFG_SET_INFO:
-		reply_result(msg, cmd, magic, field, 2, 0);
-		break;
-	case DEVCFG_AUDIO_CONTROL:
-		reply_result(msg, cmd, magic, field, 3, 0);
-		break;
-	default:
-		G1_LOG_ERR("phone devcfg: unknown cmd %u\n", cmd);
-		reply_result(msg, cmd, magic, field, 1, RESULT_NOT_SUPPORT);
-		break;
-	}
-}
-
-/* {1:4, 2:tick, 3:{1 secAuth=1}} with the notify flag, after the link is encrypted */
-static void send_auth_push(void)
+/* {1:4, 2:own counter, 3:{1 secAuth=1}} with the notify flag */
+static void send_auth_notice(void)
 {
 	struct pb_writer w;
 	size_t mark;
@@ -238,15 +82,150 @@ static void send_auth_push(void)
 	link_notify(SID_DEVICE_CONFIG, w.buf, w.len);
 }
 
+static void cancel_auth_notice(void)
+{
+	auth_notice_ms[0] = 0;
+	auth_notice_ms[1] = 0;
+	k_timer_stop(&auth_notice_timer);
+}
+
+/* COMMAND_EXCEPTION {1 commandId, 2 result NOT_SUPPORT}: the answer to a command the glasses
+ * do not know (APP_PbTxEncodeErrorCode) */
+static void reply_not_supported(const struct link_msg *msg, uint32_t cmd, uint32_t magic)
+{
+	struct pb_writer w;
+	size_t mark;
+
+	reply_begin(&w, DEVCFG_EXCEPTION, magic);
+	mark = pb_sub_begin(&w, devcfg_field(DEVCFG_EXCEPTION));
+	pb_put_varint(&w, 1, cmd);
+	pb_put_varint(&w, 2, RESULT_NOT_SUPPORT);
+	pb_sub_end(&w, mark);
+	reply_send(msg, &w);
+}
+
+static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
+				 uint32_t magic)
+{
+	struct GlassesState *gs = get_dashboard_state();
+	uint32_t field = devcfg_field(cmd);
+	uint32_t sub_len;
+	const uint8_t *sub = pb_get_bytes(msg->payload, msg->len, field, &sub_len);
+	struct bt_conn *conn = get_current_conn();
+	struct pb_field f;
+
+	switch (cmd) {
+	case DEVCFG_AUTH: {
+		/* AuthMgr {1 secAuth, 2 phoneType}: the session starts; the phone type selects
+		 * the notification lists (notification.c) */
+		int64_t now = k_uptime_get();
+
+		link_set_authenticated(true);
+		if (pb_find(sub, sub_len, 2, &f)) {
+			gs->phone_is_ios = f.varint == DEV_PHONE_IOS;
+		}
+		/* the app's session is up: the monitor reports the link bound (monitor.c) */
+		k_sem_give(&ctx->tx_sem);
+		reply_sub(msg, cmd, magic, field, NULL, 0);
+		auth_notice_ms[0] = now + AUTH_NOTICE_FIRST_MS;
+		auth_notice_ms[1] = now + AUTH_NOTICE_AGAIN_MS;
+		k_timer_start(&auth_notice_timer, K_MSEC(AUTH_NOTICE_POLL_MS),
+			      K_MSEC(AUTH_NOTICE_POLL_MS));
+		break;
+	}
+	case DEVCFG_BLE_PARAM:
+		/* BleConnectParam {3 setSpeed}: FAST asks the phone for a short interval, SLOW
+		 * for a long one */
+		if (conn != NULL) {
+			bool fast = pb_get_varint(sub, sub_len, 3, 0) != 0;
+
+			bt_conn_le_param_update(
+				conn, fast ? BT_LE_CONN_PARAM(CONN_FAST_MIN, CONN_FAST_MAX, 0,
+							      CONN_TIMEOUT)
+					   : BT_LE_CONN_PARAM(CONN_SLOW_MIN, CONN_SLOW_MAX, 0,
+							      CONN_TIMEOUT));
+		}
+		reply_sub(msg, cmd, magic, field, NULL, 0);
+		break;
+	case DEVCFG_UNPAIR:
+		/* UnpairInfo {1 dev, 2 ringMac}: there is no ring to forget; for RING_GLASSES
+		 * the G2 drops an iPhone's link (not its bond) */
+		reply_sub(msg, cmd, magic, field, NULL, 0);
+		if (conn != NULL && gs->phone_is_ios &&
+		    pb_get_varint(sub, sub_len, 1, 0) == DEV_RING_GLASSES) {
+			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		}
+		break;
+	case DEVCFG_ROLE:       /* PipeRoleChange: the right lens is the command lens */
+	case DEVCFG_RING_INFO:  /* RingInfo: no ring on these glasses */
+	case DEVCFG_DISCONNECT: /* DisconnectInfo: the ring's link, never the phone's */
+	case DEVCFG_HEARTBEAT:  /* BaseConnHeartBeat */
+	case DEVCFG_AUDIO_CONTROL:
+		/* AudControl: accepted, nothing done, as on the G2 */
+		reply_sub(msg, cmd, magic, field, NULL, 0);
+		break;
+	case DEVCFG_TIME_SYNC: {
+		/* TimeSync {1 timestamp (UTC s), 2 timezone (int32, quarter hours)}: the clock
+		 * shows local time; it cancels a pending repeat of the auth notice */
+		uint32_t utc = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		int32_t zone = (int32_t)pb_get_varint(sub, sub_len, 2, 0);
+
+		if (!link_mirrored()) {
+			cancel_auth_notice();
+		}
+		if (utc != 0) {
+			set_local_time(utc + zone * 15 * 60);
+			services_set_time(utc + zone * 15 * 60);
+		}
+		reply_sub(msg, cmd, magic, field, NULL, 0);
+		break;
+	}
+	case DEVCFG_FACTORY_RESET:
+		/* RestoreFactory: the running app closed, settings, notes, language, the binding
+		 * and every bond wiped, then the restart; no reply, as on the G2, which resets
+		 * before answering */
+		exit_running_task(gs, 0);
+		reset_all_usr_data(gs, 1);
+		break;
+	case DEVCFG_QUICK_RESTART:
+		/* restart at once, bonds and settings kept; no reply */
+		system_reboot_delayed();
+		break;
+	case DEVCFG_EXCEPTION: /* the phone's report of an error: logged by the G2 */
+	case DEVCFG_SET_INFO:  /* no handler on the G2 */
+	case DEVCFG_GET_INFO:
+		G1_LOG_INF("phone devcfg: cmd %u not answered\n", cmd);
+		break;
+	default:
+		reply_not_supported(msg, cmd, magic);
+		break;
+	}
+}
+
+/* the auth notice once it is due, on an encrypted link; notices due together go out as one */
 static void devcfg_tick(struct ble_context *ctx)
 {
-	if (dc.auth_push_pending && link_authenticated() && !ctx->security_pending &&
-	    k_uptime_get() >= dc.auth_push_due_ms) {
-		dc.auth_push_pending = false;
-		send_auth_push();
-	}
+	int64_t now = k_uptime_get();
+	bool due = false;
+
 	if (!link_active()) {
-		dc.auth_push_pending = false;
+		cancel_auth_notice();
+		return;
+	}
+	if (!link_authenticated() || ctx->security_pending) {
+		return;
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(auth_notice_ms); i++) {
+		if (auth_notice_ms[i] != 0 && now >= auth_notice_ms[i]) {
+			auth_notice_ms[i] = 0;
+			due = true;
+		}
+	}
+	if (due) {
+		send_auth_notice();
+	}
+	if (auth_notice_ms[0] == 0 && auth_notice_ms[1] == 0) {
+		k_timer_stop(&auth_notice_timer);
 	}
 }
 

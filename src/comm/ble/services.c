@@ -266,12 +266,11 @@ void services_set_display_units(struct ble_context *ctx, int half_day, int temp_
 	push_time_weather(ctx);
 }
 
-void services_set_time(struct ble_context *ctx, uint32_t utc_s)
+void services_set_time(uint32_t local_s)
 {
-	svc.utc_s = utc_s;
-	svc.utc_ms = (int64_t)utc_s * 1000;
-	svc.time_valid = utc_s != 0;
-	push_time_weather(ctx);
+	svc.utc_s = local_s;
+	svc.utc_ms = (int64_t)local_s * 1000;
+	svc.time_valid = local_s != 0;
 }
 
 /* ---- 0x09 settings ---- */
