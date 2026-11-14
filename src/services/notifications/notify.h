@@ -86,12 +86,16 @@ uint8_t parse_message_type(int idx);
 void app_list_init(void);
 
 /* ncs_notification.c */
-int parse_ncs_notification(char *json, struct notif_msg *msg);
+/*
+ * The notification JSON of len bytes (no NUL needed) into *msg: 0, or -EINVAL with msg
+ * untouched when it is not JSON or holds no notification object.
+ */
+int parse_ncs_notification(const char *json, size_t len, struct notif_msg *msg);
 /*
  * An Android notification file of the phone app (file service type 1,
- * {"android_notification": {...}}): while notifications are on, a message whose app
- * passes the whitelist (a removal always does) is stored on this lens.
+ * {"android_notification": {...}}, len bytes): while notifications are on, a message whose
+ * app passes the whitelist (a removal always does) is stored on this lens.
  */
-void ncs_notification_receive(char *json);
+void ncs_notification_receive(const char *json, size_t len);
 
 #endif /* G1_NOTIFY_H_ */

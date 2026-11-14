@@ -120,9 +120,9 @@ static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint3
 		if (ok) {
 			efs.buf[efs.length] = '\0';
 			if (efs.type == EFS_TYPE_WHITELIST) {
-				whitelist_import(efs.buf, efs.crc);
+				whitelist_import(efs.buf, efs.length, efs.crc);
 			} else {
-				ncs_notification_receive(efs.buf);
+				ncs_notification_receive(efs.buf, efs.length);
 			}
 		}
 		efs_close();

@@ -32,16 +32,19 @@ struct app_whitelist {
 };
 
 /* whitelist.c */
-/* The phone app's whitelist file (file service type 0, {"call_enable":..,"app":{..}}): the
- * record is replaced and stored with the file's CRC-32C. Returns 0, or -EINVAL when the
- * file lacks a whitelist key (the record is then left as it was). */
-int whitelist_import(const char *json, uint32_t crc);
+/* The phone app's whitelist file (file service type 0, {"call_enable":..,"app":{..}}, len
+ * bytes, no NUL needed): the record is replaced and stored with the file's CRC-32C.
+ * Returns 0, or -EINVAL when the file is no whitelist (not JSON, or a key missing: the
+ * record is then left as it was). */
+int whitelist_import(const char *json, size_t len, uint32_t crc);
 /* CRC-32C of the whitelist file the record came from; false when there is none */
 bool whitelist_file_crc(uint32_t *crc);
 /* NOTIFICATION_WHITELIST_CTRL whitelistDisable: while set, every app passes */
 void whitelist_set_disabled(bool disabled);
 bool whitelist_disabled(void);
-int parse_app_white_list_json(const char *json);
+/* The whitelist file of len bytes into the record (whitelist.c has the format): 1, or 0
+ * with the record untouched when it is no whitelist. */
+int parse_app_white_list_json(const char *json, size_t len);
 int is_the_same_whitelist_app(const char *json);
 uint8_t *get_app_whitelist_info(void); /* BLE whitelist buffer */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name);

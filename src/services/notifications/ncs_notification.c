@@ -15,118 +15,160 @@
 #include "services/notifications/whitelist.h"
 #include "util/common_utils.h"
 #include "system/clock.h"
+#include "util/json_scan.h"
 
-/* cut a UTF-8 sequence left incomplete at the end of s */
-static void utf8_drop_partial_tail(char *s)
+/*
+ * The notification object, read with json_scan.h. Keys are matched as
+ * cJSON_GetObjectItem() did: ASCII case ignored, the first of a name counts, the others
+ * are skipped. The root key is "android_notification" (G2 app) or else
+ * "ncs_notification" (G1 app); its value must be an object. Its fields, all optional:
+ * strings cut to the record's fields at a UTF-8 character (31 bytes, the message 255),
+ * a field of another type left empty; msg_id and action numbers, truncated to integers
+ * (msg_id a u32, negative ones wrap; action saturated to the int32 range), 0 when not a
+ * number. The G2 app's time_s is not used: recv_time is the lens's clock.
+ */
+enum notif_key {
+	NK_APP,
+	NK_TITLE,
+	NK_SUBTITLE,
+	NK_MESSAGE,
+	NK_DATE,
+	NK_NAME,
+	NK_MSG_ID,
+	NK_ACTION,
+};
+
+static const char *const notif_keys[] = {
+	[NK_APP] = "app_identifier", [NK_TITLE] = "title",   [NK_SUBTITLE] = "subtitle",
+	[NK_MESSAGE] = "message",    [NK_DATE] = "date",     [NK_NAME] = "display_name",
+	[NK_MSG_ID] = "msg_id",      [NK_ACTION] = "action",
+};
+
+static const char *const notif_roots[] = {"android_notification", "ncs_notification"};
+
+/* the string field a key fills, NULL for the numbers */
+static char *notif_field(struct notif_msg *msg, enum notif_key k, size_t *size)
 {
-	size_t len = strlen(s);
-	size_t lead = len;
-	size_t need;
-
-	while (lead > 0 && ((uint8_t)s[lead - 1] & 0xc0) == 0x80) {
-		lead--;
-	}
-	if (lead == 0 || ((uint8_t)s[lead - 1] & 0xc0) != 0xc0) {
-		return;
-	}
-	lead--;
-	if (((uint8_t)s[lead] & 0xf0) == 0xf0) {
-		need = 4;
-	} else if (((uint8_t)s[lead] & 0xe0) == 0xe0) {
-		need = 3;
-	} else {
-		need = 2;
-	}
-	if (len - lead < need) {
-		s[lead] = 0;
+	switch (k) {
+	case NK_APP:
+		*size = sizeof(msg->app_identifier);
+		return msg->app_identifier;
+	case NK_TITLE:
+		*size = sizeof(msg->title);
+		return msg->title;
+	case NK_SUBTITLE:
+		*size = sizeof(msg->subtitle);
+		return msg->subtitle;
+	case NK_MESSAGE:
+		*size = sizeof(msg->message);
+		return msg->message;
+	case NK_DATE:
+		*size = sizeof(msg->date);
+		return msg->date;
+	case NK_NAME:
+		*size = sizeof(msg->display_name);
+		return msg->display_name;
+	default:
+		*size = 0;
+		return NULL;
 	}
 }
 
-/*
- * returns 0, or -EINVAL with msg untouched when json holds no notification object: the
- * G2 app's root key is "android_notification", the G1 app's "ncs_notification"; the
- * fields are the same (the G2 app's time_s is not used: recv_time is the lens's clock)
- */
-int parse_ncs_notification(char *json, struct notif_msg *msg)
+/* the notification object at the cursor (already checked) into the cleared *msg */
+static void notif_scan(struct json_scan *s, struct notif_msg *msg)
 {
-	cJSON *root;
-	cJSON *ncs;
-	cJSON *app_identifier;
-	cJSON *title;
-	cJSON *subtitle;
-	cJSON *message;
-	cJSON *date;
-	cJSON *display_name;
-	cJSON *msg_id;
-	cJSON *action;
+	char key[16];
+	unsigned int seen = 0;
+	unsigned int k;
+	int64_t v;
+	char *field;
+	size_t size;
 
-	root = cJSON_Parse(json);
-	if (root == NULL) {
-		G1_LOG_ERR("error root JSON NODE!\n");
-		return -EINVAL;
-	}
-	ncs = cJSON_GetObjectItem(root, "android_notification");
-	if (ncs == NULL) {
-		ncs = cJSON_GetObjectItem(root, "ncs_notification");
-	}
-	if (ncs == NULL) {
-		G1_LOG_ERR("NOT FOUND NCS JSON NODE!\n");
-		cJSON_Delete(root);
-		return -EINVAL;
-	}
-	app_identifier = cJSON_GetObjectItem(ncs, "app_identifier");
-	title = cJSON_GetObjectItem(ncs, "title");
-	subtitle = cJSON_GetObjectItem(ncs, "subtitle");
-	message = cJSON_GetObjectItem(ncs, "message");
-	date = cJSON_GetObjectItem(ncs, "date");
-	display_name = cJSON_GetObjectItem(ncs, "display_name");
-	msg_id = cJSON_GetObjectItem(ncs, "msg_id");
-	action = cJSON_GetObjectItem(ncs, "action");
-
-	memset(msg, 0, sizeof(*msg));
-	if (cJSON_IsString(app_identifier)) {
-		strncpy(msg->app_identifier, app_identifier->valuestring, 31);
-		if (strcmp(app_identifier->valuestring, "com.android.phone_incall") == 0) {
-			msg->start_show_time = get_date();
+	json_enter_object(s);
+	while (json_next_key(s, key, sizeof(key))) {
+		for (k = 0; k < ARRAY_SIZE(notif_keys); k++) {
+			if (!(seen & BIT(k)) && json_key_is(key, notif_keys[k])) {
+				break;
+			}
+		}
+		if (k == ARRAY_SIZE(notif_keys)) {
+			json_skip(s);
+			continue;
+		}
+		seen |= BIT(k);
+		field = notif_field(msg, (enum notif_key)k, &size);
+		if (field != NULL) {
+			if (json_peek(s) == JSON_STRING) {
+				json_get_string(s, field, size);
+			} else {
+				json_skip(s);
+			}
+			continue;
+		}
+		v = 0;
+		if (json_peek(s) == JSON_NUMBER) {
+			json_get_int(s, &v);
+		} else {
+			json_skip(s);
+		}
+		if (k == NK_MSG_ID) {
+			msg->uid = (uint32_t)v;
+		} else {
+			msg->action = (uint32_t)(int32_t)CLAMP(v, INT32_MIN, INT32_MAX);
 		}
 	}
-	if (cJSON_IsString(title)) {
-		strncpy(msg->title, title->valuestring, 31);
-		utf8_drop_partial_tail(msg->title);
+}
+
+int parse_ncs_notification(const char *json, size_t len, struct notif_msg *msg)
+{
+	struct json_scan s;
+	const char *at[ARRAY_SIZE(notif_roots)] = {NULL};
+	char key[24];
+
+	/* the whole text is checked first: a malformed one leaves msg untouched */
+	json_scan_init(&s, json, len);
+	if (json_enter_object(&s)) {
+		while (json_next_key(&s, key, sizeof(key))) {
+			for (size_t i = 0; i < ARRAY_SIZE(notif_roots); i++) {
+				if (at[i] == NULL && json_key_is(key, notif_roots[i]) &&
+				    json_peek(&s) != JSON_NONE) {
+					at[i] = s.p;
+					break;
+				}
+			}
+			json_skip(&s);
+		}
 	}
-	if (cJSON_IsString(message)) {
-		strncpy(msg->message, message->valuestring, 255);
+	if (!json_scan_end(&s)) {
+		G1_LOG_ERR("notification: %u bytes are not JSON\n", (unsigned int)len);
+		return -EINVAL;
 	}
-	if (cJSON_IsString(subtitle)) {
-		strncpy(msg->subtitle, subtitle->valuestring, 31);
+	if (at[0] == NULL) {
+		at[0] = at[1];
 	}
-	if (cJSON_IsString(date)) {
-		strncpy(msg->date, date->valuestring, sizeof(msg->date) - 1);
+	if (at[0] == NULL || *at[0] != '{') {
+		G1_LOG_ERR("notification: no notification object\n");
+		return -EINVAL;
 	}
-	if (cJSON_IsString(display_name)) {
-		strncpy(msg->display_name, display_name->valuestring, 31);
-	}
-	if (msg_id) {
-		/* u32 id (negative ones wrap); valueint saturates at INT_MAX */
-		msg->uid = (uint32_t)(int64_t)msg_id->valuedouble;
-	}
-	if (action) {
-		msg->action = action->valueint;
+	memset(msg, 0, sizeof(*msg));
+	json_scan_init(&s, at[0], len - (size_t)(at[0] - json));
+	notif_scan(&s, msg);
+	if (strcmp(msg->app_identifier, "com.android.phone_incall") == 0) {
+		msg->start_show_time = get_date();
 	}
 	msg->recv_time = get_date();
-	cJSON_Delete(root);
 	dump_ancs("#device-receiver", msg);
 	return 0;
 }
 
-void ncs_notification_receive(char *json)
+void ncs_notification_receive(const char *json, size_t len)
 {
 	/* off the caller's stack: 436 bytes, and the service handlers run on one thread */
 	static struct notif_msg msg;
 	uint8_t ret;
 
 	/* notifications off: the G2 drops the file before parsing it */
-	if (!notification_enabled() || parse_ncs_notification(json, &msg) != 0) {
+	if (!notification_enabled() || parse_ncs_notification(json, len, &msg) != 0) {
 		return;
 	}
 	if (msg.action < 2) {

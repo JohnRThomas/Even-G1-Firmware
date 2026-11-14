@@ -16,6 +16,7 @@
 #include "comm/ble/proto.h"
 #include "services/storage/storage.h"
 #include "services/storage/flash_settings.h"
+#include "util/json_scan.h"
 
 static char *whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
@@ -178,8 +179,11 @@ void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uin
 
 		rsp[1] = ret;
 		if (ret == PKCS7_PACK_DONE) {
+			const char *nul = memchr(whitelist_buf, '\0', PKCS7_PACK_BUF_SIZE);
+			size_t n = nul ? (size_t)(nul - whitelist_buf) : PKCS7_PACK_BUF_SIZE;
+
 			if (!is_the_same_whitelist_app(whitelist_buf)) {
-				if (parse_app_white_list_json(whitelist_buf)) {
+				if (parse_app_white_list_json(whitelist_buf, n)) {
 					if (store_whitelist()) {
 						BLE_PRINTK("store_write#whitelist_app: FAIL");
 						rsp[1] = 0xca;
@@ -196,9 +200,9 @@ void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uin
 	ctx->write(rsp, 2);
 }
 
-int whitelist_import(const char *json, uint32_t crc)
+int whitelist_import(const char *json, size_t len, uint32_t crc)
 {
-	if (!parse_app_white_list_json(json)) {
+	if (!parse_app_white_list_json(json, len)) {
 		return -EINVAL;
 	}
 	g_appWhiteListInfo.file_crc_valid = 1;
@@ -207,118 +211,179 @@ int whitelist_import(const char *json, uint32_t crc)
 	return store_whitelist();
 }
 
-int parse_app_white_list_json(const char *json)
-{
-	cJSON *root;
-	cJSON *item;
-	cJSON *app;
-	cJSON *list;
-	cJSON *single;
-	cJSON *id;
-	cJSON *name;
-	uint8_t i;
-	uint8_t n = 0;
-	uint8_t count;
-	bool call_enable;
-	bool msg_enable;
-	bool calendar_enable;
-	bool ios_mail_enable;
-	bool app_enable;
+/*
+ * The whitelist file, read with json_scan.h. Keys are matched as cJSON_GetObjectItem()
+ * did: ASCII case ignored, the first of a name counts, the others are skipped.
+ *   {"call_enable":b, "msg_enable":b, "calendar_enable":b, "ios_mail_enable":b,
+ *    "app":{"enable":b, "list":[{"id":s, "name":s}, ...]}}
+ * Every key shown is required, in any order, among any others; a flag is set when its
+ * value is true (any other value clears it). A list that is not an array holds no app.
+ * Of the list's first MAX_WHITE_LIST_APP_NUM elements, the objects with a string "id" and
+ * a string "name" become the apps, in order, cut to the record's fields (39 and 15 bytes)
+ * at a UTF-8 character; the other elements, and every element after those, are read and
+ * dropped.
+ */
+enum wl_key {
+	WL_CALL,
+	WL_MSG,
+	WL_CALENDAR,
+	WL_MAIL,
+	WL_APP,
+	WL_APP_ENABLE,
+	WL_APP_LIST,
+	WL_KEY_COUNT
+};
 
-	root = cJSON_Parse(json);
-	if (root == NULL) {
-		BLE_PRINTK("error root JSON NODE,json_buffer is %s\n", json);
-		return 0;
+static const char *const wl_root_keys[] = {
+	[WL_CALL] = "call_enable",     [WL_MSG] = "msg_enable", [WL_CALENDAR] = "calendar_enable",
+	[WL_MAIL] = "ios_mail_enable", [WL_APP] = "app",
+};
+
+/* one element of the list into *app (NULL: read only); true if it is an app */
+static bool wl_scan_app(struct json_scan *s, struct app_info *app)
+{
+	char key[8];
+	bool seen_id = false;
+	bool seen_name = false;
+	bool id = false;
+	bool name = false;
+
+	if (json_peek(s) != JSON_OBJECT) {
+		json_skip(s);
+		return false;
 	}
-	item = cJSON_GetObjectItem(root, "call_enable");
-	if (item == NULL) {
-		BLE_PRINTK("callEnable is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	call_enable = item->type == cJSON_True;
-	item = cJSON_GetObjectItem(root, "msg_enable");
-	if (item == NULL) {
-		BLE_PRINTK("msgEnable is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	msg_enable = item->type == cJSON_True;
-	item = cJSON_GetObjectItem(root, "calendar_enable");
-	if (item == NULL) {
-		BLE_PRINTK("jsonCaledarEnable is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	calendar_enable = item->type == cJSON_True;
-	item = cJSON_GetObjectItem(root, "ios_mail_enable");
-	if (item == NULL) {
-		BLE_PRINTK("jsonIosMailEnable is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	ios_mail_enable = item->type == cJSON_True;
-	app = cJSON_GetObjectItem(root, "app");
-	if (app == NULL) {
-		BLE_PRINTK("appJson is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	item = cJSON_GetObjectItem(app, "enable");
-	if (item == NULL) {
-		BLE_PRINTK("appEnableJson is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	app_enable = item->type == cJSON_True;
-	list = cJSON_GetObjectItem(app, "list");
-	if (list == NULL) {
-		BLE_PRINTK("appListJson is NULL !\n");
-		cJSON_Delete(root);
-		return 0;
-	}
-	/* every key is there: the new record replaces the previous one */
-	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
-	g_appWhiteListInfo.call_enable = call_enable;
-	g_appWhiteListInfo.msg_enable = msg_enable;
-	g_appWhiteListInfo.calendar_enable = calendar_enable;
-	g_appWhiteListInfo.ios_mail_enable = ios_mail_enable;
-	g_appWhiteListInfo.app_enable = app_enable;
-	if (cJSON_IsArray(list)) {
-		count = cJSON_GetArraySize(list);
-		if (count > MAX_WHITE_LIST_APP_NUM - 1) {
-			count = MAX_WHITE_LIST_APP_NUM;
+	json_enter_object(s);
+	while (json_next_key(s, key, sizeof(key))) {
+		if (!seen_id && json_key_is(key, "id")) {
+			seen_id = true;
+			if (json_peek(s) == JSON_STRING) {
+				id = json_get_string(s, app ? app->id : NULL,
+						     app ? sizeof(app->id) : 0);
+				continue;
+			}
+		} else if (!seen_name && json_key_is(key, "name")) {
+			seen_name = true;
+			if (json_peek(s) == JSON_STRING) {
+				name = json_get_string(s, app ? app->name : NULL,
+						       app ? sizeof(app->name) : 0);
+				continue;
+			}
 		}
-		for (i = 0; i < count; i++) {
-			single = cJSON_GetArrayItem(list, i);
-			if (single == NULL) {
-				BLE_PRINTK("singleAppJson is NULL !\n");
-				continue;
-			}
-			id = cJSON_GetObjectItem(single, "id");
-			if (id == NULL) {
-				BLE_PRINTK("appIdJson is NULL !\n");
-				continue;
-			}
-			name = cJSON_GetObjectItem(single, "name");
-			if (name == NULL) {
-				BLE_PRINTK("appNameJson is NULL !\n");
-				continue;
-			}
-			memset(g_appWhiteListInfo.list[n].id, 0,
-			       sizeof(g_appWhiteListInfo.list[n].id));
-			memset(g_appWhiteListInfo.list[n].name, 0,
-			       sizeof(g_appWhiteListInfo.list[n].name));
-			strncpy(g_appWhiteListInfo.list[n].id, id->valuestring,
-				sizeof(g_appWhiteListInfo.list[n].id) - 1);
-			strncpy(g_appWhiteListInfo.list[n].name, name->valuestring,
-				sizeof(g_appWhiteListInfo.list[n].name) - 1);
+		json_skip(s);
+	}
+	return id && name;
+}
+
+static void wl_scan_list(struct json_scan *s, struct app_whitelist *wl)
+{
+	unsigned int index = 0;
+	uint8_t n = 0;
+
+	if (json_peek(s) != JSON_ARRAY) {
+		json_skip(s);
+		return;
+	}
+	json_enter_array(s);
+	while (json_next_element(s)) {
+		if (index++ >= MAX_WHITE_LIST_APP_NUM) {
+			json_skip(s);
+		} else if (wl_scan_app(s, wl ? &wl->list[n] : NULL)) {
 			n++;
+		} else if (wl) {
+			memset(&wl->list[n], 0, sizeof(wl->list[n]));
 		}
-		/* entries skipped above are not counted */
-		g_appWhiteListInfo.app_count = n;
 	}
-	cJSON_Delete(root);
+	if (wl) {
+		wl->app_count = n;
+	}
+}
+
+/* the value of "app": the keys of it that were there */
+static unsigned int wl_scan_app_object(struct json_scan *s, struct app_whitelist *wl)
+{
+	char key[8];
+	unsigned int seen = 0;
+
+	if (json_peek(s) != JSON_OBJECT) {
+		json_skip(s);
+		return 0;
+	}
+	json_enter_object(s);
+	while (json_next_key(s, key, sizeof(key))) {
+		if (!(seen & BIT(WL_APP_ENABLE)) && json_key_is(key, "enable")) {
+			seen |= BIT(WL_APP_ENABLE);
+			if (wl) {
+				wl->app_enable = json_peek(s) == JSON_TRUE;
+			}
+		} else if (!(seen & BIT(WL_APP_LIST)) && json_key_is(key, "list")) {
+			seen |= BIT(WL_APP_LIST);
+			wl_scan_list(s, wl);
+			continue;
+		}
+		json_skip(s);
+	}
+	return seen;
+}
+
+/* the whitelist file into *wl (NULL: read only); true if it is one */
+static bool wl_scan(const char *json, size_t len, struct app_whitelist *wl)
+{
+	struct json_scan s;
+	char key[16];
+	unsigned int seen = 0;
+	bool on;
+	int k;
+
+	json_scan_init(&s, json, len);
+	if (!json_enter_object(&s)) {
+		return false;
+	}
+	while (json_next_key(&s, key, sizeof(key))) {
+		for (k = 0; k < (int)ARRAY_SIZE(wl_root_keys); k++) {
+			if (!(seen & BIT(k)) && json_key_is(key, wl_root_keys[k])) {
+				break;
+			}
+		}
+		if (k == (int)ARRAY_SIZE(wl_root_keys)) {
+			json_skip(&s);
+			continue;
+		}
+		seen |= BIT(k);
+		if (k == WL_APP) {
+			seen |= wl_scan_app_object(&s, wl);
+			continue;
+		}
+		on = json_peek(&s) == JSON_TRUE;
+		if (wl) {
+			switch (k) {
+			case WL_CALL:
+				wl->call_enable = on;
+				break;
+			case WL_MSG:
+				wl->msg_enable = on;
+				break;
+			case WL_CALENDAR:
+				wl->calendar_enable = on;
+				break;
+			default:
+				wl->ios_mail_enable = on;
+				break;
+			}
+		}
+		json_skip(&s);
+	}
+	return json_scan_end(&s) && seen == BIT_MASK(WL_KEY_COUNT);
+}
+
+int parse_app_white_list_json(const char *json, size_t len)
+{
+	if (!wl_scan(json, len, NULL)) {
+		G1_LOG_ERR("whitelist: %u bytes are no whitelist\n", (unsigned int)len);
+		return 0;
+	}
+	/* a whitelist: the new record replaces the previous one */
+	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
+	(void)wl_scan(json, len, &g_appWhiteListInfo);
 	return 1;
 }
 
