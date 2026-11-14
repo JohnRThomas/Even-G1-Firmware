@@ -185,6 +185,8 @@ int save_usr_settings(struct GlassesState *gs, int unused)
 	s.date_format = gs->dashboard_ts->date_format;
 	s.brightness_percent = gs->panel.brightness_percent;
 	s.longpress_head_up_mic = gs->f_1246_pair;
+	s.app_brightness = gs->panel.app_brightness;
+	s.brightness_calibration = gs->panel.brightness_calibration;
 	flash_settings_write_and_verify(USR_SETTINGS_ADDR, &s, sizeof(s));
 	return 0;
 }
@@ -212,6 +214,8 @@ int clear_user_settings(struct GlassesState *gs)
 	gs->double_tap_customize = 0;
 	gs->dashboard_ts->date_format = 0;
 	gs->panel.brightness_percent = 100;
+	gs->panel.app_brightness = 0;
+	gs->panel.brightness_calibration = 0;
 	gs->f_1246_pair.a = 0;
 	gs->f_1246_pair.b = 0;
 	save_usr_settings(gs, 0);
@@ -253,6 +257,8 @@ int load_usr_setting(struct GlassesState *gs)
 	gs->dashboard_ts->date_format = s.date_format;
 	gs->panel.brightness_percent = s.brightness_percent;
 	gs->f_1246_pair = s.longpress_head_up_mic;
+	gs->panel.app_brightness = s.app_brightness;
+	gs->panel.brightness_calibration = s.brightness_calibration;
 	if (gs->display_mode == 0xff && gs->imu.dof3_enable == 0xff) {
 		clear_user_settings(gs);
 	}
@@ -290,6 +296,13 @@ int load_usr_setting(struct GlassesState *gs)
 	}
 	if (gs->panel.brightness_percent < 70 || gs->panel.brightness_percent > 100) {
 		gs->panel.brightness_percent = 100;
+	}
+	if (gs->panel.app_brightness > 100) {
+		gs->panel.app_brightness = 0;
+	}
+	if ((gs->panel.brightness_calibration & 0x0f) > 10 ||
+	    (gs->panel.brightness_calibration >> 4) > 10) {
+		gs->panel.brightness_calibration = 0;
 	}
 	if (gs->f_1246_pair.a > 1) {
 		gs->f_1246_pair.a = 0;

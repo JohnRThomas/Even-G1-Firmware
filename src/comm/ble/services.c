@@ -565,6 +565,9 @@ bool services_mirrored(const struct link_msg *msg)
 		/* each lens has its own session with the phone; but the app sets the time on
 		 * the right lens only, and both lenses show it */
 		return pb_get_varint(msg->payload, msg->len, 1, 0) == DEVCFG_TIME_SYNC;
+	case SID_SETTINGS:
+		/* the writes; a read (command 2) is the right lens's to answer */
+		return pb_get_varint(msg->payload, msg->len, 1, 0) != 2;
 	case SID_CASE:
 	case SID_APP_SYNC:
 	/* the app's view of the right lens's log and files, and the update engine: the left

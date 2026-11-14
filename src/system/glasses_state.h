@@ -386,6 +386,8 @@ struct jbd_panel_context {
 		};
 	};
 	uint8_t brightness_percent;
+	uint8_t app_brightness;          /* the phone's level 2..100 as written (G2 settings), 0: none */
+	uint8_t brightness_calibration;  /* G2 calibration 0..10: left lens bits 0-3, right 4-7 */
 	struct spi_master_ctx *spi_callbacks;
 };
 

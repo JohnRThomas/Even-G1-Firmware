@@ -64,7 +64,9 @@ struct usr_settings {
 	uint8_t date_format;
 	uint16_t brightness_percent;
 	struct u8pair longpress_head_up_mic;
-	uint8_t reserved[6];
+	uint8_t app_brightness;
+	uint8_t brightness_calibration;
+	uint8_t reserved[4];
 };
 
 #define SYS_SETTINGS_ADDR 0x130000
