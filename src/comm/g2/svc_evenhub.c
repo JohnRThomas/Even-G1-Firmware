@@ -368,6 +368,9 @@ static void parse_container(struct eh_page *pg, struct hub_container_def *d, uin
 			pb_str(&f, &d->text, TEXT_MAX);
 			break;
 		case A_ITEMS:
+			if (items == NULL) {
+				break;
+			}
 			pb_reader_init(&ri, f.data, f.len);
 			while (pb_next(&ri, &fi)) {
 				if (fi.num == 4 && fi.wire == PB_WIRE_BYTES &&

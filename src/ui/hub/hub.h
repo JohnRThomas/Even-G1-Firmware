@@ -14,9 +14,9 @@
  *     screen_x = X0 + x                 screen_w = w
  *     screen_y = Y0 + y * 17 / 36       screen_h = h * 17 / 36   (also the padding)
  * Border widths are not scaled. Text is drawn in the 26 px font on 27 px lines, as many lines
- * as fit between the insets (border + padding), at least one: a text container shorter than a
- * line grows to one line. Image containers are not scaled either: their pixels are shown one
- * for one from the scaled top-left corner, the container is as high as its image. Whatever
+ * as fit between the insets (border + padding), at least one: a text or list container shorter
+ * than a line grows to one line. Image containers keep their height (screen_h = h): an image
+ * is shown pixel for pixel from the scaled top-left corner (x rounded down to even). Whatever
  * falls outside the canvas is clipped; geometry outside it is clamped onto it.
  *
  * Threads and locking. Every function here may be called from any thread (the BLE work
@@ -139,7 +139,8 @@ struct hub_container_def {
 
 /* page flags (low 16 bits of hub_page_def.flags) */
 #define HUB_PF_NO_INTERRUPT 0x0001 /* a new notification waits until the page closes */
-/* high 16 bits: the page closes after this many seconds without hub_keepalive() (0 = never) */
+/* high 16 bits: the page closes after this many seconds without a change by its owner or
+ * hub_keepalive() (0 = never); the owner gets SYSTEM_EXIT with HUB_EXIT_TIMEOUT */
 #define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)
 
 /* ---- events ---- */
