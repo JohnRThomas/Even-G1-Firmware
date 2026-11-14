@@ -34,8 +34,8 @@ struct app_whitelist {
 /* whitelist.c */
 /* The phone app's whitelist file (file service type 0, {"call_enable":..,"app":{..}}, len
  * bytes, no NUL needed): the record is replaced and stored with the file's CRC-32C.
- * Returns 0, or -EINVAL when the file is no whitelist (not JSON, or a key missing: the
- * record is then left as it was). */
+ * Returns 0; -EINVAL when the file is no whitelist (not JSON, or a key missing: the record
+ * is left as it was); -EIO when the new record could not be written to flash. */
 int whitelist_import(const char *json, size_t len, uint32_t crc);
 /* CRC-32C of the whitelist file the record came from; false when there is none */
 bool whitelist_file_crc(uint32_t *crc);

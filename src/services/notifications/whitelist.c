@@ -207,8 +207,9 @@ int whitelist_import(const char *json, size_t len, uint32_t crc)
 	}
 	g_appWhiteListInfo.file_crc_valid = 1;
 	g_appWhiteListInfo.file_crc = crc;
+	G1_LOG_INF("whitelist: %u apps, file CRC-32C 0x%08x\n", g_appWhiteListInfo.app_count, crc);
 	/* each lens keeps its own copy; an unchanged record is not written again */
-	return store_whitelist();
+	return store_whitelist() ? -EIO : 0;
 }
 
 /*

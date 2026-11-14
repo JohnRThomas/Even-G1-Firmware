@@ -7,14 +7,19 @@
  *   0xC4 02                                                           RESULT_CHECK -> 02 st
  * The imports are the notification whitelist (type 0) and an Android notification
  * (type 1); a file whose length and CRC-32C are right at RESULT_CHECK goes to the
- * notification code once answered. A START closes a transfer left open. As the G2 firmware
- * does (openCFW app/a-05-efs-service/efs_service.c): a too large notification is refused
- * at START with 1, a block outside a transfer is ignored, a wrong length or CRC answers
- * RESULT_CHECK with 6.
+ * notification code before it is answered. A START closes a transfer left open. As the G2
+ * firmware does (openCFW app/a-05-efs-service/efs_service.c): a too large notification is
+ * refused at START with 1, a block outside a transfer is ignored, a wrong length or CRC
+ * answers RESULT_CHECK with 6. A whitelist that is no whitelist (not JSON, a key missing)
+ * answers RESULT_CHECK with 6 too, the G2's only failure at RESULT_CHECK (a G2 stores the
+ * file and parses it later), and one that cannot be written to flash with 3
+ * (FLASH_WRITE_ERR). A notification is answered 0 whatever becomes of it (not readable,
+ * switched off, its app not on the whitelist), as on a G2.
  */
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zephyr/sys/util.h>
+#include <zephyr/kernel.h>
 #include "system/logging.h"
 #include "comm/g2/service.h"
 #include "services/notifications/notify.h"
@@ -43,7 +48,7 @@ static const uint16_t efs_max_len[] = {
 };
 
 static struct {
-	char *buf; /* the file and a NUL; NULL while no transfer is open */
+	char *buf; /* the file; NULL while no transfer is open */
 	uint32_t type;
 	uint32_t length;   /* announced at START */
 	uint32_t crc;      /* announced at START */
@@ -77,6 +82,23 @@ static void efs_reply(const struct link_msg *req, uint8_t cid, uint8_t status)
 	link_reply(req, rsp, sizeof(rsp));
 }
 
+/* the complete file to the notification code: the RESULT_CHECK status */
+static uint8_t efs_deliver(void)
+{
+	int err;
+
+	if (efs.type == EFS_TYPE_NOTIFICATION) {
+		ncs_notification_receive(efs.buf, efs.length);
+		return EFS_OK;
+	}
+	err = whitelist_import(efs.buf, efs.length, efs.crc);
+	if (err == -EINVAL) {
+		G1_LOG_ERR("phone efs: whitelist of %u bytes refused\n", efs.length);
+		return EFS_CHECK_FAILED;
+	}
+	return err ? EFS_IO : EFS_OK;
+}
+
 static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			    uint32_t magic)
 {
@@ -100,7 +122,7 @@ static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint3
 			efs_reply(msg, EFS_START, EFS_REJECTED);
 			return;
 		}
-		efs.buf = malloc(meta[1] + 1);
+		efs.buf = malloc(MAX(meta[1], 1));
 		if (efs.buf == NULL) {
 			efs_reply(msg, EFS_START, EFS_NO_RESOURCES);
 			return;
@@ -116,15 +138,7 @@ static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint3
 		break;
 	case EFS_RESULT_CHECK:
 		ok = efs.buf != NULL && efs.received == efs.length && efs.calc == efs.crc;
-		efs_reply(msg, EFS_RESULT_CHECK, ok ? EFS_OK : EFS_CHECK_FAILED);
-		if (ok) {
-			efs.buf[efs.length] = '\0';
-			if (efs.type == EFS_TYPE_WHITELIST) {
-				whitelist_import(efs.buf, efs.length, efs.crc);
-			} else {
-				ncs_notification_receive(efs.buf, efs.length);
-			}
-		}
+		efs_reply(msg, EFS_RESULT_CHECK, ok ? efs_deliver() : EFS_CHECK_FAILED);
 		efs_close();
 		break;
 	default:
