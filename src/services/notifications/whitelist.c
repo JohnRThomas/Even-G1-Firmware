@@ -104,7 +104,8 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 	BLE_PRINTK("pkg_name is %s \n", pkg_name);
 	/* the Even apps' own notifications pass whatever the list holds (G2 firmware,
 	 * SVC_IsOnWhitelistByIdentifier) */
-	if (strncmp("com.even.sg", pkg_name, 11) == 0 || strncmp("com.even.g1", pkg_name, 11) == 0) {
+	if (strncmp("com.even.sg", pkg_name, 11) == 0 ||
+	    strncmp("com.even.g1", pkg_name, 11) == 0) {
 		return 2;
 	}
 	if (strncmp("com.apple.mobilephone", pkg_name, 21) == 0 ||
