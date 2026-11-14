@@ -387,8 +387,10 @@ int main(void)
 				s->display_mode = 11;
 				s->pending &= ~BIT(1);
 			} else if (s->pending & BIT(2)) {
-				dmic_stream_start();
+				/* taken first: a start asked for while a stopped stream winds down
+				 * (mic_acquire() after a release) runs it again */
 				s->pending &= ~BIT(2);
+				dmic_stream_start();
 			} else if (s->pending & BIT(3)) {
 				erase_dfu_flash();
 				s->pending &= ~BIT(3);

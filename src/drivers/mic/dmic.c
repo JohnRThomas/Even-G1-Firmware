@@ -18,6 +18,7 @@
 #include "drivers/mic/dmic.h"
 #include "comm/ble/ble.h"
 #include "comm/ble/ble_link.h"
+#include "comm/ble/report.h"
 #include "services/production_test/production_test.h"
 #include "util/common_utils.h"
 #include "system/clock.h"
@@ -203,14 +204,57 @@ uint8_t dmic_get_stop_state(void)
 	return 0;
 }
 
+/* the stream's owner (mic_acquire()), 0: none */
+static uint8_t mic_owner;
+
+/*
+ * `on`: the stream runs for `owner`. Otherwise it stops if `owner` holds it (0: a plain stop,
+ * of an unowned stream). With the interrupts locked: the callers are threads of every priority.
+ */
+static void mic_ctl(uint8_t owner, bool on)
+{
+	unsigned int key = irq_lock();
+	bool start = false;
+
+	if (on) {
+		start = dmic_stop_state == 1;
+		if (mic_owner != owner) {
+			mic_owner = owner;
+			report_audio_seq_reset();
+		}
+		/* a running stream goes on (out of a G1 pause: the owner listens) */
+		if (!start) {
+			dmic_stop_state = 0;
+		}
+	} else if (mic_owner == owner) {
+		mic_owner = 0;
+		if ((dmic_stop_state != 1) &&
+		    (get_pt_test_mode() == 1 || get_dashboard_state()->is_master == 1)) {
+			dmic_stop_state = 1;
+		}
+	}
+	irq_unlock(key);
+	if (start) {
+		request_dmic_stream_start();
+	}
+}
+
 int dmic_stream_stop(void)
 {
-	if ((dmic_stop_state != 1) &&
-	    (get_pt_test_mode() == 1 || get_dashboard_state()->is_master == 1)) {
-		dmic_stop_state = 1;
-	}
-
+	mic_ctl(0, false);
 	return 0;
+}
+
+void mic_acquire(uint8_t owner)
+{
+	mic_ctl(owner, true);
+}
+
+void mic_release(uint8_t owner)
+{
+	if (owner != 0) {
+		mic_ctl(owner, false);
+	}
 }
 
 int dmic_stream_pause(int pause)
