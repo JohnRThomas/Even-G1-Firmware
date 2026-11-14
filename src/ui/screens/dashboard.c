@@ -39,7 +39,7 @@
 #define QUICKNOTE_TEXT_LEN  0x119
 
 struct stock_item stock_items[4];
-struct news_item news_items[4];
+struct news_item news_items[5];
 struct schedule_item schedule_items[8];
 uint8_t citywalk_canvas_valid;
 
@@ -531,7 +531,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				uint8_t mode;
 
 				count = 0;
-				for (i = 0; i < 4; i++) {
+				for (i = 0; i < ARRAY_SIZE(news_items); i++) {
 					if (news_items[i].valid == 1) {
 						G1_LOG_INF("news num.%d is vaild\n", i);
 						count++;
@@ -985,7 +985,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				uint8_t mode;
 
 				count = 0;
-				for (i = 0; i < 4; i++) {
+				for (i = 0; i < ARRAY_SIZE(news_items); i++) {
 					if (news_items[i].valid == 1) {
 						G1_LOG_INF("news num.%d is vaild\n", i);
 						count++;
@@ -1135,6 +1135,9 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 						0x162, 0x36, 0x234, 0x51, 1);
 					if (schedule_items[ctx->calendar_index * 2 + 1].valid !=
 					    1) {
+						/* no second event on this page: its lines are cleared */
+						gui_area_clear(DB_X(0xba), DB_Y(0x51), DB_X(0x236),
+							       DB_Y(0x87));
 						return;
 					}
 					DB_TEXT(gui_utf_draw,
@@ -1803,7 +1806,8 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				G1_LOG_INF("current stocks index = %d\n", prv->stocks_index);
 			}
 
-			if ((mode == 2) && (prv->news_count > 1 && prv->news_index != 3)) {
+			if ((mode == 2) &&
+			    (prv->news_count > 1 && prv->news_index != ARRAY_SIZE(news_items) - 1)) {
 				news_index = prv->news_index =
 					(uint8_t)(prv->news_index + 1) % prv->news_count;
 				G1_LOG_INF("current news index = %d\n", prv->news_index);
