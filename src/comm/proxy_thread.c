@@ -1,5 +1,5 @@
 /*
- * Proxy thread: queues BLE responses, streams QuickNote audio files to the
+ * Proxy thread: streams QuickNote audio files to the
  * app and forwards settings / events to the slave arm.
  */
 #include <stdint.h>
@@ -50,14 +50,11 @@ static int audio_pkt_total;
 static int audio_file_size;
 static int audio_pkt_index;
 static int audio_file_sent;
-static uint8_t response_buf[PROXY_MSG_DATA_MAX];
-static uint8_t response_pending;
 static uint8_t audio_file_buf[0xe6];
 static uint8_t audio_block_idx;
 static uint8_t audio_response_packet_buf[0xe6];
 static uint8_t audio_pkt_seq;
 static uint8_t audio_sending;
-static uint16_t response_len;
 
 #define VOICE_MGR ((struct proxy_voice_manager *)audio_file_buf)
 
@@ -95,30 +92,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 		}
 
 		switch (msg.type) {
-		case PROXY_MSG_RESPONSE_LOAD:
-			memset(response_buf, 0, sizeof(response_buf));
-			n = MIN(msg.len, PROXY_MSG_DATA_MAX);
-			memcpy(response_buf, msg.data, n);
-			response_len = n;
-			response_pending = 1;
-			break;
-
-		case PROXY_MSG_RESPONSE_SEND:
-			if (response_pending) {
-				int64_t now_ms = 0;
-
-				ret = gs->ble_context.write(response_buf, response_len);
-				if (ret < 0) {
-					G1_LOG_WRN(
-						"Failed to send data over BLE connection: ret = %d \n",
-						ret);
-				}
-				get_wall_clock_ms(&now_ms);
-				response_pending = 0;
-				response_len = 0;
-			}
-			break;
-
 		case PROXY_MSG_AUDIO_FILE:
 			if (msg.data[0] == 0) {
 				audio_block_idx = msg.data[1] - 1;
@@ -398,43 +371,6 @@ void proxy_thread_handler(void *p1, void *p2, void *p3)
 			break;
 		}
 	}
-}
-
-int send_response_data_to_msgqueue(const void *data, uint32_t len)
-{
-	struct proxy_msg msg;
-
-	if (get_dashboard_state()->is_master == 2) {
-		return 0;
-	}
-	memset(&msg, 0, sizeof(msg));
-	if (len > PROXY_MSG_DATA_MAX) {
-		G1_LOG_ERR("send data length more than %d,can't load it,exit ...\n",
-			   PROXY_MSG_DATA_MAX);
-		return -1;
-	}
-	if (data) {
-		memcpy(msg.data, data, len);
-		msg.len = len;
-	}
-	if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT) == 0) {
-		return 0;
-	}
-	printk("message queue send failed %s\r\n", __func__);
-	return -1;
-}
-
-int send_response_data_to_ble(void)
-{
-	if (get_dashboard_state()->is_master != 2) {
-		struct proxy_msg msg = {.type = PROXY_MSG_RESPONSE_SEND};
-
-		if (k_msgq_put(&proxy_msgq, &msg, K_NO_WAIT)) {
-			printk("message queue send failed %s\r\n", __func__);
-			return -1;
-		}
-	}
-	return 0;
 }
 
 int sendAudioStreamFileToApp(uint8_t cmd, uint8_t block)

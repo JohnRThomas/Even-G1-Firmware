@@ -348,17 +348,10 @@ static int enqueue_ancs(struct notif_msg *data)
 
 /* the dashboard is not in a mode that suppresses notifications */
 #define ANCS_NOTIF_MODE_ALLOWED()                                                                  \
-	(get_dashboard_state()->dashboard_mode != 11 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 10 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 9 &&                                             \
-	 get_dashboard_state()->dashboard_mode != 12 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 16 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 20 &&                                            \
+	(get_dashboard_state()->dashboard_mode != 12 &&                                            \
 	 get_dashboard_state()->dashboard_mode != 14 &&                                            \
 	 get_dashboard_state()->dashboard_mode != 15 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 17 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 18 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 19)
+	 get_dashboard_state()->dashboard_mode != 17)
 
 /* wait while the ESB link is busy */
 #define ANCS_WAIT_ESB_IDLE()                                                                       \
@@ -644,7 +637,6 @@ static void format_ancs_date(uint8_t *s)
 static void recv_ble_data(void)
 {
 	struct notif_msg data;
-	bool schedule = false;
 	int ret;
 
 	memset(&data, 0, sizeof(data));
@@ -657,9 +649,8 @@ static void recv_ble_data(void)
 		dump_ancs("FROM:ancs", &data);
 		if (data.action < 2) {
 			ret = is_on_whitelist_by_identifier(data.app_identifier);
-			if (ret == 3) {
-				schedule = true;
-			} else if (ret != 2) {
+			/* 3, a part of the calendar's id, was the G1's schedule page: dropped */
+			if (ret != 2) {
 				if (ret == 1) {
 					G1_LOG_INF("blocked! app(%s) not in whitelist \n",
 						   data.app_identifier);
@@ -673,7 +664,7 @@ static void recv_ble_data(void)
 				sizeof(data.app_identifier));
 		}
 		format_ancs_date(data.date);
-		notification_from_ancs(&data, schedule);
+		notification_from_ancs(&data);
 	}
 }
 

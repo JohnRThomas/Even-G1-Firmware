@@ -84,7 +84,7 @@ bool whitelist_file_crc(uint32_t *crc)
 
 /*
  * 2: the app's notifications are shown, 1: they are not (the app is not on the list, or
- * its kind is switched off), 3: part of the iOS calendar id (ANCS: a schedule), 0: bad id.
+ * its kind is switched off), 3: part of the iOS calendar id (ANCS drops it), 0: bad id.
  */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 {

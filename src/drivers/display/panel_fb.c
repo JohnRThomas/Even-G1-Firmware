@@ -79,16 +79,6 @@ struct jbd_panel_context *get_jdb_panel_context(void)
 	return &get_dashboard_state()->panel;
 }
 
-int copy_to_frame_buffer_raw(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
-{
-	int i;
-
-	for (i = 0; i < h; i++) {
-		memcpy(fb[y + i] + x % PANEL_FB_STRIDE, src + i * w, w);
-	}
-	return y;
-}
-
 int copy_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
 {
 	int i;
@@ -101,29 +91,6 @@ int copy_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, 
 	}
 	for (i = 0; i < h && y + i < PANEL_FB_ROWS; i++) {
 		memcpy(fb[y + i] + x / 2, src + i * w, MIN(w, PANEL_FB_STRIDE - x / 2));
-	}
-	return y;
-}
-
-int or_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
-{
-	int k = 0;
-	int i, j;
-	int x_byte;
-
-	if (y >= PANEL_FB_ROWS) {
-		y = PANEL_FB_ROWS;
-	}
-	if (x >= PANEL_WIDTH) {
-		x = PANEL_WIDTH;
-	}
-	x_byte = x / 2;
-	for (i = 0; i < h && y + i < PANEL_FB_ROWS; i++) {
-		for (j = 0; j < w / 2; j++, k++) {
-			if (x_byte + j < PANEL_FB_STRIDE) {
-				fb[y + i][x_byte + j] |= src[k];
-			}
-		}
 	}
 	return y;
 }

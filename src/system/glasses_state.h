@@ -107,30 +107,9 @@ union screen_payload {
 	uint8_t buf[0x5dc];
 	struct db_info db;                       /* dashboard */
 	struct {
-		float yaw;
-		float pitch;
-		float roll;
-	} __packed ypr;                          /* gyro template / imu tx */
-	struct ui_timer_payload {
-		uint32_t seconds;
-		uint8_t state;
-	} __packed timer;                        /* template timer screen */
-	struct {
-		uint8_t pad[7];
-		uint8_t count;
-	} __packed new_msg;
-	struct {
 		uint8_t pad_00;
 		uint8_t ui_action;               /* page action / step */
-		uint8_t show_clock;
-		uint8_t ui_status;               /* page sub-state (even_ai_v2) */
-		uint8_t page_flags;              /* bit0: animated icon */
-		uint8_t dark_cnt;
-		uint8_t pad_06[2];
-		char text[1];
-		uint8_t pad_09[7];
-		char ai_text[1];                 /* even_ai_v2 text */
-	} __packed gui;                          /* gui pages */
+	} __packed gui;                          /* IMU pitch page (horiz_pitch_cfg) */
 	struct {
 		uint8_t longpress_req;
 		uint8_t sub_mode;
@@ -141,99 +120,7 @@ union screen_payload {
 		uint8_t pad_06[2];
 		char text[0x5d4];
 	} __packed qn;                           /* quicknote */
-	struct {
-		uint8_t status;
-		uint8_t sub_status;              /* read under screen_payload_mutex */
-		uint8_t pad_02[2];
-		uint8_t percent;
-		uint8_t hide_bar;
-		uint8_t page;
-		char text[0x1e0];
-		uint16_t text_len;
-	} __packed ai;                           /* even AI */
-	struct {
-		uint8_t work_mode;
-		uint8_t cmd;
-		uint8_t pad_02[8];
-		uint8_t status;
-		uint8_t pad_0b;
-		int8_t countdown;
-		uint8_t percent;
-		uint16_t dark_lines;
-		uint8_t suspend;
-		int32_t suspend_time;
-		uint8_t pad_15[2];
-		char text[0x200];
-	} __packed tp;                           /* teleprompter */
-	struct trans_info {
-		uint8_t translation_type;        /* 1-based language index */
-		uint8_t original_type;
-		uint8_t suspend_en;
-		uint8_t mode;
-		uint8_t pad_04[2];
-		char text[0x1e0];
-	} __packed trans;                        /* translate (written by the BLE handler) */
-	struct nav_page {
-		uint8_t running;
-		uint8_t direction;
-		uint8_t pad_02[5];
-		uint8_t imu_action_status;
-		uint16_t pos_x;                  /* position on the panoramic map */
-		uint16_t pos_y;
-		uint8_t pad_0c;
-		char total_time[0x18];
-		char total_distance[0x18];
-		char road[0x40];
-		char distance[0x18];
-		char speed[0x1c];
-		uint32_t map_size;               /* overview map size (0x1210 = raw) */
-	} __packed nav;                          /* navigation (struct nav_page) */
-	struct {
-		uint8_t pad_00[0xae];
-		uint8_t status;                  /* 1 arriving, 2 arrived */
-		uint8_t pad_af[6];
-		char text[0x527];
-	} __packed nav_arrived;                  /* navigation, arrival page */
 } __packed;
-
-/* GlassesState->dash_buf: dashboard data received with cmd 0x4e */
-#define DASH_DATA_LEN 0x1e0
-
-struct dash_data_buf {
-	uint8_t type;
-	uint8_t screen_status;
-	uint16_t char_pos;                            /* big endian in the packet */
-	uint8_t scroll_pct;
-	uint8_t page_count;
-	uint8_t seq;
-	uint8_t data[DASH_DATA_LEN];
-	uint16_t len;
-} __packed;
-
-/* GlassesState->evenai_buf (cmd 0x54) */
-struct evenai_buf {
-	uint8_t state;
-	uint8_t sub;
-	uint8_t wakeup_arg;
-	uint8_t action_status;
-	uint8_t scroll_line;
-	uint8_t scroll_pct;
-	int64_t ts;
-	uint16_t len;
-	uint8_t data[0x200];
-} __packed;
-
-/* GlassesState->transcribe_buf (cmd 0x52 / 0x53) */
-struct transcribe_buf {
-	bool running;
-	uint8_t f_1;
-	uint8_t mode;
-	uint8_t status;
-	uint8_t flags;
-	uint8_t dark_lines;
-	uint16_t len;
-	uint8_t data[0x200];
-};
 
 /* GlassesState->quicknote_show_info */
 struct quicknote_show_info {
@@ -471,74 +358,6 @@ struct dashboard_ts_context {
 	uint8_t exit_pending;
 } __packed;
 
-/* GlassesState->countdown_ts (persisted as "countdown_ts") */
-struct countdown_ts_context {
-	uint32_t seconds;
-	uint8_t state;
-	uint8_t enabled;
-	uint8_t reset;
-} __packed;
-
-/* GlassesState->user_sched_info (copied from BLE request 8) */
-struct user_schedule_context {
-	uint8_t data[0x164];
-	uint32_t ts;                             /* time stamp from the phone (0 = none) */
-	uint8_t f_168;
-	uint8_t f_169;
-} __packed;
-
-/* GlassesState->teleprompter */
-struct teleprompter_info {
-	uint8_t mode;
-	uint8_t ready;
-	int64_t ts;
-	uint8_t action;
-	uint8_t mode_flag;
-	uint8_t countdown_s;
-	uint8_t scroll_pct;
-	uint16_t mark_pos;
-	uint8_t suspend;
-	uint32_t counter;
-	uint16_t len;
-	uint8_t text[0x200];
-} __packed;
-
-/* GlassesState->translate_src / translate_dst */
-#define TRANSLATE_DATA_LEN 0x1e0
-
-struct translate_buf {
-	uint8_t translation_type;
-	uint8_t original_type;
-	uint8_t suspend;
-	uint8_t screen_status;
-	uint16_t char_pos;
-	uint8_t data[TRANSLATE_DATA_LEN];
-	uint16_t len;
-} __packed;
-
-/* GlassesState->nav */
-struct nav_info {
-	uint8_t running;
-	uint8_t direction;
-	uint8_t f_02[4];
-	uint8_t updated;                         /* phone alive */
-	uint8_t imu_action_status;
-	uint16_t x;
-	uint16_t y;
-	uint8_t f_0c;
-	char time_remaining[0x18];
-	char km_remaining[0x18];
-	char road_name[0x40];
-	char remaining_distance[0x18];
-	char speed[0x18];
-	uint8_t panoramic;
-	uint8_t arrived;
-	uint8_t type;
-	uint8_t sync_id;
-	uint32_t map_size;
-	char prompt[0x40];
-} __packed;
-
 /* GlassesState->bitmap_info */
 struct bitmap_show_info {
 	uint8_t enable;
@@ -565,22 +384,6 @@ struct onboarding_ctx {
 	uint8_t saved_brightness;
 } __packed;
 
-/* GlassesState->ts_info: page enter time stamp */
-struct prompt_info {
-	union {
-		struct {
-			uint8_t enable;
-			uint8_t action_cmd;
-			int64_t ts;              /* k_uptime_get() when the page was entered */
-		} __packed;
-		struct {
-			uint32_t word_a;
-			uint32_t word_b;
-			uint16_t half_c;
-		} __packed init;                 /* main.c clears the block as three words */
-	};
-} __packed;
-
 /* GlassesState->quicknote */
 struct quicknote_item {
 	uint8_t valid;
@@ -594,10 +397,6 @@ struct quicknote_ctx {
 };
 
 /* ------------------------------------------------------------------ GlassesState */
-
-/* GlassesState->esb_up_snapshot / esb_down_snapshot: block data, then the sequence byte */
-#define ESB_SNAPSHOT_SEQ  0x200
-#define ESB_SNAPSHOT_SIZE (ESB_SNAPSHOT_SEQ + 1)
 
 #define HORIZ_PITCH_CFG_SIZE 2
 
@@ -616,15 +415,16 @@ struct GlassesState {
 	struct k_sem sem_7;
 	struct k_sem touch_sem;
 
-	/* ESB link state */
+	/* ESB link state; the 11 bytes from esb_hdr to date_ts go to the slave with every sync
+	 * packet (sync_to_slave()) */
 	uint8_t esb_block;
 	struct esb_hdr esb_hdr;
 	uint8_t esb_arg1;
-	uint8_t esb_arg2;                        /* even-AI v2 volume level */
-	uint8_t esb_up_id;
-	uint8_t esb_down_id;
-	uint8_t esb_up_recving;
-	uint8_t esb_down_recving;
+	uint8_t esb_arg2;                        /* panel brightness level */
+	uint8_t esb_up_id;                       /* always 0 */
+	uint8_t esb_down_id;                     /* onboarding sub-step */
+	uint8_t esb_up_recving;                  /* always 0 */
+	uint8_t esb_down_recving;                /* always 0 */
 	uint32_t date_ts;
 	union {
 		struct esb_sync_pkt sync;        /* last sync package */
@@ -643,19 +443,12 @@ struct GlassesState {
 			uint8_t sync_data[4];
 		} __packed;
 	};
-	uint8_t esb_up_seq;
 	uint8_t esb_down_seq;
 	uint8_t esb_dir;
 	uint8_t esb_screen_id;
-	union {
-		struct {
-			uint16_t v;
-		} __packed buf_len;
-		struct {
-			uint8_t tx_cmd;
-			uint8_t tx_arg;
-		};
-	};
+	struct {
+		uint16_t v;
+	} __packed buf_len;
 	union screen_payload ui;
 	struct esb_pkt esb_pkt;
 
@@ -664,7 +457,6 @@ struct GlassesState {
 	struct ipc_service_context ipc_ctx;
 
 	struct ble_context ble_context;
-	uint8_t schedule_notif_pending;
 	struct spi_master_ctx spi;
 	struct flash_ops flash_ops;
 	struct jbd_panel_context panel;
@@ -713,25 +505,12 @@ struct GlassesState {
 
 	/* per-feature contexts */
 	struct dashboard_ts_context *dashboard_ts;
-	struct countdown_ts_context *countdown_ts;
-	struct user_schedule_context *user_sched_info;
-	struct schedule_notif *schedule_notif;
-	struct teleprompter_info *teleprompter;
-	struct nav_info *nav;
-	struct translate_buf *translate_src;
-	struct translate_buf *translate_dst;
-	struct dash_data_buf *dash_buf;          /* first byte: screen state */
-	struct evenai_buf *evenai_buf;           /* first byte: even-AI state */
 	struct bitmap_show_info *bitmap_info;
 	struct onboarding_ctx *onboarding;
 	uint8_t *raster_height_cfg;
 	uint8_t *horiz_pitch_cfg;                /* HORIZ_PITCH_CFG_SIZE bytes */
-	struct prompt_info *ts_info;
-	struct transcribe_buf *transcribe_buf;
 	struct quicknote_ctx *quicknote;
 	struct quicknote_show_info *quicknote_show_info;
-	uint8_t *esb_up_snapshot;                /* ESB_SNAPSHOT_SIZE bytes */
-	uint8_t *esb_down_snapshot;
 	void (*switch_to_dfu_cb)(struct k_sem *sem);
 	int (*flash_read)(struct GlassesState *gs, uint32_t addr, void *buf, size_t len);
 	int (*flash_write)(struct GlassesState *gs, uint32_t addr, const void *buf, size_t len);

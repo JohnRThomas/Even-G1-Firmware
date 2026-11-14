@@ -10,16 +10,10 @@ struct GlassesState;
 
 /* message of the proxy queue */
 enum proxy_msg_type {
-	PROXY_MSG_RESPONSE_LOAD = 0,      /* send_response_data_to_msgqueue */
-	PROXY_MSG_RESPONSE_SEND = 1,      /* send_response_data_to_ble */
 	PROXY_MSG_AUDIO_FILE = 2,         /* sendAudioStreamFileToApp */
 	PROXY_MSG_AUDIO_INFO = 3,         /* requestAudioInfoToApp */
 	PROXY_MSG_POWER = 4,              /* SendPowerInfoToSlave */
-	PROXY_MSG_LANGUAGE = 5,           /* SendSystemLanguageInfoToSlave */
-	PROXY_MSG_STARTUP_MODE = 6,       /* SendDashBoardStartupModeInfoToSlave */
 	PROXY_MSG_DOUBLE_CLICK = 7,       /* SlaveDoubleClickEventInject */
-	PROXY_MSG_DOUBLE_TAP = 8,         /* SendDoubleTapCustomizeToSlave */
-	PROXY_MSG_LONGPRESS_TAP = 9,      /* SendLongpressTapCustomizeToSlave */
 };
 
 #define PROXY_MSG_DATA_MAX 20
@@ -47,8 +41,6 @@ struct proxy_voice_manager {
 
 /* proxy_thread.c */
 int start_proxy_thread_handler(void *gs);
-int send_response_data_to_msgqueue(const void *data, uint32_t len);
-int send_response_data_to_ble(void);
 int sendAudioStreamFileToApp(uint8_t cmd, uint8_t block);
 void proxy_thread_handler(void *p1, void *p2, void *p3);
 int requestAudioInfoToApp(uint8_t cmd);

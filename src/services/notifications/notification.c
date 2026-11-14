@@ -463,20 +463,9 @@ void notification_store(struct notif_msg *msg)
 	msg_array_busy = 0;
 }
 
-void notification_from_ancs(struct notif_msg *msg, bool schedule)
+void notification_from_ancs(struct notif_msg *msg)
 {
-	struct GlassesState *state = get_dashboard_state();
-
-	if (!schedule) {
-		push_message(msg);
-		return;
-	}
-	strncpy(state->schedule_notif->title, msg->title, 16);
-	strncpy(state->schedule_notif->desc, msg->message, 0x96);
-	state->schedule_notif->ts = 0;
-	if (state->dashboard_mode == 0) {
-		state->schedule_notif_pending = 1;
-	}
+	push_message(msg);
 }
 
 bool notification_enabled(void)

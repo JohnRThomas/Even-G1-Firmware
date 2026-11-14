@@ -24,7 +24,6 @@
 #define UI_EVT_EXIT         2
 #define UI_EVT_DELAY_CLOSE  3
 #define UI_EVT_INPUT        4
-#define UI_EVT_MASTER_CLOSE 5
 #define UI_EVT_LOW_POWER    6
 #define UI_EVT_POWER_RESUME 7
 

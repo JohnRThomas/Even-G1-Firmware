@@ -18,18 +18,11 @@
 #include "ui/screens/ui.h"
 #include "ui/screens/ui_new_message.h"
 #include "ui/screens/ui_quicknote.h"
-#include "ui/screens/ui_even_ai.h"
 #include "ui/screens/ui_bitmap.h"
-#include "ui/screens/ui_teleprompter.h"
-#include "ui/screens/ui_navigation_map.h"
-#include "ui/screens/ui_translate.h"
 #include "ui/screens/ui_onboarding.h"
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
 #include "ui/screens/ui_set_imu_pitch.h"
-#include "ui/screens/ui_prompt_info.h"
-#include "ui/screens/ui_transcribe_info.h"
-#include "ui/screens/ui_even_ai_v2_info.h"
 #include "drivers/display/jbd013_cmd.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
@@ -77,20 +70,10 @@ int ui_task_handler(struct GlassesState *gs, int screen_id, void *ctx, int event
 	switch (screen_id) {
 	case 7:
 		return ui_bitmap_task(panel, ctx, event);
-	case 9:
-		return ui_teleprompter_task(panel, ctx, event);
 	case 6:
 		return ui_DashBoard_task(panel, ctx, event);
 	case 12:
 		return ui_QuickNote_task(panel, ctx, event);
-	case 11:
-		return ui_translate_task(panel, ctx, event);
-	case 16:
-		return ui_even_ai_task(panel, ctx, event);
-	case 20:
-		return ui_even_ai_v2_info_task(panel, ctx, event);
-	case 10:
-		return ui_navigation_task(panel, ctx, event);
 	case 4:
 		return ui_ancs_notificaton_task(panel, ctx, event);
 	case 5:
@@ -101,10 +84,6 @@ int ui_task_handler(struct GlassesState *gs, int screen_id, void *ctx, int event
 		return ui_raster_height_task(panel, ctx, event);
 	case 17:
 		return ui_set_imu_pitch_task(panel, ctx, event);
-	case 18:
-		return ui_prompt_info_task(panel, ctx, event);
-	case 19:
-		return ui_transcribe_info_task(panel, ctx, event);
 	case SCREEN_HUB:
 		return ui_hub_task(panel, ctx, event);
 	default:
@@ -223,10 +202,6 @@ void display_thread_handler(struct GlassesState *gs)
 				break;
 			}
 			if (msg.type == DISP_MSG_OPEN) {
-				if (gs->sync.screen_id == 16 &&
-				    get_dashboard_state()->dash_buf->type < 12) {
-					jbd_clear_cache_sync(0);
-				}
 				if (msg.len == 0) {
 					disp_state.screen_id = gs->sync.screen_id;
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
@@ -309,10 +284,6 @@ void display_thread_handler(struct GlassesState *gs)
 				case DISP_MSG_INPUT:
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
 								DISP_UI_INPUT);
-					break;
-				case DISP_MSG_MASTER_CLOSE:
-					display_reflash_handler(gs, gs->sync.screen_id, ctx,
-								DISP_UI_MASTER_CLOSE);
 					break;
 				case DISP_MSG_POWER_ON:
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
@@ -438,17 +409,6 @@ int display_DelayClose(int ms)
 int display_inputEvent(uint8_t a, uint8_t b)
 {
 	struct disp_msg msg = {.type = DISP_MSG_INPUT, .len = 2, .data = {a, b}};
-
-	if (k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0) {
-		printk("message queue send failed %s\r\n", __func__);
-		return -1;
-	}
-	return 0;
-}
-
-int display_MasterSendClose(void)
-{
-	struct disp_msg msg = {.type = DISP_MSG_MASTER_CLOSE};
 
 	if (k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0) {
 		printk("message queue send failed %s\r\n", __func__);

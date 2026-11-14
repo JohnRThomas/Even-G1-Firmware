@@ -260,7 +260,7 @@ static int imu_fusion_init(struct imu_ctx *c)
 }
 
 /* Head-up ("look up") / bow-head gesture detection. */
-static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, float *angles)
+static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll)
 {
 	struct GlassesState *gs = CONTAINER_OF(c, struct GlassesState, imu);
 	struct esb_sync_pkt *sync = &gs->sync;
@@ -273,11 +273,6 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 	}
 
 	imu_last_pitch = pitch;
-	if (sync->screen_id == 13) {
-		gs->tx_cmd = 12;
-		gs->tx_arg = 0;
-		memcpy(&gs->ui.ypr, angles, sizeof(gs->ui.ypr));
-	}
 
 	imu_pitch_x100 = pitch;
 	imu_yaw_x100 = yaw;
@@ -305,13 +300,10 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 						k_sleep(K_MSEC(10));
 					}
 					report_event_to_phone(2);
-					if (sync->screen_id == 9 || sync->screen_id == 12 ||
-					    sync->screen_id == 10 || sync->screen_id == 11 ||
-					    sync->screen_id == 5 || sync->screen_id == 4 ||
-					    sync->screen_id == 7 || sync->screen_id == 14 ||
-					    sync->screen_id == 15 || sync->screen_id == 16 ||
-					    sync->screen_id == 20 || sync->screen_id == 17 ||
-					    sync->screen_id == 18 || sync->screen_id == 19 ||
+					if (sync->screen_id == 12 || sync->screen_id == 5 ||
+					    sync->screen_id == 4 || sync->screen_id == 7 ||
+					    sync->screen_id == 14 || sync->screen_id == 15 ||
+					    sync->screen_id == 17 ||
 					    sync->screen_id == SCREEN_HUB) {
 						c->mode = 2;
 						screen_switch_busy = 0;
@@ -333,11 +325,9 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 		printk("bow head################################################\n");
 		report_event_to_phone(3);
 		c->mode = 1;
-		if (sync->screen_id == 9 || sync->screen_id == 12 || sync->screen_id == 10 ||
-		    sync->screen_id == 11 || sync->screen_id == 7 || sync->screen_id == 14 ||
-		    sync->screen_id == 15 || sync->screen_id == 16 || sync->screen_id == 20 ||
-		    sync->screen_id == 17 || sync->screen_id == 18 || sync->screen_id == 19 ||
-		    sync->screen_id == 4 || is_persist_task_active(gs, sync->screen_id)) {
+		if (sync->screen_id == 12 || sync->screen_id == 7 || sync->screen_id == 14 ||
+		    sync->screen_id == 15 || sync->screen_id == 17 || sync->screen_id == 4 ||
+		    is_persist_task_active(gs, sync->screen_id)) {
 			screen_switch_busy = 0;
 			return;
 		}
@@ -551,7 +541,7 @@ static void imu_fusion_thread(void *p1, void *p2, void *p3)
 		}
 
 		update_head_up_thresholds(c);
-		imu_head_gesture(c, pitch, yaw, roll, angles);
+		imu_head_gesture(c, pitch, yaw, roll);
 
 		imu_motion_detect(angles);
 

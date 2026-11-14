@@ -19,7 +19,6 @@
 #include "ui/screens/ui.h"
 #include "drivers/ambient/opt3007.h"
 #include "ui/screens/ui_raster_height.h"
-#include "ui/screens/ui_countdown.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/production_test/pt_touch.h"
 #include "ui/hub/hub.h"
@@ -42,13 +41,11 @@ static void unlock_screen_payload_mutex(void)
 static void display_dispatch_thread(void *p1, void *p2, void *p3)
 {
 	struct GlassesState *state = p1;
-	int last_attitude = 1;
 	int bright_cnt = 0;
 	uint8_t changed = 0;
 	uint8_t *data = NULL;
 	int wait;
 	size_t len = 0;
-	uint8_t prev_changed;
 	uint8_t screen;
 	bool refresh;
 	uint32_t hub_changes;
@@ -145,18 +142,16 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 						state->panel.panel_brightness_level;
 					if ((state->dashboard_mode == 6 &&
 					     state->dashboard_ts->area) ||
-					    state->dashboard_mode == 10 ||
 					    state->dashboard_mode == 4) {
 						changed = 0;
 					} else {
-						changed = state->dashboard_mode != 20;
+						changed = 1;
 					}
 				}
 			}
 			state->sync_status.task = state->task_status->task;
 			state->sync_status.status = state->task_status->status;
 			if (state->is_master == 1) {
-				state->esb_up_seq = state->esb_up_id;
 				state->esb_down_seq = state->esb_down_id;
 				state->esb_dir = state->imu.mode;
 				state->esb_screen_id = state->dashboard_mode;
@@ -203,99 +198,9 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 				}
 				break;
 			}
-			case 2:
-				countdown_tick(state->countdown_ts);
-				len = sizeof(struct countdown_ts_context);
-				data = (uint8_t *)state->countdown_ts;
-				break;
-			case 9:
-				len = sizeof(struct teleprompter_info);
-				data = (uint8_t *)state->teleprompter;
-				break;
 			case 12:
 				len = sizeof(struct quicknote_show_info);
 				data = (uint8_t *)state->quicknote_show_info;
-				break;
-			case 10: {
-				uint8_t att = state->imu.mode;
-
-				if (att == 2) {
-					if (last_attitude != 2 ||
-					    state->nav->imu_action_status != 2) {
-						changed = 1;
-						state->nav->imu_action_status = 2;
-					}
-				} else if (att != last_attitude ||
-					   state->nav->imu_action_status != 1) {
-					changed = 1;
-					state->nav->imu_action_status = 1;
-				}
-				len = sizeof(struct nav_info);
-				data = (uint8_t *)state->nav;
-				break;
-			}
-			case 11: {
-				struct translate_buf *dst = state->translate_dst;
-				struct translate_buf *src = state->translate_src;
-				uint8_t att;
-				bool show_dst;
-
-				if (dst->screen_status == 5 || dst->screen_status == 6) {
-					if (state->is_master == 2 &&
-					    state->esb_up_id != state->esb_up_seq &&
-					    state->esb_up_snapshot[ESB_SNAPSHOT_SEQ] ==
-						    state->esb_up_seq) {
-						data = state->esb_up_snapshot;
-					} else {
-						data = (uint8_t *)dst;
-					}
-				} else if (src->screen_status == 5 || src->screen_status == 6) {
-					if (state->is_master == 2 &&
-					    state->esb_down_id != state->esb_down_seq &&
-					    state->esb_down_snapshot[ESB_SNAPSHOT_SEQ] ==
-						    state->esb_down_seq) {
-						data = state->esb_down_snapshot;
-					} else {
-						data = (uint8_t *)src;
-					}
-				} else {
-					att = state->imu.mode;
-					if (dst->original_type == dst->translation_type ||
-					    (att == 2 && last_attitude != 2)) {
-						dst->screen_status = 2;
-						show_dst = true;
-					} else {
-						show_dst = att == 2;
-					}
-					if (show_dst) {
-						if (state->is_master == 2 &&
-						    state->esb_up_id != state->esb_up_seq &&
-						    state->esb_up_snapshot[ESB_SNAPSHOT_SEQ] ==
-							    state->esb_up_seq) {
-							data = state->esb_up_snapshot;
-						} else {
-							data = (uint8_t *)dst;
-						}
-					} else {
-						if (att != last_attitude) {
-							src->screen_status = 4;
-						}
-						if (state->is_master == 2 &&
-						    state->esb_down_id != state->esb_down_seq &&
-						    state->esb_down_snapshot[ESB_SNAPSHOT_SEQ] ==
-							    state->esb_down_seq) {
-							data = state->esb_down_snapshot;
-						} else {
-							data = (uint8_t *)src;
-						}
-					}
-				}
-				len = sizeof(struct translate_buf);
-				break;
-			}
-			case 8:
-				len = sizeof(struct user_schedule_context);
-				data = (uint8_t *)state->user_sched_info;
 				break;
 			case 7:
 				len = sizeof(struct bitmap_show_info);
@@ -312,43 +217,9 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 				len = sizeof(struct dashboard_ts_context);
 				data = (uint8_t *)state->dashboard_ts;
 				break;
-			case 16: {
-				struct dash_data_buf *blk = state->dash_buf;
-
-				if (blk->type == 13 || blk->type == 15) {
-					refresh = false;
-					break;
-				}
-				if (state->is_master == 2 &&
-				    state->esb_up_id != state->esb_up_seq &&
-				    state->esb_up_seq == state->esb_up_snapshot[ESB_SNAPSHOT_SEQ]) {
-					data = state->esb_up_snapshot;
-					blk->seq = state->esb_up_snapshot[ESB_SNAPSHOT_SEQ];
-				} else {
-					state->dash_buf->seq = get_dashboard_state()->esb_up_id;
-					data = (uint8_t *)blk;
-				}
-				if (state->dash_buf->type == 7) {
-					state->dash_buf->screen_status = 3;
-				}
-				len = sizeof(struct dash_data_buf);
-				break;
-			}
-			case 20:
-				len = sizeof(struct evenai_buf);
-				data = (uint8_t *)state->evenai_buf;
-				break;
 			case 17:
 				len = HORIZ_PITCH_CFG_SIZE;
 				data = state->horiz_pitch_cfg;
-				break;
-			case 18:
-				len = sizeof(struct prompt_info);
-				data = (uint8_t *)state->ts_info;
-				break;
-			case 19:
-				len = sizeof(struct transcribe_buf);
-				data = (uint8_t *)state->transcribe_buf;
 				break;
 			case SCREEN_HUB:
 				/* drawn by the hub; a change starts a round with the slave */
@@ -384,7 +255,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 			if (refresh) {
 				memset(&state->ui.buf[len], 0, sizeof(state->ui.buf) - len);
 				state->buf_len.v = len;
-				prev_changed = changed;
 			}
 			unlock_screen_payload_mutex();
 		}
@@ -432,14 +302,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 				G1_LOG_ERR("trigger_on_screen is closed\n");
 				changed = 1;
 			} else {
-				uint8_t att = state->imu.mode;
-
-				if (state->dashboard_mode == 10 && last_attitude != att &&
-				    prev_changed != 1) {
-					G1_LOG_WRN("imu->attitude changed ....\n");
-				} else {
-					last_attitude = att;
-				}
 				display_reflash_screen(state->dashboard_mode);
 				G1_LOG_ERR("display_reflash_screen %d done\n",
 					   state->dashboard_mode);

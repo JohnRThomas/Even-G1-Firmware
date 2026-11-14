@@ -14,7 +14,6 @@
 #include "system/glasses_state.h"
 #include "ui/gui/gui.h"
 #include "ui/screens/ui.h"
-#include "ui/screens/ui_navigation_map.h"
 
 /*
  * Dashboard page private state (dashboard_prv), defined
@@ -81,11 +80,6 @@ struct news_item {
 extern struct stock_item stock_items[4];
 extern struct news_item news_items[5]; /* the G2's five articles */
 extern struct schedule_item schedule_items[8];
-extern uint8_t citywalk_canvas_valid; /* citywalk map valid */
-/* inside panoramic_map_buf: citywalk map bitmap, arrow (wide layout), arrow (narrow layout) */
-#define citywalk_canvas_bitmap (&panoramic_map_buf[0x1980])
-#define citywalk_arrow_full    (&panoramic_map_buf[0x2d28])
-#define citywalk_arrow_dual    (&panoramic_map_buf[0x3278])
 
 /* dashboard.c */
 extern uint8_t notes_index;
@@ -100,9 +94,6 @@ int setNotesIndex(int idx);
 void cleanNotesIndex(void);
 uint8_t get_pane_mode(void);
 void update_dashboard_clock(struct GlassesState *gs, uint32_t *total_s);
-uint32_t get_dashboard_tx_ctx(void);
-int draw_template_dashboard_page(struct jbd_panel_context *panel, void *arg);
-int draw_template_schedule_page(struct jbd_panel_context *panel, void *arg);
 int power_info_battery_ok(void);
 void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 		       uint8_t display_mode);

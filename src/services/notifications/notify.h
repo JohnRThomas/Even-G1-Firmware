@@ -17,13 +17,6 @@
 #define MSG_NORMAL_NUM 10   /* g_arrMsgContent[0..9]: shown messages */
 #define MSG_TOTAL_NUM  20   /* g_arrMsgContent[10..19]: push queue */
 
-/* GlassesState->schedule_notif */
-struct schedule_notif {
-	uint32_t ts;
-	char title[17];
-	char desc[0x97];
-} __packed;
-
 /* notification.c */
 void dump_ancs(const char *tag, struct notif_msg *n);
 extern struct notif_msg g_arrMsgContent[MSG_TOTAL_NUM];
@@ -51,10 +44,9 @@ void notification_store(struct notif_msg *msg);
 void notification_show_signalled(void);
 /*
  * A notification of the ANCS client (ancs.c, the slave lens), its whitelist already
- * checked: queued for the lens-to-lens sync that files it on both lenses, or, for an iOS
- * calendar id (whitelist answer 3), kept as the schedule notification.
+ * checked: queued for the lens-to-lens sync that files it on both lenses.
  */
-void notification_from_ancs(struct notif_msg *msg, bool schedule);
+void notification_from_ancs(struct notif_msg *msg);
 /* NOTIFICATION_CTRL notifEnable: the ANCS switch (NOTIFY_EN), persisted as gs->bonded */
 bool notification_enabled(void);
 /*

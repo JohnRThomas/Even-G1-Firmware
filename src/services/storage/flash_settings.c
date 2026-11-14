@@ -76,19 +76,6 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
 		G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->dashboard_ts);
 		return 0;
 	}
-	if (!strcmp(key, "countdown_ts")) {
-		if (get_dashboard_state()->countdown_ts == NULL) {
-			return 0;
-		}
-		rc = read_cb(cb_arg, get_dashboard_state()->countdown_ts,
-			     sizeof(struct countdown_ts_context));
-		if (rc < 0) {
-			G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
-			return rc;
-		}
-		G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->countdown_ts);
-		return 0;
-	}
 	if (!strcmp(key, "first_enter_flag")) {
 		rc = read_cb(cb_arg, &get_dashboard_state()->first_enter_flag, sizeof(int));
 		if (rc < 0) {
@@ -134,18 +121,6 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
 			return rc;
 		}
 		G1_LOG_INF("key:%s, val=%d\n", key, get_dashboard_state()->work_mode);
-		return 0;
-	}
-	if (!strcmp(key, "user_sched_info")) {
-		if (get_dashboard_state()->user_sched_info == NULL) {
-			return 0;
-		}
-		rc = read_cb(cb_arg, get_dashboard_state()->user_sched_info,
-			     sizeof(struct user_schedule_context));
-		if (rc < 0) {
-			G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
-			return rc;
-		}
 		return 0;
 	}
 	if (!strcmp(key, "wakeup_angle")) {

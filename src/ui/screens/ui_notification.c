@@ -1,6 +1,6 @@
 /*
  * Notification screen: the "new notification" page (message, time since
- * received, unread counter) and its template page.
+ * received, unread counter).
  */
 #include <stdio.h>
 #include <string.h>
@@ -446,10 +446,5 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, int eve
 	last_num = num;
 	last_uid = msg->uid;
 	msg_busy = 0;
-	return 0;
-}
-
-int draw_template_notification_page(struct jbd_panel_context *panel, void *arg)
-{
 	return 0;
 }

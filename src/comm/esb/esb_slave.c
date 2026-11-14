@@ -118,13 +118,10 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				}
 			}
 			screen_switch_busy = 1;
-			if (state->dashboard_mode == 9 || state->dashboard_mode == 12 ||
-			    state->dashboard_mode == 10 || state->dashboard_mode == 11 ||
-			    state->dashboard_mode == 6 || state->dashboard_mode == 7 ||
-			    state->dashboard_mode == 14 || state->dashboard_mode == 15 ||
-			    state->dashboard_mode == 16 || state->dashboard_mode == 20 ||
-			    state->dashboard_mode == 17 || state->dashboard_mode == 18 ||
-			    state->dashboard_mode == 19 || state->dashboard_mode == 0) {
+			if (state->dashboard_mode == 12 || state->dashboard_mode == 6 ||
+			    state->dashboard_mode == 7 || state->dashboard_mode == 14 ||
+			    state->dashboard_mode == 15 || state->dashboard_mode == 17 ||
+			    state->dashboard_mode == 0) {
 				state->imu.mode = 2;
 			}
 			change_work_mode(2);
@@ -214,34 +211,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				}
 				break;
 			}
-			case 3:
-				if (state->dashboard_mode == 9) {
-					if (state->sync_data[1] == 1) {
-						display_MasterSendClose();
-						k_yield();
-					} else {
-						G1_LOG_ERR(
-							"slave received unknown command,drop it\n");
-					}
-				} else {
-					G1_LOG_ERR(
-						"The master Send the teleprompter command, but the slave's current ScreenID is not teleprompter.drop this command..\n");
-				}
-				break;
-			case 6:
-				if (state->dashboard_mode == 10) {
-					if (state->sync_data[1] == 1) {
-						display_MasterSendClose();
-						k_yield();
-					} else {
-						G1_LOG_ERR(
-							"slave received unknown command,drop it\n");
-					}
-				} else {
-					G1_LOG_ERR(
-						"The master Send the navigation command, but the slave's current ScreenID is not navigation.drop this command..\n");
-				}
-				break;
 			case 7:
 				if (state->dashboard_mode == 6) {
 					display_powerEvent(state->sync_data[1]);
@@ -293,32 +262,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			case 5:
 				show_not_disturb_bitmap(state->sync_data[1]);
 				trigger_screen_state_change("TOUCH:wakeup:not_disturb", state, 1);
-				k_sem_give(&state->sem_2);
-				break;
-			case 14:
-				if (state->sync_data[1] == 6) {
-					exit_temp_task(get_dashboard_state(), 0);
-					if (get_dashboard_state()->task_status->task == 0x14 &&
-					    get_dashboard_state()->evenai_buf->state == 1 &&
-					    get_dashboard_state()->evenai_buf->sub == 4 &&
-					    get_dashboard_state()->evenai_buf->action_status ==
-						    0x13) {
-						G1_LOG_WRN(
-							"evenai_v2 need to show network_err tip\n");
-						get_dashboard_state()->task_status->status = 2;
-						break;
-					}
-					if (get_dashboard_state()->task_status->task != 0x14) {
-						get_dashboard_state()->evenai_buf->state = 1;
-						memset(get_dashboard_state()->evenai_buf->data, 0,
-						       0x200);
-						update_persist_task_status(get_dashboard_state(),
-									   0x14, 2);
-					}
-					get_dashboard_state()->evenai_buf->sub = 7;
-					get_dashboard_state()->evenai_buf->action_status =
-						state->sync_data[2];
-				}
 				k_sem_give(&state->sem_2);
 				break;
 			default:

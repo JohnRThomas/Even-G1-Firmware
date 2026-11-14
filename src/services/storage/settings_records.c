@@ -22,7 +22,6 @@
 #include "system/power.h"
 #include "system/system_state.h"
 #include "services/audio/audio_stream.h"
-#include "ui/screens/ui_countdown.h"
 #include "services/storage/flash_settings.h"
 #include "services/storage/setting_store.h"
 #include "services/storage/quicknote_store.h"
@@ -367,7 +366,6 @@ void reset_all_usr_data(struct GlassesState *gs, int reboot)
 int get_settings_from_flash(struct GlassesState *gs)
 {
 	gs->store.write("dashboard_ts", gs->dashboard_ts, sizeof(struct dashboard_ts_context));
-	gs->store.write("countdown_ts", gs->countdown_ts, sizeof(struct countdown_ts_context));
 	gs->store.write("brightness_level", &gs->panel.panel_brightness_level, sizeof(uint8_t));
 	gs->store.write("3dof_enable", &gs->imu.dof3_enable, sizeof(uint8_t));
 	gs->store.write("display_mode", &gs->display_mode, sizeof(uint8_t));
@@ -461,8 +459,8 @@ int read_usr_settting_from_flash(struct usr_settings *out)
 
 int load_settings_from_flash(struct GlassesState *gs)
 {
-	if (load_sys_setting(gs) == 0 && load_usr_setting(gs) == 0) {
-		countdown_reset(get_dashboard_state()->countdown_ts);
+	if (load_sys_setting(gs) == 0) {
+		load_usr_setting(gs);
 	}
 	return 0;
 }

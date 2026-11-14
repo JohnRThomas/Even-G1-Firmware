@@ -683,10 +683,6 @@ int ui_onboarding_task(struct jbd_panel_context *panel, void *arg, int event)
 		return 0;
 	}
 
-	if (event == UI_EVT_ENTER && get_dashboard_state()->is_master == 1) {
-		send_response_data_to_ble();
-	}
-
 	if (get_dashboard_state()->is_master == 1 &&
 	    get_dashboard_state()->onboarding->action != 0 &&
 	    abs_diff_u64(k_uptime_get(), onboarding_prv.ts) > 1000) {

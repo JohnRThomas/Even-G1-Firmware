@@ -159,23 +159,10 @@ static struct GlassesState *init_context(void)
 	}
 	set_date(1704067200); /* 2024-01-01 00:00:00 */
 
-	s->countdown_ts = malloc(sizeof(struct countdown_ts_context));
 	s->task_status = malloc(sizeof(struct msg_status));
 	if (s->task_status) {
 		s->task_status->task = 0;
 		s->task_status->status = 0;
-	}
-	s->teleprompter = malloc(sizeof(struct teleprompter_info));
-	if (s->teleprompter) {
-		memset(s->teleprompter, 0, sizeof(struct teleprompter_info));
-	}
-	s->nav = malloc(sizeof(struct nav_info));
-	s->translate_src = malloc(sizeof(struct translate_buf));
-	s->translate_dst = malloc(sizeof(struct translate_buf));
-	s->dash_buf = malloc(sizeof(struct dash_data_buf));
-	s->evenai_buf = malloc(sizeof(struct evenai_buf));
-	if (s->evenai_buf) {
-		memset(s->evenai_buf, 0, sizeof(struct evenai_buf));
 	}
 	s->quicknote = malloc(sizeof(struct quicknote_ctx));
 	if (s->quicknote) {
@@ -185,20 +172,6 @@ static struct GlassesState *init_context(void)
 	if (s->quicknote_show_info) {
 		memset(s->quicknote_show_info, 0, sizeof(struct quicknote_show_info));
 	}
-	s->esb_up_snapshot = malloc(ESB_SNAPSHOT_SIZE);
-	if (s->esb_up_snapshot) {
-		memset(s->esb_up_snapshot, 0, ESB_SNAPSHOT_SIZE);
-	}
-	s->esb_down_snapshot = malloc(ESB_SNAPSHOT_SIZE);
-	if (s->esb_down_snapshot) {
-		memset(s->esb_down_snapshot, 0, ESB_SNAPSHOT_SIZE);
-	}
-	s->user_sched_info = malloc(sizeof(struct user_schedule_context));
-	if (s->user_sched_info) {
-		s->user_sched_info->f_168 = 0;
-		s->user_sched_info->ts = 0;
-	}
-	s->schedule_notif = malloc(sizeof(struct schedule_notif));
 	s->bitmap_info = malloc(sizeof(struct bitmap_show_info));
 	if (s->bitmap_info) {
 		memset(s->bitmap_info, 0, sizeof(struct bitmap_show_info));
@@ -212,16 +185,6 @@ static struct GlassesState *init_context(void)
 	s->horiz_pitch_cfg = malloc(HORIZ_PITCH_CFG_SIZE);
 	if (s->horiz_pitch_cfg) {
 		memset(s->horiz_pitch_cfg, 0, HORIZ_PITCH_CFG_SIZE);
-	}
-	s->ts_info = malloc(sizeof(struct prompt_info));
-	if (s->ts_info) {
-		s->ts_info->init.word_a = 0;
-		s->ts_info->init.word_b = 0;
-		s->ts_info->init.half_c = 0;
-	}
-	s->transcribe_buf = malloc(sizeof(struct transcribe_buf));
-	if (s->transcribe_buf) {
-		memset(s->transcribe_buf, 0, sizeof(struct transcribe_buf));
 	}
 	memset(&s->bonded_addr, 0xff, sizeof(s->bonded_addr));
 	s->bond_flags = 0;

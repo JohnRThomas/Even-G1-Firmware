@@ -49,9 +49,6 @@ void set_local_time(uint32_t s)
 
 	gs->dashboard_ts->ts = s;
 	gs->dashboard_ts->ms_ts = (uint64_t)s * 1000;
-	if (gs->user_sched_info->ts != 0) {
-		gs->user_sched_info->ts = s;
-	}
 	set_wall_clock_ms(gs->dashboard_ts->ms_ts);
 	/* the clock counts on from now (update_dashboard_clock()) */
 	accumulate_elapsed_seconds((uint32_t *)(void *)gs->dashboard_ts, 0, 1);

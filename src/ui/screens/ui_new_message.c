@@ -1,6 +1,5 @@
 /*
- * "New message" screen: the incoming-notification hint shown over the dashboard
- * and its template page.
+ * "New message" screen: the incoming-notification hint shown over the dashboard.
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -93,10 +92,5 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, int 
 	}
 	set_showing_notification_on_gui();
 	new_msg_entered = 1;
-	return 0;
-}
-
-int draw_template_new_message_page(struct jbd_panel_context *panel, void *arg)
-{
 	return 0;
 }

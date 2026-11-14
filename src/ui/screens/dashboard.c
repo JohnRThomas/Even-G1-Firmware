@@ -41,7 +41,6 @@
 struct stock_item stock_items[4];
 struct news_item news_items[5];
 struct schedule_item schedule_items[8];
-uint8_t citywalk_canvas_valid;
 
 uint8_t notes_index;
 uint8_t stocks_index;
@@ -166,33 +165,11 @@ uint8_t get_pane_mode(void)
 	return dashboard_prv.pane_mode;
 }
 
-/* advance the dashboard clock, keeping the phone's schedule time stamp in sync */
+/* advance the dashboard clock */
 void update_dashboard_clock(struct GlassesState *gs, uint32_t *total_s)
 {
-	if (gs->user_sched_info->ts != 0) {
-		gs->dashboard_ts->ts = gs->user_sched_info->ts;
-	}
 	accumulate_elapsed_seconds(total_s, 0, 0);
-	if (gs->user_sched_info->ts != 0) {
-		gs->user_sched_info->ts = gs->dashboard_ts->ts;
-	}
 	set_ncs_mem_ts(gs->dashboard_ts->ts);
-}
-
-uint32_t get_dashboard_tx_ctx(void)
-{
-	return get_dashboard_state()->dashboard_ts->ts;
-}
-
-/* no-op template pages of the dashboard screens (template_pages.c): ids 3/6 and 8 */
-int draw_template_dashboard_page(struct jbd_panel_context *panel, void *arg)
-{
-	return 0;
-}
-
-int draw_template_schedule_page(struct jbd_panel_context *panel, void *arg)
-{
-	return 0;
 }
 
 /* 0 = battery ok for "power info" (left > 20 % or right in 3..20 %) */
@@ -614,8 +591,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			} else if (ctx->pane_mode == 4) {
 				uint8_t mode = db->citywalk_disp_mode;
 
-				if (mode == 0 ||
-				    (ctx->screen_cleared == 0 && citywalk_canvas_valid == 0)) {
+				if (mode == 0 || ctx->screen_cleared == 0) {
 					if (ctx->citywalk_disp_mode != mode) {
 						ctx->citywalk_disp_mode = mode;
 						gui_area_clear(DB_X(0x100), DB_Y(0), DB_X(0x23c),
@@ -635,27 +611,6 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 					s = get_string(0x50);
 					DB_TEXT(gui_utf_draw_middle, s, 0, 0x10a, 0x2a, 0x234, 0x60,
 						2);
-				} else if (mode == 3 && citywalk_canvas_valid == 1 &&
-					   (ctx->screen_cleared == 0 || db->citywalk_state == 3) &&
-					   db->citywalk_x <= 0x108 && db->citywalk_y <= 0x68) {
-					if (ctx->screen_cleared) {
-						db->citywalk_state = 0;
-						get_dashboard_state()
-							->dashboard_ts->citywalk_state = 0;
-					}
-					if (ctx->citywalk_disp_mode != db->citywalk_disp_mode) {
-						ctx->citywalk_disp_mode = db->citywalk_disp_mode;
-						gui_area_clear(DB_X(0x100), DB_Y(0), DB_X(0x23c),
-							       DB_Y(0x88));
-					}
-					gui_bitmap_draw(DB_X(0x10a), DB_Y(0), DB_X(0x232),
-							DB_Y(0x88), citywalk_canvas_bitmap, 2);
-					gui_1bit_bitmap_override(DB_X(0x10a) + db->citywalk_x,
-								 DB_Y(0) + db->citywalk_y,
-								 DB_X(0x10a) + db->citywalk_x +
-									 0x20,
-								 DB_Y(0) + db->citywalk_y + 0x20,
-								 citywalk_arrow_full, 0xf);
 				}
 			}
 		} else {
@@ -1140,8 +1095,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			case 4: {
 				uint8_t mode = db->citywalk_disp_mode;
 
-				if (mode == 0 ||
-				    (ctx->screen_cleared == 0 && citywalk_canvas_valid == 0)) {
+				if (mode == 0 || ctx->screen_cleared == 0) {
 					if (ctx->citywalk_disp_mode != mode) {
 						ctx->citywalk_disp_mode = mode;
 						gui_area_clear(DB_X(0xae), DB_Y(0), DB_X(0x23c),
@@ -1161,26 +1115,6 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 					s = get_string(0x50);
 					DB_TEXT(gui_utf_draw_middle, s, 0, 0xb8, 0x2a, 0x234, 0x60,
 						2);
-				} else if (mode == 3 && citywalk_canvas_valid == 1 &&
-					   (ctx->screen_cleared == 0 || db->citywalk_state == 3) &&
-					   db->citywalk_x <= 0x158 && db->citywalk_y <= 0x68) {
-					if (ctx->screen_cleared == 1) {
-						db->citywalk_state = 0;
-						get_dashboard_state()
-							->dashboard_ts->citywalk_state = 0;
-					}
-					if (ctx->citywalk_disp_mode != db->citywalk_disp_mode) {
-						ctx->citywalk_disp_mode = db->citywalk_disp_mode;
-						gui_area_clear(DB_X(0xae), DB_Y(0), DB_X(0x23c),
-							       DB_Y(0x88));
-					}
-					gui_bitmap_draw(DB_X(0xb8), DB_Y(0), DB_X(0x230),
-							DB_Y(0x88), citywalk_canvas_bitmap, 2);
-					gui_1bit_bitmap_override(DB_X(0xb8) + db->citywalk_x,
-								 DB_Y(0) + db->citywalk_y,
-								 DB_X(0xb8) + db->citywalk_x + 0x20,
-								 DB_Y(0) + db->citywalk_y + 0x20,
-								 citywalk_arrow_dual, 0xf);
 				}
 				return;
 			}

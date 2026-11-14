@@ -23,30 +23,12 @@ typedef int (*gui_effect_cb_t)(int arg, const char *str, int font, int x, int y)
 /* gui_flags bits */
 #define GUI_FLAG_NOTIFICATION_SHOWING BIT(1)
 
-/*
- * Text animation state of the Even AI / translate pages and its 0x80 byte
- * text buffer.  Only ui_even_ai.c / ui_translate.c use them; defined in gui.c.
- */
-struct gui_text_anim {
-	const uint8_t *text;
-	uint32_t f_04;
-	uint32_t f_08;
-	uint32_t f_0c;
-	uint32_t f_10;
-	uint32_t f_14;
-	uint32_t f_18;
-	uint32_t buf_size;
-};
-
 struct gui_utf_adv_cfg {
 	int cmd;
 	int param1;
 	int param2;
 };
 
-/* gui.c (frame_buffer is static there) */
-extern struct gui_text_anim text_anim;
-extern uint8_t text_anim_buf[0x80];
 extern uint8_t text_grey_level;
 extern atomic_t gui_flags;               /* GUI_FLAG_* */
 
@@ -84,7 +66,6 @@ int gui_area_clear(int x_start, int y_start, int x_end, int y_end);
 int set_showing_notification_on_gui(void);
 int clear_showing_notification_on_gui(void);
 int gui_dynamic_bitmap_reset(void);
-int gui_icon_area_clear(int x, int y);
 int gui_bmp_dynamic_bitmap_draw(int id, int x, int y, int a, int b, int c, uint8_t loop);
 int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, int no_draw);
 int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t *buf, uint8_t level);
@@ -121,16 +102,7 @@ int gui_utf_draw_scroll_line(int arg, const char *str, int font, int x0, int y0,
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h);
 int gui_screen_fade_out(void);
 int hide_icon_notification_on_gui(void);
-/* callers pass a 7th argument (0), so the definition takes it too */
-int gui_verticalLine_process_bar(int x0, int y0, int x1, int y1, int reserved, uint8_t percent,
-				 int unused);
-int gui_horizontal_percentage_bar(int x0, int y0, int x1, int y1, uint8_t segments, uint8_t gap,
-				  uint8_t percent);
 int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color);
-int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp1, const uint8_t *bmp2,
-			  uint8_t color1, uint8_t color2);
-int gui_1bit_bitmap_override(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color);
-int gui_4bit_bitmap_override(int id, uint32_t x, uint32_t y);
 int gui_string_draw(int font, const char *str, int x0, int y0, int x1, int y1, int *out_w);
 
 /*

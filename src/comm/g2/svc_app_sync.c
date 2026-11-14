@@ -30,10 +30,8 @@ static struct {
 static uint8_t running_app(void)
 {
 	static const uint8_t apps[] = {
-		[SCREEN_DASHBOARD] = SID_DASHBOARD,   [SCREEN_TELEPROMPTER] = SID_TELEPROMPTER,
-		[SCREEN_NAVIGATION] = SID_NAVIGATION, [SCREEN_TRANSLATE] = SID_TRANSLATE,
-		[SCREEN_ONBOARDING] = SID_ONBOARDING, [SCREEN_EVEN_AI] = SID_EVEN_AI,
-		[SCREEN_EVEN_AI_V2] = SID_EVEN_AI,
+		[SCREEN_DASHBOARD] = SID_DASHBOARD,
+		[SCREEN_ONBOARDING] = SID_ONBOARDING,
 	};
 	uint8_t screen = get_dashboard_state()->dashboard_mode;
 

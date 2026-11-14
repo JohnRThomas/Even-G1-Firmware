@@ -123,7 +123,6 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 			service_event(SID_CASE, ctx, pkt_in, len);
 			break;
 		case 0x17: /* long press: the user asks for Even AI */
-		case 0x18: /* recording ended */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);
 			break;
 		case 0x1e: /* dashboard shown: the dashboard reports its page state, then app sync */
@@ -136,15 +135,6 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		default:
 			break;
 		}
-		break;
-	case 0x0d:
-	case 0x0f:
-	case 0x4e:
-	case 0x22:
-	case 0x50:
-	case 0xf6:
-		/* deferred text acknowledgements, dashboard reports, lock reports and
-		 * whitelist additions have no counterpart in the phone protocol */
 		break;
 	default:
 		G1_LOG_INF("phone: g1 packet 0x%02x len %d not translated\n", pkt_in[0], len);

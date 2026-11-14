@@ -166,7 +166,6 @@ static bool event_both_lenses(uint8_t code)
 	case 0x14:
 	case 0x15:
 	case 0x16:
-	case 0x18: /* recording ended */
 	case 0x1e: /* dashboard shown */
 	case 0x1f: /* dashboard closed */
 		return true;

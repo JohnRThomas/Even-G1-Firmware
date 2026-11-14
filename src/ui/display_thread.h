@@ -19,7 +19,6 @@ enum disp_msg_type {
 	DISP_MSG_CLOSE = 3,        /* display_close() */
 	DISP_MSG_DELAY_CLOSE = 4,  /* display_DelayClose() */
 	DISP_MSG_INPUT = 5,        /* display_inputEvent() */
-	DISP_MSG_MASTER_CLOSE = 6, /* display_MasterSendClose() */
 	DISP_MSG_POWER_ON = 7,     /* display_powerEvent(1) */
 	DISP_MSG_POWER_OFF = 8,    /* display_powerEvent(!1) */
 };
@@ -37,7 +36,6 @@ enum disp_ui_event {
 	DISP_UI_EXIT = 2,
 	DISP_UI_DELAY_CLOSE = 3,
 	DISP_UI_INPUT = 4,
-	DISP_UI_MASTER_CLOSE = 5,
 	DISP_UI_POWER_ON = 6,
 	DISP_UI_POWER_OFF = 7,
 };
@@ -64,7 +62,6 @@ int display_close(const void *data, uint32_t len);
 int display_close_screen(int screen_id);
 int display_DelayClose(int ms);
 int display_inputEvent(uint8_t a, uint8_t b);
-int display_MasterSendClose(void);
 int display_powerEvent(int on);
 int display_reflash_screen(uint8_t screen_id);
 

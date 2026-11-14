@@ -11,8 +11,4 @@
 #include <zephyr/toolchain.h>
 #include "system/glasses_state.h"
 
-/* common_utils.c */
-int format_float_2dp(float val, char *buf);
-int rle_decode(const uint8_t *src, uint32_t len, uint8_t *dst);
-
 #endif

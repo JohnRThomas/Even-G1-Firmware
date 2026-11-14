@@ -20,7 +20,6 @@ int sync_message_signal_to_slave(uint8_t signal);
 int send_msg_key_to_master(void);
 void handle_msg_touch_key(void);
 int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx);
-void reset_dash_buf(int clear);
 void screen_task_start(struct GlassesState *state);
 /* how long the dashboard stays up once shown (s), 0 = until the head goes down */
 void set_dashboard_auto_close(uint16_t s);

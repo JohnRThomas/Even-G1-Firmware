@@ -24,7 +24,6 @@
 #include "ui/screen_task.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui.h"
-#include "ui/screens/ui_even_ai.h"
 #include "ui/screens/ui_bitmap.h"
 #include "ui/screens/ui_onboarding.h"
 #include "services/storage/settings_records.h"
@@ -101,15 +100,9 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 					}
 					continue;
 				}
-				if ((state->dash_buf->type >= 7 && state->dash_buf->type <= 11) ||
-				    state->horiz_pitch_cfg[0] ||
-				    (state->evenai_buf->state == 1 &&
-				     state->evenai_buf->sub == 3)) {
+				if (state->horiz_pitch_cfg[0]) {
 					report_event_to_phone(1);
 					continue;
-				}
-				if (state->teleprompter->ready) {
-					report_event_to_phone(1);
 				}
 				if (state->is_master == 1) {
 					if (state->dashboard_mode == 6) {
@@ -381,36 +374,14 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 				break;
 			case 6:
 				long_press_active = 0;
-				if (state->is_master == 2) {
-					if (state->dashboard_mode == 0x10) {
-						if (state->dash_buf->type == 4) {
-							state->dash_buf->type = 5;
-						}
-					} else if (state->dashboard_mode == 0x14 &&
-						   get_glasses_ble_status() == 1 &&
-						   state->evenai_buf->sub == 7 &&
-						   state->evenai_buf->action_status == 2) {
-						report_event_to_phone(0x18);
-					}
-				} else if (!lp_timeout_handled) {
+				if (state->is_master != 2 && !lp_timeout_handled) {
 					lp_timeout_handled = 1;
 					note_draft_key(false);
 				}
 				break;
 			case 5:
 				long_press_active = 0;
-				if (state->is_master == 2) {
-					if (state->dashboard_mode == 0x10) {
-						if (state->dash_buf->type == 4) {
-							state->dash_buf->type = 5;
-						}
-					} else if (state->dashboard_mode == 0x14 &&
-						   get_glasses_ble_status() == 1 &&
-						   state->evenai_buf->sub == 7 &&
-						   state->evenai_buf->action_status == 2) {
-						report_event_to_phone(0x18);
-					}
-				} else {
+				if (state->is_master != 2) {
 					note_draft_key(false);
 				}
 				break;
@@ -432,7 +403,6 @@ static void touch_key_thread(void *p1, void *p2, void *p3)
 	int lp_timeout = 0;
 	int long_press = 0;
 	int hold, since_release, press_dur;
-	uint8_t n;
 
 	for (;;) {
 		k_sem_take(&state->touch_sem, K_MSEC(250));
@@ -531,10 +501,6 @@ static void touch_key_thread(void *p1, void *p2, void *p3)
 				G1_LOG_ERR(
 					"#############################single click %d################################\n\n",
 					state->aw_diff);
-				/* wait up to 3 x 100 ms for the Even AI scrolling to end */
-				for (n = 0; n < 3 && even_ai_scrolling; n++) {
-					k_msleep(100);
-				}
 				key_event_type = 1;
 				trigger_key_event();
 				break;
