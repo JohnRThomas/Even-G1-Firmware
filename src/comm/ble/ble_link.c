@@ -9,6 +9,11 @@
  * into messages and queued for the BLE work thread, which handles them through
  * services_handle(). The thread's own packet queue (enqueue_bt_data) carries
  * commands raised inside the firmware.
+ *
+ * The phone sends its features to the right lens (the master) only. The master hands
+ * every such message to the slave over the lens bus as well, where it goes through the
+ * same handlers with everything it would send to the phone dropped; the slave hands the
+ * events it raises to the master, which reports them to the phone (services.c).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +29,7 @@
 #include "comm/ble/ble_link.h"
 #include "comm/ble/ble.h"
 #include "comm/ble/proto.h"
+#include "comm/esb/lens_bus.h"
 #include "services/storage/settings_records.h"
 #include "main.h"
 
@@ -44,6 +50,16 @@
 /* queued messages waiting for the work thread, and the memory they may take */
 #define RX_QUEUE_BYTES_MAX (3 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
 
+/* messages from the other lens waiting for the work thread: the memory they may take, and
+ * how long the lens bus thread waits for room before it drops one */
+#define PEER_QUEUE_BYTES_MAX (2 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
+#define PEER_QUEUE_WAIT_MS   2000
+
+/* a mirrored phone message: {pipe, seq, sid, flags} and the payload */
+#define MIRROR_HDR_LEN 4
+/* largest G1 event packet the slave hands over */
+#define PEER_EVENT_MAX 64
+
 struct pipe_state {
 	bool notify_enabled;
 	struct frame_rx rx;
@@ -61,6 +77,12 @@ static K_MUTEX_DEFINE(tx_mutex);
 static K_FIFO_DEFINE(rx_fifo);
 static size_t rx_queued_bytes;
 static struct k_spinlock rx_lock;
+static K_FIFO_DEFINE(peer_fifo);
+static size_t peer_queued_bytes;
+static K_SEM_DEFINE(peer_space, 0, 1);
+/* the BLE work thread, and how deep it is in handling whose phone output is dropped */
+static k_tid_t work_tid;
+static int quiet;
 static uint8_t manuf_buf[2 + PAIR_SERIAL_LEN + 6 + 1];
 /* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
 K_MSGQ_DEFINE(bt_data_msgq, sizeof(struct bt_data_msg), BT_DATA_MSGQ_MAX, 4);
@@ -139,6 +161,18 @@ bool link_authenticated(void)
 	return link_active() && authenticated;
 }
 
+/* Output to the phone is dropped: the work thread handles a message mirrored from the
+ * master, or follows an event it handed to the master. */
+static bool link_quiet(void)
+{
+	return quiet > 0 && k_current_get() == work_tid;
+}
+
+bool link_mirrored(void)
+{
+	return link_quiet();
+}
+
 void link_set_authenticated(bool v)
 {
 	authenticated = v;
@@ -178,7 +212,8 @@ static struct frame_rx *rx_for(enum link_pipe pipe)
 
 void link_kick(void)
 {
-	if (link_ctx != NULL && link_active()) {
+	/* also without a phone: the slave shows what the master mirrors */
+	if (link_ctx != NULL) {
 		k_sem_give(&link_ctx->rx_sem);
 	}
 }
@@ -319,6 +354,7 @@ static void queue_msg(enum link_pipe pipe, const struct frame_msg *m)
 	msg->sid = m->sid;
 	msg->flags = m->flags;
 	msg->len = m->len;
+	msg->origin = LINK_FROM_PHONE;
 	memcpy(msg->payload, m->payload, m->len);
 	k_fifo_put(&rx_fifo, msg);
 	if (link_ctx != NULL) {
@@ -360,18 +396,163 @@ static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *at
 	return len;
 }
 
+/* ---- the other lens ---- */
+
+/* master: a phone message that passed the checks goes to the slave as well (which ones:
+ * services_mirrored()) */
+static void mirror_to_slave(const struct link_msg *msg)
+{
+	uint8_t hdr[MIRROR_HDR_LEN] = {msg->pipe, msg->seq, msg->sid, msg->flags};
+	int err;
+
+	if (is_master() != 1 || !link_authenticated() || !services_mirrored(msg)) {
+		return;
+	}
+	err = lens_bus_send(LENS_BUS_PHONE_MSG, hdr, sizeof(hdr), msg->payload, msg->len);
+	if (err) {
+		G1_LOG_ERR("phone sid 0x%02x seq %d not mirrored: %d\n", msg->sid, msg->seq, err);
+	}
+}
+
+/* Lens bus thread: queues a message of the other lens for the work thread, waiting a
+ * while for room. */
+static void peer_queue(uint8_t origin, const uint8_t *hdr, const uint8_t *payload, size_t len)
+{
+	size_t size = sizeof(struct link_msg) + len;
+	int64_t until = k_uptime_get() + PEER_QUEUE_WAIT_MS;
+	struct link_msg *msg = NULL;
+	bool reserved = false;
+	k_spinlock_key_t key;
+
+	for (;;) {
+		key = k_spin_lock(&rx_lock);
+		if (peer_queued_bytes + size <= PEER_QUEUE_BYTES_MAX) {
+			peer_queued_bytes += size;
+			reserved = true;
+		}
+		k_spin_unlock(&rx_lock, key);
+		if (reserved || k_uptime_get() >= until) {
+			break;
+		}
+		k_sem_take(&peer_space, K_MSEC(100));
+	}
+	if (reserved) {
+		msg = k_malloc(size);
+	}
+	if (msg == NULL) {
+		if (reserved) {
+			key = k_spin_lock(&rx_lock);
+			peer_queued_bytes -= size;
+			k_spin_unlock(&rx_lock, key);
+		}
+		G1_LOG_ERR("lens message (origin %d, %d bytes) dropped: no room\n", origin,
+			   (int)len);
+		return;
+	}
+	msg->pipe = hdr[0];
+	msg->seq = hdr[1];
+	msg->sid = hdr[2];
+	msg->flags = hdr[3];
+	msg->len = (uint16_t)len;
+	msg->origin = origin;
+	memcpy(msg->payload, payload, len);
+	k_fifo_put(&peer_fifo, msg);
+	if (link_ctx != NULL) {
+		k_sem_give(&link_ctx->rx_sem);
+	}
+}
+
+/* slave, lens bus thread: a phone message the master mirrored */
+static void peer_phone_msg(const uint8_t *data, size_t len)
+{
+	if (is_master() != 2 || len < MIRROR_HDR_LEN || len - MIRROR_HDR_LEN > FRAME_PAYLOAD_MAX) {
+		return;
+	}
+	peer_queue(LINK_FROM_MASTER, data, data + MIRROR_HDR_LEN, len - MIRROR_HDR_LEN);
+}
+
+/* master, lens bus thread: an event the slave raised */
+static void peer_event(const uint8_t *data, size_t len)
+{
+	static const uint8_t hdr[MIRROR_HDR_LEN] = {PIPE_CONTROL, 0, 0, 0};
+
+	if (is_master() != 1 || len == 0 || len > PEER_EVENT_MAX) {
+		return;
+	}
+	peer_queue(LINK_FROM_SLAVE, hdr, data, len);
+}
+
+/* slave: an event for the phone goes to the master, which reports it */
+static bool event_to_master(const uint8_t *data, uint16_t len)
+{
+	int err;
+
+	if (is_master() != 2 || !services_event_for_master(data, len)) {
+		return false;
+	}
+	if (link_quiet()) {
+		/* raised while the master's own copy of a message is handled here: the master
+		 * raises it itself */
+		return true;
+	}
+	err = lens_bus_send(LENS_BUS_EVENT, NULL, 0, data, len);
+	if (err) {
+		G1_LOG_ERR("event 0x%02x 0x%02x not sent to the master: %d\n", data[0], data[1],
+			   err);
+	}
+	/* the master's app state follows the event: so does this lens's, quietly */
+	if (k_current_get() == work_tid) {
+		quiet++;
+		services_event_follow(data, len);
+		quiet--;
+	}
+	return true;
+}
+
+static void handle_peer(struct ble_context *ctx, struct link_msg *msg)
+{
+	switch (msg->origin) {
+	case LINK_FROM_MASTER:
+		quiet++;
+		services_handle(ctx, msg);
+		quiet--;
+		break;
+	case LINK_FROM_SLAVE:
+		services_peer_event(msg->payload, msg->len);
+		break;
+	default:
+		break;
+	}
+}
+
 bool link_process_pending(struct ble_context *ctx)
 {
 	struct link_msg *msg;
 	bool handled = false;
 	k_spinlock_key_t key;
 
-	while ((msg = k_fifo_get(&rx_fifo, K_NO_WAIT)) != NULL) {
-		key = k_spin_lock(&rx_lock);
-		rx_queued_bytes -= sizeof(*msg) + msg->len;
-		k_spin_unlock(&rx_lock, key);
-		services_handle(ctx, msg);
-		k_free(msg);
+	work_tid = k_current_get();
+	for (;;) {
+		msg = k_fifo_get(&rx_fifo, K_NO_WAIT);
+		if (msg != NULL) {
+			key = k_spin_lock(&rx_lock);
+			rx_queued_bytes -= sizeof(*msg) + msg->len;
+			k_spin_unlock(&rx_lock, key);
+			mirror_to_slave(msg);
+			services_handle(ctx, msg);
+			k_free(msg);
+		} else {
+			msg = k_fifo_get(&peer_fifo, K_NO_WAIT);
+			if (msg == NULL) {
+				break;
+			}
+			handle_peer(ctx, msg);
+			key = k_spin_lock(&rx_lock);
+			peer_queued_bytes -= sizeof(*msg) + msg->len;
+			k_spin_unlock(&rx_lock, key);
+			k_free(msg);
+			k_sem_give(&peer_space);
+		}
 		handled = true;
 	}
 	services_tick(ctx);
@@ -411,6 +592,9 @@ int link_send_on(enum link_pipe pipe, uint8_t seq, uint8_t sid, uint8_t flags,
 	uint16_t cap;
 	int err;
 
+	if (link_quiet()) {
+		return 0;
+	}
 	if (link_conn == NULL || !pipes[pipe].notify_enabled) {
 		return -ENOTCONN;
 	}
@@ -459,6 +643,9 @@ int link_ack(const struct link_msg *req, uint8_t status)
 {
 	int err;
 
+	if (link_quiet()) {
+		return 0;
+	}
 	if (link_conn == NULL || !pipes[req->pipe].notify_enabled) {
 		return -ENOTCONN;
 	}
@@ -473,15 +660,13 @@ int link_ack(const struct link_msg *req, uint8_t status)
 
 /*
  * The context's write function. While a G1 command runs on behalf of a
- * service handler, its response packets are captured; everything else written
- * is an event to translate for the phone. Without a phone the packet is
- * dropped.
+ * service handler, its response packets are captured, with or without a phone
+ * (the slave handles mirrored messages without one). Everything else written
+ * is an event to translate for the phone: on the slave the master reports most
+ * of them (event_to_master()). Without a phone the packet is dropped.
  */
 static int link_write(const uint8_t *data, uint16_t len)
 {
-	if (!link_active()) {
-		return -1;
-	}
 	if (capture.active && len > 0 && data[0] == capture.cmd) {
 		if (capture.len + 1 + len <= capture.cap) {
 			capture.buf[capture.len] = (uint8_t)len;
@@ -490,6 +675,12 @@ static int link_write(const uint8_t *data, uint16_t len)
 			capture.count++;
 		}
 		return 0;
+	}
+	if (event_to_master(data, len)) {
+		return 0;
+	}
+	if (!link_active()) {
+		return -1;
 	}
 	services_event(data, len);
 	return 0;
@@ -589,4 +780,7 @@ void ble_context_init(struct ble_context *ctx)
 		frame_rx_init(&pipes[i].rx, rx_buf, sizeof(rx_buf));
 	}
 	services_init();
+	lens_bus_register(LENS_BUS_PHONE_MSG, peer_phone_msg);
+	lens_bus_register(LENS_BUS_EVENT, peer_event);
+	lens_bus_init();
 }

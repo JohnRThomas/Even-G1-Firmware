@@ -57,6 +57,7 @@ static struct {
 	uint16_t page_len;
 	uint8_t page_status;
 	bool page_resend;
+	bool page_mirrored; /* it came from the master, not from this lens's phone */
 	/* dashboard content assembled from one-item-per-message pushes */
 	struct {
 		uint8_t count;
@@ -190,6 +191,7 @@ static void g1_text_stream(struct ble_context *ctx, uint8_t cmd, uint8_t status,
 		st.page_len = len;
 		st.page_status = status;
 		st.page_resend = true;
+		st.page_mirrored = link_mirrored();
 		page_timer_fired = false;
 		k_timer_start(&page_timer, K_MSEC(PAGE_RESEND_MS), K_NO_WAIT);
 	}
@@ -1735,7 +1737,8 @@ void apps_tick(struct ble_context *ctx)
 {
 	if (st.page_resend && page_timer_fired) {
 		st.page_resend = false;
-		if (link_authenticated() && get_dashboard_state()->dash_buf->type > 6) {
+		if ((link_authenticated() || st.page_mirrored) &&
+		    get_dashboard_state()->dash_buf->type > 6) {
 			g1_text_stream(ctx, BLE_CMD_TEXT_SET, st.page_status, st.page_text,
 				       st.page_len, 0, 1);
 		}

@@ -60,6 +60,13 @@ enum link_pipe {
 	PIPE_COUNT
 };
 
+/* where a queued message comes from */
+enum link_origin {
+	LINK_FROM_PHONE = 0,
+	LINK_FROM_MASTER, /* slave: a message the phone sent the master, mirrored */
+	LINK_FROM_SLAVE,  /* master: a glasses event of the slave (payload: the G1 packet) */
+};
+
 /* a queued message from the phone */
 struct link_msg {
 	void *fifo_reserved;
@@ -68,6 +75,7 @@ struct link_msg {
 	uint8_t sid;
 	uint8_t flags;
 	uint16_t len;
+	uint8_t origin; /* enum link_origin */
 	uint8_t payload[];
 };
 
@@ -76,6 +84,8 @@ struct link_msg {
 
 /* The phone has enabled notifications on the control pipe. */
 bool link_active(void);
+/* A message mirrored from the master is being handled: whatever it would send is dropped. */
+bool link_mirrored(void);
 /* Application-level authentication (service 0x80) succeeded on this connection. */
 bool link_authenticated(void);
 void link_set_authenticated(bool v);
@@ -128,8 +138,17 @@ const uint8_t *g1_resp_first(const uint8_t *resp, uint16_t resp_len, uint8_t *le
 /* ---- services.c ---- */
 void services_init(void);
 void services_handle(struct ble_context *ctx, struct link_msg *msg);
+/* master: whether the slave handles this phone message as well */
+bool services_mirrored(const struct link_msg *msg);
 /* translation of glasses-originated G1 packets (events, audio, debug) into phone messages */
 void services_event(const uint8_t *pkt, uint16_t len);
+/* master: the same for a packet the slave raised */
+void services_peer_event(const uint8_t *pkt, uint16_t len);
+/* slave: whether the packet is an event the master reports to the phone */
+bool services_event_for_master(const uint8_t *pkt, uint16_t len);
+/* slave: what services_event() does with such an event, without a phone link, which the
+ * caller makes send nothing */
+void services_event_follow(const uint8_t *pkt, uint16_t len);
 /* periodic work (heartbeat timeout etc.), called from the BLE work thread */
 void services_tick(struct ble_context *ctx);
 
