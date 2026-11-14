@@ -12,6 +12,7 @@ target_sources(app PRIVATE
   svc_quicklist.c
   svc_stub.c
   svc_teleprompter.c
+  svc_tracepoint.c
   svc_translate.c
 )
 
