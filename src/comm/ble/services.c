@@ -525,8 +525,11 @@ bool services_mirrored(const struct link_msg *msg)
 	case SID_APP_SYNC:
 	/* a hub page is the master's and reaches the slave as hub operations (ui/hub) */
 	case SID_EVENHUB:
+	case SID_TRANSLATE:
 	case SID_TELEPROMPTER:
 	case SID_EVEN_AI:
+	case SID_TRANSCRIBE:
+	case SID_CONVERSATE:
 	case SID_NOTE:
 	case SID_TERMINAL:
 	/* the app's view of the right lens's log and files, and the update engine: the left
