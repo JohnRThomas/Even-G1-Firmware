@@ -30,6 +30,7 @@
 #include "services/storage/settings_records.h"
 #include "services/production_test/pt_touch.h"
 #include "ui/hub/hub.h"
+#include "comm/g2/svc_lists.h"
 
 uint8_t long_press_active;
 static uint8_t key_event_sem_ready;
@@ -45,68 +46,6 @@ static struct k_thread key_event_thread_data;
 
 static void init_key_event_sem(void);
 static void trigger_key_event(void);
-static void check_disp_quicknote(void)
-{
-	if (get_dashboard_state()->is_master == 1) {
-		uint8_t data[2];
-		int i;
-
-		if (get_dashboard_state()->quicknote_show_info->longpress_req == 1) {
-			get_dashboard_state()->quicknote_show_info->longpress_req = 0;
-			if (get_dashboard_state()->dashboard_mode == 12) {
-				G1_LOG_ERR("quicknote is running, exit this time\n");
-				return;
-			}
-			data[0] = 1;
-			data[1] = 1;
-			if (sync_to_slave(get_dashboard_state(), 6, data, 2) >= 5000) {
-				G1_LOG_WRN(
-					"SYNC TO Slave failed...,don't exec quick note start function.\n");
-			} else {
-				exit_temp_task(get_dashboard_state(), 0);
-				get_dashboard_state()->esb_screen_id = 12;
-				get_dashboard_state()->quicknote_show_info->enable = 1;
-				get_dashboard_state()->quicknote_show_info->started_by_app = 0;
-				get_dashboard_state()->quicknote_show_info->action = 7;
-				memset(get_dashboard_state()->quicknote_show_info->data, 0, 0x14a);
-				update_persist_task_status(get_dashboard_state(), 12, 2);
-			}
-		} else if (get_dashboard_state()->quicknote_show_info->longpress_req == 2) {
-			get_dashboard_state()->quicknote_show_info->longpress_req = 0;
-			data[0] = 1;
-			data[1] = 0;
-			for (i = 1; i < 4; i++) {
-				if (sync_to_slave(get_dashboard_state(), 6, data, 2) >= 5000) {
-					G1_LOG_WRN(
-						"SYNC TO Slave failed %d times,don't exec quick note start function.\n",
-						i);
-				} else {
-					display_DelayClose(10000);
-					k_yield();
-					return;
-				}
-			}
-		}
-	} else {
-		uint8_t data[2];
-
-		if (get_dashboard_state()->quicknote_show_info->longpress_req == 1) {
-			get_dashboard_state()->quicknote_show_info->longpress_req = 0;
-			if (get_dashboard_state()->dashboard_mode == 12) {
-				G1_LOG_ERR("quicknote is running, exit this time\n");
-				return;
-			}
-			data[0] = 1;
-			data[1] = 0;
-			sync_to_master(get_dashboard_state(), 6, data, 2);
-		} else if (get_dashboard_state()->quicknote_show_info->longpress_req == 2) {
-			get_dashboard_state()->quicknote_show_info->longpress_req = 0;
-			data[0] = 0;
-			data[1] = 0;
-			sync_to_master(get_dashboard_state(), 6, data, 2);
-		}
-	}
-}
 
 static void key_event_thread(void *p1, void *p2, void *p3)
 {
@@ -438,8 +377,8 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 							state->evenai_buf->action_status = 1;
 						}
 					} else {
-						state->quicknote_show_info->longpress_req = 1;
-						check_disp_quicknote();
+						/* the right touch bar: a note by voice */
+						note_draft_key(true);
 					}
 				} else {
 					G1_LOG_WRN(
@@ -461,10 +400,9 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 						   state->evenai_buf->action_status == 2) {
 						report_event_to_phone(0x18);
 					}
-				} else if (!lp_timeout_handled && state->dashboard_mode == 12) {
+				} else if (!lp_timeout_handled) {
 					lp_timeout_handled = 1;
-					state->quicknote_show_info->longpress_req = 2;
-					check_disp_quicknote();
+					note_draft_key(false);
 				}
 				break;
 			case 5:
@@ -480,9 +418,8 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 						   state->evenai_buf->action_status == 2) {
 						report_event_to_phone(0x18);
 					}
-				} else if (state->dashboard_mode == 12) {
-					state->quicknote_show_info->longpress_req = 2;
-					check_disp_quicknote();
+				} else {
+					note_draft_key(false);
 				}
 				break;
 			default:
