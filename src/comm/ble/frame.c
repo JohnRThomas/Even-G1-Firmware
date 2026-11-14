@@ -2,6 +2,7 @@
  * Phone transport: frame assembly, fragmentation and CRC.
  */
 #include <string.h>
+#include <zephyr/sys/util.h>
 #include "comm/ble/frame.h"
 
 uint16_t frame_crc16(const uint8_t *data, size_t len)
@@ -29,33 +30,34 @@ void frame_rx_reset(struct frame_rx *rx)
 {
 	rx->active = 0;
 	rx->len = 0;
-	rx->next = 1;
+	memset(rx->seen, 0, sizeof(rx->seen));
 }
 
-static enum frame_rx_result finish(struct frame_rx *rx, struct frame_msg *msg)
+/* `len` bytes of payload and its CRC (low byte first): the payload into *msg,
+ * FRAME_RX_MSG if the CRC is right */
+static enum frame_rx_result finish(const uint8_t *data, uint16_t len, struct frame_msg *msg)
 {
-	uint16_t crc;
-
-	if (rx->len < FRAME_CRC_LEN) {
-		frame_rx_reset(rx);
-		return FRAME_RX_NONE;
+	if (len < FRAME_CRC_LEN) {
+		return FRAME_RX_BAD;
 	}
-	msg->dir = FRAME_DIR_TO_GLASSES;
-	msg->seq = rx->seq;
-	msg->sid = rx->sid;
-	msg->flags = rx->flags;
-	msg->len = rx->len - FRAME_CRC_LEN;
-	msg->payload = rx->buf;
-	crc = (uint16_t)(rx->buf[msg->len] | (rx->buf[msg->len + 1] << 8));
-	msg->crc_ok = crc == frame_crc16(rx->buf, msg->len);
-	rx->active = 0; /* the buffer stays valid until the next fragment arrives */
-	return FRAME_RX_MSG;
+	msg->len = len - FRAME_CRC_LEN;
+	msg->payload = data;
+	return (data[msg->len] | (data[msg->len + 1] << 8)) == frame_crc16(data, msg->len)
+		       ? FRAME_RX_MSG
+		       : FRAME_RX_BAD;
 }
 
-enum frame_rx_result frame_rx_feed(struct frame_rx *rx, const uint8_t *pkt, uint16_t len,
-				   int64_t now_ms, struct frame_msg *msg)
+/*
+ * As the G2's transport does it (TPL_ReceivePacket): a single frame is checked on
+ * its own and leaves a message being put together alone; a fragment numbered 1
+ * starts a message, and one that belongs to none is waited on when more are to
+ * come and answered as lost when it is the last; a fragment received already is
+ * dropped; the last fragment completes the message whatever came before it.
+ */
+enum frame_rx_result frame_rx_feed(struct frame_rx *rx, uint8_t tag, const uint8_t *pkt,
+				   uint16_t len, int64_t now_ms, struct frame_msg *msg)
 {
-	uint8_t dlen, total, num;
+	uint8_t dlen, total, num, bit;
 
 	if (len < FRAME_HDR_LEN || pkt[0] != FRAME_MAGIC) {
 		return FRAME_RX_NONE;
@@ -63,47 +65,66 @@ enum frame_rx_result frame_rx_feed(struct frame_rx *rx, const uint8_t *pkt, uint
 	dlen = pkt[3];
 	total = pkt[4];
 	num = pkt[5];
+	msg->dir = pkt[1];
+	msg->seq = pkt[2];
+	msg->sid = pkt[6];
+	msg->flags = pkt[7];
+	msg->len = 0;
+	msg->payload = NULL;
 	if (dlen == 0) {
-		msg->dir = pkt[1];
-		msg->seq = pkt[2];
-		msg->sid = pkt[6];
-		msg->flags = pkt[7];
-		msg->len = 0;
-		msg->payload = NULL;
-		msg->crc_ok = true;
+		/* the peer's status of a message: a message being put together is given up */
+		frame_rx_reset(rx);
 		return FRAME_RX_CONTROL;
 	}
 	if (dlen > len - FRAME_HDR_LEN || total == 0 || num == 0 || num > total) {
 		return FRAME_RX_NONE;
 	}
+	if (total == 1) {
+		return finish(pkt + FRAME_HDR_LEN, dlen, msg);
+	}
 	if (rx->active && now_ms - rx->last_ms > FRAME_RX_TIMEOUT_MS) {
 		frame_rx_reset(rx);
 	}
-	if (num == 1) {
+	if (!rx->active || rx->tag != tag || rx->dir != pkt[1] || rx->seq != pkt[2] ||
+	    rx->sid != pkt[6]) {
+		if (num != 1) {
+			return num < total ? FRAME_RX_MORE : FRAME_RX_BAD;
+		}
 		frame_rx_reset(rx);
 		rx->active = 1;
+		rx->tag = tag;
+		rx->dir = pkt[1];
 		rx->seq = pkt[2];
 		rx->sid = pkt[6];
 		rx->flags = pkt[7];
 		rx->total = total;
-	} else if (!rx->active || num != rx->next || pkt[2] != rx->seq || pkt[6] != rx->sid ||
-		   total != rx->total) {
-		/* out of order or part of a message whose start was lost */
+	} else if (total != rx->total) {
 		frame_rx_reset(rx);
-		return FRAME_RX_NONE;
+		return FRAME_RX_BAD;
+	}
+	bit = num - 1;
+	if (rx->seen[bit / 8] & BIT(bit % 8)) {
+		if (num < total) {
+			return FRAME_RX_MORE;
+		}
+		frame_rx_reset(rx);
+		return FRAME_RX_DROPPED;
 	}
 	if (rx->len + dlen > rx->cap) {
+		/* too large to keep: the rest of it belongs to no message */
 		frame_rx_reset(rx);
-		return FRAME_RX_NONE;
+		return num < total ? FRAME_RX_MORE : FRAME_RX_BAD;
 	}
 	memcpy(rx->buf + rx->len, pkt + FRAME_HDR_LEN, dlen);
 	rx->len += dlen;
-	rx->next = num + 1;
+	rx->seen[bit / 8] |= BIT(bit % 8);
 	rx->last_ms = now_ms;
-	if (num == total) {
-		return finish(rx, msg);
+	if (num < total) {
+		return FRAME_RX_MORE;
 	}
-	return FRAME_RX_MORE;
+	msg->flags = rx->flags;
+	rx->active = 0; /* the buffer stays as it is until the next fragment */
+	return finish(rx->buf, rx->len, msg);
 }
 
 int frame_send(frame_write_fn write, uint16_t frag_cap, uint8_t dir, uint8_t seq, uint8_t sid,

@@ -7,8 +7,10 @@
  * 0xAA frames: control (5401/5402), audio (6401/6402), file (7401/7402) and
  * OTA (0001/0002). Frames arriving on a write characteristic are reassembled
  * into messages and queued for the BLE work thread, which handles them through
- * services_handle(). The thread's own packet queue (enqueue_bt_data) carries
- * commands raised inside the firmware.
+ * services_handle(). A message lost on the way (wrong CRC, a fragment missing) is
+ * answered with a control frame carrying its status, which makes the app send it
+ * again. The thread's own packet queue (enqueue_bt_data) carries commands raised
+ * inside the firmware.
  *
  * The phone sends its features to the right lens (the master) only. The master hands
  * every such message to the slave over the lens bus as well, where it goes through the
@@ -62,15 +64,21 @@
 
 struct pipe_state {
 	bool notify_enabled;
-	struct frame_rx rx;
 };
+
+/* a transport status for the phone: {pipe, seq, sid, status} */
+#define ACK_LEN 4
 
 static struct ble_context *link_ctx;
 static struct bt_conn *link_conn;
 static struct pipe_state pipes[PIPE_COUNT];
-/* one reassembly buffer shared by the pipes: messages do not interleave across them */
+/* one fragmented message is put together at a time, whatever its pipe */
 static uint8_t rx_buf[FRAME_PAYLOAD_MAX + FRAME_CRC_LEN];
-static enum link_pipe rx_buf_owner;
+static struct frame_rx rx;
+/* the next fragment of a message is waited for FRAME_RX_TIMEOUT_MS: the message
+ * {pipe, seq, sid} it belongs to */
+static struct k_timer rx_wait_timer;
+static uint8_t rx_wait[3];
 static bool authenticated;
 static uint8_t tx_seq;
 static K_MUTEX_DEFINE(tx_mutex);
@@ -86,6 +94,9 @@ static int quiet;
 static uint8_t manuf_buf[2 + PAIR_SERIAL_LEN + 6 + 1];
 /* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
 K_MSGQ_DEFINE(bt_data_msgq, sizeof(struct bt_data_msg), BT_DATA_MSGQ_MAX, 4);
+/* transport statuses waiting for the work thread */
+/* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
+K_MSGQ_DEFINE(ack_msgq, ACK_LEN, 4, 1);
 
 /* capture of G1 responses while a command runs for a service handler */
 static struct {
@@ -106,6 +117,7 @@ static void ccc_file(const struct bt_gatt_attr *attr, uint16_t value);
 static void ccc_ota(const struct bt_gatt_attr *attr, uint16_t value);
 static ssize_t gate_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr, const void *buf,
 			     uint16_t len, uint16_t offset, uint8_t flags);
+static int send_control(uint8_t pipe, uint8_t seq, uint8_t sid, uint8_t status);
 
 #define SERVICE_ATTRS(svc, wr, nt, ccc_cb, pipe)                                                   \
 	BT_GATT_PRIMARY_SERVICE(EVEN_UUID(svc)),                                                   \
@@ -178,6 +190,14 @@ void link_set_authenticated(bool v)
 	authenticated = v;
 }
 
+/* a new link starts with nothing received and nothing to answer */
+static void rx_clear(void)
+{
+	k_timer_stop(&rx_wait_timer);
+	frame_rx_reset(&rx);
+	k_msgq_purge(&ack_msgq);
+}
+
 static void drop_queue(void)
 {
 	struct link_msg *msg;
@@ -196,18 +216,9 @@ void link_on_connected(struct bt_conn *conn)
 		/* a bonded phone's subscriptions are restored by the host before this runs */
 		pipes[i].notify_enabled = bt_gatt_is_subscribed(
 			conn, notify_attr((enum link_pipe)i), BT_GATT_CCC_NOTIFY);
-		frame_rx_reset(&pipes[i].rx);
 	}
 	link_ctx->send_enabled = pipes[PIPE_CONTROL].notify_enabled;
-}
-
-static struct frame_rx *rx_for(enum link_pipe pipe)
-{
-	if (rx_buf_owner != pipe) {
-		frame_rx_reset(&pipes[rx_buf_owner].rx);
-		rx_buf_owner = pipe;
-	}
-	return &pipes[pipe].rx;
+	rx_clear();
 }
 
 void link_kick(void)
@@ -227,6 +238,7 @@ void link_on_disconnected(void)
 	}
 	link_ctx->send_enabled = false;
 	drop_queue();
+	rx_clear();
 }
 
 static void ccc_changed(enum link_pipe pipe, uint16_t value)
@@ -363,10 +375,28 @@ static void queue_msg(enum link_pipe pipe, const struct frame_msg *m)
 	}
 }
 
+/* Any context: a status for the phone, sent by the work thread (the BLE receive
+ * thread must not wait for transmit buffers). */
+static void queue_ack(uint8_t pipe, uint8_t seq, uint8_t sid, uint8_t status)
+{
+	uint8_t ack[ACK_LEN] = {pipe, seq, sid, status};
+
+	if (k_msgq_put(&ack_msgq, ack, K_NO_WAIT) == 0 && link_ctx != NULL) {
+		k_sem_give(&link_ctx->rx_sem);
+	}
+}
+
+/* no fragment of the message for FRAME_RX_TIMEOUT_MS: it is lost (TIMEOUT) */
+static void rx_wait_expired(struct k_timer *timer)
+{
+	queue_ack(rx_wait[0], rx_wait[1], rx_wait[2], FRAME_STATUS_TIMEOUT);
+}
+
 static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr, const void *buf,
 			     uint16_t len, uint16_t offset, uint8_t flags)
 {
 	enum link_pipe pipe = (enum link_pipe)(uintptr_t)attr->user_data;
+	enum frame_rx_result res;
 	struct frame_msg m;
 
 	if (offset != 0) {
@@ -375,13 +405,25 @@ static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *at
 	if (link_conn == NULL) {
 		link_on_connected(conn);
 	}
-	switch (frame_rx_feed(rx_for(pipe), buf, len, k_uptime_get(), &m)) {
+	res = frame_rx_feed(&rx, pipe, buf, len, k_uptime_get(), &m);
+	/* as on the G2, every data frame ends the wait for a fragment, and one that
+	 * leaves a message incomplete starts it again */
+	if (res == FRAME_RX_MORE) {
+		k_timer_stop(&rx_wait_timer);
+		rx_wait[0] = pipe;
+		rx_wait[1] = m.seq;
+		rx_wait[2] = m.sid;
+		k_timer_start(&rx_wait_timer, K_MSEC(FRAME_RX_TIMEOUT_MS), K_NO_WAIT);
+	} else if (res != FRAME_RX_NONE && res != FRAME_RX_CONTROL) {
+		k_timer_stop(&rx_wait_timer);
+	}
+	switch (res) {
 	case FRAME_RX_MSG:
-		if (!m.crc_ok) {
-			G1_LOG_ERR("phone rx sid 0x%02x seq %d: bad crc\n", m.sid, m.seq);
-			break;
-		}
 		queue_msg(pipe, &m);
+		break;
+	case FRAME_RX_BAD:
+		G1_LOG_ERR("phone rx sid 0x%02x seq %d: lost (crc)\n", m.sid, m.seq);
+		queue_ack(pipe, m.seq, m.sid, FRAME_STATUS_ERR);
 		break;
 	case FRAME_RX_CONTROL:
 		G1_LOG_INF("phone rx control sid 0x%02x seq %d status %d\n", m.sid, m.seq,
@@ -527,12 +569,18 @@ static void handle_peer(struct ble_context *ctx, struct link_msg *msg)
 
 bool link_process_pending(struct ble_context *ctx)
 {
+	uint8_t ack[ACK_LEN];
 	struct link_msg *msg;
 	bool handled = false;
 	k_spinlock_key_t key;
 
 	work_tid = k_current_get();
 	for (;;) {
+		if (k_msgq_get(&ack_msgq, ack, K_NO_WAIT) == 0) {
+			send_control(ack[0], ack[1], ack[2], ack[3]);
+			handled = true;
+			continue;
+		}
 		msg = k_fifo_get(&rx_fifo, K_NO_WAIT);
 		if (msg != NULL) {
 			key = k_spin_lock(&rx_lock);
@@ -639,21 +687,26 @@ int link_reply(const struct link_msg *req, const uint8_t *payload, uint16_t len)
 	return link_send_on((enum link_pipe)req->pipe, req->seq, req->sid, 0, payload, len);
 }
 
-int link_ack(const struct link_msg *req, uint8_t status)
+static int send_control(uint8_t pipe, uint8_t seq, uint8_t sid, uint8_t status)
 {
 	int err;
 
 	if (link_quiet()) {
 		return 0;
 	}
-	if (link_conn == NULL || !pipes[req->pipe].notify_enabled) {
+	if (link_conn == NULL || pipe >= PIPE_COUNT || !pipes[pipe].notify_enabled) {
 		return -ENOTCONN;
 	}
 	k_mutex_lock(&tx_mutex, K_FOREVER);
-	tx_pipe = (enum link_pipe)req->pipe;
-	err = frame_send_control(notify_write, FRAME_DIR_TO_PHONE, req->seq, req->sid, status);
+	tx_pipe = (enum link_pipe)pipe;
+	err = frame_send_control(notify_write, FRAME_DIR_TO_PHONE, seq, sid, status);
 	k_mutex_unlock(&tx_mutex);
 	return err;
+}
+
+int link_ack(const struct link_msg *req, uint8_t status)
+{
+	return send_control(req->pipe, req->seq, req->sid, status);
 }
 
 /* ---- bridge to the G1 handlers ---- */
@@ -776,9 +829,8 @@ void ble_context_init(struct ble_context *ctx)
 	ctx->small_buf = malloc(BLE_SMALL_BUF_SIZE);
 	memset(ctx->small_buf, 0, BLE_SMALL_BUF_SIZE);
 	link_ctx = ctx;
-	for (int i = 0; i < PIPE_COUNT; i++) {
-		frame_rx_init(&pipes[i].rx, rx_buf, sizeof(rx_buf));
-	}
+	frame_rx_init(&rx, rx_buf, sizeof(rx_buf));
+	k_timer_init(&rx_wait_timer, rx_wait_expired, NULL);
 	services_init();
 	lens_bus_register(LENS_BUS_PHONE_MSG, peer_phone_msg);
 	lens_bus_register(LENS_BUS_EVENT, peer_event);
