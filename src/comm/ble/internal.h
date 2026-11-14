@@ -1,5 +1,5 @@
 /*
- * Shared helpers of the service layer (services.c, apps.c).
+ * Shared helpers of the service layer (services.c, comm/g2/service.c).
  */
 #ifndef INTERNAL_H_
 #define INTERNAL_H_
@@ -18,7 +18,7 @@ int reply_sub(const struct link_msg *req, uint32_t cmd, uint32_t magic, uint32_t
 int reply_result(const struct link_msg *req, uint32_t cmd, uint32_t magic, uint32_t field,
 		 uint32_t result_field, uint32_t code);
 
-/* ---- apps.c: content services ---- */
+/* ---- comm/g2/service.c: content services ---- */
 void apps_init(void);
 void apps_handle(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic);
 void apps_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len);

@@ -137,7 +137,6 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		}
 		break;
 	default:
-		G1_LOG_INF("phone: g1 packet 0x%02x len %d not translated\n", pkt_in[0], len);
 		break;
 	}
 }
