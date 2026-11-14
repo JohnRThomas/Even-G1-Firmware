@@ -21,7 +21,6 @@
  * to exercise the resync.
  */
 #include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include "system/logging.h"
@@ -75,9 +74,9 @@ struct hub_cont *hub_find(struct hub_page *p, uint8_t id)
 void hub_page_free(struct hub_page *p)
 {
 	for (int i = 0; i < p->n; i++) {
-		free(p->c[i].img);
+		k_free(p->c[i].img);
 	}
-	free(p->c);
+	k_free(p->c);
 	p->c = NULL;
 	p->n = 0;
 	p->owner = HUB_OWNER_NONE;
@@ -107,7 +106,7 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 	if (pool > HUB_TEXT_POOL_MAX) {
 		return -E2BIG;
 	}
-	blk = malloc(n * sizeof(*blk) + pool + 1);
+	blk = k_malloc(n * sizeof(*blk) + pool + 1);
 	if (blk == NULL) {
 		return -ENOMEM;
 	}
@@ -158,12 +157,12 @@ static int apply_img_begin(struct hub_page *p, struct hub_cont *c, uint8_t w, ui
 		return -E2BIG;
 	}
 	if (size != old) {
-		uint8_t *img = malloc(size);
+		uint8_t *img = k_malloc(size);
 
 		if (img == NULL) {
 			return -ENOMEM;
 		}
-		free(c->img);
+		k_free(c->img);
 		c->img = img;
 		p->img_bytes = p->img_bytes - old + size;
 	}
@@ -266,7 +265,8 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 
 #ifdef CONFIG_HUB_SYNC_SELFTEST
 static int selftest_tx(const void *hdr, size_t hdr_len, const void *data, size_t len);
-static void selftest_compare(const char *when);
+static void selftest_compare(const char *when, bool report);
+static uint32_t st_resyncs;
 #endif
 
 /* Sends an operation with the next sequence number (sequenced ones) without applying it. */
@@ -441,7 +441,8 @@ out:
 		sync.resync = true;
 	}
 #ifdef CONFIG_HUB_SYNC_SELFTEST
-	selftest_compare("snapshot");
+	st_resyncs++;
+	selftest_compare("snapshot", true);
 #endif
 }
 
@@ -591,8 +592,11 @@ static uint32_t st_ops, st_lost, st_checks, st_bad;
 		}                                                                                  \
 	} while (0)
 
-/* the master's page and the copy built from its operations hold the same thing */
-static void selftest_compare(const char *when)
+/*
+ * The master's page and the copy built from its operations hold the same thing. `report`:
+ * log the counts (page opened or closed, resync done).
+ */
+static void selftest_compare(const char *when, bool report)
 {
 	const char *what = NULL;
 	int i = -1;
@@ -640,9 +644,9 @@ static void selftest_compare(const char *when)
 			goto bad;
 		}
 	}
-	if (st_checks % 50 == 1) {
-		G1_LOG_WRN("hub selftest: %u ops, %u lost, %u checks, %u differences\n", st_ops,
-			   st_lost, st_checks, st_bad);
+	if (report) {
+		G1_LOG_WRN("hub selftest: %u ops, %u lost, %u resyncs, %u checks, %u differences\n",
+			   st_ops, st_lost, st_resyncs, st_checks, st_bad);
 	}
 	return;
 bad:
@@ -672,11 +676,8 @@ static int selftest_tx(const void *hdr, size_t hdr_len, const void *data, size_t
 	memcpy(st_buf, hdr, hdr_len);
 	memcpy(st_buf + hdr_len, data, len);
 	rx_apply(&shadow_rx, st_buf, hdr_len + len);
-	if (h->op != HUB_OP_BEACON) {
-		selftest_compare("op");
-	} else {
-		selftest_compare("beacon");
-	}
+	selftest_compare(h->op == HUB_OP_BEACON ? "beacon" : "op",
+			 h->op == HUB_OP_OPEN || h->op == HUB_OP_CLOSE);
 	return 0;
 }
 #endif /* CONFIG_HUB_SYNC_SELFTEST */

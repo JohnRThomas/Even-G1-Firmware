@@ -19,6 +19,12 @@
  * is shown pixel for pixel from the scaled top-left corner (x rounded down to even). Whatever
  * falls outside the canvas is clipped; geometry outside it is clamped onto it.
  *
+ * Memory. A page's containers and content are one block of the kernel heap (k_malloc(),
+ * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
+ * sized when the page opens: 56 bytes a container plus the content's capacities (at most
+ * HUB_TEXT_POOL_MAX). Each image is a block of its own, HUB_IMAGE_POOL_MAX for all of a page.
+ * Replacing a page holds the old and the new block for a moment.
+ *
  * Threads and locking. Every function here may be called from any thread (the BLE work
  * thread, the screen task, the system work queue...). One mutex guards the page; functions
  * take it for the time of the change and never block on anything else while holding it. The
@@ -73,7 +79,7 @@
 #define HUB_ITEM_MAX       63    /* bytes of one list item */
 #define HUB_IMAGE_MAX_W    200
 #define HUB_IMAGE_MAX_H    100
-#define HUB_IMAGE_POOL_MAX 20000 /* bytes of all images of a page (4 bpp) */
+#define HUB_IMAGE_POOL_MAX 12288 /* bytes of all images of a page (4 bpp) */
 
 /* ---- owners ---- */
 #define HUB_OWNER_NONE      0x00 /* hub_owner() without a page; hub_close(): any page */
