@@ -21,8 +21,6 @@ static char *whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
 static bool whitelist_off;
 
-static void dump_whitelist(void);
-
 static int store_whitelist(void)
 {
 	int ret;
@@ -33,7 +31,6 @@ static int store_whitelist(void)
 					       (const uint8_t *)&g_appWhiteListInfo,
 					       sizeof(g_appWhiteListInfo));
 		if (ret == 0) {
-			dump_whitelist();
 			break;
 		}
 		k_sleep(K_MSEC(5));
@@ -562,24 +559,8 @@ void get_whitelist_app_from_device(struct ble_context *ctx, uint8_t *rsp)
 	free(buf);
 }
 
-void dump_whitelist(void)
-{
-	char *buf = malloc(WHITELIST_JSON_BUF_LEN);
-
-	if (buf == NULL) {
-		BLE_PRINTK("[%s-%d] malloc failed !!\n", __func__, __LINE__);
-		return;
-	}
-	memset(buf, 0, MAX_WHITE_LIST_BUF_LEN);
-	convert_app_whitelist_to_json(buf);
-	free(buf);
-}
-
 void load_app_white_list_from_flash(void)
 {
 	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
-	printk("MAX_WHITE_LIST_BUF_LEN is %d \n", MAX_WHITE_LIST_BUF_LEN);
-	if (load_whitelist() == 0) {
-		dump_whitelist();
-	}
+	load_whitelist();
 }
