@@ -87,7 +87,9 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		case 0x18: /* recording ended */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);
 			break;
-		case 0x1e: /* dashboard shown */
+		case 0x1e: /* dashboard shown: the dashboard reports its page state, then app sync */
+			service_event(SID_DASHBOARD, ctx, pkt_in, len);
+			__fallthrough;
 		case 0x1f: /* dashboard closed */
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
