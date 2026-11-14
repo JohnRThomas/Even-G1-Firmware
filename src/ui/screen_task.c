@@ -705,8 +705,10 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 		if (is_master() == 1 && state->dashboard_ts->exit_pending == 1) {
 			state->dashboard_ts->exit_pending = 2;
 		}
+		/* asked to give way: to a task, or to a hub page, which comes up from idle */
 		if (state->dashboard_ts->exit_pending == 2 &&
-		    is_persist_task_active(state, state->dashboard_mode) == 1) {
+		    (is_persist_task_active(state, state->dashboard_mode) == 1 ||
+		     hub_screen_wanted())) {
 			d[0] = 2;
 			d[1] = 9;
 			if (sync_to_slave(state, 6, d, 2) < 3000) {

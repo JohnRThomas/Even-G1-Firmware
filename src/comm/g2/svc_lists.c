@@ -26,7 +26,6 @@
 #include "comm/g2/svc_lists.h"
 #include "drivers/mic/dmic.h"
 #include "services/audio/audio_stream.h"
-#include "services/tasks/tasks.h"
 #include "ui/display_thread.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
@@ -612,19 +611,19 @@ static void draft_text(const uint8_t *m, uint32_t len)
 	hub_set_text(SID_NOTE, C_BODY, draft.text, draft.len);
 }
 
-/* the right touch bar held: the dashboard gives way to the draft page, as to the QuickNote */
+/*
+ * The right touch bar held: the draft page opens, and the dashboard, if it is up, is asked
+ * to give way to it on both lenses (as it does for Even AI: ui/screen_task.c).
+ */
 static void draft_start(void)
 {
-	struct GlassesState *gs = get_dashboard_state();
+	struct dashboard_ts_context *ts = get_dashboard_state()->dashboard_ts;
 
-	if (draft.open || !link_authenticated()) {
+	if (draft.open || !link_authenticated() || hub_open(&draft_page) != 0) {
 		return;
 	}
-	if (gs->dashboard_mode == SCREEN_DASHBOARD) {
-		exit_temp_task(gs, 0);
-	}
-	if (hub_open(&draft_page) != 0) {
-		return;
+	if (get_dashboard_state()->dashboard_mode == SCREEN_DASHBOARD && ts->exit_pending == 0) {
+		ts->exit_pending = 1;
 	}
 	draft.open = true;
 	draft.voice = true;
