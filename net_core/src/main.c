@@ -16,6 +16,7 @@
 #include "app_esb.h"
 #include "hci_rpmsg.h"
 #include "ipc.h"
+#include "lens_link.h"
 #include "timeslot.h"
 
 /* G1_BUILD_TIME (reported to the app core) is defined by ../CMakeLists.txt */
@@ -179,7 +180,7 @@ int net_role_get(void)
 	return net_ctx->role;
 }
 
-static void esb_thread_wake(void)
+void esb_thread_wake(void)
 {
 	if (k_sem_count_get(&net_ctx->sem1) == 0) {
 		k_sem_give(&net_ctx->sem1);
@@ -205,6 +206,9 @@ static void app_esb_event_handler(struct app_esb_evt *evt)
 	switch (evt->type) {
 	case 0:
 		esb_tx_ok_cnt++;
+		if (lens_link_report_due()) {
+			esb_thread_wake();
+		}
 		break;
 	case 1:
 		esb_tx_fail_cnt++;
@@ -214,8 +218,15 @@ static void app_esb_event_handler(struct app_esb_evt *evt)
 		if (net_ctx->mode == 1) {
 			break;
 		}
+		/* lens bus frames resolved when the timeslot started */
+		if (lens_link_report_due()) {
+			esb_thread_wake();
+		}
 		if (net_ctx->role == 2) {
-			if ((esb_tx_kind == 1 && esb_tx_state == 2) && (++rx_repeat > 1)) {
+			/* the status packet counts as delivered once it went out with the
+			 * acknowledgements of two packets */
+			if ((esb_tx_kind == 1 && esb_tx_state == 2 && evt->status_offered) &&
+			    (++rx_repeat > 1)) {
 				rx_repeat = 0;
 				esb_tx_state = 0;
 				esb_tx_kind = 0;
@@ -233,6 +244,11 @@ static void app_esb_event_handler(struct app_esb_evt *evt)
 			}
 		}
 		esb_rssi = evt->rssi;
+		if (lens_link_frame_len(evt->data, evt->len)) {
+			/* lens bus frames have their own sequence numbers */
+			esb_rx_enqueue(evt->data, evt->len);
+			break;
+		}
 		if (evt->data[0] == 0x10 || evt->data[0] == 0x11) {
 			break;
 		}

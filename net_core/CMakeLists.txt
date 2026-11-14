@@ -12,6 +12,7 @@ target_sources(app PRIVATE
   src/ipc.c
   src/hci_rpmsg.c
   src/app_esb.c
+  src/lens_link.c
   src/timeslot.c
 )
 
