@@ -6,12 +6,16 @@ target_sources(app PRIVATE
   svc_even_ai.c
   svc_evenhub.c
   svc_file.c
+  svc_file_export.c
+  svc_logger.c
   svc_menu.c
   svc_navigation.c
   svc_notification.c
+  svc_ota.c
   svc_quicklist.c
   svc_stub.c
   svc_teleprompter.c
+  svc_tracepoint.c
   svc_translate.c
 )
 
