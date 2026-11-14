@@ -11,6 +11,7 @@ target_sources(app PRIVATE
   svc_menu.c
   svc_navigation.c
   svc_notification.c
+  svc_ota.c
   svc_quicklist.c
   svc_stub.c
   svc_teleprompter.c
