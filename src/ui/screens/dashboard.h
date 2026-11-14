@@ -53,7 +53,7 @@ extern struct dashboard_prv_data dashboard_prv;
 #define DB_X(n) (gui_screen_x_offset() + (n))
 #define DB_Y(n) (gui_screen_y_offset() + (n))
 
-/* dashboard data received from the phone, filled by the BLE PUT handlers */
+/* dashboard data received from the phone (comm/g2/svc_dashboard.c) */
 struct schedule_item {
 	uint8_t valid;
 	char title[0x41];
@@ -80,7 +80,7 @@ struct news_item {
 };
 
 extern struct stock_item stock_items[4];
-extern struct news_item news_items[4];
+extern struct news_item news_items[5]; /* the G2's five articles */
 extern struct schedule_item schedule_items[8];
 extern uint8_t citywalk_canvas_valid; /* citywalk map valid */
 /* inside panoramic_map_buf: citywalk map bitmap, arrow (wide layout), arrow (narrow layout) */
