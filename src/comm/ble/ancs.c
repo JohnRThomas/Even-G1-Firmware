@@ -3,8 +3,8 @@
  * the Apple Notification Center Service on the phone, subscribes to the
  * notification and data sources, and on its own thread fetches the
  * attributes of every notification event, filters them against the app
- * whitelist and hands the result to the application protocol as a
- * notification request.  Based on the nRF Connect SDK sample
+ * whitelist and hands the result to the notification store
+ * (notification_from_ancs).  Based on the nRF Connect SDK sample
  * peripheral_ancs_client.
  */
 #include <string.h>
@@ -21,7 +21,6 @@
 #include "system/logging.h"
 #include "comm/ble/ble.h"
 #include "comm/ble/ancs.h"
-#include "comm/ble/proto.h"
 #include "system/clock.h"
 #include "services/notifications/notify.h"
 #include "services/notifications/whitelist.h"
@@ -642,10 +641,10 @@ static void format_ancs_date(uint8_t *s)
 	s[11] = 0;
 }
 
-static void recv_ble_data(struct ble_context *ctx)
+static void recv_ble_data(void)
 {
-	uint8_t hdr[4] = {0x4b, 0, 0, 0};
 	struct notif_msg data;
+	bool schedule = false;
 	int ret;
 
 	memset(&data, 0, sizeof(data));
@@ -656,15 +655,11 @@ static void recv_ble_data(struct ble_context *ctx)
 		}
 		data.uid = notification_latest.notif_uid;
 		dump_ancs("FROM:ancs", &data);
-		if (data.action >= 2) {
-			hdr[1] = 2;
-		} else {
+		if (data.action < 2) {
 			ret = is_on_whitelist_by_identifier(data.app_identifier);
-			if (ret == 2) {
-				hdr[1] = 2;
-			} else if (ret == 3) {
-				hdr[1] = 4;
-			} else {
+			if (ret == 3) {
+				schedule = true;
+			} else if (ret != 2) {
 				if (ret == 1) {
 					BLE_PRINTK("blocked! app(%s) not in whitelist \n",
 						   data.app_identifier);
@@ -678,7 +673,7 @@ static void recv_ble_data(struct ble_context *ctx)
 				sizeof(data.app_identifier));
 		}
 		format_ancs_date(data.date);
-		ble_process_req_dispatch(ctx, (struct ble_req_hdr *)hdr, (uint8_t *)&data);
+		notification_from_ancs(&data, schedule);
 	}
 }
 
@@ -730,7 +725,7 @@ static void ble_ancs_data_req_thread(void *p1, void *p2, void *p3)
 				"!!!!!!!!!!!!wait -> ancs_get_attr_req_sem remove done, and wait -> "
 				"ancs_get_attr_data_sem\n");
 		}
-		recv_ble_data(ctx);
+		recv_ble_data();
 		G1_LOG_ERR("!!!!!!!!!!!!!!!!wait -> ancs_get_attr_data_sem done\n");
 	}
 }
@@ -764,10 +759,11 @@ int set_ancs_enable(int enable)
 	if (enable) {
 		struct bt_conn *conn = get_current_conn();
 
-		if (conn == NULL) {
-			return 0;
+		/* the switch holds without a phone link too (a lens that only mirrors the
+		 * setting); the discovery needs the link */
+		if (conn != NULL) {
+			discover_gattp(conn);
 		}
-		discover_gattp(conn);
 		if (get_dashboard_state()->bonded) {
 			return 0;
 		}

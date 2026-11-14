@@ -1,40 +1,62 @@
 /*
- * Phone protocol: file service (EFS), 0xC4 commands and 0xC5 data. Receives the
- * notification and whitelist JSON files and hands them to the G1 parsers. The
- * file export engine (0xC6 / 0xC7) is refused in svc_stub.c.
+ * Phone protocol: file service (EFS), import direction. Commands on 0xC4, the file's
+ * blocks on 0xC5; flag 0x00, raw payloads, every answer is [command, eEvenFileServiceRsp]:
+ *   0xC4 00 + {u32 fileType, u32 length, u32 CRC-32C, char path[80]}  SEND_START   -> 00 st
+ *   0xC4 01                                                           SEND_DATA    arms the blocks
+ *   0xC5 a block of the file (up to 4096 bytes)                                    -> 01 st on 0xC5
+ *   0xC4 02                                                           RESULT_CHECK -> 02 st
+ * The imports are the notification whitelist (type 0) and an Android notification
+ * (type 1); a file whose length and CRC-32C are right at RESULT_CHECK goes to the
+ * notification code once answered. A START closes a transfer left open. As the G2 firmware
+ * does (openCFW app/a-05-efs-service/efs_service.c): a too large notification is refused
+ * at START with 1, a block outside a transfer is ignored, a wrong length or CRC answers
+ * RESULT_CHECK with 6.
  */
+#include <stdlib.h>
 #include <string.h>
-#include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 #include "system/logging.h"
-#include "comm/ble/proto.h"
 #include "comm/g2/service.h"
-#include "comm/g2/g1_bridge.h"
+#include "services/notifications/notify.h"
+#include "services/notifications/whitelist.h"
 
-/* ---- file service (EFS) receive state ---- */
-#define EFS_FILE_MAX 0x4000
+/* eEvenFileServiceType */
+enum efs_type {
+	EFS_TYPE_WHITELIST = 0,    /* NOTIFICATION_JSON_WHITELIST */
+	EFS_TYPE_NOTIFICATION = 1, /* ANDROID_MSG_JSON_NOTIFICATION */
+};
+
+/* eEvenFileSendServiceCID */
+enum efs_cid {
+	EFS_START = 0,
+	EFS_DATA = 1,
+	EFS_RESULT_CHECK = 2,
+};
+
 #define EFS_META_LEN 92
 
-enum efs_type {
-	EFS_TYPE_WHITELIST = 0,
-	EFS_TYPE_NOTIFICATION = 1,
+/* largest file of each type: a G2 holds an Android notification below 0x2137 bytes; a
+ * whitelist of 100 apps (the record's limit) with long ids still fits 16 KiB */
+static const uint16_t efs_max_len[] = {
+	[EFS_TYPE_WHITELIST] = 0x4000,
+	[EFS_TYPE_NOTIFICATION] = 0x2136,
 };
 
 static struct {
-	uint8_t *buf;
+	char *buf; /* the file and a NUL; NULL while no transfer is open */
 	uint32_t type;
-	uint32_t length;
-	uint32_t crc;
-	uint32_t received;
-	bool active;
+	uint32_t length;   /* announced at START */
+	uint32_t crc;      /* announced at START */
+	uint32_t calc;     /* CRC-32C of the bytes received */
+	uint32_t received; /* counted beyond length too, so that RESULT_CHECK fails */
+	bool armed;        /* SEND_DATA seen: blocks are taken */
 } efs;
 
-/* CRC-32C, MSB-first, init 0, no final xor (check value 0xc052a8c8 for "123456789") */
-static uint32_t crc32c_msb(const uint8_t *data, size_t len)
+/* CRC-32C as the app computes it: MSB first, init 0, no final xor ("123456789" -> 0xc052a8c8) */
+static uint32_t crc32c_update(uint32_t crc, const uint8_t *data, size_t len)
 {
-	uint32_t crc = 0;
-
-	for (size_t i = 0; i < len; i++) {
-		crc ^= (uint32_t)data[i] << 24;
+	while (len--) {
+		crc ^= (uint32_t)*data++ << 24;
 		for (int b = 0; b < 8; b++) {
 			crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x1edc6f41u : crc << 1;
 		}
@@ -42,11 +64,9 @@ static uint32_t crc32c_msb(const uint8_t *data, size_t len)
 	return crc;
 }
 
-static void efs_reset(void)
+static void efs_close(void)
 {
-	if (efs.buf != NULL) {
-		k_free(efs.buf);
-	}
+	free(efs.buf);
 	memset(&efs, 0, sizeof(efs));
 }
 
@@ -57,125 +77,57 @@ static void efs_reply(const struct link_msg *req, uint8_t cid, uint8_t status)
 	link_reply(req, rsp, sizeof(rsp));
 }
 
-/* Replaces the JSON root key the phone app uses with the one the G1 parser expects. */
-static void rename_json_root(char *json, size_t *len, const char *from, const char *to)
-{
-	char *at = strstr(json, from);
-	size_t flen = strlen(from), tlen = strlen(to);
-
-	if (at == NULL || tlen > flen) {
-		return;
-	}
-	memmove(at + tlen, at + flen, *len - (at - json) - flen + 1);
-	memcpy(at, to, tlen);
-	*len -= flen - tlen;
-}
-
-/* A complete file arrived: hand it to the G1 whitelist or notification parser. */
-static void efs_deliver(struct ble_context *ctx)
-{
-	char *json = (char *)efs.buf;
-	size_t len = efs.length;
-	uint8_t total, idx;
-
-	json[len] = '\0';
-	switch (efs.type) {
-	case EFS_TYPE_WHITELIST:
-		/* 0x04 chunks: [cmd, total, idx, json] with 0-based idx */
-		total = (uint8_t)((len + G1_TEXT_CHUNK - 1) / G1_TEXT_CHUNK);
-		for (idx = 0; idx < total; idx++) {
-			size_t off = idx * G1_TEXT_CHUNK;
-			size_t n = len - off < G1_TEXT_CHUNK ? len - off : G1_TEXT_CHUNK;
-
-			pkt[0] = BLE_CMD_NOTIFI_WHITELIST_SET;
-			pkt[1] = total;
-			pkt[2] = idx;
-			memcpy(&pkt[3], json + off, n);
-			g1_send(ctx, 3 + n);
-		}
-		break;
-	case EFS_TYPE_NOTIFICATION: {
-		/* 0x4b chunks: [cmd, msg_id, total, idx, json] */
-		uint8_t msg_id = next_g1_seq();
-
-		rename_json_root(json, &len, "android_notification", "ncs_notification");
-		total = (uint8_t)((len + G1_TEXT_CHUNK - 1) / G1_TEXT_CHUNK);
-		for (idx = 0; idx < total; idx++) {
-			size_t off = idx * G1_TEXT_CHUNK;
-			size_t n = len - off < G1_TEXT_CHUNK ? len - off : G1_TEXT_CHUNK;
-
-			pkt[0] = BLE_CMD_NOTIFICATION_SEND;
-			pkt[1] = msg_id;
-			pkt[2] = total;
-			pkt[3] = idx;
-			memcpy(&pkt[4], json + off, n);
-			g1_send(ctx, 4 + n);
-		}
-		break;
-	}
-	default:
-		G1_LOG_ERR("phone efs: file type %u not supported\n", efs.type);
-		break;
-	}
-}
-
 static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			    uint32_t magic)
 {
-	uint8_t cid;
+	uint32_t meta[3];
+	bool ok;
 
 	if (msg->len < 1) {
 		return;
 	}
-	cid = msg->payload[0];
-	switch (cid) {
-	case 0: {
-		/* START: [0] + {u32 fileType, u32 length, u32 crc32c, char path[80]} */
-		uint32_t v[3];
-
+	switch (msg->payload[0]) {
+	case EFS_START:
+		efs_close();
 		if (msg->len < 1 + EFS_META_LEN) {
-			efs_reply(msg, cid, EFS_REJECTED);
+			efs_reply(msg, EFS_START, EFS_REJECTED);
 			return;
 		}
-		memcpy(v, &msg->payload[1], sizeof(v));
-		efs_reset();
-		if (v[0] != EFS_TYPE_WHITELIST && v[0] != EFS_TYPE_NOTIFICATION) {
-			efs_reply(msg, cid, EFS_REJECTED);
+		/* fileType, length, CRC-32C; the path is not needed: the type routes */
+		memcpy(meta, &msg->payload[1], sizeof(meta));
+		if (meta[0] >= ARRAY_SIZE(efs_max_len) || meta[1] > efs_max_len[meta[0]]) {
+			G1_LOG_ERR("phone efs: type %u length %u refused\n", meta[0], meta[1]);
+			efs_reply(msg, EFS_START, EFS_REJECTED);
 			return;
 		}
-		if (v[1] == 0 || v[1] > EFS_FILE_MAX) {
-			efs_reply(msg, cid, EFS_NO_RESOURCES);
-			return;
-		}
-		efs.buf = k_malloc(v[1] + 1);
+		efs.buf = malloc(meta[1] + 1);
 		if (efs.buf == NULL) {
-			efs_reply(msg, cid, EFS_NO_RESOURCES);
+			efs_reply(msg, EFS_START, EFS_NO_RESOURCES);
 			return;
 		}
-		efs.type = v[0];
-		efs.length = v[1];
-		efs.crc = v[2];
-		efs.active = true;
-		efs_reply(msg, cid, EFS_OK);
+		efs.type = meta[0];
+		efs.length = meta[1];
+		efs.crc = meta[2];
+		efs_reply(msg, EFS_START, EFS_OK);
 		break;
-	}
-	case 1:
-		/* DATA prefix: the block follows on the data service id; not acknowledged */
+	case EFS_DATA:
+		/* the block follows on 0xC5; not answered */
+		efs.armed = efs.buf != NULL;
 		break;
-	case 2:
-		/* RESULT_CHECK */
-		if (!efs.active || efs.received != efs.length ||
-		    crc32c_msb(efs.buf, efs.length) != efs.crc) {
-			efs_reply(msg, cid, EFS_CHECK_FAILED);
-			efs_reset();
-			return;
+	case EFS_RESULT_CHECK:
+		ok = efs.buf != NULL && efs.received == efs.length && efs.calc == efs.crc;
+		efs_reply(msg, EFS_RESULT_CHECK, ok ? EFS_OK : EFS_CHECK_FAILED);
+		if (ok) {
+			efs.buf[efs.length] = '\0';
+			if (efs.type == EFS_TYPE_WHITELIST) {
+				whitelist_import(efs.buf, efs.crc);
+			} else {
+				ncs_notification_receive(efs.buf);
+			}
 		}
-		efs_reply(msg, cid, EFS_OK);
-		efs_deliver(ctx);
-		efs_reset();
+		efs_close();
 		break;
 	default:
-		efs_reply(msg, cid, EFS_REJECTED);
 		break;
 	}
 }
@@ -183,24 +135,17 @@ static void handle_file_cmd(struct ble_context *ctx, struct link_msg *msg, uint3
 static void handle_file_data(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			     uint32_t magic)
 {
-	if (!efs.active) {
-		efs_reply(msg, 1, EFS_REJECTED);
+	if (!efs.armed) {
 		return;
 	}
-	if (efs.received + msg->len > efs.length) {
-		efs_reply(msg, 1, EFS_CHECK_FAILED);
-		return;
+	if (efs.received < efs.length) {
+		memcpy(efs.buf + efs.received, msg->payload,
+		       MIN(msg->len, efs.length - efs.received));
 	}
-	memcpy(efs.buf + efs.received, msg->payload, msg->len);
+	efs.calc = crc32c_update(efs.calc, msg->payload, msg->len);
 	efs.received += msg->len;
-	/* the reply travels on the command service id */
-	{
-		struct link_msg hdr = *msg;
-
-		hdr.sid = SID_FILE_CMD;
-		efs_reply(&hdr, 1, EFS_OK);
-	}
+	efs_reply(msg, EFS_DATA, EFS_OK);
 }
 
-G2_SERVICE_DEFINE(file_cmd, .sid = SID_FILE_CMD, .handle = handle_file_cmd, .init = efs_reset);
+G2_SERVICE_DEFINE(file_cmd, .sid = SID_FILE_CMD, .handle = handle_file_cmd);
 G2_SERVICE_DEFINE(file_data, .sid = SID_FILE_DATA, .handle = handle_file_data);

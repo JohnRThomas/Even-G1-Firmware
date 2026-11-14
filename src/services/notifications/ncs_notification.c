@@ -1,6 +1,7 @@
 /*
- * NCS (Android) notification JSON parser, called by
- * post_notification_cmd_process() (notification.c).
+ * Android notifications: the JSON the phone app sends for each notification (G2 app: a
+ * file of the file service, svc_file.c; G1 app: post_notification_cmd_process()), its
+ * parser and the filter in front of the notification store.
  */
 #include <errno.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 
 #include "system/logging.h"
 #include "services/notifications/notify.h"
+#include "services/notifications/whitelist.h"
 #include "util/common_utils.h"
 #include "system/clock.h"
 
@@ -40,7 +42,11 @@ static void utf8_drop_partial_tail(char *s)
 	}
 }
 
-/* returns 0, or -EINVAL with msg untouched when json holds no ncs_notification object */
+/*
+ * returns 0, or -EINVAL with msg untouched when json holds no notification object: the
+ * G2 app's root key is "android_notification", the G1 app's "ncs_notification"; the
+ * fields are the same (the G2 app's time_s is not used: recv_time is the lens's clock)
+ */
 int parse_ncs_notification(char *json, struct notif_msg *msg)
 {
 	cJSON *root;
@@ -59,7 +65,10 @@ int parse_ncs_notification(char *json, struct notif_msg *msg)
 		G1_LOG_ERR("error root JSON NODE!\n");
 		return -EINVAL;
 	}
-	ncs = cJSON_GetObjectItem(root, "ncs_notification");
+	ncs = cJSON_GetObjectItem(root, "android_notification");
+	if (ncs == NULL) {
+		ncs = cJSON_GetObjectItem(root, "ncs_notification");
+	}
 	if (ncs == NULL) {
 		G1_LOG_ERR("NOT FOUND NCS JSON NODE!\n");
 		cJSON_Delete(root);
@@ -108,4 +117,25 @@ int parse_ncs_notification(char *json, struct notif_msg *msg)
 	cJSON_Delete(root);
 	dump_ancs("#device-receiver", msg);
 	return 0;
+}
+
+void ncs_notification_receive(char *json)
+{
+	/* off the caller's stack: 436 bytes, and the service handlers run on one thread */
+	static struct notif_msg msg;
+	uint8_t ret;
+
+	/* notifications off: the G2 drops the file before parsing it */
+	if (!notification_enabled() || parse_ncs_notification(json, &msg) != 0) {
+		return;
+	}
+	if (msg.action < 2) {
+		ret = is_on_whitelist_by_identifier(msg.app_identifier);
+		if (ret != 2 && ret != 3) {
+			/* unlike ANCS, the phone app is not told (the G2 only logs it) */
+			G1_LOG_INF("android app %s not on whitelist\n", msg.app_identifier);
+			return;
+		}
+	}
+	notification_store(&msg);
 }

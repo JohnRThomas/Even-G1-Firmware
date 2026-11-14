@@ -49,6 +49,27 @@ uint8_t count_unread_messages(void);
 void clear_timeout_message(int force);
 void confirm_message(uint32_t uid);
 uint8_t push_message(struct notif_msg *msg);
+/*
+ * A message that reached this lens by itself, as the phone's notification file does on
+ * each lens: filed into the shown list at once, without the push queue and its
+ * lens-to-lens sync (sync_push_message), which carries what only one lens received.
+ */
+void notification_store(struct notif_msg *msg);
+/*
+ * A notification of the ANCS client (ancs.c, the slave lens), its whitelist already
+ * checked: queued for the lens-to-lens sync that files it on both lenses, or, for an iOS
+ * calendar id (whitelist answer 3), kept as the schedule notification.
+ */
+void notification_from_ancs(struct notif_msg *msg, bool schedule);
+/* NOTIFICATION_CTRL notifEnable: the ANCS switch (NOTIFY_EN), persisted as gs->bonded */
+bool notification_enabled(void);
+/*
+ * The phone app's notification settings (NOTIFICATION_CTRL): enable switches the ANCS
+ * client and the Android notifications, auto_display opens the notification screen as a
+ * message arrives (message_mode), stay_s is how long it stays up (message_stay_time).
+ * Persisted with the user settings.
+ */
+void notification_set_control(bool enable, bool auto_display, uint8_t stay_s);
 uint8_t g_arrMsgContent_count(void);
 uint8_t pull_message(struct notif_msg **msg);
 uint8_t get_cur_show_msg_idx(void);
@@ -64,5 +85,11 @@ void app_list_init(void);
 
 /* ncs_notification.c */
 int parse_ncs_notification(char *json, struct notif_msg *msg);
+/*
+ * An Android notification file of the phone app (file service type 1,
+ * {"android_notification": {...}}): while notifications are on, a message whose app
+ * passes the whitelist (a removal always does) is stored on this lens.
+ */
+void ncs_notification_receive(char *json);
 
 #endif /* G1_NOTIFY_H_ */

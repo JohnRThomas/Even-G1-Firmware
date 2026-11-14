@@ -2,7 +2,6 @@
  * Notification store: messages received from the phone (ANCS / NCS),
  * g_arrMsgContent bookkeeping and the BLE notification commands.
  */
-#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <zephyr/kernel.h>
@@ -15,6 +14,9 @@
 #include "ui/screen_task.h"
 #include "system/clock.h"
 #include "services/power/charger_box.h"
+#include "services/storage/file_storage.h"
+#include "comm/ble/ancs.h"
+#include "comm/g2/svc_notification.h"
 
 static char ios_mail_list[10][32] = {
 	"com.apple.mail",      "com.google.Gmail",         "com.microsoft.Office.Outlook",
@@ -54,53 +56,8 @@ static uint8_t g_msg_num_push;
 static uint8_t g_curShowMsgIdx;
 static uint8_t msg_show_state;
 
-static int send_notifi_app_white_list_app(struct ble_context *ctx, const char *app_id,
-					  const char *name)
-{
-	uint8_t pkt[21] = {0};
-	char json[320];
-	uint16_t len;
-	uint8_t total;
-	uint8_t i;
-	uint8_t retry;
-	uint8_t n;
-	uint8_t last;
-
-	memset(json, 0, sizeof(json));
-	len = sprintf(json, "{\"whitelist_app_add\": {\"%s\":  \"%s\",\"%s\": \"%s\"}}",
-		      "app_identifier", app_id, "display_name", name);
-	BLE_PRINTK("[csh_debug]:send_notifi_app_white_list app buf is: %s \n", json);
-
-	total = len / 17;
-	if (len % 17) {
-		total++;
-	}
-	last = len - (total - 1) * 17;
-
-	retry = 0;
-	i = 0;
-	while (i < total) {
-		memset(&pkt[3], 0, 18);
-		pkt[0] = 0xf6;
-		n = (i < total - 1) ? 17 : last;
-		pkt[1] = total;
-		pkt[2] = i;
-		memcpy(&pkt[3], &json[i * 17], n);
-		if (ctx->write(pkt, n + 3) == 0) {
-			i++;
-			retry = 0;
-		} else {
-			retry++;
-			if (retry == 6) {
-				BLE_PRINTK("[csh_debug] failed to send whitelist !!\n");
-				return 0;
-			}
-		}
-		k_sleep(K_MSEC(5));
-	}
-	return 0;
-}
-
+/* tells the phone app about an app the whitelist blocked, except the kinds the whitelist
+ * switches as a whole (calls, messages, mail, calendar) */
 void send_whilelist_app_info_wrapper(struct notif_msg *msg)
 {
 	if (msg == NULL) {
@@ -122,8 +79,7 @@ void send_whilelist_app_info_wrapper(struct notif_msg *msg)
 			return;
 		}
 	}
-	send_notifi_app_white_list_app(&get_dashboard_state()->ble_context, msg->app_identifier,
-				       msg->display_name);
+	notification_report_not_whitelisted(msg->app_identifier, msg->display_name);
 }
 
 int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, const uint8_t *src,
@@ -460,29 +416,22 @@ static int message_uid_exists(uint32_t num, uint32_t uid)
 	return 0;
 }
 
-void confirm_message(uint32_t uid)
+/*
+ * Files msg into the shown list g_arrMsgContent[0..9] by its action: 0 a new message
+ * (appended; a full list drops its oldest), 1 an update, 2 a removal (by uid). Called
+ * with msg_array_busy set.
+ */
+static void file_message(const struct notif_msg *msg)
 {
-	struct notif_msg *pending = &g_arrMsgContent[MSG_NORMAL_NUM];
-	uint8_t action = pending->action;
-	bool duplicate = false;
+	struct notif_msg *m;
 	int count;
 	int i;
 
-	if (pending->app_identifier[0] == 0 || pending->uid != uid || pending->sync_state != 4) {
-		return;
-	}
-	msg_array_busy = 1;
-	if (get_dashboard_state()->is_master == 1 && action == 0 &&
-	    message_uid_exists(MSG_NORMAL_NUM, uid)) {
-		G1_LOG_ERR("add found same message, uidtail %d\n", uid);
-		duplicate = true;
-		goto drop_head;
-	}
 	if (get_dashboard_state()->dashboard_mode != 4) {
 		clear_timeout_message(0);
 	}
 	count = count_messages();
-	if (pending->action == 0) {
+	if (msg->action == 0) {
 		if (count == MSG_NORMAL_NUM) {
 			for (int j = 0; j < MSG_NORMAL_NUM - 1; j++) {
 				memcpy(&g_arrMsgContent[j], &g_arrMsgContent[j + 1],
@@ -491,21 +440,22 @@ void confirm_message(uint32_t uid)
 			}
 			count = MSG_NORMAL_NUM - 1;
 		}
-		memcpy(&g_arrMsgContent[count], pending, sizeof(struct notif_msg));
-		g_arrMsgContent[count].pos = count;
-		if (g_arrMsgContent[count].recv_time == 0) {
-			g_arrMsgContent[count].recv_time = get_date();
+		m = &g_arrMsgContent[count];
+		memcpy(m, msg, sizeof(*m));
+		m->pos = count;
+		if (m->recv_time == 0) {
+			m->recv_time = get_date();
 		}
-		g_arrMsgContent[count].busy = 1;
-		if (g_arrMsgContent[count].start_show_time != 0) {
-			g_arrMsgContent[count].start_show_time = get_date();
+		m->busy = 1;
+		if (m->start_show_time != 0) {
+			m->start_show_time = get_date();
 		}
-	} else if (pending->action == 2) {
+	} else if (msg->action == 2) {
 		if (count) {
 			bool found = false;
 
 			for (i = 0; i < count; i++) {
-				if (g_arrMsgContent[i].uid == pending->uid || found) {
+				if (g_arrMsgContent[i].uid == msg->uid || found) {
 					memcpy(&g_arrMsgContent[i], &g_arrMsgContent[i + 1],
 					       sizeof(struct notif_msg));
 					found = true;
@@ -516,15 +466,74 @@ void confirm_message(uint32_t uid)
 				memset(&g_arrMsgContent[count - 1], 0, sizeof(struct notif_msg));
 			}
 		}
-	} else if (pending->action == 1 && count) {
+	} else if (msg->action == 1 && count) {
 		for (i = 0; i < count; i++) {
-			if (g_arrMsgContent[i].uid == pending->uid) {
-				memcpy(&g_arrMsgContent[i], pending, sizeof(struct notif_msg));
+			if (g_arrMsgContent[i].uid == msg->uid) {
+				memcpy(&g_arrMsgContent[i], msg, sizeof(struct notif_msg));
 				break;
 			}
 		}
 	}
-drop_head:
+}
+
+/*
+ * After a message was filed: the unread count and, for a new message, what the screen
+ * task acts on. An open notification screen is redrawn; otherwise, while auto display is
+ * on (message_mode, the app's autoDispEnable), the new-message state makes the idle
+ * screen or the dashboard open the notification screen. With auto display off the
+ * message only waits unread: nothing comes up (the G2 starts its notification app only
+ * while "notification display enable" is set). Called with msg_array_busy set.
+ */
+static void message_filed(uint32_t action)
+{
+	struct GlassesState *gs = get_dashboard_state();
+
+	if (gs->dashboard_mode != 4) {
+		clear_timeout_message(0);
+	} else {
+		gs->unread_msg_num = count_unread_messages();
+	}
+	if (action == 0) {
+		uint8_t unread = find_last_read_message();
+
+		if (gs->dashboard_mode == 4) {
+			if (unread != 0xff) {
+				set_msg_timeout_flag();
+			}
+		} else if (gs->message_mode && is_in_box() != 1 &&
+			   (gs->dashboard_mode == 0 || gs->dashboard_mode == 6) &&
+			   cur_message_show_state() != 1) {
+			msg_show_state = 1;
+		}
+	}
+	if (!msg_busy) {
+		normal_g_arrMsgContent();
+		push_g_arrMsgContent();
+	}
+}
+
+/*
+ * The head of the push queue (a message one lens received and sent to the other in two
+ * halves, sync_push_message) is confirmed by both lenses: each files it.
+ */
+void confirm_message(uint32_t uid)
+{
+	struct notif_msg *pending = &g_arrMsgContent[MSG_NORMAL_NUM];
+	uint32_t action = pending->action;
+	bool duplicate;
+	int i;
+
+	if (pending->app_identifier[0] == 0 || pending->uid != uid || pending->sync_state != 4) {
+		return;
+	}
+	msg_array_busy = 1;
+	duplicate = get_dashboard_state()->is_master == 1 && action == 0 &&
+		    message_uid_exists(MSG_NORMAL_NUM, uid);
+	if (duplicate) {
+		G1_LOG_ERR("add found same message, uidtail %d\n", uid);
+	} else {
+		file_message(pending);
+	}
 	memset(pending, 0, sizeof(*pending));
 
 	for (i = MSG_NORMAL_NUM; i < g_msg_num_push; i++) {
@@ -539,36 +548,55 @@ drop_head:
 		g_msg_num_push--;
 	}
 	memset(&g_arrMsgContent[g_msg_num_push], 0, sizeof(struct notif_msg));
-	if (duplicate) {
-		msg_array_busy = 0;
-		return;
-	}
-
-	if (get_dashboard_state()->dashboard_mode != 4) {
-		clear_timeout_message(0);
-	} else {
-		get_dashboard_state()->unread_msg_num = count_unread_messages();
-	}
-	if (action == 0) {
-		uint8_t unread = find_last_read_message();
-
-		if (get_dashboard_state()->dashboard_mode == 4) {
-			if (unread != 0xff) {
-				set_msg_timeout_flag();
-			}
-		} else if ((is_in_box() != 1) &&
-			   (get_dashboard_state()->dashboard_mode == 0 ||
-			    (get_dashboard_state()->message_mode &&
-			     get_dashboard_state()->dashboard_mode == 6)) &&
-			   (cur_message_show_state() != 1)) {
-			msg_show_state = 1;
-		}
-	}
-	if (!msg_busy) {
-		normal_g_arrMsgContent();
-		push_g_arrMsgContent();
+	if (!duplicate) {
+		message_filed(action);
 	}
 	msg_array_busy = 0;
+}
+
+void notification_store(struct notif_msg *msg)
+{
+	msg_array_busy = 1;
+	if (msg->action == 0 && message_uid_exists(MSG_NORMAL_NUM, msg->uid)) {
+		G1_LOG_ERR("add found same message, uidtail %d\n", msg->uid);
+	} else {
+		/* nothing to confirm with the other lens (process_for_message_show waits for 4) */
+		msg->sync_state = 4;
+		file_message(msg);
+		message_filed(msg->action);
+	}
+	msg_array_busy = 0;
+}
+
+void notification_from_ancs(struct notif_msg *msg, bool schedule)
+{
+	struct GlassesState *state = get_dashboard_state();
+
+	if (!schedule) {
+		push_message(msg);
+		return;
+	}
+	strncpy(state->schedule_notif->title, msg->title, 16);
+	strncpy(state->schedule_notif->desc, msg->message, 0x96);
+	state->schedule_notif->ts = 0;
+	if (state->dashboard_mode == 0) {
+		state->schedule_notif_pending = 1;
+	}
+}
+
+bool notification_enabled(void)
+{
+	return get_dashboard_state()->bonded == 1;
+}
+
+void notification_set_control(bool enable, bool auto_display, uint8_t stay_s)
+{
+	struct GlassesState *gs = get_dashboard_state();
+
+	set_ancs_enable(enable);
+	gs->message_mode = auto_display;
+	gs->message_stay_time = stay_s;
+	storage_commit_request(0, 0);
 }
 
 uint8_t push_message(struct notif_msg *msg)
