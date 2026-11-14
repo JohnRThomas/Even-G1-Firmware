@@ -9,6 +9,7 @@
 #include "main.h"
 #include "comm/ble/report.h"
 #include "ui/gui/gui.h"
+#include "ui/screen_ids.h"
 #include "ui/hub/hub_internal.h"
 
 K_MUTEX_DEFINE(hub_lock);
@@ -277,6 +278,15 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 		hub.hidden = false;
 	}
 	UNLOCK();
+	if (err == 0) {
+		struct GlassesState *gs = get_dashboard_state();
+
+		/* a dashboard that is up gives way to the page on both lenses
+		 * (process_for_DASHBOARD_show); the page then comes up from idle */
+		if (gs->dashboard_mode == SCREEN_DASHBOARD && gs->dashboard_ts->exit_pending == 0) {
+			gs->dashboard_ts->exit_pending = 1;
+		}
+	}
 	if (err == 0 && old_owner != HUB_OWNER_NONE && old_owner != owner) {
 		post_exit(old_cb, old_owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
 	}

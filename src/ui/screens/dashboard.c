@@ -33,6 +33,7 @@
 #include "drivers/display/jbd_panel_flush.h"
 #include "services/storage/setting_store.h"
 #include "services/storage/quicknote_store.h"
+#include "comm/g2/svc_lists.h"
 
 #define QUICKNOTE_NUM       4
 #define QUICKNOTE_TITLE_LEN 0x29
@@ -398,14 +399,8 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			if (ctx->pane_mode == 0) {
 				char buf[32] = "";
 
-				count = 0;
-				for (i = 0; i < 4; i++) {
-					if (gs->quicknote->notes[i].valid == 1) {
-						G1_LOG_INF("quick note num.%d is vaild\n", i);
-						count++;
-					}
-				}
-				G1_LOG_INF("total quick note num = %d\n", count);
+				/* the quicklist's tasks (comm/g2/svc_lists.c) */
+				count = quicklist_count();
 				ctx->notes_count = count;
 				gui_bmp_bitmap_draw(0x3b, DB_X(0x10a), DB_Y(2), 0, 0, 0);
 				if (count == 0) {
@@ -424,14 +419,14 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf), "%d/%d", ctx->notes_index + 1, count);
 				idx = ctx->notes_index;
-				DB_TEXT(gui_utf_draw, gs->quicknote->notes[idx].title, 0, 0x128, 1,
-					0x212, 0x1c, 1);
+				DB_TEXT(gui_utf_draw, quicklist_line(idx), 0, 0x128, 1, 0x212, 0x1c,
+					1);
 				if (count != 1) {
 					DB_TEXT(gui_utf_draw, buf, 0, 0x218, 1, 0x23a, 0x1c, 1);
 				} else {
 					DB_TEXT(gui_utf_draw, " ", 0, 0x218, 1, 0x23a, 0x1c, 1);
 				}
-				gui_utf_draw_dark_light_split(0, gs->quicknote->notes[idx].text, 0,
+				gui_utf_draw_dark_light_split(0, quicklist_after(idx), 0,
 							      DB_X(0x10a), DB_Y(0x1c), DB_X(0x238),
 							      DB_Y(0x88), 4, 0x200b, 0, NULL, 0);
 			} else if (ctx->pane_mode == 1) {
@@ -699,14 +694,8 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			if (ctx->pane_mode == 0) {
 				char buf[32] = "";
 
-				count = 0;
-				for (i = 0; i < 4; i++) {
-					if (gs->quicknote->notes[i].valid == 1) {
-						G1_LOG_INF("quick note num.%d is vaild\n", i);
-						count++;
-					}
-				}
-				G1_LOG_INF("total quick note num = %d\n", count);
+				/* the quicklist's tasks (comm/g2/svc_lists.c) */
+				count = quicklist_count();
 				ctx->notes_count = count;
 				gui_bmp_bitmap_draw(0x3b, DB_X(0xe0), DB_Y(2), 0, 0, 0);
 				if (count == 0) {
@@ -725,14 +714,14 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf), "%d/%d", ctx->notes_index + 1, count);
 				idx = ctx->notes_index;
-				DB_TEXT(gui_utf_draw, gs->quicknote->notes[idx].title, 0, 0xfc, 1,
-					0x1d6, 0x1c, 1);
+				DB_TEXT(gui_utf_draw, quicklist_line(idx), 0, 0xfc, 1, 0x1d6, 0x1c,
+					1);
 				if (count != 1) {
 					DB_TEXT(gui_utf_draw, buf, 0, 0x1e4, 1, 0x212, 0x1c, 1);
 				} else {
 					DB_TEXT(gui_utf_draw, " ", 0, 0x1e4, 1, 0x212, 0x1c, 1);
 				}
-				gui_utf_draw_dark_light_split(0, gs->quicknote->notes[idx].text, 0,
+				gui_utf_draw_dark_light_split(0, quicklist_after(idx), 0,
 							      DB_X(0xe0), DB_Y(0x1c), DB_X(0x208),
 							      DB_Y(0x88), 4, 0x200b, 0, NULL, 0);
 				return;
@@ -847,14 +836,8 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			if (ctx->pane_mode == 0) {
 				char buf[32] = "";
 
-				count = 0;
-				for (i = 0; i < 4; i++) {
-					if (gs->quicknote->notes[i].valid == 1) {
-						G1_LOG_INF("quick note num.%d is vaild\n", i);
-						count++;
-					}
-				}
-				G1_LOG_INF("total quick note num = %d\n", count);
+				/* the quicklist's tasks (comm/g2/svc_lists.c) */
+				count = quicklist_count();
 				ctx->notes_count = count;
 				gui_bmp_bitmap_draw(0x3b, DB_X(0xba), DB_Y(1), 0, 0, 0);
 				if (count == 0) {
@@ -873,14 +856,14 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf), "%d/%d", ctx->notes_index + 1, count);
 				idx = ctx->notes_index;
-				DB_TEXT(gui_utf_draw, gs->quicknote->notes[idx].title, 0, 0xd6, 1,
-					0x22e, 0x1c, 1);
+				DB_TEXT(gui_utf_draw, quicklist_line(idx), 0, 0xd6, 1, 0x22e, 0x1c,
+					1);
 				if (count != 1) {
 					DB_TEXT(gui_utf_draw, buf, 0, 0x20e, 1, 0x23a, 0x1c, 1);
 				} else {
 					DB_TEXT(gui_utf_draw, " ", 0, 0x20e, 1, 0x23a, 0x1c, 1);
 				}
-				gui_utf_draw_dark_light_split(0, gs->quicknote->notes[idx].text, 0,
+				gui_utf_draw_dark_light_split(0, quicklist_after(idx), 0,
 							      DB_X(0xba), DB_Y(0x1c), DB_X(0x238),
 							      DB_Y(0x88), 4, 0x200b, 0, NULL, 0);
 				return;
@@ -1240,14 +1223,8 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 		if (ctx->pane_mode == 0) {
 			char buf[32] = "";
 
-			count = 0;
-			for (i = 0; i < 4; i++) {
-				if (gs->quicknote->notes[i].valid == 1) {
-					G1_LOG_INF("quick note num.%d is vaild\n", i);
-					count++;
-				}
-			}
-			G1_LOG_INF("total quick note num = %d\n", count);
+			/* the quicklist's tasks (comm/g2/svc_lists.c) */
+			count = quicklist_count();
 			ctx->notes_count = count;
 			gui_bmp_bitmap_draw(0x3b, DB_X(0xba), DB_Y(1), 0, 0, 0);
 			if (count == 0) {
@@ -1266,16 +1243,15 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			memset(buf, 0, sizeof(buf));
 			snprintf(buf, sizeof(buf), "%d/%d", ctx->notes_index + 1, count);
 			idx = ctx->notes_index;
-			DB_TEXT(gui_utf_draw, gs->quicknote->notes[idx].title, 0, 0xd6, 1, 0x22e,
-				0x1c, 1);
+			DB_TEXT(gui_utf_draw, quicklist_line(idx), 0, 0xd6, 1, 0x22e, 0x1c, 1);
 			if (count != 1) {
 				DB_TEXT(gui_utf_draw, buf, 0, 0x20e, 1, 0x23a, 0x1c, 1);
 			} else {
 				DB_TEXT(gui_utf_draw, " ", 0, 0x20e, 1, 0x23a, 0x1c, 1);
 			}
-			gui_utf_draw_dark_light_split(0, gs->quicknote->notes[idx].text, 0,
-						      DB_X(0xba), DB_Y(0x1c), DB_X(0x238),
-						      DB_Y(0x88), 4, 0x200b, 0, NULL, 0);
+			gui_utf_draw_dark_light_split(0, quicklist_after(idx), 0, DB_X(0xba),
+						      DB_Y(0x1c), DB_X(0x238), DB_Y(0x88), 4,
+						      0x200b, 0, NULL, 0);
 			return;
 		}
 		switch (ctx->pane_mode) {

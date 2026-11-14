@@ -209,7 +209,8 @@ struct hub_page_def {
 /*
  * Opens a page, replacing the open one (whose owner, if another, gets SYSTEM_EXIT with
  * HUB_EXIT_REPLACED). The screen comes up as soon as the running screen allows it (at once
- * from idle; after the dashboard or a notification otherwise). Returns 0, or -EINVAL (bad
+ * from idle and over the dashboard, which gives way; after a notification otherwise). Returns
+ * 0, or -EINVAL (bad
  * definition: count, kind, duplicate id, two capturing containers, too many items),
  * -E2BIG (content over HUB_TEXT_POOL_MAX / HUB_IMAGE_POOL_MAX), -ENOMEM (no heap), -EPERM
  * (slave). A failed open leaves the previous page as it was.
