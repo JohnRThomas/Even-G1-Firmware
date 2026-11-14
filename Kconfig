@@ -20,7 +20,7 @@ config HUB_SYNC_SELFTEST
 	  Every operation the master sends for its hub page is also applied, through the
 	  slave's receive path, to a second page model, which is compared with the master's
 	  after each operation; differences are logged as "hub selftest:" lines. Debug only:
-	  it takes the transport (hub_sync_set_tx()) and a second copy of the page.
+	  it takes a second copy of the page.
 
 config HUB_SYNC_SELFTEST_DROP
 	int "Lose every n-th hub operation in the self-test (0: none)"

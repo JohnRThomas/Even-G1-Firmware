@@ -97,6 +97,7 @@ enum hub_kind {
 #define HUB_CF_CAPTURE 0x01 /* takes the touch input; at most one container of a page */
 #define HUB_CF_TAIL    0x02 /* text: shows its last lines (streamed text); hub_scroll ignored */
 #define HUB_CF_CENTER  0x04 /* text: every line centred horizontally */
+#define HUB_CF_DIM     0x08 /* text: all of it drawn dimmed (a secondary text) */
 
 /*
  * A string of a definition: UTF-8 bytes and their length. len 0 means s is NUL-terminated
@@ -131,13 +132,13 @@ struct hub_container_def {
 	/*
 	 * Bytes kept for the content in the page block: text, its UTF-8 text; list, its items
 	 * (each item counts its length plus one). 0 = what the initial content needs; set it to
-	 * let hub_set_text() / hub_append_text() / hub_set_list() store more later.
+	 * let hub_put_text() / hub_set_list() store more later.
 	 */
 	uint16_t cap;
 	struct hub_str name; /* <= HUB_NAME_MAX bytes, reported back in events */
 	union {
 		struct hub_str text;          /* text: initial content */
-		const struct hub_str *items;  /* list: item_count items (<= HUB_ITEM_MAX bytes) */
+		const struct hub_str *items;  /* list: item_count items (cut to HUB_ITEM_MAX) */
 		const uint8_t *pixels;        /* image: 4 bpp, 2 pixels a byte (high nibble left),
 					       * (img_w + 1) / 2 bytes a row; NULL = no image */
 	};
@@ -145,6 +146,9 @@ struct hub_container_def {
 
 /* page flags (low 16 bits of hub_page_def.flags) */
 #define HUB_PF_NO_INTERRUPT 0x0001 /* a new notification waits until the page closes */
+/* the time-out watches the phone: only hub_keepalive() restarts it, the owner's changes do
+ * not (an app whose session the phone keeps alive with heartbeats) */
+#define HUB_PF_WATCHDOG     0x0002
 /* high 16 bits: the page closes after this many seconds without a change by its owner or
  * hub_keepalive() (0 = never); the owner gets SYSTEM_EXIT with HUB_EXIT_TIMEOUT */
 #define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)
@@ -155,7 +159,8 @@ enum hub_event_type { /* the EvenHub OsEventTypeList values */
 	HUB_EVT_SCROLL_TOP = 1,
 	HUB_EVT_SCROLL_BOTTOM = 2,
 	HUB_EVT_DOUBLE_CLICK = 3,
-	HUB_EVT_FOREGROUND_ENTER = 4, /* the page is on the panel again after an interruption */
+	HUB_EVT_FOREGROUND_ENTER = 4, /* the page is on the panel: the first time (reason
+				       * HUB_ENTER_FIRST), or again after FOREGROUND_EXIT */
 	HUB_EVT_FOREGROUND_EXIT = 5,  /* a notification, silent mode or the case hides it */
 	HUB_EVT_ABNORMAL_EXIT = 6,    /* the page could not be kept (its content failed) */
 	HUB_EVT_SYSTEM_EXIT = 7,      /* the page was closed by someone else than its owner */
@@ -163,10 +168,11 @@ enum hub_event_type { /* the EvenHub OsEventTypeList values */
 	HUB_EVT_LONG_PRESS_RELEASE = 10,
 };
 
-enum hub_exit_reason { /* hub_event.reason of the exit events */
+enum hub_exit_reason { /* hub_event.reason of the exit events and of FOREGROUND_ENTER */
 	HUB_EXIT_REPLACED = 1, /* another owner opened a page */
 	HUB_EXIT_TIMEOUT = 2,  /* HUB_PF_TIMEOUT expired */
 	HUB_EXIT_SYSTEM = 3,   /* hub_close(HUB_OWNER_NONE) */
+	HUB_ENTER_FIRST = 4,   /* FOREGROUND_ENTER: the page appears for the first time */
 };
 
 enum hub_lens {
@@ -181,7 +187,7 @@ struct hub_event {
 	uint8_t kind;  /* its enum hub_kind */
 	int16_t index; /* list: the selected item, -1 otherwise */
 	uint8_t lens;  /* input events: enum hub_lens */
-	uint8_t reason; /* exit events: enum hub_exit_reason */
+	uint8_t reason; /* exit events and FOREGROUND_ENTER: enum hub_exit_reason, 0 = none */
 };
 
 typedef void (*hub_event_cb)(const struct hub_event *evt);
@@ -209,8 +215,9 @@ struct hub_page_def {
 /*
  * Opens a page, replacing the open one (whose owner, if another, gets SYSTEM_EXIT with
  * HUB_EXIT_REPLACED). The screen comes up as soon as the running screen allows it (at once
- * from idle and over the dashboard, which gives way; after a notification otherwise). Returns
- * 0, or -EINVAL (bad
+ * from idle and over the dashboard, which gives way; after a notification otherwise); the
+ * owner gets FOREGROUND_ENTER (HUB_ENTER_FIRST) when the page is on the panel, at once if the
+ * hub screen is up already. Returns 0, or -EINVAL (bad
  * definition: count, kind, duplicate id, two capturing containers, too many items),
  * -E2BIG (content over HUB_TEXT_POOL_MAX / HUB_IMAGE_POOL_MAX), -ENOMEM (no heap), -EPERM
  * (slave). A failed open leaves the previous page as it was.
@@ -238,12 +245,35 @@ int hub_keepalive(uint8_t owner);
  */
 
 /*
- * Text. Text longer than the container's capacity is cut at a character boundary (a TAIL
- * container keeps the end, the others the start) and -E2BIG is returned with the rest
- * stored. hub_append_text() on a full TAIL container drops text from the start.
+ * Text, UTF-8. Positions are counted in characters, as the dimmed part is.
+ *
+ * hub_put_text() replaces the text from character `at` on with `text` (HUB_TEXT_END, or `at`
+ * past the end: appends), as one operation: a streaming app rewrites its current line without
+ * keeping or resending what is before it. What does not fit the container's capacity: a TAIL
+ * container drops whole characters from the start (of `text` too when it alone is longer
+ * than the capacity); any other container cuts `text` at a character boundary and returns
+ * -E2BIG, the rest stored. Characters dropped from the start take the dimmed part and the
+ * first line shown back with them, as hub_drop_text() does. Returns the character at which
+ * `text` now starts (`at`, less what was dropped), or a negative error.
+ * hub_set_text() is hub_put_text() at 0: the whole text is replaced, and the dimmed part and
+ * the first line shown go back to 0 (0 on success). hub_append_text(): 0 on success.
  */
-int hub_set_text(uint8_t owner, uint8_t id, const char *text, size_t len);
-int hub_append_text(uint8_t owner, uint8_t id, const char *text, size_t len);
+#define HUB_TEXT_END 0xffff
+int hub_put_text(uint8_t owner, uint8_t id, uint16_t at, const char *text, size_t len);
+#define hub_set_text(owner, id, text, len) hub_put_text(owner, id, 0, text, len)
+static inline int hub_append_text(uint8_t owner, uint8_t id, const char *text, size_t len)
+{
+	int err = hub_put_text(owner, id, HUB_TEXT_END, text, len);
+
+	return err > 0 ? 0 : err;
+}
+/*
+ * Drops `chars` characters from the start of the text (what a reader of a scrolled text has
+ * passed). The dimmed part shrinks by the characters dropped and the first line shown moves
+ * back by the wrapped lines they took (the view stays on the same text when the cut follows
+ * a "\n"). Returns the bytes dropped, or a negative error.
+ */
+int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars);
 /* Draws the first `chars` characters dimmed (a teleprompter's part already read). */
 int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars);
 /* First wrapped line shown (0 = the top, HUB_SCROLL_END = the last page). */
@@ -252,7 +282,10 @@ int hub_scroll(uint8_t owner, uint8_t id, int line);
 /* Wrapped lines of the text and how many the container shows at once (pages = ceil). */
 int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
 
-/* List: replaces the items (<= HUB_LIST_MAX_ITEMS, within the container's cap). */
+/*
+ * List: replaces the items (<= HUB_LIST_MAX_ITEMS, within the container's cap); an item
+ * longer than HUB_ITEM_MAX bytes is cut at a character boundary.
+ */
 int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
 		 uint8_t selected);
 int hub_select(uint8_t owner, uint8_t id, int index);
@@ -305,8 +338,8 @@ bool hub_shown(void);
 /* A new notification may cover the page (no HUB_PF_NO_INTERRUPT). */
 bool hub_interruptible(void);
 /*
- * The hub screen's loop (process_for_hub): called when it starts and leaves. leave() with
- * the page still open sends FOREGROUND_EXIT; the next enter() FOREGROUND_ENTER.
+ * The hub screen's loop (process_for_hub): called when it starts and leaves. enter() with a
+ * page open sends FOREGROUND_ENTER; leave() with the page still open FOREGROUND_EXIT.
  */
 void hub_screen_enter(void);
 void hub_screen_leave(void);
