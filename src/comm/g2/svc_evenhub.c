@@ -150,8 +150,14 @@ static void put_nonzero(struct pb_writer *w, uint32_t num, uint32_t v)
 	}
 }
 
-/* {1: 2, 2: seq, 13: {3: {1 type, 4 exitReason}}} */
-static void push_sys(uint32_t type, uint32_t exit_reason)
+/* EventSourceType of a touch: TOUCH_EVENT_FROM_GLASSES_R 1, _FROM_GLASSES_L 3 */
+static uint32_t touch_source(const struct hub_event *e)
+{
+	return e->lens == HUB_LENS_LEFT ? 3 : 1;
+}
+
+/* {1: 2, 2: seq, 13: {3: {1 type, 2 source (touch events), 4 exitReason}}} */
+static void push_sys(uint32_t type, uint32_t source, uint32_t exit_reason)
 {
 	struct pb_writer w;
 	size_t ev, sys;
@@ -160,6 +166,7 @@ static void push_sys(uint32_t type, uint32_t exit_reason)
 	ev = pb_sub_begin(&w, F_EVENT);
 	sys = pb_sub_begin(&w, EV_SYS);
 	put_nonzero(&w, 1, type);
+	put_nonzero(&w, 2, source);
 	put_nonzero(&w, 4, exit_reason);
 	pb_sub_end(&w, sys);
 	pb_sub_end(&w, ev);
@@ -201,18 +208,23 @@ static void push_event(const struct hub_event *e)
 		if (e->kind == HUB_KIND_LIST) {
 			push_list(e);
 		} else if (e->kind == HUB_KIND_TEXT) {
-			push_sys(HUB_EVT_CLICK, 0);
+			push_sys(HUB_EVT_CLICK, touch_source(e), 0);
 		}
 		break;
 	case HUB_EVT_SYSTEM_EXIT:
 		if (e->reason == HUB_EXIT_TIMEOUT) {
-			push_sys(HUB_EVT_ABNORMAL_EXIT, 0);
+			push_sys(HUB_EVT_ABNORMAL_EXIT, 0, 0);
 		} else {
-			push_sys(HUB_EVT_SYSTEM_EXIT, 0);
+			push_sys(HUB_EVT_SYSTEM_EXIT, 0, 0);
 		}
 		break;
+	case HUB_EVT_DOUBLE_CLICK:
+	case HUB_EVT_LONG_PRESS:
+	case HUB_EVT_LONG_PRESS_RELEASE:
+		push_sys(e->type, touch_source(e), 0);
+		break;
 	default:
-		push_sys(e->type, 0);
+		push_sys(e->type, 0, 0);
 		break;
 	}
 }
@@ -533,7 +545,7 @@ static void handle_shutdown(struct link_msg *msg, uint32_t magic)
 		stop_io();
 		eh.img.session = 0;
 		/* SYSTEM_EXIT, exitReason 1: the app closed it */
-		push_sys(HUB_EVT_SYSTEM_EXIT, 1);
+		push_sys(HUB_EVT_SYSTEM_EXIT, 0, 1);
 	}
 }
 
