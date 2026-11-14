@@ -28,7 +28,6 @@
 #include "system/clock.h"
 #include "util/date.h"
 #include "drivers/mic/dmic.h"
-#include "services/audio/audio_stream.h"
 #include "drivers/display/panel_fb.h"
 #include "drivers/display/jbd_panel_flush.h"
 #include "services/storage/setting_store.h"
@@ -250,16 +249,14 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 	connected = get_glasses_ble_status();
 	G1_LOG_INF("BLE Connect status : %s\n", connected == 1 ? "connect" : "disconnect");
 
-	if (get_dashboard_state()->is_master == 1) {
-		if (connected == 1 && get_dashboard_state()->head_up_mic_disabled == 0 &&
-		    get_dashboard_state()->dashboard_ts->dashboard_on == 1 &&
-		    get_dashboard_state()->dashboard_ts->exit_pending == 0) {
-			if (dmic_get_stop_state() == 1) {
-				request_dmic_stream_start();
-			}
-		} else if (dmic_get_stop_state() != 1) {
-			dmic_stream_stop();
-		}
+	/* The dashboard does not start the microphone (the G1 app's head-up microphone): the G2
+	 * app has it streamed for its voice features only, through their services. A stream
+	 * still running when the phone is gone or the dashboard closes is stopped. */
+	if (get_dashboard_state()->is_master == 1 && dmic_get_stop_state() != 1 &&
+	    !(connected == 1 && get_dashboard_state()->head_up_mic_disabled == 0 &&
+	      get_dashboard_state()->dashboard_ts->dashboard_on == 1 &&
+	      get_dashboard_state()->dashboard_ts->exit_pending == 0)) {
+		dmic_stream_stop();
 	}
 
 	switch (display_mode) {
@@ -1731,15 +1728,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				set_display_wait_ms(0x42);
 				send_message_count_to_app();
 			}
-			if (get_dashboard_state()->is_master == 1) {
-				if (get_glasses_ble_status() == 1) {
-					if (dmic_get_stop_state() == 1 &&
-					    get_dashboard_state()->head_up_mic_disabled == 0) {
-						request_dmic_stream_start();
-					}
-				} else if (dmic_get_stop_state() != 1) {
-					dmic_stream_stop();
-				}
+			if (get_dashboard_state()->is_master == 1 && get_glasses_ble_status() != 1 &&
+			    dmic_get_stop_state() != 1) {
+				dmic_stream_stop();
 			}
 		}
 		if (!atomic_test_bit(&dashboard_lock_requested, 1)) {

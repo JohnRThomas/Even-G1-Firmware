@@ -22,7 +22,6 @@
 #include "services/tasks/tasks.h"
 #include "drivers/mic/dmic.h"
 #include "services/power/charger_box.h"
-#include "services/audio/audio_stream.h"
 #include "ui/screens/ui_teleprompter.h"
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
@@ -375,12 +374,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 							    1) {
 								continue;
 							}
-						}
-						if (get_dashboard_state()->is_master == 1 &&
-						    get_glasses_ble_status() == 1 &&
-						    !get_dashboard_state()->head_up_mic_disabled &&
-						    dmic_get_stop_state() == 1) {
-							request_dmic_stream_start();
 						}
 						get_dashboard_state()->dashboard_ts->dashboard_on =
 							1;
