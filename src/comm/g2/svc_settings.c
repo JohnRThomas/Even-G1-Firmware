@@ -95,6 +95,7 @@ enum notice_field {
 #define DISPLAY_SILENT         12
 #define STARTUP_HEAD_UP        0 /* get_dashboard_startup_mode(): head up opens the dashboard */
 #define STARTUP_MANUAL         1
+#define STARTUP_DOUBLE_TAP     2
 /* the setting display closes this long after the last write that showed it */
 #define SETTING_DISPLAY_S      10
 
@@ -251,7 +252,10 @@ static void setting_display_expired(struct k_timer *timer)
  */
 static void show_setting_display(struct GlassesState *gs)
 {
-	if (gs->display_mode == DISPLAY_SILENT) {
+	/* it replaces nothing but the dashboard (a G2 then only keeps its own dashboard up) */
+	if (gs->display_mode == DISPLAY_SILENT ||
+	    (gs->dashboard_mode > 1 && gs->dashboard_mode != 6 &&
+	     gs->dashboard_mode != SCREEN_SETTING_DISPLAY)) {
 		return;
 	}
 	gs->dashboard_ts->dashboard_on = 1;
@@ -351,15 +355,12 @@ static void set_head_up(struct GlassesState *gs, const uint8_t *v, uint32_t len)
 	struct pb_field f;
 
 	if (pb_find(v, len, 1, &f)) {
-		uint8_t mode = get_dashboard_startup_mode();
-
+		/* queued to the flash thread, which drops a mode already set; off leaves the
+		 * double-tap mode (2) alone */
 		if (f.varint != 0) {
-			mode = STARTUP_HEAD_UP;
-		} else if (mode == STARTUP_HEAD_UP) {
-			mode = STARTUP_MANUAL;
-		}
-		if (mode != get_dashboard_startup_mode()) {
-			upgradeDashboardStartupModeInfoToFlash(mode);
+			upgradeDashboardStartupModeInfoToFlash(STARTUP_HEAD_UP);
+		} else if (get_dashboard_startup_mode() != STARTUP_DOUBLE_TAP) {
+			upgradeDashboardStartupModeInfoToFlash(STARTUP_MANUAL);
 		}
 	}
 	if (pb_find(v, len, 2, &f)) {
