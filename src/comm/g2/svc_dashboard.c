@@ -24,6 +24,7 @@
 #include <zephyr/sys/util.h>
 #include "main.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_dashboard.h"
 #include "system/retained_mem.h"
 #include "ui/screens/dashboard.h"
 
@@ -93,6 +94,7 @@ BUILD_ASSERT(CHART_W / 8 * CHART_H == sizeof(stock_items[0].image));
 
 static struct {
 	uint8_t main_widget; /* displayMode; ARRAY_SIZE(main_widgets) until the app sent it */
+	bool clock_only;     /* the watchface (service 0x1F) is the clock alone */
 	uint32_t page_package;
 	uint32_t news_id[ARRAY_SIZE(news_items)];
 	/* the calendar as it arrives, one event per message, shown once the last one came */
@@ -126,7 +128,8 @@ static float get_float(const uint8_t *msg, uint32_t len, uint32_t num)
 	return v;
 }
 
-/* The pane shows the main widget; the clock is alone when the main widget has no pane. */
+/* The pane shows the main widget; the clock is alone when the main widget has no pane or
+ * the watchface is the clock alone. */
 static void apply_layout(void)
 {
 	struct dashboard_ts_context *ts = dash_ts();
@@ -134,12 +137,18 @@ static void apply_layout(void)
 			       ? main_widgets[dash.main_widget].area
 			       : ts->area;
 
-	if (area == NO_PANE) {
+	if (area == NO_PANE || dash.clock_only) {
 		ts->disp_mode = LAYOUT_MINIMAL;
 	} else {
 		ts->disp_mode = LAYOUT_DUAL;
 		ts->area = area;
 	}
+}
+
+void dashboard_set_clock_only(bool on)
+{
+	dash.clock_only = on;
+	apply_layout();
 }
 
 /* DashboardDisplaySetting {1 displayMode, 2/3 statusDisplayOrder, 4/5 widgetDisplayOrder,

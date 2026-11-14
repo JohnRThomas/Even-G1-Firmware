@@ -3,6 +3,7 @@ target_sources(app PRIVATE
   service.c
   svc_app_sync.c
   svc_dashboard.c
+  svc_dashboard_ext.c
   svc_even_ai.c
   svc_evenhub.c
   svc_file.c

@@ -4,9 +4,10 @@
  * The services register in the g2_service section (service.h), one svc_*.c file
  * each: dashboard (0x01), menu (0x03), notification (0x04), file service
  * (0xC4/0xC5), translate (0x05), teleprompter (0x06), Even AI (0x07), navigation
- * (0x08), quicklist (0x0C), app sync (0x0D) and EvenHub pages (0xE0). Every other
- * service id is acknowledged by svc_stub.c. Glasses-originated G1 packets are
- * routed here to the services that translate them into phone pushes.
+ * (0x08), quicklist (0x0C), app sync (0x0D), dashboard extension (0x1F) and EvenHub
+ * pages (0xE0). Every other service id is acknowledged by svc_stub.c.
+ * Glasses-originated G1 packets are routed here to the services that translate them
+ * into phone pushes.
  */
 #include <zephyr/kernel.h>
 #include "system/logging.h"
