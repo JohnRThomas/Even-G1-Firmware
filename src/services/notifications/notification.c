@@ -171,7 +171,10 @@ void post_notification_cmd_process(struct ble_context *ctx, const uint8_t *req, 
 		rsp[1] = ret;
 		rsp[2] = data[1];
 		if (ret == PKCS7_PACK_DONE) {
-			if (parse_ncs_notification(ncs_buf, msg) == 0) {
+			const char *nul = memchr(ncs_buf, '\0', PKCS7_MSG_PACK_BUF_SIZE);
+			size_t n = nul ? (size_t)(nul - ncs_buf) : PKCS7_MSG_PACK_BUF_SIZE;
+
+			if (parse_ncs_notification(ncs_buf, n, msg) == 0) {
 				G1_LOG_INF("ncs data receive okay !\n\n");
 				*(uint16_t *)&tx[2] = sizeof(struct notif_msg);
 				ble_process_req_local(ctx, resp, 8);

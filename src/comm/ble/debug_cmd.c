@@ -10,7 +10,6 @@
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
-#include <cJSON.h>
 #include <app_version.h>
 
 #include "system/logging.h"
@@ -70,43 +69,6 @@ static int subcontracing_send_data_pkcs7(const uint8_t *data, int len, uint8_t c
 	return 0;
 }
 
-/* 0x4B request chunk: cmd, message id, chunk count, chunk index, then the payload */
-#define NOTIF_CHUNK_HDR_SIZE  4
-#define NOTIF_CHUNK_DATA_SIZE (BLE_SMALL_PKT_MAX - NOTIF_CHUNK_HDR_SIZE)
-
-static int mobile_send_notification_to_ble_device_test(const char *title, const char *message,
-						       ble_send_fn_t send)
-{
-	cJSON *notif = cJSON_CreateObject();
-	cJSON *root;
-	char *str;
-	uint8_t chunk[BLE_SMALL_PKT_MAX] = {0};
-	int len, total, i, n;
-
-	cJSON_AddStringToObject(notif, "app_identifier", "com.tencent.xin");
-	cJSON_AddStringToObject(notif, "title", title);
-	cJSON_AddStringToObject(notif, "subtitle", "aaa");
-	cJSON_AddStringToObject(notif, "message", message);
-	cJSON_AddStringToObject(notif, "date", "08-04 09:50");
-	cJSON_AddStringToObject(notif, "display_name", "微信");
-	root = cJSON_CreateObject();
-	cJSON_AddItemToObject(root, "ncs_notification", notif);
-	str = cJSON_Print(root);
-	G1_LOG_INF("%s\n", str);
-	len = strlen(str);
-	total = DIV_ROUND_UP(len, NOTIF_CHUNK_DATA_SIZE);
-	chunk[0] = BLE_CMD_NOTIFICATION_SEND;
-	chunk[2] = total;
-	for (i = 0; i < total; i++) {
-		n = MIN(len - i * NOTIF_CHUNK_DATA_SIZE, NOTIF_CHUNK_DATA_SIZE);
-		chunk[3] = i;
-		memcpy(&chunk[NOTIF_CHUNK_HDR_SIZE], str + i * NOTIF_CHUNK_DATA_SIZE, n);
-		send(chunk, NOTIF_CHUNK_HDR_SIZE + n);
-	}
-	cJSON_Delete(root);
-	return 0;
-}
-
 static void simulator_ancs_calendar_schedule_trigger(void)
 {
 	struct ble_context *ctx = get_ble_context();
@@ -162,9 +124,9 @@ int spec_ble_command_hook(uint8_t *data, uint32_t len)
 		}
 		memcpy(title, pos, MIN((size_t)(p - pos), sizeof(title) - 1));
 		strncpy(message, p + 1, sizeof(message) - 1);
-		G1_LOG_INF("模拟接收到新通知 title:%s, message:%s\n", title, message);
-		return mobile_send_notification_to_ble_device_test(title, message,
-								   ble_dispatch_raw_packet);
+		/* injected a G1 0x4B notification as cJSON text: gone with cJSON */
+		G1_LOG_INF("模拟接收到新通知 title:%s, message:%s (not sent)\n", title, message);
+		return 0;
 	}
 
 	pos = strstr(buf, "#2@");
@@ -276,45 +238,10 @@ int spec_ble_command_hook(uint8_t *data, uint32_t len)
 						      ble_dispatch_raw_packet);
 			return 0;
 		}
-		if (cmd == 9) {
-			cJSON *info, *root;
-			char *str;
-
-			G1_LOG_INF("simulator->BLE_REQ_PUT_TELEPROMPTER_INFO.\n\n");
-			info = cJSON_CreateObject();
-			cJSON_AddNumberToObject(info, "enable", 1);
-			cJSON_AddStringToObject(
-				info, "text",
-				"提词器功能很简单,我们只需要把文档或者TXT文件上传到手机APP中,眼镜上就显示相应的文字，我们可以用手机当遥控器翻...");
-			root = cJSON_CreateObject();
-			cJSON_AddItemToObject(root, "teleprompter_info", info);
-			str = cJSON_Print(root);
-			n = strlen(str);
-			G1_LOG_INF("cmd_type:%s, value=%s, tx_len=%d, jstr_len=%d, jsonstr=%s\n\n",
-				   cmd_type, value, 0, n, str);
-			subcontracing_send_data_pkcs7((uint8_t *)str, n, 9,
-						      ble_dispatch_raw_packet);
-			cJSON_Delete(root);
-			return 0;
-		}
-		if (cmd == 10) {
-			cJSON *info, *root;
-			char *str;
-
-			G1_LOG_INF("simulator->BLE_REQ_PUT_NAVIGATION_INFO.\n\n");
-			info = cJSON_CreateObject();
-			cJSON_AddNumberToObject(info, "enable", 1);
-			cJSON_AddNumberToObject(info, "direction", 2);
-			cJSON_AddStringToObject(info, "info", "前面100米路口左拐进入留仙大道辅道.");
-			root = cJSON_CreateObject();
-			cJSON_AddItemToObject(root, "navigation_info", info);
-			str = cJSON_Print(root);
-			n = strlen(str);
-			G1_LOG_INF("cmd_type:%s, value=%s, tx_len=%d, jstr_len=%d, jsonstr=%s\n\n",
-				   cmd_type, value, 0, n, str);
-			subcontracing_send_data_pkcs7((uint8_t *)str, n, 10,
-						      ble_dispatch_raw_packet);
-			cJSON_Delete(root);
+		if (cmd == 9 || cmd == 10) {
+			/* sent teleprompter (9) / navigation (10) content as cJSON text: gone
+			 * with cJSON */
+			G1_LOG_INF("simulator->cmd %d not supported\n\n", cmd);
 			return 0;
 		}
 		if (cmd == 0x58) {
@@ -337,9 +264,10 @@ int spec_ble_command_hook(uint8_t *data, uint32_t len)
 			}
 			strncpy(title, value, q - value);
 			strcpy(msg, q + 1);
-			G1_LOG_INF("#cmd_type:%s, title=%s, msg=%s\n\n", cmd_type, title, msg);
-			return mobile_send_notification_to_ble_device_test(title, msg,
-									   ble_dispatch_raw_packet);
+			/* injected a G1 0x4B notification as cJSON text: gone with cJSON */
+			G1_LOG_INF("#cmd_type:%s, title=%s, msg=%s (not sent)\n\n", cmd_type, title,
+				   msg);
+			return 0;
 		}
 		buf[0] = cmd;
 		buf[1] = atoi(value);

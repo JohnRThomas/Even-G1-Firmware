@@ -41,7 +41,7 @@ extern void __printk_hook_install(int (*fn)(int c));
 extern void *__printk_get_hook(void);
 
 /* from the system heap: static RAM would come out of the newlib malloc arena
- * (the SRAM above the image), which cJSON and the G1 buffers already exhaust */
+ * (the SRAM above the image), which the G1 buffers already exhaust */
 static char *ring;
 static atomic_t ring_wr;   /* characters printed since the hook was installed */
 static uint32_t ring_base; /* first character of the file; a delete moves it */
