@@ -427,16 +427,8 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 				    (is_idle() || state->dashboard_mode == 6 ||
 				     state->dashboard_mode == 1)) {
 					if (state->is_master == 2) {
-						uint8_t ok = get_glasses_ble_status();
-
-						if (ok == 1) {
-							state->evenai_buf->sub = 6;
-							state->evenai_buf->action_status = 2;
-							report_event_to_phone(0x17);
-						} else {
-							state->evenai_buf->sub = 6;
-							state->evenai_buf->action_status = 1;
-						}
+						/* Even AI: the master's phone service */
+						report_event_to_phone(0x17);
 					} else {
 						state->quicknote_show_info->longpress_req = 1;
 						check_disp_quicknote();
