@@ -21,10 +21,8 @@
  */
 #include <string.h>
 #include <zephyr/kernel.h>
-#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
-#include "services/audio/audio_stream.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
 
@@ -119,25 +117,26 @@ static const struct hub_container_def home_c[] = {
 	 .cap = MAX_SUGGESTIONS * (HUB_ITEM_MAX + 1)},
 };
 
-/* after the wake-up, the session waits for the ENTER; then it lives on the heartbeat */
+/* after the wake-up, the session waits for the ENTER; then it lives on the heartbeat (what the
+ * glasses show does not keep it) */
 static const struct hub_page_def wake_page = {
 	.owner = SID_EVEN_AI,
 	.count = ARRAY_SIZE(dialog_c),
-	.flags = HUB_PF_TIMEOUT(WAKE_TIMEOUT_S),
+	.flags = HUB_PF_TIMEOUT(WAKE_TIMEOUT_S) | HUB_PF_WATCHDOG,
 	.containers = dialog_c,
 	.on_event = on_event,
 };
 static const struct hub_page_def dialog_page = {
 	.owner = SID_EVEN_AI,
 	.count = ARRAY_SIZE(dialog_c),
-	.flags = HUB_PF_TIMEOUT(HEARTBEAT_TIMEOUT_S),
+	.flags = HUB_PF_TIMEOUT(HEARTBEAT_TIMEOUT_S) | HUB_PF_WATCHDOG,
 	.containers = dialog_c,
 	.on_event = on_event,
 };
 static const struct hub_page_def home_page = {
 	.owner = SID_EVEN_AI,
 	.count = ARRAY_SIZE(home_c),
-	.flags = HUB_PF_TIMEOUT(HEARTBEAT_TIMEOUT_S),
+	.flags = HUB_PF_TIMEOUT(HEARTBEAT_TIMEOUT_S) | HUB_PF_WATCHDOG,
 	.containers = home_c,
 	.on_event = on_event,
 };
@@ -151,7 +150,6 @@ static const struct hub_page_def home_page = {
 
 static struct {
 	atomic_t pending; /* P_* */
-	atomic_t mic_on;
 	bool home;      /* the home page is shown, not the dialog */
 	bool asked;     /* a question is shown: its answer may follow */
 	bool answering; /* the answer has begun */
@@ -163,16 +161,6 @@ static struct {
 static bool in_session(void)
 {
 	return hub_owner() == SID_EVEN_AI;
-}
-
-static void mic(bool on)
-{
-	if (on && atomic_cas(&ai.mic_on, 0, 1)) {
-		report_audio_seq_reset();
-		request_dmic_stream_start();
-	} else if (!on && atomic_cas(&ai.mic_on, 1, 0)) {
-		dmic_stream_stop();
-	}
 }
 
 /* opens a page of the session; a new page starts a new turn */
@@ -278,7 +266,7 @@ static void on_event(const struct hub_event *e)
 		break;
 	}
 	if (p & P_EXIT) {
-		mic(false);
+		mic_release(SID_EVEN_AI);
 	}
 	if (p) {
 		atomic_or(&ai.pending, p);
@@ -292,10 +280,10 @@ static void on_event(const struct hub_event *e)
 static void ctrl(uint32_t status)
 {
 	if (status == ST_ENTER && show(&dialog_page) == 0) {
-		mic(true);
+		mic_acquire(SID_EVEN_AI);
 	} else if (status == ST_EXIT) {
 		hub_close(SID_EVEN_AI);
-		mic(false);
+		mic_release(SID_EVEN_AI);
 	}
 }
 
@@ -436,7 +424,6 @@ static void prompt(uint32_t type)
 		return;
 	}
 	hub_set_text(SID_EVEN_AI, ID_DIALOG, s, strlen(s));
-	hub_set_dim(SID_EVEN_AI, ID_DIALOG, 0);
 	ai.asked = false;
 }
 
@@ -462,9 +449,9 @@ static void home(const uint8_t *m, uint32_t len)
 		if (f.num != 2 || f.wire != PB_WIRE_BYTES) {
 			continue;
 		}
+		/* the hub cuts a longer one at a character */
 		s = (const char *)pb_get_bytes(f.data, f.len, 2, &n);
-		n = utf8_fit(s, n, HUB_ITEM_MAX);
-		items[count] = (struct hub_str){n ? s : "", n};
+		items[count] = (struct hub_str){n ? s : "", MIN(n, HUB_ITEM_MAX + 1)};
 		ai.suggestion_id[count++] = pb_get_varint(f.data, f.len, 1, 0);
 	}
 	ai.suggestions = count;

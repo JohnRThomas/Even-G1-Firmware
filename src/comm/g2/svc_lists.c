@@ -21,11 +21,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include "main.h"
-#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_lists.h"
 #include "drivers/mic/dmic.h"
-#include "services/audio/audio_stream.h"
 #include "ui/display_thread.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
@@ -363,17 +361,13 @@ K_MSGQ_DEFINE(lists_evq, sizeof(struct hub_event), 8, 2);
 
 static atomic_t draft_key; /* KEY_DOWN / KEY_UP from the touch thread */
 
-static struct {
-	uint8_t mic;        /* the page (its owner) the microphone streams for, 0: none */
-	bool note_batches;  /* a full note list continues in the next batch */
-	struct k_timer kick; /* looks again while the microphone waits for its page */
-} lists;
+static bool note_batches; /* a full note list continues in the next batch */
 
 static struct {
 	bool open;  /* CREATE sent, SAVE or DISCARD not yet */
 	bool voice; /* START sent, STOP not yet */
-	uint16_t len;
-	char text[DRAFT_MAX];
+	bool heard; /* a result replaced the "release" notice */
+	uint16_t dropped; /* characters of the text the full page no longer holds */
 } draft;
 
 static struct {
@@ -384,41 +378,6 @@ static struct {
 	uint32_t query;   /* queryId shown */
 	uint32_t option_id[OPTION_MAX];
 } term;
-
-/* ---- microphone ---- */
-
-/*
- * The microphone streams for the page that asked for it once that page is on the panel, so
- * that what it replaced (the dashboard stops the microphone as it closes) is gone.
- */
-static void mic_update(void)
-{
-	uint8_t want = draft.voice ? SID_NOTE : term.voice ? SID_TERMINAL : 0;
-
-	if (want == 0 || lists.mic != 0) {
-		return;
-	}
-	if (hub_shown() && hub_owner() == want) {
-		lists.mic = want;
-		report_audio_seq_reset();
-		request_dmic_stream_start();
-	} else {
-		k_timer_start(&lists.kick, K_MSEC(100), K_NO_WAIT);
-	}
-}
-
-static void mic_off(uint8_t owner)
-{
-	if (lists.mic == owner) {
-		lists.mic = 0;
-		dmic_stream_stop();
-	}
-}
-
-static void kick_fn(struct k_timer *t)
-{
-	link_kick();
-}
 
 /* hub events (system work queue) -> lists_tick() */
 static void on_event(const struct hub_event *e)
@@ -584,31 +543,30 @@ static void note_item(const uint8_t *m, uint32_t len, void *arg)
 static void note_list(const uint8_t *m, uint32_t len)
 {
 	if (pb_get_varint(m, len, 2, 0) == NOTE_UPDATE_FULL) {
-		if (!lists.note_batches) {
+		if (!note_batches) {
 			notes.n = 0;
 		}
-		lists.note_batches = pb_get_varint(m, len, 4, 0) == NOTE_BATCH_OK;
+		note_batches = pb_get_varint(m, len, 4, 0) == NOTE_BATCH_OK;
 	}
 	each(m, len, 7, note_item, NULL);
 }
 
-/* NoteDraftAsrResult {1 replaceFrom, 2 text}: the text from character replaceFrom on */
+/*
+ * NoteDraftAsrResult {1 replaceFrom, 2 text}: the text from character replaceFrom on, in the
+ * page's text (which drops its oldest characters when full: they are counted off).
+ */
 static void draft_text(const uint8_t *m, uint32_t len)
 {
 	uint32_t from = pb_get_varint(m, len, 1, 0);
 	uint32_t n;
 	const char *s = get_text(m, len, 2, &n);
-	size_t at = 0;
+	uint32_t at = draft.heard ? MIN(from - MIN(from, draft.dropped), HUB_TEXT_END - 1) : 0;
+	int start = hub_put_text(SID_NOTE, C_BODY, at, s, n);
 
-	for (; from > 0 && at < draft.len; from--) {
-		do {
-			at++;
-		} while (at < draft.len && (draft.text[at] & 0xc0) == 0x80);
+	if (start >= 0) {
+		draft.dropped += at - start;
 	}
-	n = utf8_fit((const uint8_t *)s, n, sizeof(draft.text) - at);
-	memcpy(&draft.text[at], s, n);
-	draft.len = at + n;
-	hub_set_text(SID_NOTE, C_BODY, draft.text, draft.len);
+	draft.heard = true;
 }
 
 /*
@@ -622,7 +580,9 @@ static void draft_start(void)
 	}
 	draft.open = true;
 	draft.voice = true;
-	draft.len = 0;
+	draft.heard = false;
+	draft.dropped = 0;
+	mic_acquire(SID_NOTE);
 	push(SID_NOTE, NOTE_DRAFT_CONTROL, 14, NOTE_DRAFT_CREATE, NOTE_ENTRY_SHORTCUT);
 	push(SID_NOTE, NOTE_DRAFT_VOICE_CONTROL, 15, NOTE_VOICE_START, 0);
 }
@@ -635,7 +595,7 @@ static void draft_end(uint32_t stop, uint32_t action)
 	}
 	if (draft.voice) {
 		draft.voice = false;
-		mic_off(SID_NOTE);
+		mic_release(SID_NOTE);
 		push(SID_NOTE, NOTE_DRAFT_VOICE_CONTROL, 15, stop, 0);
 	}
 	draft.open = false;
@@ -792,7 +752,7 @@ static void term_query(const uint8_t *m, uint32_t len)
 		term.option_id[count] = pb_get_varint(f.data, f.len, 1, 0);
 		s = get_text(f.data, f.len, 2, &n);
 		/* an empty item is NULL: a length of 0 would mean NUL-terminated */
-		opt[count].len = utf8_fit((const uint8_t *)s, n, HUB_ITEM_MAX);
+		opt[count].len = MIN(n, HUB_ITEM_MAX + 1); /* the hub cuts at a character */
 		opt[count].s = opt[count].len != 0 ? s : NULL;
 		count++;
 	}
@@ -810,8 +770,10 @@ static void term_voice(bool on)
 		return;
 	}
 	term.voice = on;
-	if (!on) {
-		mic_off(SID_TERMINAL);
+	if (on) {
+		mic_acquire(SID_TERMINAL);
+	} else {
+		mic_release(SID_TERMINAL);
 	}
 	push(SID_TERMINAL, TERM_VOICE_INPUT, 22, on ? TERM_VOICE_START : TERM_VOICE_STOP_MANUAL, 0);
 }
@@ -821,7 +783,7 @@ static void term_stop(void)
 	term.open = false;
 	term.voice = false;
 	term.options = 0;
-	mic_off(SID_TERMINAL);
+	mic_release(SID_TERMINAL);
 }
 
 /* the user left Terminal, or it was put away: TERMINAL_EXIT_NOTIFY (field 21, empty) */
@@ -975,16 +937,9 @@ static void lists_tick(struct ble_context *ctx)
 			term_stop();
 		}
 	}
-	mic_update();
-}
-
-static void lists_init(void)
-{
-	k_timer_init(&lists.kick, kick_fn, NULL);
 }
 
 G2_SERVICE_DEFINE(menu_service, .sid = SID_MENU, .handle = handle_menu);
 G2_SERVICE_DEFINE(quicklist_service, .sid = SID_QUICKLIST, .handle = handle_quicklist);
-G2_SERVICE_DEFINE(note_service, .sid = SID_NOTE, .handle = handle_note, .tick = lists_tick,
-		  .init = lists_init);
+G2_SERVICE_DEFINE(note_service, .sid = SID_NOTE, .handle = handle_note, .tick = lists_tick);
 G2_SERVICE_DEFINE(terminal_service, .sid = SID_TERMINAL, .handle = handle_terminal);

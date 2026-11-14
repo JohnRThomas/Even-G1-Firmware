@@ -18,8 +18,9 @@
  *
  * The text lives in the page's one text container as a window of consecutive pages: the page
  * in view and up to TP_AHEAD pages after it are asked for as the reader moves on, one request
- * at a time. When the container (or the table of held pages) is full, the window starts again
- * at the page in view, which is asked for again and replaces the text.
+ * at a time. When the container (or the table of held pages) is full, the pages before the one
+ * in view are dropped from the text (the hub keeps the view on the same line); a move to a
+ * page not held starts the window again at that page.
  *
  * Input on this hardware (no swipe): in MANUAL mode a tap on the right lens moves the view a
  * screen down, on the left lens a screen up; in AUTO and AI mode a tap pauses or resumes, as
@@ -108,7 +109,6 @@ static struct {
 		uint8_t n;         /* pages held from `first` on; 0: the window is (re)loading */
 		uint8_t rows;      /* rows the container shows at once */
 		uint8_t jump_line; /* where the view goes in `first` once it is in */
-		uint8_t jump_row;
 		uint16_t total; /* TelepromptSetting.totalPages */
 		uint16_t first;
 		uint16_t want;  /* page asked for (or to ask for), NO_PAGE */
@@ -135,10 +135,11 @@ static const struct hub_container_def tp_text[] = {
 	 .cap = HUB_TEXT_POOL_MAX},
 };
 
+/* only the app's frames keep the page up (hub_keepalive()), not the auto scroll */
 static const struct hub_page_def tp_def = {
 	.owner = SID_TELEPROMPTER,
 	.count = ARRAY_SIZE(tp_text),
-	.flags = HUB_PF_TIMEOUT(TP_TIMEOUT_S),
+	.flags = HUB_PF_TIMEOUT(TP_TIMEOUT_S) | HUB_PF_WATCHDOG,
 	.containers = tp_text,
 	.on_event = tp_event,
 };
@@ -233,22 +234,27 @@ static void ask(uint16_t page)
 	tp.s.want_ms = k_uptime_get_32() - TP_RETRY_MS;
 }
 
-/* starts the window again at a page; the view goes to its line `line`, then `row` rows down */
-static void reload(uint16_t page, uint32_t line, uint32_t row)
+/* starts the window again at a page; the view goes to its line `line` */
+static void reload(uint16_t page, uint32_t line)
 {
 	tp.s.first = page;
 	tp.s.n = 0;
 	tp.s.jump_line = MIN(line, UINT8_MAX);
-	tp.s.jump_row = MIN(row, UINT8_MAX);
 	ask(page);
+}
+
+static bool room(void)
+{
+	return tp.s.n < TP_HELD && tp.s.bytes + TP_PAGE_MAX <= HUB_TEXT_POOL_MAX;
 }
 
 /* asks for the next page the reader needs, if none is on its way */
 static void fill(void)
 {
 	uint16_t next = tp.s.first + tp.s.n;
+	uint16_t chars = 0;
 	uint32_t line;
-	int i;
+	int i, dropped;
 
 	if (tp.s.n == 0 || tp.s.want != NO_PAGE || next >= tp.s.total) {
 		return;
@@ -257,11 +263,24 @@ static void fill(void)
 	if (next > tp.s.first + i + TP_AHEAD) {
 		return;
 	}
-	if (tp.s.n < TP_HELD && tp.s.bytes + TP_PAGE_MAX <= HUB_TEXT_POOL_MAX) {
+	if (!room() && i > 0) {
+		/* full: the pages before the one in view go; the hub moves the view (and the
+		 * dimmed part) back by their rows (and characters) */
+		for (int k = 0; k < i; k++) {
+			chars += tp.s.held[k].chars;
+		}
+		dropped = hub_drop_text(SID_TELEPROMPTER, TP_ID, chars);
+		if (dropped < 0) {
+			return;
+		}
+		tp.s.bytes -= dropped;
+		tp.s.top -= rows_before(i);
+		tp.s.first += i;
+		tp.s.n -= i;
+		memmove(tp.s.held, &tp.s.held[i], tp.s.n * sizeof(tp.s.held[0]));
+	}
+	if (room()) {
 		ask(next);
-	} else if (i > 0) {
-		/* full: from the page in view on, the view staying where it is */
-		reload(tp.s.first + i, 0, tp.s.top - rows_before(i));
 	}
 }
 
@@ -301,7 +320,7 @@ static void go_to(uint32_t page, uint32_t line)
 	if (tp.s.n > 0 && page >= tp.s.first && page < tp.s.first + tp.s.n) {
 		view(line_row(page - tp.s.first, line), false);
 	} else {
-		reload(page, line, 0);
+		reload(page, line);
 	}
 }
 
@@ -361,7 +380,7 @@ static uint32_t control(const uint8_t *m, uint32_t len, uint32_t cmd)
 		tp.s.start_ms = MIN(v[8], 3600) * 1000 + tp.s.step_ms;
 		tp.s.want = NO_PAGE;
 		if (tp.s.total > 0) {
-			reload(v[2] < tp.s.total ? v[2] : 0, v[3] <= 30 ? v[3] : 0, 0);
+			reload(v[2] < tp.s.total ? v[2] : 0, v[3] <= 30 ? v[3] : 0);
 		}
 		break;
 	case CTRL_PAUSE:
@@ -414,8 +433,10 @@ static uint32_t page_data(const uint8_t *m, uint32_t len, uint32_t page)
 					      K_MSEC(tp.s.step_ms));
 			}
 		}
+		/* the text replaced, the hub shows it from the top */
 		err = hub_set_text(SID_TELEPROMPTER, TP_ID, text, tn);
 		tp.s.bytes = 0;
+		tp.s.top = 0;
 	} else {
 		err = hub_append_text(SID_TELEPROMPTER, TP_ID, text, tn);
 	}
@@ -447,7 +468,7 @@ static uint32_t page_data(const uint8_t *m, uint32_t len, uint32_t page)
 		return 0;
 	}
 	/* (re)loaded: the view goes where it was sent */
-	view(line_row(0, tp.s.jump_line) + tp.s.jump_row, false);
+	view(line_row(0, tp.s.jump_line), false);
 	if (tp.s.mode == MODE_AI) {
 		dim();
 	}

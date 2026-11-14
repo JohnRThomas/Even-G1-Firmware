@@ -18,10 +18,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/byteorder.h>
 #include "comm/ble/proto.h"
-#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
-#include "services/audio/audio_stream.h"
 #include "services/imu/imu_fusion.h"
 #include "ui/hub/hub.h"
 
@@ -89,7 +87,7 @@ enum eh_result {
 #define MAX_IMAGES 4
 #define MAX_TOTAL  12
 #define TEXT_MAX   2047 /* bytes of a text the G2 keeps */
-#define TIMEOUT_S  30   /* the page closes without a heartbeat for this long */
+#define TIMEOUT_S  30   /* the page closes without a heartbeat (only that) for this long */
 #define IMU_MIN_MS 100  /* reportFreq: a pace code 100..1000, used as the report period */
 #define IMU_MAX_MS 1000
 
@@ -100,7 +98,6 @@ enum eh_result {
 K_MSGQ_DEFINE(evenhub_evq, sizeof(struct hub_event), 8, 2);
 
 static struct {
-	atomic_t mic_on;
 	atomic_t imu_on;
 	uint16_t imu_ms;
 	int64_t imu_next_ms;
@@ -126,9 +123,7 @@ static struct {
 
 static void stop_io(void)
 {
-	if (atomic_cas(&eh.mic_on, 1, 0)) {
-		dmic_stream_stop();
-	}
+	mic_release(SID_EVENHUB);
 	if (atomic_cas(&eh.imu_on, 1, 0)) {
 		k_timer_stop(&eh.imu_timer);
 	}
@@ -138,6 +133,10 @@ static void on_event(const struct hub_event *e)
 {
 	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
 		stop_io();
+	}
+	/* the G2 reports nothing when a page it created comes up */
+	if (e->reason == HUB_ENTER_FIRST) {
+		return;
 	}
 	k_msgq_put(&evenhub_evq, e, K_NO_WAIT);
 	link_kick();
@@ -387,7 +386,8 @@ static void parse_container(struct eh_page *pg, struct hub_container_def *d, uin
 			while (pb_next(&ri, &fi)) {
 				if (fi.num == 4 && fi.wire == PB_WIRE_BYTES &&
 				    d->item_count < HUB_LIST_MAX_ITEMS) {
-					pb_str(&fi, &items[d->item_count++], HUB_ITEM_MAX);
+					/* one byte over: the hub cuts at a character */
+					pb_str(&fi, &items[d->item_count++], HUB_ITEM_MAX + 1);
 				}
 			}
 			break;
@@ -468,8 +468,8 @@ static int open_or_rebuild(struct eh_page *pg, bool create)
 {
 	size_texts(pg);
 	if (create) {
-		return hub_open_containers(SID_EVENHUB, pg->c, pg->n, HUB_PF_TIMEOUT(TIMEOUT_S),
-					   on_event);
+		return hub_open_containers(SID_EVENHUB, pg->c, pg->n,
+					   HUB_PF_TIMEOUT(TIMEOUT_S) | HUB_PF_WATCHDOG, on_event);
 	}
 	return hub_rebuild(SID_EVENHUB, pg->c, pg->n);
 }
@@ -577,12 +577,9 @@ static void handle_audio(struct link_msg *msg, uint32_t magic)
 	if (!page_open()) {
 		on = false;
 	} else if (on) {
-		if (atomic_cas(&eh.mic_on, 0, 1)) {
-			report_audio_seq_reset();
-			request_dmic_stream_start();
-		}
-	} else if (atomic_cas(&eh.mic_on, 1, 0)) {
-		dmic_stream_stop();
+		mic_acquire(SID_EVENHUB);
+	} else {
+		mic_release(SID_EVENHUB);
 	}
 	reply_result(msg, EH_AUDIO_REPLY, magic, F_AUDIO_REPLY, 1, on);
 }
