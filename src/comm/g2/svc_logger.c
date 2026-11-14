@@ -40,7 +40,9 @@ enum logger_cmd {
 extern void __printk_hook_install(int (*fn)(int c));
 extern void *__printk_get_hook(void);
 
-static char ring[LOG_RING_SIZE];
+/* from the system heap: static RAM would come out of the newlib malloc arena
+ * (the SRAM above the image), which cJSON and the G1 buffers already exhaust */
+static char *ring;
 static atomic_t ring_wr;   /* characters printed since the hook was installed */
 static uint32_t ring_base; /* first character of the file; a delete moves it */
 static uint32_t live_rd;   /* next character for the live log */
@@ -62,6 +64,9 @@ void logger_file_write(struct efs_out *o)
 	uint32_t at = (wr - n) & (LOG_RING_SIZE - 1);
 	uint32_t first = MIN(n, LOG_RING_SIZE - at);
 
+	if (n == 0) {
+		return;
+	}
 	efs_out_put(o, &ring[at], first);
 	efs_out_put(o, ring, n - first);
 }
@@ -216,6 +221,10 @@ static void handle_logger(struct ble_context *ctx, struct link_msg *msg, uint32_
 static void logger_init(void)
 {
 	k_timer_init(&live_timer, live_timer_expiry, NULL);
+	ring = k_malloc(LOG_RING_SIZE);
+	if (ring == NULL) {
+		return;
+	}
 	console_out = __printk_get_hook();
 	__printk_hook_install(log_tap);
 }
