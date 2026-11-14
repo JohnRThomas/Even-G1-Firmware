@@ -13,6 +13,7 @@
 #include "comm/ble/proto.h"
 #include "comm/g2/service.h"
 #include "comm/g2/g1_bridge.h"
+#include "ui/hub/hub.h"
 
 static const struct g2_service *find_service(uint8_t sid)
 {
@@ -68,6 +69,10 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		}
 		break;
 	case BLE_CMD_EVENT:
+		/* while a hub page is up, the other lens's gestures are the page's */
+		if (hub_take_forwarded(pkt_in[1])) {
+			break;
+		}
 		switch (pkt_in[1]) {
 		case 0x00: /* running app exited: its service is told, then app sync */
 			if (g1_running.app == APP_TELEPROMPTER) {

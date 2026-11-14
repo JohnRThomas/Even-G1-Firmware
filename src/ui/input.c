@@ -29,6 +29,7 @@
 #include "ui/screens/ui_onboarding.h"
 #include "services/storage/settings_records.h"
 #include "services/production_test/pt_touch.h"
+#include "ui/hub/hub.h"
 
 uint8_t long_press_active;
 static uint8_t key_event_sem_ready;
@@ -126,6 +127,10 @@ static void key_event_thread(void *p1, void *p2, void *p3)
 		if (k_sem_take(&key_event_sem, K_FOREVER) == 0) {
 			G1_LOG_ERR("key event trigger, type %d\n\n", key_event_type);
 			type = key_event_type;
+			/* the gestures of a hub page on the panel (not triple tap) */
+			if (hub_take_key(type)) {
+				continue;
+			}
 			switch (type) {
 			case 1:
 				if (state->dashboard_ts->dashboard_hold == 1) {

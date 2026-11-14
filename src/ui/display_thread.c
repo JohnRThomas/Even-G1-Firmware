@@ -31,6 +31,8 @@
 #include "ui/screens/ui_transcribe_info.h"
 #include "ui/screens/ui_even_ai_v2_info.h"
 #include "drivers/display/jbd013_cmd.h"
+#include "ui/hub/hub.h"
+#include "ui/screen_ids.h"
 
 #define DISPLAY_MSG_MAX_LEN 10
 
@@ -103,6 +105,8 @@ int ui_task_handler(struct GlassesState *gs, int screen_id, void *ctx, int event
 		return ui_prompt_info_task(panel, ctx, event);
 	case 19:
 		return ui_transcribe_info_task(panel, ctx, event);
+	case SCREEN_HUB:
+		return ui_hub_task(panel, ctx, event);
 	default:
 		return gs->panel.default_task(&gs->panel, gs->sync.screen_id, &gs->sync);
 	}
