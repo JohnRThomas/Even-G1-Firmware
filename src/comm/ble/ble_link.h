@@ -127,8 +127,7 @@ void services_init(void);
 void services_handle(struct ble_context *ctx, struct link_msg *msg);
 /* master: whether the slave handles this phone message as well */
 bool services_mirrored(const struct link_msg *msg);
-/* translation of the glasses' report packets (events, audio, debug; report.h) into phone
- * messages */
+/* translation of the glasses' report packets (events, audio; report.h) into phone messages */
 void services_event(const uint8_t *pkt, uint16_t len);
 /* master: the same for a packet the slave raised */
 void services_peer_event(const uint8_t *pkt, uint16_t len);

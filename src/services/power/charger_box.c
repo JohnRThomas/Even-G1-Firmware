@@ -37,11 +37,7 @@ int is_in_box(void)
 	uint8_t status = nfc_box_status[0];
 
 	if (in_box_last != status) {
-		if (BLE_DEBUG) {
-			ble_printk("[csh_debug_box]isInbox is %d \n", status);
-		} else {
-			printk("[csh_debug_box]isInbox is %d \n", status);
-		}
+		printk("[csh_debug_box]isInbox is %d \n", status);
 	}
 	in_box_last = status;
 	return status;

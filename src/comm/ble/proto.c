@@ -27,7 +27,6 @@ static void ble_work_thread(void *p1, void *p2, void *p3)
 
 	G1_LOG_INF("start\n\n");
 	err = ble_link_start(ctx);
-	debug_init();
 	if (err) {
 		G1_LOG_INF("err:%d\n\n", err);
 	}
@@ -58,11 +57,6 @@ static void ble_work_thread(void *p1, void *p2, void *p3)
 				dmic_send_pending = 0;
 				msg.data[1] = 0;
 				msg.data[2] = REPORT_AUDIO_SEND;
-			} else if (debug_pending) {
-				msg.data[0] = REPORT_DEBUG;
-				msg.data[1] = 0;
-				msg.data[2] = REPORT_EVENT_QUEUED;
-				debug_pending = 0;
 			} else {
 				continue;
 			}

@@ -1510,59 +1510,6 @@ void set_screen_cleared(void)
 	dashboard_prv.screen_cleared = 0;
 }
 
-int send_message_count_to_app(void)
-{
-	if (get_dashboard_state()->is_master == 2) {
-		return 0;
-	}
-	uint8_t data[16] = {0};
-
-	data[0] = 0x22;
-	data[1] = 0x0a;
-	data[4] = 0x01;
-	data[5] = count_unread_messages();
-	data[6] = get_dashboard_state()->dashboard_ts->low_power;
-	data[7] = get_dashboard_state()->dashboard_ts->disp_mode;
-	data[8] = get_dashboard_state()->dashboard_ts->area;
-	if (dashboard_prv.pane_mode == 0) {
-		data[9] = getNotesIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 1) {
-		data[9] = getStocksIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 2) {
-		data[9] = getNewsIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 3) {
-		data[9] = getCalenadrIndex() + 1;
-	}
-	send_response_data_to_msgqueue(data, 10);
-	return send_response_data_to_ble();
-}
-
-int sync_dashboard_key_event_to_app(void)
-{
-	if (get_dashboard_state()->is_master == 2) {
-		return 0;
-	}
-	uint8_t data[16] = {0};
-
-	data[0] = 0x22;
-	data[1] = 0x08;
-	data[4] = 0x02;
-	data[5] = get_dashboard_state()->dashboard_ts->disp_mode;
-	data[6] = dashboard_prv.pane_mode;
-	if (dashboard_prv.pane_mode == 0) {
-		data[7] = getNotesIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 1) {
-		data[7] = getStocksIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 2) {
-		data[7] = getNewsIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 3) {
-		data[7] = getCalenadrIndex() + 1;
-		G1_LOG_ERR("calendar index = %d\n", data[7]);
-	}
-	send_response_data_to_msgqueue(data, 8);
-	return send_response_data_to_ble();
-}
-
 int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 {
 	struct GlassesState *gs = get_dashboard_state();
@@ -1690,7 +1637,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				prv->state = 1;
 				prv->screen_cleared = 1;
 				set_display_wait_ms(0x42);
-				send_message_count_to_app();
 			}
 			if (get_dashboard_state()->is_master == 1 && get_glasses_ble_status() != 1 &&
 			    dmic_get_stop_state() != 1) {
@@ -1700,13 +1646,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 		return 0;
 
 	case 1:
-		if (count_unread_messages() != prv->msg_count) {
-			prv->msg_count = count_unread_messages();
-			G1_LOG_INF(
-				"notify message count has changed,send message count to app. unread messgae count = %d\n",
-				prv->msg_count);
-			send_message_count_to_app();
-		}
 		set_showing_notification_on_gui();
 		G1_LOG_INF("Enter DASHBOARD_RUNING_STATUS task....\n");
 
@@ -1762,18 +1701,15 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			if (mode != 4) {
 				DashBoard_Reflash(db, get_dashboard_state(), 4,
 						  gs->ui.db.display_mode);
-				sync_dashboard_key_event_to_app();
 			}
 		}
 		if (event == UI_EVT_LOW_POWER) {
 			G1_LOG_INF("received system low power event.\n");
 			get_dashboard_state()->dashboard_ts->low_power = 1;
-			send_message_count_to_app();
 		}
 		if (event == UI_EVT_POWER_RESUME) {
 			G1_LOG_INF("received system  power resume event.\n");
 			get_dashboard_state()->dashboard_ts->low_power = 0;
-			send_message_count_to_app();
 		}
 
 		if (get_dashboard_state()->is_master == 1) {

@@ -726,13 +726,13 @@ int enqueue_bt_data(void *data, uint8_t len)
 	memset(&msg, 0, sizeof(msg));
 	if (k_msgq_num_used_get(&bt_data_msgq) == BT_DATA_MSGQ_MAX) {
 		k_msgq_get(&bt_data_msgq, &msg, K_NO_WAIT);
-		BLE_PRINTK("enqueue_bt_data drop package! \n");
+		G1_LOG_ERR("enqueue_bt_data drop package! \n");
 	}
 	msg.len = MIN(len, sizeof(msg.data));
 	memcpy(msg.data, data, msg.len);
 	err = k_msgq_put(&bt_data_msgq, &msg, K_NO_WAIT);
 	if (err) {
-		BLE_PRINTK("enqueue_bt_data failed !\n");
+		G1_LOG_ERR("enqueue_bt_data failed !\n");
 	}
 	return err;
 }

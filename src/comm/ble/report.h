@@ -11,7 +11,6 @@ struct ble_context;
 /* Byte 0 of a report packet: what the BLE work thread is to send. The packets written to
  * the phone link's services start with the same byte. */
 #define REPORT_AUDIO 0xf1 /* microphone audio; byte 2 REPORT_AUDIO_SEND: send what is queued */
-#define REPORT_DEBUG 0xf4 /* debug log lines */
 #define REPORT_EVENT 0xf5 /* event: byte 1 its code, byte 2 its value */
 
 /* the packets queued for the work thread: {kind, code, value} */

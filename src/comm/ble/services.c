@@ -136,7 +136,7 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 /*
  * The app listens to the right lens only. The slave hands its events to the master
  * (services_event_for_master()), except the status ones each lens pushes on its own link
- * and its link's own events; audio and debug stay on each lens. Some events both lenses
+ * and its link's own events; audio stays on each lens. Some events both lenses
  * raise for one occurrence, as they keep their state in step: the master reports the first
  * of the two copies and drops the other one when it comes within EVENT_PAIR_MS.
  */
@@ -208,8 +208,6 @@ static void event_dispatch(struct ble_context *ctx, const uint8_t *pkt, uint16_t
 			return;
 		}
 		apps_event(ctx, pkt, len);
-		break;
-	case REPORT_DEBUG:
 		break;
 	default:
 		apps_event(ctx, pkt, len);

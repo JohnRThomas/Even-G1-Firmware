@@ -72,7 +72,7 @@ void send_whilelist_app_info_wrapper(struct notif_msg *msg)
 
 	for (i = 0; i < 9; i++) {
 		if (strncmp(special[i], msg->app_identifier, strlen(special[i])) == 0) {
-			BLE_PRINTK("[%s-%d] special package nane:%s,need not send to app !\n",
+			G1_LOG_INF("[%s-%d] special package nane:%s,need not send to app !\n",
 				   __func__, __LINE__, msg->app_identifier);
 			return;
 		}
@@ -83,7 +83,7 @@ void send_whilelist_app_info_wrapper(struct notif_msg *msg)
 static void normal_g_arrMsgContent(void)
 {
 	for (int i = 0; i < MSG_NORMAL_NUM; i++) {
-		BLE_PRINTK("normal g_arrMsgContent[%d].uidTail is %d %d recvTime %d\n", i,
+		G1_LOG_INF("normal g_arrMsgContent[%d].uidTail is %d %d recvTime %d\n", i,
 			   g_arrMsgContent[i].uid, g_arrMsgContent[i].start_show_time,
 			   g_arrMsgContent[i].recv_time);
 	}
@@ -92,7 +92,7 @@ static void normal_g_arrMsgContent(void)
 static void push_g_arrMsgContent(void)
 {
 	for (int i = MSG_NORMAL_NUM; i < MSG_TOTAL_NUM; i++) {
-		BLE_PRINTK("PUSH: g_arrMsgContent[%d].uidTail is %d push %d \n", i,
+		G1_LOG_INF("PUSH: g_arrMsgContent[%d].uidTail is %d push %d \n", i,
 			   g_arrMsgContent[i].uid, g_arrMsgContent[i].recv_time);
 	}
 }
@@ -499,7 +499,7 @@ uint8_t push_message(struct notif_msg *msg)
 	uint8_t pos;
 
 	if (msg == NULL) {
-		BLE_PRINTK("[%s-%d] message is NULL \n", __FUNCTION__, __LINE__);
+		G1_LOG_ERR("[%s-%d] message is NULL \n", __FUNCTION__, __LINE__);
 		return 0;
 	}
 	if (msg->action == 0) {
@@ -541,7 +541,7 @@ uint8_t push_message(struct notif_msg *msg)
 		g_arrMsgContent[MSG_TOTAL_NUM - 1].busy = 0;
 		g_msg_num_push = MSG_TOTAL_NUM;
 	}
-	BLE_PRINTK("[csh_debug_msg]push_message g_msg_num_push is %d \n", g_msg_num_push);
+	G1_LOG_INF("[csh_debug_msg]push_message g_msg_num_push is %d \n", g_msg_num_push);
 	return g_msg_num_push;
 }
 
@@ -559,7 +559,7 @@ uint8_t g_arrMsgContent_count(void)
 			} else {
 				g_curShowMsgIdx = num - 2;
 			}
-			BLE_PRINTK("[csh_debug_msg]msg_count_dec unread_msg_num is %d \n", idx);
+			G1_LOG_INF("[csh_debug_msg]msg_count_dec unread_msg_num is %d \n", idx);
 			get_dashboard_state()->unread_msg_num = count_unread_messages();
 		}
 	}
@@ -573,13 +573,13 @@ uint8_t pull_message(struct notif_msg **msg)
 		return MSG_NORMAL_NUM;
 	}
 	if (get_dashboard_state()->unread_msg_num > MSG_NORMAL_NUM) {
-		BLE_PRINTK(
+		G1_LOG_ERR(
 			"exception handle, GLOBAL->master_sync_pkg.panel_data_pkg.unread_msg_num is %d \n",
 			get_dashboard_state()->unread_msg_num);
 		return MSG_NORMAL_NUM;
 	}
 	*msg = &g_arrMsgContent[g_curShowMsgIdx];
-	BLE_PRINTK("[csh_debug_msg]g_curShowMsgIdx is %d \n", g_curShowMsgIdx);
+	G1_LOG_INF("[csh_debug_msg]g_curShowMsgIdx is %d \n", g_curShowMsgIdx);
 	return g_curShowMsgIdx;
 }
 
@@ -742,7 +742,7 @@ void app_list_init(void)
 
 void dump_ancs(const char *tag, struct notif_msg *n)
 {
-	BLE_PRINTK("app_identifier:(%s)\n", n->app_identifier);
-	BLE_PRINTK("message:(%s)\n", n->message);
-	BLE_PRINTK("uid :(%d)\n", n->uid);
+	G1_LOG_INF("app_identifier:(%s)\n", n->app_identifier);
+	G1_LOG_INF("message:(%s)\n", n->message);
+	G1_LOG_INF("uid :(%d)\n", n->uid);
 }

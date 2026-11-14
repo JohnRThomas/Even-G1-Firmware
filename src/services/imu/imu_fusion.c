@@ -292,25 +292,13 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 				goto level_check;
 			}
 			imu_trigger_count++;
-			if (BLE_DEBUG) {
-				ble_printk("trigger_count %d", imu_trigger_count);
-			} else {
-				printk("trigger_count %d", imu_trigger_count);
-			}
+			printk("trigger_count %d", imu_trigger_count);
 			if (imu_trigger_count > 1) {
 				imu_trigger_count = -3;
 				if (sync->screen_id != 0 || pitch < imu_level_pitch) {
 					screen_switch_busy = 1;
-					if (BLE_DEBUG) {
-						ble_printk(
-							"look up################################################,screen_id is %d, pitch_y is %d, pitch_threshold_bow_head is %d, pitch_threshold_level is %d\n",
-							sync->screen_id, pitch, c->thr_low,
-							c->level);
-					} else {
-						printk("look up################################################,screen_id is %d, pitch_y is %d, pitch_threshold_bow_head is %d, pitch_threshold_level is %d\n",
-						       sync->screen_id, pitch, c->thr_low,
-						       c->level);
-					}
+					printk("look up################################################,screen_id is %d, pitch_y is %d, pitch_threshold_bow_head is %d, pitch_threshold_level is %d\n",
+					       sync->screen_id, pitch, c->thr_low, c->level);
 					retry = 101;
 					while (!get_dashboard_state()->message_mode &&
 					       push_msg_syncing && --retry) {
@@ -342,11 +330,7 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, fl
 		}
 		imu_trigger_count = -3;
 		screen_switch_busy = 1;
-		if (BLE_DEBUG) {
-			ble_printk("bow head################################################\n");
-		} else {
-			printk("bow head################################################\n");
-		}
+		printk("bow head################################################\n");
 		report_event_to_phone(3);
 		c->mode = 1;
 		if (sync->screen_id == 9 || sync->screen_id == 12 || sync->screen_id == 10 ||

@@ -1,9 +1,9 @@
 /*
- * Reports the glasses send to the phone on their own: microphone audio (REPORT_AUDIO),
- * debug log lines (REPORT_DEBUG) and state events (REPORT_EVENT: battery, wear state,
- * brightness, ...). report_event_to_phone() and the DMIC driver queue a small packet for the
- * BLE work thread (proto.c), which hands it to report_send(); the packets it writes go to
- * the phone link's services (services_event()).
+ * Reports the glasses send to the phone on their own: microphone audio (REPORT_AUDIO)
+ * and state events (REPORT_EVENT: battery, wear state, brightness, ...).
+ * report_event_to_phone() and the DMIC driver queue a small packet for the BLE work
+ * thread (proto.c), which hands it to report_send(); the packets it writes go to the
+ * phone link's services (services_event()).
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -70,21 +70,6 @@ static int send_dmic_msg(struct ble_context *ctx)
 		}
 		dmic_seq++;
 	} while (dmic_seq & 3);
-	return 0;
-}
-
-static int send_debug_msg(struct ble_context *ctx)
-{
-	char buf[DEBUG_MSG_SIZE + 4];
-
-	while (1) {
-		memset(&buf[1], 0, 0xca);
-		buf[0] = REPORT_DEBUG;
-		if (dequeue_debug(&buf[1])) {
-			break;
-		}
-		ctx->write(buf, strlen(buf) + 1);
-	}
 	return 0;
 }
 
@@ -157,9 +142,6 @@ void report_send(struct ble_context *ctx, const uint8_t *pkt, uint8_t len)
 		if (len >= 3 && pkt[2] == REPORT_AUDIO_SEND) {
 			send_dmic_msg(ctx);
 		}
-		break;
-	case REPORT_DEBUG:
-		send_debug_msg(ctx);
 		break;
 	case REPORT_EVENT:
 		deal_event_to_phone(ctx, pkt);

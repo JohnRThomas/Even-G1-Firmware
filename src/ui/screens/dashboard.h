@@ -45,7 +45,6 @@ struct dashboard_prv_data {
 	uint8_t news_disp_mode;
 	uint8_t citywalk_disp_mode;
 	uint8_t screen_cleared;      /* cleared by set_screen_cleared() */
-	uint8_t msg_count;
 };
 extern struct dashboard_prv_data dashboard_prv;
 
@@ -117,8 +116,6 @@ uint8_t getCalenadrIndex(void);
 int setCalenadrIndex(int idx);
 void cleanCalenadrIndex(void);
 void set_screen_cleared(void);
-int send_message_count_to_app(void);
-int sync_dashboard_key_event_to_app(void);
 int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event);
 
 #endif /* G1_DASHBOARD_H_ */

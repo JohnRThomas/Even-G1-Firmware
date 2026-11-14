@@ -231,7 +231,7 @@ int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len)
 	 * a few KB, and cannot be relied on for a whole sector */
 	buf = k_malloc(EXT_FLASH_SECTOR_SIZE);
 	if (buf == NULL) {
-		BLE_PRINTK("[%s-%d]error, have no memory ! \n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]error, have no memory ! \n", __func__, __LINE__);
 		return -1;
 	}
 	if (!device_is_ready(FLASH_DEV)) {
@@ -285,7 +285,7 @@ int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size)
 	int16_t last;
 	uint8_t i;
 
-	BLE_PRINTK("size is %d\n", size);
+	G1_LOG_INF("size is %d\n", size);
 	pages = size / EXT_FLASH_SECTOR_SIZE + 1;
 	last = size - (pages - 1) * EXT_FLASH_SECTOR_SIZE;
 	for (i = 0; i < pages; i++) {

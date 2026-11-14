@@ -32,9 +32,9 @@ static int store_whitelist(void)
 			break;
 		}
 		k_sleep(K_MSEC(5));
-		BLE_PRINTK("write to flash failed, should retry ! \n");
+		G1_LOG_ERR("write to flash failed, should retry ! \n");
 	} while (--retry);
-	BLE_PRINTK("[%s-%d] flash_settings_write_and_verify ret is %d \n", __func__, __LINE__, ret);
+	G1_LOG_INF("[%s-%d] flash_settings_write_and_verify ret is %d \n", __func__, __LINE__, ret);
 	return ret;
 }
 
@@ -46,14 +46,14 @@ static int load_whitelist(void)
 	memset(&tmp, 0, sizeof(tmp));
 	ret = flash_settings_read(WHITELIST_FLASH_ADDR, &tmp, sizeof(tmp));
 	if (ret) {
-		BLE_PRINTK("[%s-%d] flash_settings_read error,ret is %d \n", __func__, __LINE__,
+		G1_LOG_ERR("[%s-%d] flash_settings_read error,ret is %d \n", __func__, __LINE__,
 			   ret);
 		return -1;
 	}
 
 	/* the app list must fit */
 	if (tmp.app_count > MAX_WHITE_LIST_APP_NUM) {
-		BLE_PRINTK("[%s-%d] error,appCounts is %d \n", __func__, __LINE__, tmp.app_count);
+		G1_LOG_ERR("[%s-%d] error,appCounts is %d \n", __func__, __LINE__, tmp.app_count);
 		return -1;
 	}
 	memcpy(&g_appWhiteListInfo, &tmp, sizeof(tmp));
@@ -92,14 +92,14 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 		return 2;
 	}
 	if (pkg_name == NULL) {
-		BLE_PRINTK("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
 		return 0;
 	}
 	if (strlen(pkg_name) >= 40) {
-		BLE_PRINTK("[%s-%d] pkg_name length is too long !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d] pkg_name length is too long !\n", __func__, __LINE__);
 		return 0;
 	}
-	BLE_PRINTK("pkg_name is %s \n", pkg_name);
+	G1_LOG_INF("pkg_name is %s \n", pkg_name);
 	/* the Even apps' own notifications pass whatever the list holds (G2 firmware,
 	 * SVC_IsOnWhitelistByIdentifier) */
 	if (strncmp("com.even.sg", pkg_name, 11) == 0 ||
@@ -111,44 +111,44 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 	    strncmp("com.android.phone_incall", pkg_name, 24) == 0 ||
 	    strncmp("com.android.phone_missed", pkg_name, 24) == 0) {
 		if (g_appWhiteListInfo.call_enable) {
-			BLE_PRINTK("whitelist type call is enable ! \n");
+			G1_LOG_INF("whitelist type call is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type call is disable ! \n");
+		G1_LOG_INF("whitelist type call is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.MobileSMS", pkg_name, 19) == 0 ||
 	    strncmp("com.android.even_sms", pkg_name, 20) == 0) {
 		if (g_appWhiteListInfo.msg_enable) {
-			BLE_PRINTK("whitelist type message is enable ! \n");
+			G1_LOG_INF("whitelist type message is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type message is disable ! \n");
+		G1_LOG_INF("whitelist type message is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.mobilecal", pkg_name, 19) == 0 ||
 	    strncmp("com.android.even_calendar", pkg_name, 25) == 0) {
 		if (g_appWhiteListInfo.calendar_enable) {
-			BLE_PRINTK("whitelist type calendar is enable ! \n");
+			G1_LOG_INF("whitelist type calendar is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type calendar is disable ! \n");
+		G1_LOG_INF("whitelist type calendar is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.mobilemail", pkg_name, 20) == 0) {
 		if (g_appWhiteListInfo.ios_mail_enable) {
-			BLE_PRINTK("whitelist type mail is enable ! \n");
+			G1_LOG_INF("whitelist type mail is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type mail is disable ! \n");
+		G1_LOG_INF("whitelist type mail is disable ! \n");
 		return 1;
 	}
-	BLE_PRINTK("appcounts is %d \n", g_appWhiteListInfo.app_count);
+	G1_LOG_INF("appcounts is %d \n", g_appWhiteListInfo.app_count);
 	if (g_appWhiteListInfo.app_enable && g_appWhiteListInfo.app_count) {
 		for (uint8_t i = 0; i < g_appWhiteListInfo.app_count; i++) {
 			const char *id = g_appWhiteListInfo.list[i].id;
 
-			BLE_PRINTK("g_appWhiteListInfo.listAppInfo[%d].id is %s \n", i, id);
+			G1_LOG_INF("g_appWhiteListInfo.listAppInfo[%d].id is %s \n", i, id);
 			if (strncmp(id, pkg_name, strlen(id)) == 0) {
 				return 2;
 			}

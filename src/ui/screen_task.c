@@ -65,12 +65,12 @@ int sync_message_signal_to_slave(uint8_t signal)
 	data[0] = signal;
 	ret = sync_to_slave(get_dashboard_state(), 7, data, 1);
 	if (get_dashboard_state()->sync_ack != 2) {
-		BLE_PRINTK("%s failed !", __func__);
+		G1_LOG_ERR("%s failed !", __func__);
 	} else {
-		BLE_PRINTK("%s successfully !", __func__);
+		G1_LOG_INF("%s successfully !", __func__);
 	}
 	if (start + 3000 < k_uptime_get()) {
-		BLE_PRINTK("retry sync_to_slave failed !");
+		G1_LOG_ERR("retry sync_to_slave failed !");
 	}
 	return ret;
 }
@@ -78,7 +78,7 @@ int sync_message_signal_to_slave(uint8_t signal)
 static void check_showing_message(void)
 {
 	while (get_msg_show_state() == 5 && cur_message_show_state() == 2) {
-		BLE_PRINTK("[csh_debug_msg] check showing msg timeout \n");
+		G1_LOG_INF("[csh_debug_msg] check showing msg timeout \n");
 		if (sync_message_signal_to_slave(2) >= 3000) {
 			continue;
 		}
@@ -124,7 +124,7 @@ int send_msg_key_to_master(void)
 			ret = -1;
 		}
 	} else {
-		BLE_PRINTK("#########timeout,should retry !");
+		G1_LOG_ERR("#########timeout,should retry !");
 		ret = -1;
 	}
 	msg_busy = 0;
@@ -146,7 +146,7 @@ static uint32_t get_msg_stay_time(int type, uint32_t def)
 void handle_msg_touch_key(void)
 {
 	k_uptime_get();
-	BLE_PRINTK("[csh_debug_msg] set touch key flag get_msg_show_state() %d\n",
+	G1_LOG_INF("[csh_debug_msg] set touch key flag get_msg_show_state() %d\n",
 		   get_msg_show_state());
 	if (get_msg_show_state() == 2 || get_msg_show_state() == 4) {
 		g_arrMsgContent_count();
@@ -410,7 +410,7 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 								return SCREEN_CHANGED;
 							}
 							if (state->dashboard_mode == 4) {
-								BLE_PRINTK(
+								G1_LOG_INF(
 									"goto message show task !");
 								return SCREEN_CHANGED;
 							}
@@ -720,7 +720,7 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 			if (state->is_master == 2) {
 				k_msleep(150);
 			}
-			BLE_PRINTK(
+			G1_LOG_INF(
 				"goto message show task becasse screen id is E_ID_SCREEN_ANCS_NOTIFICATION!");
 			return SCREEN_CHANGED;
 		}
