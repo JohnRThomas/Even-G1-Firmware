@@ -60,8 +60,10 @@ enum hub_op {
 	HUB_OP_OPEN = 1,  /* id owner, a / b flags low / high; data: n struct hub_rec */
 	HUB_OP_CLOSE = 2, /* no page */
 	/* sequenced: applied only right after the previous operation */
-	HUB_OP_TEXT_SET = 3,    /* data: the text */
-	HUB_OP_TEXT_APPEND = 4, /* a: bytes dropped from the start first; data: appended */
+	HUB_OP_TEXT_SET = 3,    /* data: the text; dim and scroll back to 0 */
+	/* b: bytes cut from the end, then a: bytes dropped from the start (dim and scroll move
+	 * back with them); data: appended */
+	HUB_OP_TEXT_APPEND = 4,
 	HUB_OP_DIM = 5,         /* a: characters */
 	HUB_OP_SCROLL = 6,      /* a: line (int16) */
 	HUB_OP_LIST = 7,        /* a: item count, b: selected; data: NUL-separated items */
@@ -117,9 +119,14 @@ struct hub_cont *hub_find(struct hub_page *p, uint8_t id);
  * when it fails.
  */
 int hub_emit(struct hub_op_hdr *h, const void *data, size_t len);
-/* Master: sends the page's text / image content as operations (chunked). */
-int hub_emit_text(uint8_t id, const char *text, size_t len);
+/*
+ * Master: a text operation (TEXT_SET or TEXT_APPEND, with its a / b) whose text is sent in
+ * chunks of HUB_OP_DATA_MAX, the further ones as plain appends.
+ */
+int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len);
 void hub_sync_send_image(const struct hub_cont *c);
+/* Characters (UTF-8 lead bytes) in n bytes of text. */
+uint16_t hub_chars(const char *s, size_t n);
 /* (Re)starts the once-a-second sync / time-out work. */
 void hub_sync_kick(void);
 /* the time-out check of the tick (hub.c), called with hub_lock held */

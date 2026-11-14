@@ -222,6 +222,7 @@ static void draw_text(const struct hub_cont *c, const struct hub_rect *in)
 	int rows = MIN(hub_rows(in), MAX_ROWS);
 	int width = in->x1 - in->x0;
 	bool tail = (c->flags & HUB_CF_TAIL) || c->scroll == HUB_SCROLL_END;
+	uint16_t dim = c->flags & HUB_CF_DIM ? UINT16_MAX : c->dim;
 	int total, top;
 
 	if (rows <= 0 || c->len == 0) {
@@ -245,7 +246,7 @@ static void draw_text(const struct hub_cont *c, const struct hub_rect *in)
 		if (c->flags & HUB_CF_CENTER) {
 			x += MAX(0, (width - line_width(c->buf, l)) / 2);
 		}
-		draw_line(c->buf, l, x, in->y0 + i * HUB_LINE_H, in->x1, c->dim);
+		draw_line(c->buf, l, x, in->y0 + i * HUB_LINE_H, in->x1, dim);
 	}
 }
 

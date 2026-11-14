@@ -15,10 +15,10 @@
  * Image data is not sent fragment by fragment: the master stores it locally and sends the
  * whole image with hub_image_end() (IMG_DATA chunks, then IMG_END).
  *
- * CONFIG_HUB_SYNC_SELFTEST: the master's transport feeds a second page model through the
- * slave's receive path and compares it with the master's after each operation, logging
- * "hub selftest:" lines; CONFIG_HUB_SYNC_SELFTEST_DROP loses every n-th operation on the way
- * to exercise the resync.
+ * CONFIG_HUB_SYNC_SELFTEST: every operation the master sends (or would send) also feeds a
+ * second page model through the slave's receive path, which is compared with the master's
+ * after each operation, logging "hub selftest:" lines; CONFIG_HUB_SYNC_SELFTEST_DROP loses
+ * every n-th operation on the way to it to exercise the resync.
  */
 #include <errno.h>
 #include <string.h>
@@ -173,10 +173,41 @@ static int apply_img_begin(struct hub_page *p, struct hub_cont *c, uint8_t w, ui
 	return 0;
 }
 
+uint16_t hub_chars(const char *s, size_t n)
+{
+	uint16_t chars = 0;
+
+	while (n-- > 0) {
+		chars += (s[n] & 0xc0) != 0x80;
+	}
+	return chars;
+}
+
+/*
+ * Drops n bytes from the start of a text; the dimmed characters and the first line shown
+ * move back with them (a line cut in two stays as the first).
+ */
+static void drop_start(struct hub_cont *c, uint16_t n)
+{
+	struct hub_rect o, in;
+	int lines;
+
+	if (n == 0) {
+		return;
+	}
+	c->dim -= MIN(c->dim, hub_chars(c->buf, n));
+	if (c->scroll > 0) {
+		hub_geometry(c, &o, &in);
+		lines = hub_wrap(c->buf, n, in.x1 - in.x0, 0, NULL, 0) - (c->buf[n - 1] != '\n');
+		c->scroll = MAX(c->scroll - lines, 0);
+	}
+	c->len -= n;
+	memmove(c->buf, c->buf + n, c->len);
+}
+
 int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *data, size_t len)
 {
 	struct hub_cont *c;
-	size_t room;
 	int err = 0;
 
 	if (h->op == HUB_OP_OPEN) {
@@ -200,10 +231,11 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 		}
 		if (h->op == HUB_OP_TEXT_SET) {
 			c->len = 0;
+			c->dim = 0;
+			c->scroll = 0;
 		} else {
-			room = MIN(h->a, c->len);
-			memmove(c->buf, c->buf + room, c->len - room);
-			c->len -= room;
+			c->len -= MIN(h->b, c->len);
+			drop_start(c, MIN(h->a, c->len));
 		}
 		len = MIN(len, (size_t)(c->cap - c->len));
 		memcpy(c->buf + c->len, data, len);
@@ -278,9 +310,8 @@ static int send_op(struct hub_op_hdr *h, const void *data, size_t len)
 		h->seq = sync.seq++;
 	}
 #ifdef CONFIG_HUB_SYNC_SELFTEST
-	if (sync.tx == NULL) {
-		sync.tx = selftest_tx;
-	}
+	/* the second model hears every operation, besides the slave */
+	selftest_tx(h, sizeof(*h), data, len);
 #endif
 	if (sync.tx == NULL || (sync.resync && !sync.in_snapshot)) {
 		return 0;
@@ -304,29 +335,29 @@ int hub_emit(struct hub_op_hdr *h, const void *data, size_t len)
 	return err;
 }
 
-/* text in chunks of at most HUB_OP_DATA_MAX: SET then APPENDs; `apply` on the master's page */
-static int text_ops(uint8_t id, const char *text, size_t len, bool apply)
+/* h's text in chunks of at most HUB_OP_DATA_MAX, the further ones plain APPENDs; `apply` on
+ * the master's page */
+static int text_ops(struct hub_op_hdr *h, const char *text, size_t len, bool apply)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_TEXT_SET, .id = id};
 	int err;
 
 	do {
 		size_t n = MIN(len, HUB_OP_DATA_MAX);
 
-		err = apply ? hub_emit(&h, text, n) : send_op(&h, text, n);
+		err = apply ? hub_emit(h, text, n) : send_op(h, text, n);
 		if (err) {
 			return err;
 		}
 		text += n;
 		len -= n;
-		h.op = HUB_OP_TEXT_APPEND;
+		*h = (struct hub_op_hdr){.op = HUB_OP_TEXT_APPEND, .id = h->id};
 	} while (len > 0);
 	return 0;
 }
 
-int hub_emit_text(uint8_t id, const char *text, size_t len)
+int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len)
 {
-	return text_ops(id, text, len, true);
+	return text_ops(h, text, len, true);
 }
 
 static int image_ops(const struct hub_cont *c)
@@ -397,7 +428,8 @@ static void send_snapshot(void)
 		switch (c->kind) {
 		case HUB_KIND_TEXT:
 			if (c->len) {
-				err = text_ops(c->id, c->buf, c->len, false);
+				h.op = HUB_OP_TEXT_SET;
+				err = text_ops(&h, c->buf, c->len, false);
 			}
 			if (err == 0 && c->dim) {
 				h.op = HUB_OP_DIM;
@@ -668,11 +700,12 @@ static int selftest_tx(const void *hdr, size_t hdr_len, const void *data, size_t
 		return 0;
 	}
 	st_ops++;
-	if (CONFIG_HUB_SYNC_SELFTEST_DROP > 0 && h->op < HUB_OP_BEACON &&
-	    st_ops % CONFIG_HUB_SYNC_SELFTEST_DROP == 0) {
+#if CONFIG_HUB_SYNC_SELFTEST_DROP > 0
+	if (h->op < HUB_OP_BEACON && st_ops % CONFIG_HUB_SYNC_SELFTEST_DROP == 0) {
 		st_lost++; /* lost on the way */
 		return 0;
 	}
+#endif
 	memcpy(st_buf, hdr, hdr_len);
 	memcpy(st_buf + hdr_len, data, len);
 	rx_apply(&shadow_rx, st_buf, hdr_len + len);

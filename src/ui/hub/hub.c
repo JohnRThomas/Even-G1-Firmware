@@ -19,7 +19,7 @@ static struct {
 	hub_event_cb cb;  /* the open page's */
 	int64_t alive_ms; /* last change or hub_keepalive() */
 	bool shown;       /* the hub screen is on the panel */
-	bool hidden;      /* it went away with the page open: FOREGROUND_ENTER when back */
+	bool seen;        /* the open page has been on the panel */
 } hub;
 
 #define LOCK()   k_mutex_lock(&hub_lock, K_FOREVER)
@@ -65,11 +65,48 @@ static void post_event(hub_event_cb cb, uint8_t type, const struct hub_event *in
 	k_work_submit(&evq_work);
 }
 
-static void post_exit(hub_event_cb cb, uint8_t owner, uint8_t type, uint8_t reason)
+/* an event of the page, not of an input */
+static void post_page(hub_event_cb cb, uint8_t owner, uint8_t type, uint8_t reason)
 {
 	struct hub_event e = {.owner = owner, .index = -1, .kind = HUB_KIND_NONE, .reason = reason};
 
 	post_event(cb, type, &e);
+}
+
+/* ---- text helpers ---- */
+
+/* bytes of text that fit in n bytes, cut before a split character */
+static size_t utf8_cut(const char *s, size_t len, size_t n)
+{
+	if (len <= n) {
+		return len;
+	}
+	while (n > 0 && (s[n] & 0xc0) == 0x80) {
+		n--;
+	}
+	return n;
+}
+
+/* byte i of s moved on to a character's first byte, at most to len */
+static size_t utf8_fwd(const char *s, size_t i, size_t len)
+{
+	while (i < len && (s[i] & 0xc0) == 0x80) {
+		i++;
+	}
+	return i;
+}
+
+/* the first byte of character `chars` of a text (its end when it has fewer) */
+static size_t char_pos(const char *s, size_t len, size_t chars)
+{
+	size_t i = 0;
+
+	for (; i < len; i++) {
+		if ((s[i] & 0xc0) != 0x80 && chars-- == 0) {
+			break;
+		}
+	}
+	return i;
 }
 
 /* ---- opening ---- */
@@ -86,6 +123,15 @@ static const char *str_of(const struct hub_str *s, size_t *len)
 	return p;
 }
 
+/* an item of a list, cut to HUB_ITEM_MAX bytes */
+static const char *item_of(const struct hub_str *item, size_t *len)
+{
+	const char *s = str_of(item, len);
+
+	*len = utf8_cut(s, *len, HUB_ITEM_MAX);
+	return s;
+}
+
 /* bytes a list's items take in its buffer (each with its NUL), or -EINVAL */
 static int items_size(const struct hub_str *items, uint8_t count)
 {
@@ -96,10 +142,7 @@ static int items_size(const struct hub_str *items, uint8_t count)
 		return -EINVAL;
 	}
 	for (int i = 0; i < count; i++) {
-		str_of(&items[i], &len);
-		if (len > HUB_ITEM_MAX) {
-			return -EINVAL;
-		}
+		item_of(&items[i], &len);
 		size += len + 1;
 	}
 	return size;
@@ -187,7 +230,7 @@ static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t c
 		return -E2BIG;
 	}
 	for (int i = 0; i < count; i++) {
-		const char *s = str_of(&items[i], &len);
+		const char *s = item_of(&items[i], &len);
 
 		memcpy(p, s, len);
 		p[len] = '\0';
@@ -236,13 +279,14 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 	}
 	for (int i = 0; i < n; i++) {
 		struct hub_cont *cont = &hub_page.c[i];
+		struct hub_op_hdr th = {.op = HUB_OP_TEXT_SET, .id = cont->id};
 		const char *s;
 
 		switch (c[i].kind) {
 		case HUB_KIND_TEXT:
 			s = str_of(&c[i].text, &len);
 			if (len) {
-				hub_emit_text(cont->id, s, MIN(len, cont->cap));
+				hub_emit_text(&th, s, MIN(len, cont->cap));
 			}
 			break;
 		case HUB_KIND_LIST:
@@ -267,6 +311,7 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 {
 	uint8_t old_owner;
 	hub_event_cb old_cb;
+	bool enter = false;
 	int err;
 
 	LOCK();
@@ -275,7 +320,9 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 	err = open_page(owner, c, n, flags);
 	if (err == 0) {
 		hub.cb = on_event;
-		hub.hidden = false;
+		hub.seen = hub.shown;
+		/* on a hub screen that is up the page appears at once */
+		enter = hub.seen;
 	}
 	UNLOCK();
 	if (err == 0) {
@@ -288,7 +335,10 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 		}
 	}
 	if (err == 0 && old_owner != HUB_OWNER_NONE && old_owner != owner) {
-		post_exit(old_cb, old_owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
+		post_page(old_cb, old_owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
+	}
+	if (enter) {
+		post_page(on_event, owner, HUB_EVT_FOREGROUND_ENTER, HUB_ENTER_FIRST);
 	}
 	return err;
 }
@@ -337,7 +387,7 @@ int hub_close(uint8_t owner)
 	close_page();
 	UNLOCK();
 	if (owner == HUB_OWNER_NONE) {
-		post_exit(cb, was, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
+		post_page(cb, was, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
 	}
 	return 0;
 }
@@ -368,7 +418,7 @@ void hub_check_timeout(void)
 	}
 	G1_LOG_WRN("hub: page of 0x%02x timed out\n", owner);
 	close_page();
-	post_exit(cb, owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_TIMEOUT);
+	post_page(cb, owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_TIMEOUT);
 }
 
 /* ---- containers ---- */
@@ -395,32 +445,27 @@ static struct hub_cont *get(uint8_t owner, uint8_t id, int kind, bool change, in
 	return c;
 }
 
-/* end of a change: the page is alive */
+/* end of a change: the page is alive (unless only hub_keepalive() keeps it) */
 static int changed(int err)
 {
-	if (err == 0 || err == -E2BIG) {
+	if ((err >= 0 || err == -E2BIG) && !(hub_page.flags & HUB_PF_WATCHDOG)) {
 		hub.alive_ms = k_uptime_get();
 	}
 	UNLOCK();
 	return err;
 }
 
-/* bytes of text that fit in n bytes, cut before a split character */
-static size_t utf8_cut(const char *s, size_t len, size_t n)
+/*
+ * One operation on a text: it is cut back to character `at` (0: TEXT_SET), `drop` characters
+ * go from its start, `text` is appended. Returns the character at which `text` starts or,
+ * `bytes`, the bytes dropped from the start.
+ */
+static int edit_text(uint8_t owner, uint8_t id, uint16_t drop, uint16_t at, const char *text,
+		     size_t len, bool bytes)
 {
-	if (len <= n) {
-		return len;
-	}
-	while (n > 0 && (s[n] & 0xc0) == 0x80) {
-		n--;
-	}
-	return n;
-}
-
-int hub_set_text(uint8_t owner, uint8_t id, const char *text, size_t len)
-{
+	struct hub_op_hdr h = {.op = at ? HUB_OP_TEXT_APPEND : HUB_OP_TEXT_SET, .id = id};
 	struct hub_cont *c;
-	size_t n;
+	size_t keep, d, skip;
 	int err = 0;
 
 	LOCK();
@@ -428,60 +473,39 @@ int hub_set_text(uint8_t owner, uint8_t id, const char *text, size_t len)
 	if (c == NULL) {
 		return changed(err);
 	}
-	if (len > c->cap) {
-		err = -E2BIG;
-		if (c->flags & HUB_CF_TAIL) { /* the end, from a character's first byte */
-			text += len - c->cap;
-			len = c->cap;
-			while (len > 0 && (*text & 0xc0) == 0x80) {
-				text++;
-				len--;
-			}
-		}
-	}
-	n = utf8_cut(text, len, c->cap);
-	hub_emit_text(id, text, n);
-	return changed(err);
-}
-
-int hub_append_text(uint8_t owner, uint8_t id, const char *text, size_t len)
-{
-	struct hub_op_hdr h = {.op = HUB_OP_TEXT_APPEND, .id = id};
-	struct hub_cont *c;
-	size_t room;
-	int err = 0;
-
-	LOCK();
-	c = get(owner, id, HUB_KIND_TEXT, true, &err);
-	if (c == NULL) {
-		return changed(err);
-	}
-	room = c->cap - c->len;
-	if (len > room) {
+	keep = char_pos(c->buf, c->len, at);
+	d = char_pos(c->buf, keep, drop);
+	if (len > c->cap - (keep - d)) {
 		if (!(c->flags & HUB_CF_TAIL)) {
 			err = -E2BIG;
-			len = utf8_cut(text, len, room);
-		} else if (len >= c->cap) {
-			/* nothing of the old text stays: the new text's end replaces it */
-			UNLOCK();
-			err = hub_set_text(owner, id, text, len);
-			return err == -E2BIG ? 0 : err;
-		} else { /* drop whole characters from the start */
-			h.a = len - room;
-			while (h.a < c->len && (c->buf[h.a] & 0xc0) == 0x80) {
-				h.a++;
+			len = utf8_cut(text, len, c->cap - (keep - d));
+		} else {
+			/* the end is kept: whole characters go from the start, of the text first */
+			if (len > c->cap) {
+				skip = utf8_fwd(text, len - c->cap, len);
+				text += skip;
+				len -= skip;
+			}
+			if (keep + len > c->cap) {
+				d = utf8_fwd(c->buf, MAX(d, keep + len - c->cap), keep);
 			}
 		}
 	}
-	while (len > 0) {
-		size_t n = MIN(len, HUB_OP_DATA_MAX);
+	h.a = d;
+	h.b = c->len - keep;
+	at = bytes ? d : hub_chars(c->buf + d, keep - d);
+	hub_emit_text(&h, text, len);
+	return changed(err ? err : at);
+}
 
-		hub_emit(&h, text, n);
-		text += n;
-		len -= n;
-		h.a = 0;
-	}
-	return changed(err);
+int hub_put_text(uint8_t owner, uint8_t id, uint16_t at, const char *text, size_t len)
+{
+	return edit_text(owner, id, 0, at, text, len, false);
+}
+
+int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars)
+{
+	return edit_text(owner, id, chars, HUB_TEXT_END, NULL, 0, true);
 }
 
 int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
@@ -778,36 +802,32 @@ bool hub_interruptible(void)
 	return !(hub_page.flags & HUB_PF_NO_INTERRUPT);
 }
 
-void hub_screen_enter(void)
+/* the screen comes (FOREGROUND_ENTER) or goes (FOREGROUND_EXIT) with a page open */
+static void screen_shown(bool shown)
 {
 	hub_event_cb cb = NULL;
 	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE};
 
 	LOCK();
-	hub.shown = true;
-	if (hub.hidden && hub_page.owner != HUB_OWNER_NONE && on_master()) {
+	hub.shown = shown;
+	if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
 		cb = hub.cb;
 		e.owner = hub_page.owner;
+		e.reason = shown && !hub.seen ? HUB_ENTER_FIRST : 0;
+		hub.seen |= shown;
 	}
-	hub.hidden = false;
 	UNLOCK();
-	post_event(cb, HUB_EVT_FOREGROUND_ENTER, &e);
+	post_event(cb, shown ? HUB_EVT_FOREGROUND_ENTER : HUB_EVT_FOREGROUND_EXIT, &e);
+}
+
+void hub_screen_enter(void)
+{
+	screen_shown(true);
 }
 
 void hub_screen_leave(void)
 {
-	hub_event_cb cb = NULL;
-	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE};
-
-	LOCK();
-	hub.shown = false;
-	if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
-		hub.hidden = true;
-		cb = hub.cb;
-		e.owner = hub_page.owner;
-	}
-	UNLOCK();
-	post_event(cb, HUB_EVT_FOREGROUND_EXIT, &e);
+	screen_shown(false);
 }
 
 uint32_t hub_change_count(void)

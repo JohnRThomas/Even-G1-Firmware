@@ -19,8 +19,9 @@
  *
  * The page: the app's name on the first row, a second text on the next (Translate's source
  * text, Transcribe's speaker, a Conversate cue's extended text; dimmed) and the lines below,
- * newest at the bottom. The hub cannot replace part of a text, so the lines are kept here too
- * (committed lines, then the current one) and set whole on each update.
+ * newest at the bottom: the committed lines, each ending in "\n", then the current one, which
+ * each update replaces in place (hub_put_text()); the oldest characters go when the container
+ * is full.
  *
  * Runs on the master (services_mirrored()); the hub replicates the page to the left lens.
  * Requests come on the BLE work thread; the page's events arrive on the system work queue and
@@ -28,10 +29,8 @@
  */
 #include <string.h>
 #include <zephyr/kernel.h>
-#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
-#include "services/audio/audio_stream.h"
 #include "ui/hub/hub.h"
 
 /* commandId values the three share, and Conversate's own */
@@ -74,7 +73,7 @@ struct speech_svc {
 	uint8_t resp_field;   /* COMM_RESP's field */
 	uint8_t audio_sub;    /* useAudio: in this field of the control (0: the control itself) */
 	uint8_t audio_field;  /* useAudio's field (0: the app does not ask for the microphone) */
-	uint8_t timeout_s;    /* closes without a request for this long */
+	uint8_t timeout_s;    /* closes without a request (the app's heartbeat) for this long */
 	uint8_t fail;         /* errorCode of a request that is refused */
 	const char *name;
 };
@@ -102,7 +101,7 @@ enum speech_container {
 };
 
 #define ROW_H     57 /* one 27 px text row of the panel on the canvas (27 * 288 / 136) */
-#define TEXT_CAP  512 /* bytes of lines kept */
+#define TEXT_CAP  512 /* bytes of lines shown */
 #define AUX_CAP   256
 #define TITLE_CAP 64
 
@@ -115,7 +114,7 @@ static const struct hub_container_def page[] = {
 	 .cap = TITLE_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_AUX,
-	 .flags = HUB_CF_TAIL,
+	 .flags = HUB_CF_TAIL | HUB_CF_DIM,
 	 .y = ROW_H + 1,
 	 .w = HUB_CANVAS_W,
 	 .h = ROW_H,
@@ -133,10 +132,7 @@ static const struct hub_container_def page[] = {
 
 static struct {
 	const struct speech_svc *svc; /* the running session, NULL: none */
-	bool mic;
-	uint16_t keep; /* bytes of committed lines in text, each ending in '\n' */
-	uint16_t len; /* and with the current line */
-	char text[TEXT_CAP];
+	uint16_t keep; /* characters of the committed lines in the body: the current line's start */
 	/* Conversate: the session's cueDuration (0: from the cue's length), the cue shown */
 	uint32_t cue_s;
 	uint32_t cue_id;
@@ -164,55 +160,25 @@ static void push(uint8_t sid, uint32_t cmd, uint32_t field, const uint32_t *v, i
 	link_notify(sid, w.buf, w.len);
 }
 
-static void mic_set(bool on)
-{
-	if (on == sp.mic) {
-		return;
-	}
-	sp.mic = on;
-	if (on) {
-		report_audio_seq_reset();
-		request_dmic_stream_start();
-	} else {
-		dmic_stream_stop();
-	}
-}
-
 static void set_text(uint8_t id, const void *s, size_t n)
 {
 	hub_set_text(sp.svc->sid, id, s, n);
 }
 
-/*
- * The line being spoken becomes `s`; `final` keeps it. When the lines do not fit, the oldest
- * go, whole lines; a line longer than all keeps its end (the page shows the end).
- */
+/* The line being spoken becomes `s`; `final` keeps it (the next one starts after it). */
 static void put_line(const uint8_t *s, uint32_t n, bool final)
 {
-	const char *p;
-	size_t drop;
+	int at;
 
 	while (n > 0 && s[n - 1] == '\n') {
 		n--;
 	}
-	if (n > TEXT_CAP - 1) {
-		s += n - (TEXT_CAP - 1);
-		n = TEXT_CAP - 1;
+	/* where the line starts once what did not fit has gone from the start */
+	at = hub_put_text(sp.svc->sid, C_BODY, sp.keep, s, n);
+	if (final && n > 0 && at >= 0) {
+		at = hub_put_text(sp.svc->sid, C_BODY, HUB_TEXT_END, "\n", 1) + 1;
 	}
-	if (sp.keep + n >= TEXT_CAP) {
-		drop = sp.keep + n + 1 - TEXT_CAP;
-		p = memchr(sp.text + drop - 1, '\n', sp.keep - drop + 1);
-		drop = p + 1 - sp.text;
-		sp.keep -= drop;
-		memmove(sp.text, sp.text + drop, sp.keep);
-	}
-	memcpy(sp.text + sp.keep, s, n);
-	sp.len = sp.keep + n;
-	if (final && n > 0) {
-		sp.text[sp.len++] = '\n';
-		sp.keep = sp.len;
-	}
-	set_text(C_BODY, sp.text, sp.len);
+	sp.keep = MAX(at, 0);
 }
 
 /* ---- Conversate's cues ---- */
@@ -264,7 +230,7 @@ static void end_session(bool notify)
 	uint32_t close = CTRL_CLOSE;
 
 	hub_close(d->sid);
-	mic_set(false);
+	mic_release(d->sid);
 	sp.svc = NULL;
 	sp.cue_ms = 0;
 	if (notify) {
@@ -295,20 +261,22 @@ static uint32_t open_session(const struct speech_svc *d, const uint8_t *m, uint3
 	if (sp.svc != NULL && sp.svc != d) {
 		end_session(true);
 	}
-	if (hub_open_containers(d->sid, page, ARRAY_SIZE(page), HUB_PF_TIMEOUT(d->timeout_s),
-				on_event) != 0) {
+	if (hub_open_containers(d->sid, page, ARRAY_SIZE(page),
+				HUB_PF_TIMEOUT(d->timeout_s) | HUB_PF_WATCHDOG, on_event) != 0) {
 		return d->fail;
 	}
 	sp.svc = d;
 	sp.keep = 0;
-	sp.len = 0;
 	sp.cue_ms = 0;
 	set_text(C_TITLE, d->name, strlen(d->name));
-	hub_set_dim(d->sid, C_AUX, UINT16_MAX);
 	if (d->audio_sub != 0) {
 		s = pb_get_bytes(m, len, d->audio_sub, &n);
 	}
-	mic_set(d->audio_field != 0 && pb_get_varint(s, n, d->audio_field, 0) != 0);
+	if (d->audio_field != 0 && pb_get_varint(s, n, d->audio_field, 0) != 0) {
+		mic_acquire(d->sid);
+	} else {
+		mic_release(d->sid);
+	}
 	if (d->sid == SID_CONVERSATE) {
 		/* s: the settings; the note's title is its first line */
 		sp.cue_s = pb_get_varint(s, n, CV_F_CUE_DURATION, 0);
@@ -394,11 +362,6 @@ static void speech_tick(struct ble_context *ctx)
 	}
 	if (sp.svc != NULL && sp.cue_ms != 0 && k_uptime_get_32() - sp.cue_at >= sp.cue_ms) {
 		cue_close(0);
-	}
-	/* the dashboard stops the microphone when it closes over the page (task_uses_mic() does
-	 * not know hub pages): with the page back on the panel, the session's stream goes on */
-	if (sp.mic && hub_shown() && dmic_get_stop_state() == 1) {
-		request_dmic_stream_start();
 	}
 }
 
