@@ -12,7 +12,8 @@
  *   9  APP_SEND_NEWS_DATA, 11         -> 10, 12 {1 sessionId, 2 sessionTotalCount,
  *                                        3 sessionNewsIndex, 4 newsId, 5 newsStatus}
  *   13 APP_REQUEST_CLEAR_ALL_DATA     -> 14, 16
- *   3  APP_Respond, 6 DashboardSendToApp: the page state, pushed when the dashboard opens
+ *   3  APP_Respond, 6 DashboardSendToApp: the page state and the status components, pushed
+ *      when the dashboard opens
  * The G1 dashboard shows one widget, the main widget (displayMode), in the pane beside the
  * clock; the order of the other widgets and of the status icons has no place on it.
  * Everything a message changes is the state the screen draws from (dashboard_ts and the
@@ -25,6 +26,7 @@
 #include "main.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_dashboard.h"
+#include "services/notifications/notify.h"
 #include "system/retained_mem.h"
 #include "ui/screens/dashboard.h"
 
@@ -492,10 +494,36 @@ static void push_page_state(void)
 }
 
 /* The dashboard opened: the right lens reports its page state. */
+/*
+ * The status components, sent after the page state at each opening: {1: 3, 6: {1 packageId,
+ * 3 sStatusComponent {1 sNotificationStatus {1 unreadCount}, 2 sPowerStatus {}}}}. The power
+ * values are left out, as in every capture of a G2.
+ */
+static void push_status(void)
+{
+	struct pb_writer w;
+	size_t m6, m3, m1;
+
+	reply_begin(&w, DASH_APP_RESPOND, link_next_seq());
+	m6 = pb_sub_begin(&w, 6);
+	pb_put_varint(&w, 1, ++dash.page_package);
+	m3 = pb_sub_begin(&w, 3);
+	m1 = pb_sub_begin(&w, 1);
+	put_nonzero(&w, 1, count_unread_messages());
+	pb_sub_end(&w, m1);
+	pb_put_bytes(&w, 2, NULL, 0);
+	pb_sub_end(&w, m3);
+	pb_sub_end(&w, m6);
+	if (!w.err) {
+		link_notify(SID_DASHBOARD, w.buf, w.len);
+	}
+}
+
 static void dashboard_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	if (len >= 2 && pkt[1] == EVT_DASHBOARD_SHOWN && is_master() == 1) {
 		push_page_state();
+		push_status();
 	}
 }
 
