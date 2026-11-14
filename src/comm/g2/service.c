@@ -98,6 +98,14 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 			g1_running.hub_page_shown = false;
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
+		case 0x01: /* single tap: confirms the head-up calibration */
+		case 0x04: /* silent mode switched on the glasses: on */
+		case 0x05: /* off */
+		case 0x09: /* charging state */
+		case 0x0a: /* battery percent */
+		case 0x12: /* brightness level */
+			service_event(SID_SETTINGS, ctx, pkt_in, len);
+			break;
 		case 0x06: /* worn */
 		case 0x07: /* not worn, out of the case */
 		case 0x08: /* in the case, lid open */
@@ -116,6 +124,7 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 			service_event(SID_DASHBOARD, ctx, pkt_in, len);
 			__fallthrough;
 		case 0x1f: /* dashboard closed */
+			service_event(SID_SETTINGS, ctx, pkt_in, len);
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
 		default:

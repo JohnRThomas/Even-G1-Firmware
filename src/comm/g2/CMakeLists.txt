@@ -19,6 +19,7 @@ target_sources(app PRIVATE
   svc_onboarding.c
   svc_ota.c
   svc_ring.c
+  svc_settings.c
   svc_stub.c
   svc_speech.c
   svc_teleprompter.c

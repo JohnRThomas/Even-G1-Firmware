@@ -175,7 +175,6 @@ static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, 
 		}
 		if (utc != 0) {
 			set_local_time(utc + zone * 15 * 60);
-			services_set_time(utc + zone * 15 * 60);
 		}
 		reply_sub(msg, cmd, magic, field, NULL, 0);
 		break;
