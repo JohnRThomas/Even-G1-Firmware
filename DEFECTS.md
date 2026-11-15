@@ -1,136 +1,136 @@
-# Known firmware defects
+# Firmware defects
 
-Defects found by the G1 regression suite on branch `testing` (`tests/reg/ref/NAME.ref`, run on the Renode
-simulator in `tools/simulator`; this branch still has the older recorded-reference suite). Each entry says what
-fails, how to reproduce it, what goes wrong, and where it stands. A defect is fixed in the firmware; the test
-that shows it stays as it is. Every test must pass on every seed: the seed stands for the radio orderings real
-glasses meet, so a failure under some seeds is a defect, and the failing seed is its repro.
+Firmware defects found by the regression suites (`tests/reg`, branch `testing`) that are not
+fixed yet, or fixed on one line only. Each entry says which lines have the code: the 1.6.x line
+(`main`, the G1 protocol, tested by the G1 suite) and this 2.0.0 line.
 
-**Reproducing.** Found on 2026-11-15 with `dfu_application_1.6.6.zip`, on the simulator with the corrected
-nRF5340 TIMER model (shared `tools/simulator` from 2026-11-15 13:14; before that, ESB never retransmitted in the
-simulator). A seed reproduces a failure for that image only: another build changes the radio timing, so the same
-defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from the root of a `testing` checkout:
+Rule for this list: a test has to pass on every simulator seed. The seed sets the radio
+schedule, which varies on real glasses in the same way, so a test that fails on some seeds
+points at a firmware defect, not at a test that orders things "wrongly". A failing seed is
+enough of a repro, but only for the image it was found with: any code change shifts the
+Bluetooth controller's random draws, and the same seed then gives a different schedule. To
+verify a fix, use a probe that forces the ordering, or compare a batch of seeds before and
+after.
 
-    python3 tests/reg/run.py --firmware dfu_application_1.6.6.zip -k =TEST --seed SEED
+Found with the G1 seed study of 2026-11-15 (`dfu_application_1.6.6.zip`, simulator with the
+corrected TIMER model; 70 tests on random seeds plus 84 runs at formerly marked seeds).
 
-## 1. The slave misses a page when the master's content sync arrives first
+| # | Defect | 1.6.x | 2.0.0 | Status |
+|---|---|---|---|---|
+| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress on 1.6.x |
+| 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open |
+| 3 | The countdown bell stays up after the cancel | yes | no countdown | open |
+| 4 | A controller ping at boot that never completes reboots the master | yes | fixed (`5f6ddda5`) | open on 1.6.x |
+| 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open |
 
-- **Test:** `translate`, seed 1927899972.
-- **Fails at:** the translate page update (0x0D) at 21 s, `display(both, shows(4ce18d76e5e1))`: the master shows
-  the new page, the slave stays on the old one.
-- **What goes wrong:** the master gets the phone's 0x0D text before the slave does. Its one content sync over ESB
-  reaches the slave before the slave has its own copy of the text, so the slave's down-package id check rejects
-  it and drops it ("slave recv wrong down package", `src/main.c`, the `esb_down_id` check). Nothing resends the
-  sync, and the slave keeps the old page.
-- **Also on 1.6.7:** reproduced on a 1.6.7 build with a probe that sends the 0x0D text to the master first and
-  to the slave 0.3 s later (a copy of `translate.ref` with that 21 s step): the slave never shows it, 3 of 3
-  seeds.
-- **Status:** fixed on this branch (`345601f7`, merged 2026-11-15). The slave keeps the refused content sync and
-  replays it once its own copy of the data has arrived; a newer sync supersedes it, and after 3 s it is dropped
-  with an error log. With the fix both images boot and the probe passes, 3 of 3 seeds.
-- **Fix commits:** `345601f7`, in this branch's history.
+## 1. The slave drops a display sync that arrives before the phone data
 
-## 2. The lenses report "worn" without any evidence
+**Symptom.** The phone sends a page (here the translated text, `0x0D`) to both lenses. The
+master shows it; the slave keeps the old page (in translate, the waiting animation) until the
+next screen change. Nothing reports an error to the phone or between the lenses.
 
-- **Tests:** `notification`, seed 1529127210; `notification_display`, seed 274365013.
-- **Fails at:** `after('don', within=6): recv(both, F5 06)`: no F5 06 from the master after the glasses are put on.
-- **What goes wrong:** each lens reports F5 06 (`EVENT_ENTER_WARED`, the wear-state report in
-  `src/threads/threads.c`) about 1.2 s after its ESB bind, although wear detection is off in the simulator and
-  nothing says the glasses are worn. When the slave binds one cycle late, that report goes out before the glasses
-  are put on, and none follows the don.
-- **Expected:** "worn" is reported on evidence (the wear sensor, the don). Exactly what the app expects here is not
-  established yet: it needs the app's Dart code, which could not be read at the time.
-- **Status:** open on this branch. 2.0.0 fixed it for the G2 app ("The wear sense is not forged with wear
-  detection off"): the sense runs whatever the switch says, as on a G2. That was **not backported**: half of it
-  is in G2-only services, every reader of the wear state in `src/threads/threads.c` would have to treat
-  "detection off" as worn, or a lens with detection off goes dark when the lens-link signal is low, and what the
-  G1 app expects (F5 06 / F5 07 with detection off) is still not established.
-- **Fix commits:** none for the G1 line (checked 2026-11-15).
+**Mechanism.**
+- The master sends one content sync (`sync_to_slave(state, 0, ...)`) per screen change:
+  `src/ui/screen_dispatch.c:264` here, `src/threads/threads.c:2126` on 1.6.x.
+- The master counts the sync as delivered when the network core reports `IPC_MSG_ESB_STATUS`
+  2 (`src/comm/ipc/netcore_link.c:152`). That is the ESB radio ack (`net_core/src/app_esb.c`,
+  `ipc_send_esb_status(2)`), not the slave's verdict.
+- The slave refuses a content sync whose phone data it does not hold yet: `src/comm/esb/esb_rx.c:73-75`
+  logs `slave recv wrong down package`. It counts the package as consumed and returns.
+  1.6.x also refuses while the chunks are still arriving (`slave recv up/down recving`).
+- The master's heartbeat (`sync_to_slave(..., 0xc, ...)`, about every 1.25 s) carries the same
+  state but does not make the slave redraw. So the page is lost until the next screen change.
 
-## 3. The countdown bell and its clear race
+**When it happens.** Whenever the master holds the phone's packet before the slave does. The
+two lenses are separate BLE links, so their order depends on the radio. One app log
+(`reference_material/logs/even_logs/2025_11_12.txt:1496-1527`, next to this repo) shows the app sending translate
+packets left lens first and waiting for its reply, but that is one session; the app's code
+(Dart in `libapp.so`) has not been checked.
 
-- **Test:** `countdown`, seed 955390103 (on this image; earlier runs of other builds showed it at 31337 and 271828).
-- **Fails at:** at seed 955390103, the first run-out (22.1 to 25.1 s,
-  `expect(display(S, settles_to("a1d54ca83354")), display(M, shows(...)), within=3)`): the slave goes from the
-  hourglass (ec2c62092c9f) straight to blank (63a497994321: a black frame at 22.6 s, its panel switched off at
-  23.55 s) and never shows the bell (a1d54ca83354) it should keep for 3.6 s.
-- **What goes wrong:** the bell and the clear race. The same race goes the other way at seeds 31337 and 271828 of
-  earlier builds: there the bell stays up to the end of the run after the cancel, on the master alone or on both
-  lenses. ESB is healthy throughout: the race is in the bell's display and removal, not the radio.
-- **Status:** open. The test used to mark these seeds as a known failure; since every test must pass on every
-  seed, the mark is gone and the test fails on them until this is fixed.
-- **Fix commits:** none on any branch (checked 2026-11-15).
+**Repro.**
+- G1 suite: `translate` at seed 1927899972 on `dfu_application_1.6.6.zip`. The master shows
+  the text at 21.02 s, the slave logs `wrong down package` at 21.02 s, receives the text at
+  21.06 s and never shows it.
+- Deterministic probe (scratch, `ai_helpers/scratch/esb_sync/probe`, test
+  `translate_master_first`): sends `0D` to the master, then 0.3 s later to the slave. It fails
+  on every seed.
 
-## Already marked in the tests
+**Fix in progress (1.6.x).** Branch `fix/esb-slave-sync`, not committed yet:
+- The slave keeps the refused content sync (256 B from the kernel heap; a sync is 251 B).
+- It replays the sync when the phone data finishes arriving (hooks in `set_esb_recv_state` /
+  `set_esb_up_recv_state`) or before the next packet from the master.
+- A newer content sync supersedes the kept one. If the data has not arrived after 3 s, the
+  slave drops it with an error log.
+- With the fix, the probe gets past the display step. The fixed image is not verified end to
+  end, because it trips defect 4 at boot. The same change is needed in `esb_rx.c` here.
 
-These fail on every seed, as their `known_failure` marks in `tests/reg/ref` on branch `testing` say, and were
-reproduced as marked on 2026-11-15:
+## 2. "Worn" is reported without evidence when wear detection is off
 
-- **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`, `hw_fault_pmic_nak_master_mid`:** `component_init()`
-  returns as soon as `fuel_gauge_init()` (or the charger init) fails ("Could not initialise fuel gauge.",
-  `src/main.c:1337`), before `power_for_panel()`, the SPI and panel init, `aw93203_init()` and `app_list_init()`.
-  On the lens whose PMIC does not answer, the touch controller is never configured (its taps are lost) and the
-  app list is never set up. That lens cannot switch its panel on in any case (BUCK2 and LDSW1 are the PMIC's), so
-  the skipped panel init is not something a user sees, and the tests' claims that this lens shows the dashboard
-  or clears its panel after a reset are test issues, not part of this defect. Fix commits: `6bf4a47c` here,
-  backported from 2.0.0 ("component_init() goes on past a PMIC that does not answer") on 2026-11-15 and **not
-  tested**: the three tests have not been run on it.
-- **`hw_fault_touch_nak_master`:** the master resets itself when its touch controller NAKs at boot (HCI poll
-  timeout, then `system_reboot_delayed`). Fix commits: `e8a8c735`, already in this branch's history: the
-  ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
-  (`src/threads/threads.c:2880`). The reproduction was on the 1.6.6 image (built from `main`), which lacks
-  it; 1.6.6 is released and gets no fixes. Recheck on a 1.6.7 build.
+**Symptom.** Each lens reports `EVENT_ENTER_WARED` (G1 `F5 06`) about one main-loop cycle
+(about 1.2 s) after its bind report, whether or not anyone has put the glasses on.
 
-## Backported from 2.0.0: not reproduced, not tested
+**Mechanism.**
+- Wear is decided from `esb_signal` (above 50 worn, below 40 taken off).
+- With wear detection off (`check_mode` 0), `esb_signal` is forced to 70, so the lens always
+  counts as worn: `src/comm/ipc/netcore_link.c:143` here, `src/main.c:591` on 1.6.x.
+- `check_work_mode()` then reports the change on its next pass (`src/system/monitor.c:264`).
+- The IMU plays no part: `imu_wear` only shapes the head-up angle window. So the firmware has
+  no evidence either way when wear detection is off.
 
-Branch 2.0.0 fixed these in code this branch also has. Each was confirmed by reading the code here on
-2026-11-15 and none was reproduced in a test. They were backported the same day on John's decision, **without
-any test run**: each commit says so. Before a release the backports need the regression suite, and the ones
-marked "adapted" need a closer look than the others. The 2.0.0 commits are named by their subject
-(`git log 2.0.0 --grep=...`): their hashes change when 2.0.0 is rebased.
+**Repro.** G1 suite, `notification` seed 1529127210 and `notification_display` seed 274365013.
+The slave binds one loop cycle late, the "don" happens after the master has already reported
+"worn", and the test's "worn after the don" claim fails. The simulator seeds `check_mode` 0
+(`tools/simulator/g1_seed.py:82`).
 
-- **The notification list is indexed with "none shown".** `g_curShowMsgIdx` is 0xff while the list is empty,
-  and `src/notify/notification.c` used it as an index into the 20-slot `g_arrMsgContent`; slot 255 lies about
-  108 KB past the array, and `set_msg_show_state(0)` wrote there at every boot. `get_message_by_index()`,
-  `set_msg_sync_state()`, `get_msg_sync_state()` and `parse_message_type()` took any index (255 from the
-  dashboard for an empty list, a byte of the other lens's ESB packet in `src/main.c`). Fix commits: `a087673c`
-  here; on 2.0.0 "Notifications: no access past the message array while none is shown".
-- **A picture taller than the panel is copied past the row table.** `get_demo_image_source_from_flash()`
-  (reached from the phone: file upload, then dashboard command 0x16) and `get_demo_image_source()` (production
-  test) copied a row for every line of the BMP's height into `panel_buffer[y]`, a table of 200 rows. Fix
-  commits: `2fe44487` here; on 2.0.0 the row bound in "Name the frame buffer geometry and share the fade
-  loops". The width is still not checked on any branch: see "To do" below.
-- **Audio packets are read from freed memory after a microphone stop.** `clean_dmic_msgq()` freed the queue's
-  buffer with messages still counted as queued; `send_dmic_msg()` then sent up to 10 stale packets. Fix
-  commits: `7e4811da` here; on 2.0.0 the `k_msgq_purge()` in "Speech apps as a G2 serves them".
-- **A microphone start asked for while a stream ends is dropped.** `main()` clears the request bit only after
-  `dmic_stream_start()` returns, and `request_dmic_stream_start()` does nothing while it is set. Fix commits:
-  `cc04ff68` here, **adapted**: the start is kept only if the running stream was told to stop, and a
-  later stop takes it back. 2.0.0 ("Microphone: an owner for the stream") clears the bit before the call and
-  guards its one caller, which does not carry over to the four callers here.
-- **`enqueue_bt_data()` read 256 bytes whatever the length**, 253 of them past the 3-byte stack arrays of two
-  callers. Fix commits: `b05c08e2` here; 2.0.0 lost the defect when it rewrote the queue.
-- **A calendar page kept an event that was removed**, until the page or the display mode changed. Fix commits:
-  `ac843f93` here; on 2.0.0 the `gui_area_clear()` in "Dashboard screen: five news articles, clear a page's
-  missing second event".
-- **A whitelist entry whose id or name is not a string** had its NULL `valuestring` passed to `strncpy()`.
-  Fix commits: `bbeb36f8` here; 2.0.0 replaced cJSON there.
+**Open.** What the firmware should send instead (no wear event, or something else) depends on
+how the app handles the wear events. That needs the app's Dart code checked. How 2.0.0 maps
+this to the G2 wear status has not been checked.
 
-## To do
+## 3. The countdown bell stays up after the cancel
 
-Open defects of the G1 line that nobody has fixed here yet. Whoever takes one: fix it here (the G1 line's fixes start on
-1.6.7), carry it over to the new layout on 1.7.0, check whether 2.0.0 still has the code, and move the entry up
-to the lists above with its fix commits.
+**Symptom.** After a countdown is cancelled, the bell (or the expired timer) stays on screen.
+At seed 955390103 the slave settles to frame `63a497994321` instead of `a1d54ca83354`. A 0 s
+timer runs out at once, and the bell and the clear race. The ESB link is healthy in the
+failing run.
 
-- [ ] **A picture wider than the panel overflows two heap buffers.** `get_demo_image_source_from_flash()` and
-  `get_demo_image_source()` (`src/notify/demo_image.c`; on 1.7.0 `src/ui/screens/demo_image.c`) take the width
-  from the BMP header without a check. `bytes = (width + 7) / 8` bytes of each row are read into the 0x50-byte
-  buffer from `malloc(0x50)`, which holds one row of at most 640 px, and `pixelto4bithex_for_flash()` /
-  `pixelto4bithex()` write one panel byte for every two pixels into the 320-byte `line_buf`. A BMP wider than
-  640 px overruns both. The first function is reached from the phone (a file upload to the picture area, then
-  dashboard command 0x16); the app's own 576 x 136 pictures stay inside. The rows are bounded since `2fe44487`;
-  the width needs the same. Found 2026-11-15 by reading the code; not reproduced. 2.0.0 has had a fix since that
-  evening, for the one function it still has (`get_demo_image_source()`): "The demo picture reader refuses a BMP
-  wider than the panel" refuses a width outside 1..640 before the row loop and ties the read buffer to the line
-  buffer with a `BUILD_ASSERT`; it was built, not tested. What is left to do is to bring that check to both
-  functions here and on 1.7.0.
+**Repro.** G1 suite `countdown`: seed 955390103 on `dfu_application_1.6.6.zip`. The test
+file's mark also names seeds 1, 31337 and 271828 from earlier images.
+
+**Lines.** 1.6.x only; 2.0.0 has no countdown.
+
+## 4. A controller ping at boot that never completes reboots the master
+
+**Symptom.** At about 3.6 s after boot, the master logs
+`hci_cmd_send_timeout(): command opcode 0x1001 timeout after 2000 ms` and then
+`watch dog reset becase bt hci cmd send sync failed`. The PMIC watchdog power-cycles it, and
+the second boot comes up normally.
+
+**Mechanism (1.6.x).** `low_speed_peripheral_dispatch_thread()` pings the controller
+(`READ_LOCAL_VERSION_INFO`) every fifth loop pass and reboots on the first ping that is not
+answered within 2 s (`src/threads/threads.c:2897`). Whether the first ping gets an answer
+depends on boot timing.
+
+**On 2.0.0.** Fixed by `5f6ddda5` ("Fix a race condition that crashes the lens if the hci
+device is pinged before the bt adaptor is enabled"). The ping waits for `bt_is_ready()`, uses
+`bt_hci_cmd_send_sync()` and reboots only after three failures (`src/system/monitor.c:461-471`).
+Not verified: whether that also covers the case seen on 1.6.x with the `fix/esb-slave-sync`
+image, where the ping went out about 20 ms after advertising had started.
+
+**Repro (1.6.x).**
+- `hw_fault_touch_nak_master`, every seed: the touch controller NAKs shift the boot timing.
+- Any build that shifts boot timing in the same way, e.g. the `fix/esb-slave-sync` image,
+  which reboots on every seed. A baseline with 544 B more static RAM boots fine, so this is
+  timing, not RAM layout.
+
+## 5. `component_init()` stops at a PMIC that does not answer
+
+**Symptom.** On the lens whose PMIC does not answer at boot, the touch controller is never
+configured and its taps are lost. After a PMIC-watchdog reset, the master's panel is not set
+up again either (it does not clear its panel as at any boot).
+
+**Mechanism.** `component_init()` returns as soon as `fuel_gauge_init()` fails ("Could not
+initialise fuel gauge."). That is before `power_for_panel()`, the SPI and panel init and
+`aw93203_init()`: `src/main.c:278` here, the same code in `src/main.c` on 1.6.x.
+
+**Repro.** G1 suite, every seed: `hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave` and
+`hw_fault_pmic_nak_master_mid` (marked known failures).
