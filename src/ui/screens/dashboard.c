@@ -10,6 +10,7 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
 #include "ui/screens/dashboard.h"
+#include "ui/sys_pages.h"
 #include "comm/ble/proto.h"
 #include "ui/display_thread.h"
 #include "comm/proxy_thread.h"
@@ -1435,7 +1436,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 		if (event == UI_EVT_EXIT) {
 			G1_LOG_INF("dashboard function exit ...\n");
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
-			report_event_to_phone(0x1f);
+			if (sys_page_dashboard_event(0x1f)) {
+				report_event_to_phone(0x1f);
+			}
 			gui_screen_clear();
 			memset(prv, 0, sizeof(*prv));
 			return 0;
@@ -1445,7 +1448,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 		    gs->ui.db.dashboard_on == 1) {
 			if (!prv->init_done) {
 				G1_LOG_INF("DASHBOARD INIT .......\n");
-				report_event_to_phone(0x1e);
+				if (sys_page_dashboard_event(0x1e)) {
+					report_event_to_phone(0x1e);
+				}
 				memset(prv, 0, sizeof(*prv));
 				gui_screen_clear();
 				prv->notes_index = notes_index;
@@ -1546,7 +1551,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 		if (event == UI_EVT_EXIT) {
 			G1_LOG_INF("dashboard function exit ...\n");
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
-			report_event_to_phone(0x1f);
+			if (sys_page_dashboard_event(0x1f)) {
+				report_event_to_phone(0x1f);
+			}
 			gui_screen_fade_out();
 			memset(prv, 0, sizeof(*prv));
 			return 0;

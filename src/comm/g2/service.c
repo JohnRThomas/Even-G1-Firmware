@@ -98,15 +98,11 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		}
 		break;
 	case REPORT_EVENT:
-		/* while a hub page is up, the other lens's gestures are the page's */
-		if (hub_take_forwarded(pkt_in[1])) {
-			break;
-		}
 		switch (pkt_in[1]) {
 		case 0x00: /* running app exited: app sync */
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
-		case 0x01: /* single tap: confirms the head-up calibration */
+		case 0x01: /* a click on the head-up calibration page: confirms it */
 		case 0x04: /* silent mode switched on the glasses: on */
 		case 0x05: /* off */
 		case 0x09: /* charging state */
@@ -124,7 +120,7 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		case 0x0f: /* the case's battery */
 			service_event(SID_CASE, ctx, pkt_in, len);
 			break;
-		case 0x17: /* long press: the user asks for Even AI */
+		case 0x17: /* the menu's Even AI entry: the user asks for Even AI */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);
 			break;
 		case 0x1e: /* dashboard shown: the dashboard reports its page state, then app sync */

@@ -131,16 +131,12 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 		case 6:
 			switch (state->sync_data[0]) {
 			case 10:
+				/* the master's dashboard: 3 it opens (the idle screen follows),
+				 * 2 it is let go of (ui/screen_task.c) */
 				atomic_or(&dashboard_flags, 2);
-				if (state->sync_data[1] == 1) {
-					if (get_dashboard_state()->double_tap_customize == 4) {
-						state->double_tap_dashboard_on = 1;
-					}
-				} else if (state->sync_data[1] == 2) {
-					state->double_tap_dashboard_on = 0;
+				if (state->sync_data[1] == 2) {
 					state->dashboard_ts->dashboard_hold = 0;
 				} else if (state->sync_data[1] == 3) {
-					/* the phone had the master open its dashboard */
 					state->dashboard_ts->dashboard_hold = DASHBOARD_HOLD_PHONE;
 				}
 				break;

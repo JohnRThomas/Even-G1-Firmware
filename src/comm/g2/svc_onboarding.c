@@ -10,6 +10,7 @@
  * them.
  */
 #include "comm/g2/service.h"
+#include "comm/g2/svc_onboarding.h"
 #include "system/monitor.h"
 
 /* eOnboardingCommandId */
@@ -33,6 +34,11 @@ static struct {
 	bool running; /* START_UP .. FINISH */
 	uint8_t worn; /* the wear state last told: 0, 1, or WEAR_EVENT_NONE before the first */
 } ob;
+
+bool onboarding_running(void)
+{
+	return ob.running;
+}
 
 /* {5 {1 GLS_WEAR_STATUS, 2 worn}}: eventParam 1 when worn, left out when not */
 static void put_wear(struct pb_writer *w, uint32_t magic, bool worn)
