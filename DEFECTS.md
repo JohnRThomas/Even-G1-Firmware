@@ -24,7 +24,7 @@ line that still has it. "none" means no branch had a fix when the column was las
 | 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress on 1.6.x | none yet (branch `fix/esb-slave-sync`, not committed) |
 | 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open | none |
 | 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
-| 4 | A controller ping at boot that never completes reboots the master | yes | fixed | open on 1.6.x | `5f6ddda5`; see section 4 |
+| 4 | A controller ping at boot that never completes reboots the master | `main` only | fixed | open on `main` | `5f6ddda5`, `e8a8c735`; see section 4 |
 | 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open | none |
 
 ## 1. The slave drops a display sync that arrives before the phone data
@@ -139,10 +139,15 @@ commits:
 Not verified: whether `5f6ddda5` also covers the case seen on 1.6.x with the
 `fix/esb-slave-sync` image, where the ping went out about 20 ms after advertising had started.
 
-**Cherry-picking to 1.6.x.** `5f6ddda5` does not apply cleanly to `main`, `1.6.7` or
-`port/1.6.7-fixes`: `main` put the vendor's ping back afterwards (`9f662d29`, the
-`hci_cmd_send_timeout(..., 2000)` call), and the context differs. Port it by hand: add
+**Other branches.** `1.6.7` and `port/1.6.7-fixes` already have all of it, through `e8a8c735`
+in their history (`src/threads/threads.c:2880` on `1.6.7`). Only `main`, which the 1.6.6 image
+of the seed study was built from, still has the defect.
+
+**Cherry-picking to `main`.** `5f6ddda5` does not apply cleanly: `main` put the vendor's ping
+back afterwards (`9f662d29`, the `hci_cmd_send_timeout(..., 2000)` call). Port it by hand: add
 `&& bt_is_ready()` to the condition before the ping (`src/threads/threads.c:2896` on `main`).
+For the rest of the 2.0.0 behaviour, take the ping part of `cec24463` (same source layout as
+`main`).
 
 **Repro (1.6.x).**
 - `hw_fault_touch_nak_master`, every seed: the touch controller NAKs shift the boot timing.
