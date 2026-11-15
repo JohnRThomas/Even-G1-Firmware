@@ -17,18 +17,22 @@ uint32_t get_dmic_num_messages(void);
 int dequeue_dmic(void *msg);
 void app_codec_lc3_test(void *pcm, int len);
 uint8_t dmic_get_stop_state(void);
-/* Stops the stream, unless it has an owner (mic_acquire()): only the owner's release ends it. */
+/* Ends this lens's own capture (the production test's); the left lens's stream for the
+ * master's owner (below) goes on: only the owner's release ends it. */
 int dmic_stream_stop(void);
 int dmic_stream_start(void);
 int erase_audio_buffer(void);
 
 /*
- * The stream's owner (master only): a phone service id, the owner of the hub page that
- * listens (!= 0). mic_acquire() starts the stream for `owner`, or hands the running one over
- * to it as it runs (no stop and start); a new owner's audio starts its sequence anew.
- * mic_release() stops the stream when `owner` holds it and does nothing otherwise, so that a
- * former owner's late release leaves its successor's stream alone. An owned stream is not
- * stopped by dmic_stream_stop() (the dashboard, idle, the G1 paths).
+ * The microphone stream's owner (master only): a phone service id, the owner of the hub page
+ * that listens (!= 0). The stream is the left lens's, on the left lens's link to the phone,
+ * as on a G2: mic_acquire() makes the left lens capture, encode and send for `owner`, or
+ * hands the running stream over to it as it runs (no stop and start; a new owner's audio
+ * starts its sequence anew). mic_release() ends the stream when `owner` holds it and does
+ * nothing otherwise, so that a former owner's late release leaves its successor's stream
+ * alone. The left lens also stops by itself when the master falls silent (the lens link
+ * down, a restart: within 5 s) and while the phone does not listen on its link (it starts
+ * again, within 2 s, when the phone is back and the owner still holds).
  */
 void mic_acquire(uint8_t owner);
 void mic_release(uint8_t owner);

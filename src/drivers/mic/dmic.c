@@ -7,6 +7,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/init.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/audio/dmic.h>
 #include <zephyr/sys/atomic.h>
@@ -23,6 +24,7 @@
 #include "util/common_utils.h"
 #include "system/clock.h"
 #include "services/audio/audio_stream.h"
+#include "comm/esb/lens_bus.h"
 
 #define DMIC_DEV  DEVICE_DT_GET(DT_NODELABEL(pdm0))
 #define FLASH_DEV DEVICE_DT_GET(DT_NODELABEL(mx25r64))
@@ -47,6 +49,12 @@
 #define LC3_FRAME_BYTES_PHONE 40 /* 32 kbit/s, the phone's microphone stream */
 
 #define DMIC_MSGQ_LEN 10
+
+/* The master tells the left lens the stream's owner at each change and again every
+ * MIC_BEAT_MS while there is one; the left lens stops MIC_HOLD_MS after it last heard of one
+ * (the lens link down, the master restarted). */
+#define MIC_BEAT_MS 2000
+#define MIC_HOLD_MS 5000
 
 /* Microphone gain, in 0.5 dB steps where NRF_PDM_GAIN_DEFAULT (0x28) is 0 dB:
  * 0x40 is +12 dB.  The Zephyr PDM driver has no gain setting; dmic_configure()
@@ -77,7 +85,13 @@ static int init_dmic_msgq(void)
 
 static int clean_dmic_msgq(void)
 {
-	int ret = k_msgq_cleanup(&dmic_msgq);
+	int ret;
+
+	/* nothing is left for the BLE work thread to take from the freed buffer */
+	if (dmic_msgq.buffer_start != NULL) {
+		k_msgq_purge(&dmic_msgq);
+	}
+	ret = k_msgq_cleanup(&dmic_msgq);
 
 	if (ret) {
 		G1_LOG_ERR("dmic cleanup failed\n");
@@ -195,34 +209,69 @@ uint8_t dmic_get_stop_state(void)
 	return 0;
 }
 
-/* the stream's owner (mic_acquire()), 0: none */
+/*
+ * Who streams. As on a G2 (AUDM_appAcquire 0x56e154 and AUDM_appRelease 0x56e2e6 act on the
+ * left temple only, and the packets leave on that temple's own link,
+ * Thread_MsgStreamingNotifyByBle 0x47f17c) the microphone of every voice feature is the left
+ * lens's, streamed on the left lens's link to the phone. The services run on the master: it
+ * keeps the owner and tells it to the left lens over the lens bus (LENS_BUS_MIC, one byte: the
+ * owner, 0 none). The left lens captures while the master's owner holds the microphone and
+ * the phone listens on its link; without that link nothing is captured and nothing is sent
+ * (a G2 has no other path either). Outside the production test the master captures nothing.
+ */
+
+/* master: the stream's owner (mic_acquire()); left lens: the master's owner; 0: none */
 static uint8_t mic_owner;
+/* left lens: uptime until which the master's owner counts as holding the microphone */
+static int64_t mic_until;
+
+/* master, system work queue: the owner to the left lens, again while there is one */
+static void mic_tell(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(mic_beat, mic_tell);
+
+static void mic_tell(struct k_work *work)
+{
+	uint8_t owner = mic_owner;
+
+	lens_bus_send(LENS_BUS_MIC, NULL, 0, &owner, sizeof(owner));
+	if (owner != 0) {
+		k_work_reschedule(&mic_beat, K_MSEC(MIC_BEAT_MS));
+	}
+}
+
+/* left lens: the master's owner holds the microphone and the phone takes the stream here */
+static bool mic_streaming(void)
+{
+	return get_dashboard_state()->is_master == 2 && mic_owner != 0 &&
+	       k_uptime_get() < mic_until && link_audio_wanted() && link_authenticated();
+}
 
 /*
- * `on`: the stream runs for `owner`. Otherwise it stops if `owner` holds it (0: a plain stop,
- * of an unowned stream). With the interrupts locked: the callers are threads of every priority.
+ * Left lens, lens bus thread: the master's owner. A new owner's audio starts its sequence
+ * anew; a stream that runs goes on (the owner changed hands, or this is the master's repeat),
+ * one that stopped because the phone's link was away starts again with the next repeat.
  */
-static void mic_ctl(uint8_t owner, bool on)
+static void mic_peer(const uint8_t *data, size_t len)
 {
-	unsigned int key = irq_lock();
+	uint8_t owner = len > 0 ? data[0] : 0;
 	bool start = false;
+	unsigned int key;
 
-	if (on) {
-		start = dmic_stop_state == 1;
-		if (mic_owner != owner) {
-			mic_owner = owner;
+	if (get_dashboard_state()->is_master != 2) {
+		return;
+	}
+	key = irq_lock();
+	if (owner != mic_owner) {
+		mic_owner = owner;
+		if (owner != 0) {
 			report_audio_seq_reset();
 		}
-		/* a running stream goes on (out of a G1 pause: the owner listens) */
-		if (!start) {
-			dmic_stop_state = 0;
-		}
-	} else if (mic_owner == owner) {
-		mic_owner = 0;
-		if ((dmic_stop_state != 1) &&
-		    (get_pt_test_mode() == 1 || get_dashboard_state()->is_master == 1)) {
-			dmic_stop_state = 1;
-		}
+	}
+	if (owner != 0) {
+		mic_until = k_uptime_get() + MIC_HOLD_MS;
+		start = dmic_stop_state == 1 && mic_streaming();
+	} else if (get_pt_test_mode() != 1) {
+		dmic_stop_state = 1;
 	}
 	irq_unlock(key);
 	if (start) {
@@ -230,22 +279,55 @@ static void mic_ctl(uint8_t owner, bool on)
 	}
 }
 
+static int mic_bus_init(void)
+{
+	lens_bus_register(LENS_BUS_MIC, mic_peer);
+	return 0;
+}
+SYS_INIT(mic_bus_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+
+/* Ends this lens's capture: the master's always, the left lens's unless it runs for an owner
+ * (only the owner's release ends that one). */
 int dmic_stream_stop(void)
 {
-	mic_ctl(0, false);
+	bool master = get_dashboard_state()->is_master == 1;
+	unsigned int key = irq_lock();
+
+	if (dmic_stop_state != 1 && (master || (mic_owner == 0 && get_pt_test_mode() == 1))) {
+		dmic_stop_state = 1;
+	}
+	irq_unlock(key);
 	return 0;
+}
+
+/* master: the owner changes (0: `owner` gives the microphone up), and the left lens hears it */
+static void mic_set(uint8_t owner, uint8_t next)
+{
+	unsigned int key;
+	bool changed;
+
+	if (owner == 0 || get_dashboard_state()->is_master != 1) {
+		return;
+	}
+	key = irq_lock();
+	changed = next != 0 ? mic_owner != next : mic_owner == owner;
+	if (changed) {
+		mic_owner = next;
+	}
+	irq_unlock(key);
+	if (changed) {
+		k_work_reschedule(&mic_beat, K_NO_WAIT);
+	}
 }
 
 void mic_acquire(uint8_t owner)
 {
-	mic_ctl(owner, true);
+	mic_set(owner, owner);
 }
 
 void mic_release(uint8_t owner)
 {
-	if (owner != 0) {
-		mic_ctl(owner, false);
-	}
+	mic_set(owner, 0);
 }
 
 /*
@@ -365,6 +447,15 @@ int dmic_stream_start(void)
 					dmic_send_pending = 0;
 					dmic_stop_state = 0;
 					while (dmic_stop_state != 1) {
+						/* the left lens's stream ends with its owner, with
+						 * the master's silence and with the phone's link */
+						if (get_pt_test_mode() != 1 && !mic_streaming()) {
+							if (k_uptime_get() >= mic_until) {
+								mic_owner = 0;
+							}
+							dmic_stop_state = 1;
+							break;
+						}
 						ret = do_pdm_transfer(dmic_dev);
 						if (ret < 0) {
 							G1_LOG_ERR(
