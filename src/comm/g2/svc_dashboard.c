@@ -939,6 +939,13 @@ static void wp_handle(const struct hub_event *e)
 	}
 }
 
+uint8_t dashboard_tile(uint8_t *index, uint8_t *count)
+{
+	*index = dash.tile;
+	*count = dash.count;
+	return dash.count != 0 ? dash.seq[dash.tile] : DASH_NO_WIDGET;
+}
+
 /* main page, master, any thread: a click opens the widget of the tile in front */
 void dashboard_widget_open(void)
 {
