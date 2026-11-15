@@ -1697,18 +1697,27 @@ static void speech_tick(struct ble_context *ctx)
 	}
 }
 
-/* The Translate entry of the glasses' menu (ui/sys_pages.c; menu_inject_event 0x460698:
- * AsyncRequestDisplayStartUp(5, 500), "Translate is already running" when it is): the page
- * comes up without a session, and asks the app for one. Without the phone nothing starts. */
+/* The Translate or Conversate entry of the glasses' menu, or a long-press shortcut
+ * (ui/sys_pages.c, ui/screen_task.c; menu_inject_event 0x460698: AsyncRequestDisplayStartUp
+ * (5, 500), "Translate is already running" when it is): the page comes up without a session,
+ * and asks the app for one. Without the phone nothing starts. */
 static void speech_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
-	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TRANSLATE) && link_active() &&
-	    ui_of(SVC_TRANSLATE) == UI_CLOSED && sp.start == NULL) {
-		start_request(SVC_TRANSLATE);
+	const struct speech_svc *d = NULL;
+
+	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TRANSLATE)) {
+		d = SVC_TRANSLATE;
+	} else if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_CONVERSATE)) {
+		/* Conversate's menu page, the app asked for its prep notes (0x5e3378) */
+		d = SVC_CONVERSATE;
+	}
+	if (d != NULL && link_active() && ui_of(d) == UI_CLOSED && sp.start == NULL) {
+		start_request(d);
 	}
 }
 
 G2_SERVICE_DEFINE(translate, .sid = SID_TRANSLATE, .handle = handle_speech, .event = speech_event,
 		  .tick = speech_tick);
 G2_SERVICE_DEFINE(transcribe, .sid = SID_TRANSCRIBE, .handle = handle_speech);
-G2_SERVICE_DEFINE(conversate, .sid = SID_CONVERSATE, .handle = handle_speech);
+G2_SERVICE_DEFINE(conversate, .sid = SID_CONVERSATE, .handle = handle_speech,
+		  .event = speech_event);
