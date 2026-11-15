@@ -23,6 +23,7 @@
 #include "ui/screens/ui_notification.h"
 #include "ui/screens/ui_set_imu_pitch.h"
 #include "drivers/display/jbd013_cmd.h"
+#include "drivers/display/jbd_panel_flush.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 
@@ -279,6 +280,11 @@ void display_thread_handler(struct GlassesState *gs)
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
 								DISP_UI_POWER_OFF);
 					break;
+				case DISP_MSG_REPAINT:
+					reflash_fb_data_to_lcd(gs->panel.current_row,
+							       gs->panel.current_column, 0, 0,
+							       PANEL_WIDTH - 1, PANEL_FB_ROWS - 1);
+					break;
 				default:
 					break;
 				}
@@ -389,6 +395,13 @@ int display_inputEvent(uint8_t a, uint8_t b)
 		return -1;
 	}
 	return 0;
+}
+
+int display_repaint(void)
+{
+	struct disp_msg msg = {.type = DISP_MSG_REPAINT};
+
+	return k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0 ? -1 : 0;
 }
 
 int display_powerEvent(int on)

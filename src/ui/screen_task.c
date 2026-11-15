@@ -47,6 +47,7 @@ static uint8_t msg_timeout_flag;
 static int64_t dashboard_used_ms;
 static bool dashboard_close_asked;
 static bool dashboard_under;
+static bool dashboard_running;
 /* the dashboard that follows the "Silent Mode off" page is due then (0: none) */
 static int64_t dashboard_due_ms;
 /* the head is up and that was taken (or dropped) already: only a new raising counts */
@@ -582,9 +583,13 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 
 	state->unknown_task_count = 0;
 	clear_dashboard_flag();
-	dashboard_used_ms = k_uptime_get();
-	dashboard_close_asked = false;
-	dashboard_under = false;
+	if (!dashboard_running) {
+		/* it opens (not: it goes on after a pass with the display suspended) */
+		dashboard_running = true;
+		dashboard_used_ms = k_uptime_get();
+		dashboard_close_asked = false;
+		dashboard_under = false;
+	}
 	while (1) {
 		if (IS_DFU(state)) {
 			update_persist_task_status_to_idle(state);
@@ -700,9 +705,9 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 {
 	int ret = dashboard_show(state, ctx, reason);
 
-	/* the phone's request for the dashboard (comm/g2/svc_settings.c) ends with it (0: the
-	 * dashboard goes on) */
-	if (ret != 0 && state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) {
+	/* what asked for the dashboard ends with it (0: the dashboard goes on) */
+	if (ret != 0) {
+		dashboard_running = false;
 		state->dashboard_ts->dashboard_hold = 0;
 	}
 	return ret;
@@ -781,9 +786,10 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
 }
 
 /*
- * The hub's page (ui/hub/hub.h), until it closes or silent mode, the case or a DFU hides it;
- * a new notification covers it, unless the app asked for running apps to be left alone
- * (avoidDisturbEnable). A hidden page that stays open comes back from idle.
+ * The hub's page (ui/hub/hub.h), until it closes or silent mode or a DFU hides it; a new
+ * notification covers it, unless the app asked for running apps to be left alone
+ * (avoidDisturbEnable). A hidden page that stays open comes back from idle. In the case and
+ * off the head the page stays as it is: only the panels are off (system/monitor.c).
  */
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
@@ -791,8 +797,7 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 
 	hub_screen_enter();
 	while (1) {
-		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12 ||
-		    is_in_box()) {
+		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12) {
 			hub_screen_leave();
 			update_persist_task_status_to_idle(state);
 			TASK_EXIT("hub:closed");

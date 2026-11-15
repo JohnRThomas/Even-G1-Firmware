@@ -29,6 +29,7 @@
 #include "services/production_test/production_test.h"
 #include "services/storage/storage.h"
 #include "services/tasks/tasks.h"
+#include "ui/display_thread.h"
 #include "ui/input.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui.h"
@@ -110,6 +111,9 @@ static void low_speed_peripheral_dispatch_thread_for_test(void *p1, void *p2, vo
 	}
 }
 
+/* monitor passes (a second each) of a low wear sense before the glasses count as taken off */
+#define UNWEAR_PASSES 3
+
 uint8_t get_wearing_state(void)
 {
 	return is_wearing;
@@ -123,7 +127,7 @@ uint8_t get_wear_state_event(void)
 static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 {
 	uint8_t mode = get_work_mode();
-	uint8_t limit;
+	uint8_t want;
 	uint8_t val;
 	uint8_t evt;
 	bool wearing;
@@ -162,14 +166,6 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 
 	if (esb_signal > 50) {
 		is_wearing = 1;
-		if (mode != 2 && mode != 3) {
-			exit_running_task(get_dashboard_state(), 0);
-			change_work_mode(3);
-			G1_LOG_ERR("MODE_NORMAL_STANBY_ID\n");
-		} else if (is_task_running(get_dashboard_state())) {
-			change_work_mode(2);
-			G1_LOG_ERR("MODE_NORMAL_RUN_ID\n");
-		}
 		unwear_cnt = 0;
 		val = wear_cnt + 1;
 		if (val >= 2) {
@@ -191,33 +187,45 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 		wearing = false;
 		if (esb_signal < 40) {
 			chipid_check_cnt = 0;
-			if (is_task_running(get_dashboard_state())) {
-				limit = get_dashboard_state()->onboarding->active ? 10 : 60;
-			} else {
-				limit = 3;
-			}
 			val = unwear_cnt + 1;
-			if (val < limit) {
+			if (val < UNWEAR_PASSES) {
 				unwear_cnt = val;
 			} else {
-				unwear_cnt = limit;
+				unwear_cnt = UNWEAR_PASSES;
 				is_wearing = 0;
 				wear_cnt = 0;
-				if (in_box && lid_closed) {
-					exit_running_task(get_dashboard_state(), 1);
-					change_work_mode(6);
-					G1_LOG_ERR("MODE_CHARGING_LOW_POWER_ID\n");
-				} else if (in_box) {
-					exit_running_task(get_dashboard_state(), 1);
-					change_work_mode(5);
-					G1_LOG_ERR("MODE_CHARGING_RUN_ID\n");
-				} else if (mode != 4) {
-					exit_running_task(get_dashboard_state(), 1);
-					change_work_mode(4);
-					G1_LOG_ERR("MODE_NORMAL_LOW_POWER_ID\n");
-				}
 			}
 		}
+	}
+	/*
+	 * The display's power follows the case and the head, and nothing else does: in the
+	 * case and off the head the panels are off while what runs goes on, and the picture
+	 * is back when the glasses are taken out and put on (a G2's
+	 * Async_GraphicsDev_Deinit_Force / _Init_Force: the case 0x4c00aa, the wear state
+	 * WearDetect_HandleStatusChange 0x4ade02). Wear detection switched off counts as
+	 * worn (comm/ipc/netcore_link.c).
+	 */
+	if (in_box) {
+		want = lid_closed ? 6 : 5;
+	} else {
+		want = is_wearing ? 0 : 4;
+	}
+	if (want != 0) {
+		if (mode != want) {
+			change_work_mode(want);
+			G1_LOG_ERR("display off: mode %d\n", want);
+		}
+	} else if (mode != 2 && mode != 3) {
+		if (is_task_running(get_dashboard_state())) {
+			change_work_mode(2);
+			display_repaint();
+			G1_LOG_ERR("MODE_NORMAL_RUN_ID\n");
+		} else {
+			change_work_mode(3);
+			G1_LOG_ERR("MODE_NORMAL_STANBY_ID\n");
+		}
+	} else if (is_task_running(get_dashboard_state())) {
+		change_work_mode(2);
 	}
 	if (report) {
 		/*
