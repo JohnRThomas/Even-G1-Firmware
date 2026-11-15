@@ -22,6 +22,8 @@ enum lens_bus_type {
 	LENS_BUS_HUB = 3,       /* both ways: hub page operations (ui/hub/hub_sync.c) */
 	/* both ways: the watchface layout file's copy (comm/g2/svc_dashboard_ext.c) */
 	LENS_BUS_WATCHFACE = 4,
+	/* master -> slave: the microphone stream's owner, one byte (drivers/mic/dmic.c) */
+	LENS_BUS_MIC = 5,
 };
 
 /*
