@@ -23,6 +23,7 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
   it and drops it ("slave recv wrong down package", `src/main.c`, the `esb_down_id` check). Nothing resends the
   sync, and the slave keeps the old page.
 - **Status:** fix in progress on branch `fix/esb-slave-sync`.
+- **Fix commits:** none yet; `fix/esb-slave-sync` is not committed (checked 2026-11-15).
 
 ## 2. The lenses report "worn" without any evidence
 
@@ -35,6 +36,7 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
 - **Expected:** "worn" is reported on evidence (the wear sensor, the don). Exactly what the app expects here is not
   established yet: it needs the app's Dart code, which could not be read at the time.
 - **Status:** open.
+- **Fix commits:** none on any branch (checked 2026-11-15).
 
 ## 3. The countdown bell and its clear race
 
@@ -49,6 +51,7 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
   lenses. ESB is healthy throughout: the race is in the bell's display and removal, not the radio.
 - **Status:** open. The test used to mark these seeds as a known failure; since every test must pass on every
   seed, the mark is gone and the test fails on them until this is fixed.
+- **Fix commits:** none on any branch (checked 2026-11-15).
 
 ## Already marked in the tests
 
@@ -56,8 +59,12 @@ These fail on every seed, as their `known_failure` marks in `tests/reg/ref` on b
 reproduced as marked on 2026-11-15:
 
 - **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`:** `component_init()` gives up before `aw93203_init()`
-  when the PMIC does not answer (`src/main.c`).
+  when the PMIC does not answer (`src/main.c`). Fix commits: none on any branch (checked 2026-11-15).
 - **`hw_fault_pmic_nak_master_mid`:** `component_init()` gives up before the panel init when the PMIC does not
-  answer (`src/main.c`).
+  answer (`src/main.c`). Fix commits: none on any branch (checked 2026-11-15).
 - **`hw_fault_touch_nak_master`:** the master resets itself when its touch controller NAKs at boot (HCI poll
-  timeout, then `system_reboot_delayed`).
+  timeout, then `system_reboot_delayed`). Fix commits: `e8a8c735`, already in this branch's history: the
+  ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
+  (`src/threads/threads.c:2880`). The reproduction was on the 1.6.6 image (built from `main`), which lacks
+  it; recheck on a 1.6.7 build. For `main`, the minimal fix is `5f6ddda5` (the `bt_is_ready()` gate), ported
+  by hand because `9f662d29` changed that code.
