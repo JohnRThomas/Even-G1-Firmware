@@ -32,7 +32,7 @@
  * Not here yet: the close question a double click opens on a G2 (a system page over the
  * script; its YES is EXIT_USER of begin_exit()), the glasses' menu over the script (scroll
  * mode 168, end session 170) and the file list a script is started from on the glasses (162,
- * 163), and a swipe (the G2's scroll by hand).
+ * 163).
  *
  * Runs on the master (the hub's pages are the master's). Requests come on the BLE work thread;
  * the page's events and the time-outs are handed to tp_tick() there, which is the only other
@@ -194,11 +194,13 @@ struct tp_slot {
 	uint8_t state;   /* enum slot_state */
 };
 
-/* page events for tp_tick() */
+/* page events for tp_tick(); the G2's gestures on this hardware's touch bars: the right
+ * bar's tap is the click, the left bar's the slide forward (there is none back) */
 #define EV_CLICK   BIT(0)
-#define EV_GONE    BIT(1) /* the page was closed by someone else */
-#define EV_COVERED BIT(2) /* something else took the panel */
-#define EV_BACK    BIT(3) /* the page is on the panel (again) */
+#define EV_SLIDE   BIT(1)
+#define EV_GONE    BIT(2) /* the page was closed by someone else */
+#define EV_COVERED BIT(3) /* something else took the panel */
+#define EV_BACK    BIT(4) /* the page is on the panel (again) */
 
 static struct {
 	atomic_t ev;
@@ -530,7 +532,7 @@ static void tp_event(const struct hub_event *e)
 
 	switch (e->type) {
 	case HUB_EVT_CLICK:
-		bit = EV_CLICK;
+		bit = e->lens == HUB_LENS_LEFT ? EV_SLIDE : EV_CLICK;
 		break;
 	case HUB_EVT_ABNORMAL_EXIT:
 	case HUB_EVT_SYSTEM_EXIT:
@@ -656,23 +658,24 @@ static void nums(const uint8_t *m, uint32_t len, uint32_t *v, uint32_t n)
 }
 
 /*
- * START (teleprompt_action_app_start 0x5abd9a): refused while a script leaves; one that is up
- * stays as it is. TelepromptSetting {1 mode, 2 startPageId, 3 startLineId, 4 totalPages,
+ * START (teleprompt_action_app_start 0x5abd9a) without a page: the script is the app's from
+ * now on and its page is asked for; with the script up nothing changes, the settings
+ * neither. TelepromptSetting {1 mode, 2 startPageId, 3 startLineId, 4 totalPages,
  * 5 totalLines, 6 displayWidth, 7 scrollIntervalMs, 8 countdownSeconds, 9 displayLines,
  * 10 scrollMode}, corrected as the G2 does. AI mode takes the microphone.
  */
-static bool start(const uint8_t *m, uint32_t len)
+static void start(const uint8_t *m, uint32_t len)
 {
 	const uint8_t *set;
 	uint32_t set_len;
 	uint32_t v[11];
 
 	if (tp.ui != UI_NONE) {
-		return tp.ui == UI_MAIN;
+		return;
 	}
 	tp.session = true;
 	set = pb_get_bytes(m, len, 2, &set_len);
-	if (set != NULL) {
+	if (set != NULL || tp.set.lines == 0) {
 		nums(set, set_len, v, ARRAY_SIZE(v));
 		tp.set.mode = v[1] <= MODE_AUTO ? v[1] : MODE_MANUAL;
 		tp.set.pages = v[4];
@@ -696,32 +699,29 @@ static bool start(const uint8_t *m, uint32_t len)
 		tp.start = true;
 		arm(T_START, START_MS);
 	}
-	return true;
 }
 
 /* TelepromptControl {1 cmd, 2 startSettings, 3 errCode} */
-static bool control(const uint8_t *m, uint32_t len)
+static void control(const uint8_t *m, uint32_t len)
 {
 	switch (pb_get_varint(m, len, 1, 0)) {
 	case CTRL_START:
-		return start(m, len);
+		start(m, len);
+		break;
 	case CTRL_PAUSE:
 		set_paused(true);
 		break;
 	case CTRL_RESUME:
 		set_paused(false);
 		break;
-	case CTRL_CLOSE:
+	default: /* CTRL_CLOSE */
 		/* the session is the app's no more: no STATUS_NOTIFY at the exit (0x5ac32e) */
 		tp.session = false;
 		if (tp.ui == UI_MAIN) {
 			begin_exit(EXIT_APP, pb_get_varint(m, len, 3, 0));
 		}
 		break;
-	default:
-		return false;
 	}
-	return true;
 }
 
 /*
@@ -771,15 +771,35 @@ static void page_data(const uint8_t *m, uint32_t len)
 	report_range();
 }
 
-/* what the command does; false: unknown or refused (teleprompt_data_recv_handler 0x5a7c74) */
-static bool handle(uint32_t cmd, const uint8_t *p, uint32_t plen)
+/*
+ * Whether the G2 takes the command (teleprompt_data_recv_handler 0x5a7c74): the ones it
+ * knows; a START not while a script leaves; the heartbeat only with a page that stays
+ * (teleprompt_action_heartbeat 0x5ac82c). Command 5 is the app 2.4.0's: firmware 2.3.0.24
+ * does not know it (errCode 1); it is taken as the app defines it.
+ */
+static bool taken(uint32_t cmd, uint32_t ctrl)
 {
-	uint32_t field = cmd == TP_CONTROL     ? F_CTRL
-			 : cmd == TP_PAGE_DATA ? F_PAGE
-			 : cmd == TP_AI_SYNC   ? F_AI_SYNC
-					       : F_SCROLL;
-	uint32_t len = 0;
-	const uint8_t *m = pb_get_bytes(p, plen, field, &len);
+	switch (cmd) {
+	case TP_CONTROL:
+		return ctrl == CTRL_START ? tp.ui != UI_CLOSING
+					  : ctrl >= CTRL_PAUSE && ctrl <= CTRL_CLOSE;
+	case TP_HEARTBEAT:
+		return tp.ui == UI_MENU || tp.ui == UI_MAIN;
+	case TP_FILE_LIST:
+	case TP_PAGE_DATA:
+	case TP_AI_SYNC:
+	case TP_GLOBAL_MODE:
+	case TP_SCROLL_SYNC:
+	case TP_MODE_SWITCH_RSP:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/* what a command that was taken does; `m` is its sub-message */
+static void act(uint32_t cmd, const uint8_t *m, uint32_t len)
+{
 	uint32_t v[4];
 	uint32_t line;
 
@@ -787,7 +807,8 @@ static bool handle(uint32_t cmd, const uint8_t *p, uint32_t plen)
 	line = v[1] * PAGE_LINES + v[2];
 	switch (cmd) {
 	case TP_CONTROL:
-		return control(m, len);
+		control(m, len);
+		break;
 	case TP_PAGE_DATA:
 		page_data(m, len);
 		break;
@@ -807,28 +828,21 @@ static bool handle(uint32_t cmd, const uint8_t *p, uint32_t plen)
 			view(line, false);
 		}
 		break;
-	case TP_HEARTBEAT:
-		/* without a page, or with one that leaves, the G2 refuses it
-		 * (teleprompt_action_heartbeat 0x5ac82c) */
-		return tp.ui == UI_MENU || tp.ui == UI_MAIN;
-	case TP_FILE_LIST:
-	case TP_MODE_SWITCH_RSP:
-	case TP_GLOBAL_MODE:
-		/* the list and the mode-switch answer are for the G2's file list and menu, which
-		 * this firmware does not have yet: taken, not kept. The global mode is the app
-		 * 2.4.0's: firmware 2.3.0.24 does not know it (errCode 1); taken as the app
-		 * defines it */
-		break;
 	default:
-		return false;
+		/* the file list and the mode-switch answer are for the G2's file list and menu,
+		 * which this firmware does not have yet: not kept */
+		break;
 	}
-	return true;
 }
 
 static void handle_teleprompter(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 				uint32_t magic)
 {
+	static const uint8_t fields[] = {0, F_CTRL, 0, F_PAGE, F_AI_SYNC};
 	uint32_t now = k_uptime_get_32();
+	uint32_t field = cmd < ARRAY_SIZE(fields) ? fields[cmd] : F_SCROLL;
+	const uint8_t *m;
+	uint32_t len = 0;
 	bool ok;
 
 	if (!g2_header_fits(cmd, magic) ||
@@ -844,9 +858,13 @@ static void handle_teleprompter(struct ble_context *ctx, struct link_msg *msg, u
 	}
 	tp.magic = magic;
 	tp.magic_ms = now;
-	ok = handle(cmd, msg->payload, msg->len);
+	m = pb_get_bytes(msg->payload, msg->len, field, &len);
+	ok = taken(cmd, pb_get_varint(m, len, 1, 0));
+	/* answered first: what the command leads to is pushed after it, as the G2's page
+	 * does it */
 	reply_result(msg, TP_COMM_RESP, magic, F_RESP, 1, ok ? 0 : ERR_FAIL);
 	if (ok) {
+		act(cmd, m, len);
 		beat(); /* every message taken restarts the watchdog (0x5a7bb4) */
 	}
 }
@@ -888,8 +906,11 @@ static void timers(void)
  * The page's events and the time-outs. A page that went without us (replaced by another
  * app's, closed by the system) and one that silent mode hides (SilentMode_SetStatusFromApp
  * 0x46e724 stops the display) is the display's exit. A click pauses or resumes, in every
- * mode, and the app is told (0x573e66, teleprompt_ui_pause_notify_send 0x573266). While
- * something else covers the page the watchdog rests (0x5a7dc6, events 0x42 / 0x43).
+ * mode, and the app is told (0x573e66, teleprompt_ui_pause_notify_send 0x573266). A slide
+ * moves the view unless the script is paused or its scroll mode is DISABLED: a screen in
+ * PAGINATION mode, else (the G2 goes by the slide's length) a screen less the line that stays
+ * in view. While something else covers the page the watchdog rests (0x5a7dc6, events 0x42 /
+ * 0x43).
  */
 static void tp_tick(struct ble_context *ctx)
 {
@@ -910,10 +931,15 @@ static void tp_tick(struct ble_context *ctx)
 			tp.covered = false;
 			beat();
 		}
-		if ((ev & EV_CLICK) && tp.ui == UI_MAIN) {
+		if ((ev & (EV_CLICK | EV_SLIDE)) && tp.ui == UI_MAIN) {
 			beat();
+		}
+		if ((ev & EV_CLICK) && tp.ui == UI_MAIN) {
 			set_paused(!tp.paused);
 			push(TP_STATUS_NOTIFY, F_STATUS, tp.paused ? CTRL_PAUSE : CTRL_RESUME, 0);
+		} else if ((ev & EV_SLIDE) && tp.ui == UI_MAIN && !tp.paused &&
+			   tp.set.scroll_mode != SCROLL_DISABLED) {
+			view(tp.top + tp.set.lines - (tp.set.scroll_mode == 0), false);
 		}
 	}
 	timers();
