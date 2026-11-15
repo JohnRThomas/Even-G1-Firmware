@@ -13,6 +13,13 @@
  * after i, a line each. The strings stay valid until the next call; "" past the end.
  */
 uint8_t quicklist_count(void);
+/* task i's uid, its isCompleted, and the tick the user gives it on the glasses */
+uint32_t quicklist_uid(uint8_t i);
+bool quicklist_done(uint8_t i);
+void quicklist_set_done(uint8_t i, bool done);
+/* Tells the app of the tasks idx[0..n) changed on the glasses (MULT_ITEMS MODIFY). BLE work
+ * thread. */
+void quicklist_push_changes(const uint8_t *idx, uint8_t n);
 const char *quicklist_line(uint8_t i);
 const char *quicklist_after(uint8_t i);
 

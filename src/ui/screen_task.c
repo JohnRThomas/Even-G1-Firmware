@@ -284,6 +284,7 @@ static void drop_start_requests(struct GlassesState *state, struct imu_ctx *ctx)
 	state->double_tap_dashboard_on = 0;
 	state->dashboard_ts->dashboard_hold = 0;
 	dashboard_due_ms = 0;
+	sys_pages_drop_starts();
 	if (ctx->mode == 2) {
 		/* this raising of the head is used up: only a new head-up opens the dashboard */
 		head_up_taken = true;
@@ -1105,12 +1106,13 @@ void screen_gesture(uint8_t event, uint8_t bar)
 		if (g == PAGE_BACK) {
 			dashboard_close_asked = true;
 		} else if (g == PAGE_CLICK || g == PAGE_NEXT) {
-			/* its auto-close time starts again (0x4ad1b4). A click opens the widget
-			 * in front as a page of its own on a G2 (0x500338): this dashboard has
-			 * no such pages. */
+			/* its auto-close time starts again (0x4ad1b4); a click opens the widget in
+			 * front as a page of its own (0x500338) */
 			dashboard_used_ms = k_uptime_get();
 			if (g == PAGE_NEXT) {
 				dashboard_next(state);
+			} else {
+				dashboard_widget_open();
 			}
 		} else if (g == PAGE_LONG_PRESS) {
 			sys_page_dashboard_long_press();

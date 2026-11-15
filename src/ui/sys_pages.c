@@ -95,13 +95,13 @@ static void closed(atomic_val_t then, bool back)
 	atomic_or(&sp.pending, then);
 }
 
-static int open_page(uint8_t owner, const struct hub_container_def *c, uint32_t flags,
-		     hub_event_cb cb, bool over)
+static int open_pages(uint8_t owner, const struct hub_container_def *c, uint8_t n,
+		      uint32_t flags, hub_event_cb cb, bool over)
 {
 	int err;
 
 	sp.over_dashboard = over && screen() == SCREEN_DASHBOARD;
-	err = hub_open_containers(owner, c, 1, flags, cb);
+	err = hub_open_containers(owner, c, n, flags, cb);
 	if (err) {
 		sp.over_dashboard = false;
 	} else if (screen() != SCREEN_DASHBOARD) {
@@ -109,6 +109,26 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint32_t 
 		get_dashboard_state()->dashboard_ts->dashboard_hold = 0;
 	}
 	return err;
+}
+
+static int open_page(uint8_t owner, const struct hub_container_def *c, uint32_t flags,
+		     hub_event_cb cb, bool over)
+{
+	return open_pages(owner, c, 1, flags, cb, over);
+}
+
+int sys_page_open_over_dashboard(uint8_t owner, const struct hub_container_def *c, uint8_t n,
+				 hub_event_cb cb)
+{
+	if (screen() != SCREEN_DASHBOARD || hub_owner() != HUB_OWNER_NONE) {
+		return -EBUSY;
+	}
+	return open_pages(owner, c, n, 0, cb, true);
+}
+
+void sys_page_closed_back(void)
+{
+	closed(0, true);
 }
 
 /* ---- the menu ---- */
@@ -395,6 +415,16 @@ void sys_pages_idle(void)
 	}
 }
 
+void sys_pages_drop_starts(void)
+{
+	atomic_and(&sp.pending, ~(PEND_DASHBOARD | PEND_APP | PEND_SILENT));
+	if (sp.covered) {
+		/* the dashboard under a page does not come back: it has closed after all */
+		sp.covered = false;
+		report_event_to_phone(0x1f);
+	}
+}
+
 bool sys_page_over_dashboard(void)
 {
 	return sp.over_dashboard && hub_owner() == SID_MENU;
@@ -408,7 +438,8 @@ bool sys_page_dashboard_event(uint8_t event)
 		return false;
 	}
 	if (event == 0x1f) {
-		if (sp.over_dashboard && (owner == SID_MENU || owner == OWNER_HINT)) {
+		if (sp.over_dashboard &&
+		    (owner == SID_MENU || owner == OWNER_HINT || owner == SID_DASHBOARD)) {
 			sp.covered = true;
 			return false;
 		}

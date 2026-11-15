@@ -23,6 +23,9 @@ void dashboard_set_layout(const uint8_t *seq, uint8_t count);
 /* Has the dashboard come up from the idle display, as RequestDisplayStartUp(1) of a G2;
  * the right lens only, and only where a start request is taken. */
 void dashboard_request_show(void);
+/* A click on the dashboard's main page: the widget of the tile in front opens as a page of
+ * its own. The right lens; the input thread. */
+void dashboard_widget_open(void);
 /* The status components push of the dashboard's opening; the right lens only. */
 void dashboard_push_status(void);
 
