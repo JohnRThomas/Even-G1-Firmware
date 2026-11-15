@@ -142,14 +142,27 @@ static void on_event(const struct hub_event *e);
 
 /* the bases: the head over a text (a session's content, a notice) or over the list; a list's
  * focus is the service's (it reports each move), so no list captures */
+/* the console as a G2 draws it (0x6092cc; rendering_spec.md part (c)): the session's rows in
+ * a frame, 28 px apart, the newest at the bottom, and the status line under the frame */
 static const struct hub_container_def text_c[] = {
-	{.kind = HUB_KIND_TEXT, .id = C_HEAD, .w = HUB_CANVAS_W, .h = HEAD_H, .cap = ROW_TEXT + 8},
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_HEAD,
+	 .flags = HUB_CF_NOWRAP | HUB_CF_DOTS,
+	 .x = 12,
+	 .y = 248,
+	 .w = 552,
+	 .h = 39,
+	 .cap = ROW_TEXT + 8},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
 	 .flags = HUB_CF_TAIL,
-	 .y = HEAD_H,
+	 .border_width = 1,
+	 .border_color = 15,
+	 .border_radius = 6,
+	 .padding = 16,
+	 .line_space = 1,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - HEAD_H,
+	 .h = 244,
 	 .cap = BODY_CAP},
 };
 static const struct hub_container_def list_c[] = {
