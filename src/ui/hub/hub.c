@@ -258,17 +258,18 @@ static int store_image(struct hub_cont *c, const uint8_t *px, uint16_t w, uint16
 		return err;
 	}
 	memcpy(c->img, px, (size_t)((w + 1) / 2) * hgt);
-	hub_sync_send_image(c);
 	h.op = HUB_OP_IMG_END;
 	return hub_emit(&h, NULL, 0);
 }
 
-/* OPEN, then the content of every container (hub_lock held) */
-static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags)
+/* OPEN (or APPEND to the page's containers), then the content of every new container
+ * (hub_lock held) */
+static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		     uint8_t op)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
-	struct hub_op_hdr h = {
-		.op = HUB_OP_OPEN, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
+	struct hub_op_hdr h = {.op = op, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
+	int keep = op == HUB_OP_APPEND ? hub_page.n : 0;
 	size_t len;
 	int err;
 
@@ -287,7 +288,7 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 		return err;
 	}
 	for (int i = 0; i < n; i++) {
-		struct hub_cont *cont = &hub_page.c[i];
+		struct hub_cont *cont = &hub_page.c[keep + i];
 		struct hub_op_hdr th = {.op = HUB_OP_TEXT_SET, .id = cont->id};
 		const char *s;
 
@@ -326,7 +327,7 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 	LOCK();
 	old_owner = hub_page.owner;
 	old_cb = hub.cb;
-	err = open_page(owner, c, n, flags);
+	err = open_page(owner, c, n, flags, HUB_OP_OPEN);
 	if (err == 0) {
 		hub.cb = on_event;
 		hub.seen = hub.shown;
@@ -358,13 +359,37 @@ int hub_open(const struct hub_page_def *def)
 				   def->on_event);
 }
 
-int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+/* a new set of containers for the owner's page, or more of them */
+static int reopen(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint8_t op)
 {
 	int err = -ENOENT;
 
 	LOCK();
 	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
-		err = open_page(owner, c, n, hub_page.flags);
+		err = open_page(owner, c, n, hub_page.flags, op);
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+{
+	return reopen(owner, c, n, HUB_OP_OPEN);
+}
+
+int hub_append(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+{
+	return reopen(owner, c, n, HUB_OP_APPEND);
+}
+
+int hub_trim(uint8_t owner, uint8_t n)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TRIM, .a = n};
+	int err = -ENOENT;
+
+	LOCK();
+	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
+		err = hub_emit(&h, NULL, 0);
 	}
 	UNLOCK();
 	return err;
@@ -517,16 +542,22 @@ int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars)
 	return edit_text(owner, id, chars, HUB_TEXT_END, NULL, 0, true);
 }
 
-int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
+/* one operation without data on a container of the owner's page, of the given kind */
+static int emit_op(uint8_t owner, uint8_t id, int kind, uint8_t op, uint16_t a, uint16_t b)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_DIM, .id = id, .a = chars};
+	struct hub_op_hdr h = {.op = op, .id = id, .a = a, .b = b};
 	int err = 0;
 
 	LOCK();
-	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
+	if (get(owner, id, kind, true, &err) != NULL) {
 		err = hub_emit(&h, NULL, 0);
 	}
 	return changed(err);
+}
+
+int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
+{
+	return emit_op(owner, id, HUB_KIND_TEXT, HUB_OP_DIM, chars, 0);
 }
 
 /* scrolls a text to px (hub_lock held) */
@@ -589,14 +620,7 @@ int hub_scroll_by(uint8_t owner, uint8_t id, int px)
 
 int hub_set_level(uint8_t owner, uint8_t id, uint8_t level)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_LEVEL, .id = id, .a = level};
-	int err = 0;
-
-	LOCK();
-	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
-		err = hub_emit(&h, NULL, 0);
-	}
-	return changed(err);
+	return emit_op(owner, id, HUB_KIND_TEXT, HUB_OP_LEVEL, level, 0);
 }
 
 int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows)
@@ -630,17 +654,10 @@ int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t
 
 int hub_select(uint8_t owner, uint8_t id, int index)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = id, .a = (uint16_t)index};
-	int err = 0;
-
 	if (index < 0 || index >= HUB_LIST_MAX_ITEMS) {
 		return -EINVAL;
 	}
-	LOCK();
-	if (get(owner, id, HUB_KIND_LIST, true, &err) != NULL) {
-		err = hub_emit(&h, NULL, 0);
-	}
-	return changed(err);
+	return emit_op(owner, id, HUB_KIND_LIST, HUB_OP_SELECT, index, 0);
 }
 
 int hub_selected(uint8_t owner, uint8_t id)
@@ -703,14 +720,7 @@ int hub_get_name(uint8_t owner, uint8_t id, char *out, size_t size)
 
 int hub_image_begin(uint8_t owner, uint8_t id, uint16_t w, uint16_t h)
 {
-	struct hub_op_hdr op = {.op = HUB_OP_IMG_BEGIN, .id = id, .a = w, .b = h};
-	int err = 0;
-
-	LOCK();
-	if (get(owner, id, HUB_KIND_IMAGE, true, &err) != NULL) {
-		err = hub_emit(&op, NULL, 0);
-	}
-	return changed(err);
+	return emit_op(owner, id, HUB_KIND_IMAGE, HUB_OP_IMG_BEGIN, w, h);
 }
 
 int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *data, size_t len)
@@ -734,20 +744,8 @@ int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *da
 
 int hub_image_end(uint8_t owner, uint8_t id)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_IMG_END, .id = id};
-	struct hub_cont *c;
-	int err = 0;
-
-	LOCK();
-	c = get(owner, id, HUB_KIND_IMAGE, true, &err);
-	if (c != NULL) {
-		err = -EINVAL;
-		if (c->img_state == HUB_IMG_LOADING || c->img_state == HUB_IMG_RELOADING) {
-			hub_sync_send_image(c);
-			err = hub_emit(&h, NULL, 0);
-		}
-	}
-	return changed(err);
+	/* -EINVAL without a hub_image_begin() */
+	return emit_op(owner, id, HUB_KIND_IMAGE, HUB_OP_IMG_END, 0, 0);
 }
 
 /* ---- input ---- */

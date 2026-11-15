@@ -81,10 +81,13 @@ enum hub_op {
 	 * steps from the first item to the selected one */
 	HUB_OP_LIST = 7,
 	HUB_OP_SELECT = 8,      /* a: index; the window follows as for single steps to it */
+	/* an image: the master's while it loads, sent to the slave when it is complete */
 	HUB_OP_IMG_BEGIN = 9,   /* a: width, b: height */
 	HUB_OP_IMG_DATA = 10,   /* a: byte offset; data: 4 bpp bytes */
 	HUB_OP_IMG_END = 11,
 	HUB_OP_LEVEL = 12, /* a: grey level of a text */
+	HUB_OP_APPEND = 13, /* data: n struct hub_rec, added after the page's containers */
+	HUB_OP_TRIM = 14,   /* a: containers removed from the page's end */
 	/* not sequenced */
 	HUB_OP_BEACON = 0x40, /* master, every second with a page: id owner, seq the next one */
 	HUB_OP_RESYNC = 0x41, /* slave: please send the whole page */
@@ -132,17 +135,16 @@ void hub_page_free(struct hub_page *p);
 /* Container of a model by id, or NULL. */
 struct hub_cont *hub_find(struct hub_page *p, uint8_t id);
 /*
- * Master: applies an operation to the lens's page and sends it to the slave (with the next
- * sequence number). Called with hub_lock held. Returns hub_apply()'s result; nothing is sent
- * when it fails.
+ * Master: applies an operation to the lens's page and has the slave follow: the operation is
+ * sent, or what it changed is noted and sent later (hub_sync.c). Called with hub_lock held.
+ * Returns hub_apply()'s result.
  */
 int hub_emit(struct hub_op_hdr *h, const void *data, size_t len);
 /*
- * Master: a text operation (TEXT_SET or TEXT_APPEND, with its a / b) whose text is sent in
+ * Master: a text operation (TEXT_SET or TEXT_APPEND, with its a / b) whose text goes in
  * chunks of HUB_OP_DATA_MAX, the further ones as plain appends.
  */
 int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len);
-void hub_sync_send_image(const struct hub_cont *c);
 /* Characters (UTF-8 lead bytes) in n bytes of text. */
 uint16_t hub_chars(const char *s, size_t n);
 /* (Re)starts the once-a-second sync / time-out work. */
@@ -171,8 +173,8 @@ struct hub_line {
 int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
 	     struct hub_line *lines, int max);
 int hub_wrap_width(const struct hub_cont *c);
-/* Lines of a text container's text and, max_scroll, the px it can scroll at most (G2 rule). */
-int hub_text_lines(const struct hub_cont *c, int *max_scroll);
+/* Lines of a text container's text and, scroll_max, the px it can scroll at most (G2 rule). */
+int hub_text_lines(const struct hub_cont *c, int *scroll_max);
 /* Forgets what the renderer has drawn (the screen closed). */
 void hub_draw_reset(void);
 

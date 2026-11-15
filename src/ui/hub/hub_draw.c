@@ -199,13 +199,14 @@ static uint16_t utf8_peek(const char *s, uint16_t len, uint16_t pos)
  */
 static int advance(const struct hub_cont *c, uint16_t code, uint16_t next)
 {
+	int tab = code == '\t' ? hub_g2_advance(c->font, ' ', 0) : 0;
 	int w;
 
 	if (code == '\t') {
-		return advance(c, ' ', next) + advance(c, ' ', 0);
+		code = ' ';
 	}
 	w = hub_g2_advance(c->font, code, next);
-	return w >= 0 ? w : gui_glyph_advance(code, next);
+	return w >= 0 ? w + MAX(tab, 0) : gui_glyph_advance(code, next) * (tab ? 2 : 1);
 }
 
 /* LVGL's break characters (lv_text_is_break_char, 0x492ca4) */
@@ -422,21 +423,37 @@ static void box_of(const struct hub_cont *c, int text_h, struct hub_rect *b)
 	b->y0 = b->y1 - h;
 }
 
-static void draw_glyph(uint16_t code, int x, int y, uint8_t level)
+/*
+ * The G1 glyph of a code point that advances by adv px. A Latin glyph starts at the pen, as a
+ * G2's; a CJK cell is centred in its advance, and one that is wider than the G2's advance (a
+ * Hangul syllable: 24 px for 18) is drawn at 3 / 4 of its size, which is the G2 glyph's: of 4
+ * columns one is left out (its vertical strokes are 2 px wide), of 4 rows two are merged (the
+ * horizontal ones are 1 px high).
+ */
+static void draw_glyph(uint16_t code, int x, int y, uint8_t level, int adv)
 {
 	const uint8_t *data;
 	int w = 0, h = 0;
+	int num = 4;
 
 	if (resource_manger_get(0, code, &w, &h, &data, NULL) < 0) {
 		return;
 	}
+	if (code >= 0x2e80) {
+		if (w > adv) {
+			num = 3;
+			y += 4;
+		}
+		x += (adv - w * num / 4) / 2;
+	}
 	for (int r = 0; r < GLYPH_H; r++) {
-		for (int i = 0; i < w; i++) {
-			uint8_t b = data[r * (w / 2) + i / 2];
+		for (int i = 0; i < w * num / 4; i++) {
+			int col = i * 4 / num;
+			uint8_t b = data[r * (w / 2) + col / 2];
 
-			b = i & 1 ? b & 0x0f : b >> 4;
+			b = col & 1 ? b & 0x0f : b >> 4;
 			if (b) {
-				px(x + i, y + r, level, b);
+				px(x + i, y + r * num / 4, level, b);
 			}
 		}
 	}
@@ -464,12 +481,12 @@ static void draw_line(const struct hub_cont *c, const char *s, const struct hub_
 		}
 		if (dots_x >= 0 && (x + w > dots_x - 3 * dot_w || pos == l->end)) {
 			for (int i = 0; i < 3; i++) {
-				draw_glyph('.', x + i * dot_w, y, level);
+				draw_glyph('.', x + i * dot_w, y, level, dot_w);
 			}
 			return;
 		}
 		if (w > 0 && code >= 0x20) {
-			draw_glyph(code, x, y, chars < dim ? HUB_LEVEL_DIM : level);
+			draw_glyph(code, x, y, chars < dim ? HUB_LEVEL_DIM : level, w);
 		}
 		x += w;
 		chars++;
@@ -501,7 +518,7 @@ static void draw_scrollbar(const struct hub_rect *b, int scroll, int max)
 /* a text container (common_text_create, 0x4f4c0a); *box becomes the box it takes */
 static void draw_text(const struct hub_cont *c, struct hub_rect *box)
 {
-	struct hub_line lines[MAX_LINES];
+	struct hub_line lines[MAX_LINES] = {0};
 	int pitch = hub_pitch(c), inset = c->bw + c->pad, width = hub_wrap_width(c);
 	bool tail = (c->flags & HUB_CF_TAIL) || c->scroll == HUB_SCROLL_END;
 	uint16_t dim = c->flags & HUB_CF_DIM ? UINT16_MAX : c->dim;
@@ -603,6 +620,9 @@ static void draw_container(const struct hub_cont *c, const struct hub_rect *regi
 	intersect(&draw.clip, region);
 	if (empty(&draw.clip)) {
 		return;
+	}
+	if (c->flags & HUB_CF_OPAQUE) {
+		clear(&draw.clip);
 	}
 	switch (c->kind) {
 	case HUB_KIND_TEXT:

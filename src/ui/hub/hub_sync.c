@@ -8,16 +8,21 @@
  * other operations only right after the previous one (sequence number + 1). A gap, a failed
  * operation or a beacon that does not match (the master sends one every second while a page
  * is open, with its owner and next sequence number) makes the slave ask for a resync; so does
- * one that holds a page and has heard nothing for three seconds. The master answers with a
- * snapshot: OPEN (or CLOSE) and the content of every container. A message the master cannot
- * queue makes it send a snapshot at the next tick instead of further operations.
+ * one that holds a page and has heard nothing for three seconds. The master answers with
+ * the whole page: OPEN (or CLOSE) and the content of every container.
  *
- * Image data is not sent fragment by fragment: the master stores it locally and sends the
- * whole image with hub_image_end() (IMG_DATA chunks, then IMG_END).
+ * The transport takes a few messages at a time (the lens bus queues about two of the largest):
+ * an operation it does not take is not sent later as it is. The master notes instead which
+ * container's content the slave is behind with (or that it needs the page from its OPEN on)
+ * and sends that content, as operations made from the page (content_op()), as fast as the
+ * transport takes them; operations on such a container are not sent meanwhile, the content
+ * that follows has their effect. An image always goes this way, when it is complete: the
+ * master stores the fragments locally and the slave gets BEGIN, the data and END after
+ * hub_image_end().
  *
- * CONFIG_HUB_SYNC_SELFTEST: every operation the master sends (or would send) also feeds a
- * second page model through the slave's receive path, which is compared with the master's
- * after each operation, logging "hub selftest:" lines; CONFIG_HUB_SYNC_SELFTEST_DROP loses
+ * CONFIG_HUB_SYNC_SELFTEST: every operation the master sends also feeds a second page model
+ * through the slave's receive path, which is compared with the master's whenever the slave
+ * is behind with nothing, logging "hub selftest:" lines; CONFIG_HUB_SYNC_SELFTEST_DROP loses
  * every n-th operation on the way to it to exercise the resync.
  */
 #include <errno.h>
@@ -28,6 +33,7 @@
 #include "ui/hub/hub_internal.h"
 
 #define BEACON_MS  1000
+#define SEND_MS    30   /* master: between two tries to send what the transport did not take */
 #define SILENCE_MS 3000 /* slave with a page and no message: ask for the page */
 #define ASK_MS     1000 /* between two resync requests */
 
@@ -43,9 +49,13 @@ struct hub_rx {
 
 static struct {
 	hub_sync_tx_t tx;
-	uint16_t seq;  /* master: the next operation's sequence number */
-	bool resync;   /* master: send a snapshot at the next tick */
-	bool in_snapshot;
+	/* master */
+	uint16_t seq;    /* the next operation's sequence number */
+	bool reopen;     /* the slave needs the page from its OPEN (or its CLOSE) on */
+	uint8_t at;      /* the container whose content is being sent, */
+	uint16_t step;   /* and how many operations of it have gone */
+	uint32_t resend; /* bit i: the slave needs the content of container i (again) */
+	int64_t beacon_ms;
 } sync;
 
 static void slave_ask(void);
@@ -98,32 +108,44 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 		      size_t len)
 {
 	const struct hub_rec *r = (const struct hub_rec *)data;
+	/* APPEND: the page's containers stay, in a new block with the added ones */
+	size_t keep = h->op == HUB_OP_APPEND ? p->n : 0;
 	size_t n = len / sizeof(*r);
 	size_t pool = 0;
 	struct hub_cont *blk;
 	char *buf;
 
-	if (h->id == HUB_OWNER_NONE || n > HUB_MAX_CONTAINERS || n * sizeof(*r) != len) {
+	if ((h->id == HUB_OWNER_NONE && !keep) || keep + n > HUB_MAX_CONTAINERS ||
+	    n * sizeof(*r) != len) {
 		return -EINVAL;
+	}
+	for (size_t i = 0; i < keep; i++) {
+		pool += p->c[i].cap;
 	}
 	for (size_t i = 0; i < n; i++) {
 		pool += r[i].cap;
-		/* what the renderer divides by and indexes with */
-		if (r[i].font > HUB_FONT_FG29 || r[i].item_h == 0) {
+		/* what the renderer divides by and indexes with; an id the page has */
+		if (r[i].font > HUB_FONT_FG29 || r[i].item_h == 0 ||
+		    (keep && hub_find(p, r[i].id) != NULL)) {
 			return -EINVAL;
 		}
 	}
 	if (pool > HUB_TEXT_POOL_MAX) {
 		return -E2BIG;
 	}
-	blk = k_malloc(n * sizeof(*blk) + pool + 1);
+	blk = k_malloc((keep + n) * sizeof(*blk) + pool + 1);
 	if (blk == NULL) {
 		return -ENOMEM;
 	}
-	memset(blk, 0, n * sizeof(*blk));
-	buf = (char *)&blk[n];
+	memset(&blk[keep], 0, n * sizeof(*blk));
+	buf = (char *)&blk[keep + n];
+	for (size_t i = 0; i < keep; i++) {
+		blk[i] = p->c[i];
+		blk[i].buf = memcpy(buf, p->c[i].buf, blk[i].cap);
+		buf += blk[i].cap;
+	}
 	for (size_t i = 0; i < n; i++) {
-		struct hub_cont *c = &blk[i];
+		struct hub_cont *c = &blk[keep + i];
 
 		c->kind = r[i].kind;
 		c->id = r[i].id;
@@ -148,11 +170,15 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 		c->buf = buf;
 		buf += c->cap;
 	}
-	hub_page_free(p);
+	if (keep) {
+		k_free(p->c);
+	} else {
+		hub_page_free(p);
+		p->owner = h->id;
+		p->flags = h->a | ((uint32_t)h->b << 16);
+	}
 	p->c = blk;
-	p->n = n;
-	p->owner = h->id;
-	p->flags = h->a | ((uint32_t)h->b << 16);
+	p->n = keep + n;
 	p->dirty = HUB_DIRTY_ALL;
 	p->changes++;
 	return 0;
@@ -252,11 +278,20 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 	struct hub_cont *c;
 	int err = 0;
 
-	if (h->op == HUB_OP_OPEN) {
+	if (h->op == HUB_OP_OPEN || (h->op == HUB_OP_APPEND && p->owner != HUB_OWNER_NONE)) {
 		return apply_open(p, h, data, len);
 	}
-	if (h->op == HUB_OP_CLOSE) {
-		hub_page_free(p);
+	if (h->op == HUB_OP_CLOSE || h->op == HUB_OP_TRIM) {
+		if (h->op == HUB_OP_CLOSE) {
+			hub_page_free(p);
+		}
+		for (int i = MIN(h->a, p->n); i > 0; i--) {
+			c = &p->c[--p->n];
+			if (c->img != NULL) {
+				p->img_bytes -= img_size(c->img_w, c->img_h);
+				k_free(c->img);
+			}
+		}
 		p->dirty = HUB_DIRTY_ALL;
 		p->changes++;
 		return 0;
@@ -358,50 +393,84 @@ static void selftest_compare(const char *when, bool report);
 static uint32_t st_resyncs;
 #endif
 
-/* Sends an operation with the next sequence number (sequenced ones) without applying it. */
+/*
+ * Sends an operation, a sequenced one with the next sequence number, without applying it.
+ * -errno: the transport does not take it now, and the number stays the next operation's.
+ */
 static int send_op(struct hub_op_hdr *h, const void *data, size_t len)
 {
-	int err;
+	int err = 0;
 
-	if (h->op < HUB_OP_BEACON) {
-		h->seq = sync.seq++;
+	h->seq = sync.seq;
+	if (sync.tx != NULL) {
+		err = sync.tx(h, sizeof(*h), data, len);
 	}
+	if (err != 0) {
+		return err;
+	}
+	sync.seq += h->op < HUB_OP_BEACON;
 #ifdef CONFIG_HUB_SYNC_SELFTEST
 	/* the second model hears every operation, besides the slave */
 	selftest_tx(h, sizeof(*h), data, len);
 #endif
-	if (sync.tx == NULL || (sync.resync && !sync.in_snapshot)) {
-		return 0;
-	}
-	err = sync.tx(h, sizeof(*h), data, len);
-	if (err != 0) {
-		G1_LOG_WRN("hub sync: op %d not sent (%d)\n", h->op, err);
-		sync.resync = true;
-		hub_sync_kick();
-	}
-	return err;
+	return 0;
+}
+
+static void kick_send(void)
+{
+	k_work_reschedule(&tick_work, K_MSEC(SEND_MS));
 }
 
 int hub_emit(struct hub_op_hdr *h, const void *data, size_t len)
 {
 	int err = hub_apply(&hub_page, h, data, len);
+	const struct hub_cont *c = hub_find(&hub_page, h->id);
+	uint32_t bit;
 
-	if (err == 0) {
-		send_op(h, data, len);
+	if (err != 0) {
+		return err;
 	}
-	return err;
+	if (h->op == HUB_OP_OPEN || h->op == HUB_OP_CLOSE || h->op == HUB_OP_APPEND ||
+	    h->op == HUB_OP_TRIM) {
+		/* the containers are others: a new page starts clean, an old one that the
+		 * slave has not got yet goes whole, with what was done to it */
+		if (h->op <= HUB_OP_CLOSE) {
+			sync.reopen = false;
+			sync.resend = 0;
+		}
+		sync.resend &= BIT_MASK(hub_page.n);
+		sync.step = 0;
+		if (!sync.reopen && send_op(h, data, len) != 0) {
+			sync.reopen = true;
+			kick_send();
+		}
+		return 0;
+	}
+	/* an image goes to the slave whole, when it is complete */
+	if (sync.reopen || h->op == HUB_OP_IMG_BEGIN) {
+		return 0;
+	}
+	bit = BIT(c - hub_page.c);
+	if ((sync.resend & bit) || h->op == HUB_OP_IMG_END || send_op(h, data, len) != 0) {
+		/* the content will be sent, from its start if it is on its way */
+		sync.resend |= bit;
+		if (sync.at == c - hub_page.c) {
+			sync.step = 0;
+		}
+		kick_send();
+	}
+	return 0;
 }
 
-/* h's text in chunks of at most HUB_OP_DATA_MAX, the further ones plain APPENDs; `apply` on
- * the master's page */
-static int text_ops(struct hub_op_hdr *h, const char *text, size_t len, bool apply)
+/* h's text in chunks of at most HUB_OP_DATA_MAX, the further ones plain APPENDs */
+int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len)
 {
 	int err;
 
 	do {
 		size_t n = MIN(len, HUB_OP_DATA_MAX);
 
-		err = apply ? hub_emit(h, text, n) : send_op(h, text, n);
+		err = hub_emit(h, text, n);
 		if (err) {
 			return err;
 		}
@@ -410,29 +479,6 @@ static int text_ops(struct hub_op_hdr *h, const char *text, size_t len, bool app
 		*h = (struct hub_op_hdr){.op = HUB_OP_TEXT_APPEND, .id = h->id};
 	} while (len > 0);
 	return 0;
-}
-
-int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len)
-{
-	return text_ops(h, text, len, true);
-}
-
-static int image_ops(const struct hub_cont *c)
-{
-	size_t size = img_size(c->img_w, c->img_h);
-	struct hub_op_hdr h = {.op = HUB_OP_IMG_DATA, .id = c->id};
-	int err = 0;
-
-	for (size_t off = 0; off < size && err == 0; off += HUB_OP_DATA_MAX) {
-		h.a = off;
-		err = send_op(&h, c->img + off, MIN(size - off, HUB_OP_DATA_MAX));
-	}
-	return err;
-}
-
-void hub_sync_send_image(const struct hub_cont *c)
-{
-	image_ops(c);
 }
 
 static void rec_of(const struct hub_cont *c, struct hub_rec *r)
@@ -461,95 +507,119 @@ static void rec_of(const struct hub_cont *c, struct hub_rec *r)
 	memcpy(r->name, c->name, c->name_len);
 }
 
-/* the whole page, as operations, for a slave that lost track (hub_lock held) */
-static void send_snapshot(void)
+/*
+ * Operation `step` of those that give a slave the content of a container: a text's
+ * TEXT_SET and APPENDs, DIM, SCROLL and LEVEL; a list's LIST and SCROLL; an image's BEGIN,
+ * and for one that is complete its data and END (one that is loading over a shown image is
+ * shown as it is and begun again). False: there is none, the content is complete.
+ */
+static bool content_op(const struct hub_cont *c, uint32_t step, struct hub_op_hdr *h,
+		       const void **data, size_t *len)
+{
+	size_t size = c->kind == HUB_KIND_TEXT        ? MAX(c->len, 1)
+		      : c->img_state >= HUB_IMG_READY ? img_size(c->img_w, c->img_h)
+						      : 0;
+	uint32_t chunks = DIV_ROUND_UP(size, HUB_OP_DATA_MAX);
+	size_t off = step * HUB_OP_DATA_MAX;
+
+	*h = (struct hub_op_hdr){.id = c->id};
+	*data = NULL;
+	*len = 0;
+	switch (c->kind) {
+	case HUB_KIND_TEXT:
+		if (step < chunks) {
+			h->op = step ? HUB_OP_TEXT_APPEND : HUB_OP_TEXT_SET;
+			*data = c->buf + off;
+			*len = MIN(c->len - off, HUB_OP_DATA_MAX);
+		} else if (step == chunks) {
+			h->op = HUB_OP_DIM;
+			h->a = c->dim;
+		} else if (step == chunks + 1) {
+			h->op = HUB_OP_SCROLL;
+			h->a = (uint32_t)c->scroll & 0xffff;
+			h->b = (uint32_t)c->scroll >> 16;
+		} else {
+			h->op = HUB_OP_LEVEL;
+			h->a = c->level;
+		}
+		return step < chunks + 3;
+	case HUB_KIND_LIST:
+		h->op = step ? HUB_OP_SCROLL : HUB_OP_LIST;
+		h->a = step ? c->scroll : c->item_count;
+		h->b = step ? c->list_top : c->selected;
+		if (step == 0) {
+			*data = c->buf;
+			*len = c->len;
+		}
+		return step < 2;
+	default:
+		h->op = HUB_OP_IMG_BEGIN;
+		h->a = c->img_w;
+		h->b = c->img_h;
+		if (step >= 1 && step <= chunks) {
+			h->op = HUB_OP_IMG_DATA;
+			h->a = off - HUB_OP_DATA_MAX;
+			*data = c->img + h->a;
+			*len = MIN(size - h->a, HUB_OP_DATA_MAX);
+		} else if (step == chunks + 1) {
+			h->op = HUB_OP_IMG_END;
+		}
+		return c->img_state != HUB_IMG_NONE &&
+		       step < (chunks ? chunks + 2 + (c->img_state == HUB_IMG_RELOADING) : 1);
+	}
+}
+
+/*
+ * Sends what the slave is behind with, as far as the transport takes it now: the page from
+ * its OPEN on, then the content of each container noted (hub_lock held). True: there is more.
+ */
+static bool send_pending(void)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
 	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
-	int err;
+	const void *data;
+	size_t len;
 
-	sync.resync = false;
-	sync.in_snapshot = true;
-	if (hub_page.owner == HUB_OWNER_NONE) {
-		err = send_op(&h, NULL, 0);
-		goto out;
+	if (sync.reopen) {
+		if (hub_page.owner != HUB_OWNER_NONE) {
+			h = (struct hub_op_hdr){.op = HUB_OP_OPEN,
+						.id = hub_page.owner,
+						.a = hub_page.flags & 0xffff,
+						.b = hub_page.flags >> 16};
+		}
+		for (int i = 0; i < hub_page.n; i++) {
+			rec_of(&hub_page.c[i], &recs[i]);
+		}
+		if (send_op(&h, recs, hub_page.n * sizeof(recs[0])) != 0) {
+			return true;
+		}
+		sync.reopen = false;
+		sync.resend = BIT_MASK(hub_page.n);
+		sync.step = 0;
+#ifdef CONFIG_HUB_SYNC_SELFTEST
+		st_resyncs++;
+#endif
 	}
-	for (int i = 0; i < hub_page.n; i++) {
-		rec_of(&hub_page.c[i], &recs[i]);
-	}
-	h = (struct hub_op_hdr){.op = HUB_OP_OPEN,
-				.id = hub_page.owner,
-				.a = hub_page.flags & 0xffff,
-				.b = hub_page.flags >> 16};
-	err = send_op(&h, recs, hub_page.n * sizeof(recs[0]));
-	for (int i = 0; i < hub_page.n && err == 0; i++) {
-		const struct hub_cont *c = &hub_page.c[i];
+	while (sync.resend != 0) {
+		uint8_t i = __builtin_ctz(sync.resend);
 
-		h = (struct hub_op_hdr){.id = c->id};
-		switch (c->kind) {
-		case HUB_KIND_TEXT:
-			if (c->len) {
-				h.op = HUB_OP_TEXT_SET;
-				err = text_ops(&h, c->buf, c->len, false);
-			}
-			if (err == 0 && c->dim) {
-				h.op = HUB_OP_DIM;
-				h.a = c->dim;
-				err = send_op(&h, NULL, 0);
-			}
-			if (err == 0 && c->scroll) {
-				h.op = HUB_OP_SCROLL;
-				h.a = (uint32_t)c->scroll & 0xffff;
-				h.b = (uint32_t)c->scroll >> 16;
-				err = send_op(&h, NULL, 0);
-			}
-			break;
-		case HUB_KIND_LIST:
-			h.op = HUB_OP_LIST;
-			h.a = c->item_count;
-			h.b = c->selected;
-			err = send_op(&h, c->buf, c->len);
-			/* the window as the steps so far have left it */
-			if (err == 0) {
-				h.op = HUB_OP_SCROLL;
-				h.a = c->scroll;
-				h.b = c->list_top;
-				err = send_op(&h, NULL, 0);
-			}
-			break;
-		default:
-			if (c->img_state == HUB_IMG_NONE) {
-				break;
-			}
-			h.op = HUB_OP_IMG_BEGIN;
-			h.a = c->img_w;
-			h.b = c->img_h;
-			err = send_op(&h, NULL, 0);
-			/* a loading image gets its data with its IMG_END; one loading over a shown
-			 * image is shown as it is and begun again */
-			if (err == 0 && c->img_state >= HUB_IMG_READY) {
-				err = image_ops(c);
-				h.op = HUB_OP_IMG_END;
-				if (err == 0) {
-					err = send_op(&h, NULL, 0);
-				}
-				h.op = HUB_OP_IMG_BEGIN;
-				if (err == 0 && c->img_state == HUB_IMG_RELOADING) {
-					err = send_op(&h, NULL, 0);
-				}
-			}
-			break;
+		if (i != sync.at) {
+			sync.at = i;
+			sync.step = 0;
+		}
+		if (!content_op(&hub_page.c[i], sync.step, &h, &data, &len)) {
+			sync.resend &= ~BIT(i);
+			sync.step = 0;
+		} else if (send_op(&h, data, len) != 0) {
+			return true;
+		} else {
+			sync.step++;
 		}
 	}
-out:
-	sync.in_snapshot = false;
-	if (err) {
-		sync.resync = true;
-	}
 #ifdef CONFIG_HUB_SYNC_SELFTEST
-	st_resyncs++;
-	selftest_compare("snapshot", true);
+	selftest_compare("send", false);
 #endif
+	return false;
 }
 
 /* ---- slave: receiving ---- */
@@ -617,7 +687,7 @@ static void slave_ask(void)
 /* a slave asked for the page */
 static void master_resync(void)
 {
-	sync.resync = true;
+	sync.reopen = true;
 	k_work_reschedule(&tick_work, K_NO_WAIT);
 }
 
@@ -642,12 +712,12 @@ void hub_sync_set_tx(hub_sync_tx_t tx)
 {
 	k_mutex_lock(&hub_lock, K_FOREVER);
 	sync.tx = tx;
-	sync.resync = tx != NULL && on_master();
+	sync.reopen = tx != NULL && on_master();
 	k_mutex_unlock(&hub_lock);
 	hub_sync_kick();
 }
 
-/* ---- once a second: beacon / snapshot, time-out (master); silence check (slave) ---- */
+/* ---- the tick: sending, beacon, time-out (master); silence check (slave) ---- */
 
 void hub_sync_kick(void)
 {
@@ -656,29 +726,30 @@ void hub_sync_kick(void)
 
 static void tick_fn(struct k_work *work)
 {
-	bool again;
+	int64_t now = k_uptime_get();
+	bool more = false, again;
 
 	k_mutex_lock(&hub_lock, K_FOREVER);
 	if (on_master()) {
 		hub_check_timeout();
-		if (sync.resync) {
-			send_snapshot();
-		} else if (hub_page.owner != HUB_OWNER_NONE) {
+		more = send_pending();
+		if (!more && hub_page.owner != HUB_OWNER_NONE &&
+		    now - sync.beacon_ms >= BEACON_MS) {
 			struct hub_op_hdr h = {.op = HUB_OP_BEACON, .id = hub_page.owner};
 
-			h.seq = sync.seq;
+			sync.beacon_ms = now;
 			send_op(&h, NULL, 0);
 		}
-		again = hub_page.owner != HUB_OWNER_NONE || sync.resync;
+		again = hub_page.owner != HUB_OWNER_NONE || more;
 	} else {
 		again = sync.tx != NULL && (hub_page.owner != HUB_OWNER_NONE || !slave_rx.synced);
-		if (again && (!slave_rx.synced || k_uptime_get() - slave_rx.last_ms > SILENCE_MS)) {
+		if (again && (!slave_rx.synced || now - slave_rx.last_ms > SILENCE_MS)) {
 			ask(&slave_rx);
 		}
 	}
 	k_mutex_unlock(&hub_lock);
 	if (again) {
-		k_work_reschedule(&tick_work, K_MSEC(BEACON_MS));
+		k_work_reschedule(&tick_work, K_MSEC(more ? SEND_MS : BEACON_MS));
 	}
 }
 
@@ -707,7 +778,7 @@ static void selftest_compare(const char *when, bool report)
 	const char *what = NULL;
 	int i = -1;
 
-	if (!shadow_rx.synced || shadow_rx.expect != sync.seq || sync.in_snapshot) {
+	if (!shadow_rx.synced || shadow_rx.expect != sync.seq || sync.reopen || sync.resend) {
 		return;
 	}
 	st_checks++;
@@ -744,15 +815,15 @@ static void selftest_compare(const char *when, bool report)
 		ST_DIFF(len);
 		ST_DIFF(dim);
 		ST_DIFF(scroll);
-		ST_DIFF(img_state);
-		ST_DIFF(img_w);
-		ST_DIFF(img_h);
 		if (memcmp(a->name, b->name, a->name_len) || memcmp(a->buf, b->buf, a->len)) {
 			what = "content";
 			goto bad;
 		}
-		if (a->img_state >= HUB_IMG_READY &&
-		    memcmp(a->img, b->img, img_size(a->img_w, a->img_h))) {
+		/* an image that is loading is the master's alone */
+		if (a->img_state == HUB_IMG_READY &&
+		    (b->img_state != HUB_IMG_READY || a->img_w != b->img_w ||
+		     a->img_h != b->img_h ||
+		     memcmp(a->img, b->img, img_size(a->img_w, a->img_h)))) {
 			what = "image";
 			goto bad;
 		}

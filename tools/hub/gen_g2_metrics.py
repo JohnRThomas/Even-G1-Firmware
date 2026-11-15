@@ -4,7 +4,7 @@ firmware, for the hub's text layout (CONFIG_HUB_G2_METRICS).
 
 Only numbers are taken from the image (advance widths, kerning classes and values): no glyph bitmaps.
 
-Usage: python3 -I gen_g2_metrics.py MAIN_IMAGE [OUT.c] [--stats]
+Usage: python3 -I gen_g2_metrics.py MAIN_IMAGE [OUT.c] [--stats]   (OUT.c is run through clang-format)
 MAIN_IMAGE is the main application of G2 firmware 2.3.0.24 without its 32-byte OTA header (load address
 0x438000, SHA-256 fffbf74b...655c5). The fonts are LVGL "fmt_txt" fonts (lv_font_fmt_txt_dsc_t, 16-byte
 glyph descriptors, class kerning); each of the two text styles is a chain of them, the first font that has
@@ -14,7 +14,9 @@ a code point gives its glyph:
 LVGL's advance of a glyph before another of the same font: (adv_w + kern + 8) >> 4 in 1/16 px; all advances
 and kerning values of these fonts are whole pixels.
 """
+import shutil
 import struct
+import subprocess
 import sys
 
 BASE = 0x438000
@@ -156,7 +158,11 @@ def main():
  * and this file is not built.
  *
  * Covered: printable ASCII and Latin-1 (U+0020..U+007E, U+00A0..U+00FF) of the styles BG27
- * (the fonts at 0x7b699c, 0x7b69b0 of the image) and FG29 (0x7b69ec, 0x7b6a00). An advance of
+ * (the fonts at 0x7b699c, 0x7b69b0 of the image) and FG29 (0x7b69ec, 0x7b6a00), and the
+ * advances of the CJK font both styles fall back to. That font is not in the firmware image
+ * but in the G2's font partition (Source Han Sans SC Light 20 px, as the Faceclaw project
+ * ships it): its ideographs, kana, CJK punctuation and fullwidth forms advance by 20 px, its
+ * Hangul syllables by 18 (18.375), without kerning. An advance of
  * 0 means that these fonts have no glyph for the code point: an ASCII one is then missing on
  * a G2 (width 0, nothing drawn); one from U+00A0 on may come from the G2's CJK font, which is
  * not in the image (not covered). The kerning is LVGL's class kerning
@@ -196,7 +202,11 @@ int hub_g2_advance(uint8_t font, uint16_t code, uint16_t next)
 	unsigned int bit;
 
 	if (a < 0) {
-		return -1;
+		if ((code >= 0x3000 && code < 0x3100) || (code >= 0x4e00 && code < 0xa000) ||
+		    (code >= 0xff01 && code < 0xff5f)) {
+			return 20;
+		}
+		return code >= 0xac00 && code < 0xd7a4 ? 18 : -1;
 	}
 	w = (font == HUB_FONT_FG29 ? adv_fg29 : adv_bg27)[a];
 	l = kern_left[a];
@@ -214,6 +224,9 @@ int hub_g2_advance(uint8_t font, uint16_t code, uint16_t next)
     text = '\n'.join(out) + '\n'
     if len(args) > 1:
         open(args[1], 'w').write(text)
+        # the tree is kept in clang-format's layout (.clang-format)
+        if shutil.which('clang-format'):
+            subprocess.run(['clang-format', '-i', args[1]], check=True)
     else:
         sys.stdout.write(text)
 

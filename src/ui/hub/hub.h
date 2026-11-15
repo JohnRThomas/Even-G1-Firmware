@@ -47,6 +47,8 @@
  * master only (-EPERM on the slave). Each change is applied locally and replicated to the
  * slave as an operation through the transport set with hub_sync_set_tx(); the slave applies
  * them with hub_sync_rx(). Both lenses open and close the hub screen from their own copy.
+ * What the transport does not take at once follows as fast as it does: the slave shows a
+ * large image seconds after the master (the lens bus carries some 9 KB a second).
  *
  * Usage, a built-in page in flash:
  *
@@ -125,6 +127,7 @@ enum hub_kind {
 #define HUB_CF_LEVELS     0x0100
 #define HUB_CF_SCROLLBAR  0x0200 /* text: the G2's scroll bar while the text overflows the box */
 #define HUB_CF_SEL_BORDER 0x0400 /* list: the selected item is outlined (1 px white, radius 10) */
+#define HUB_CF_OPAQUE     0x0800 /* the box is blackened first: it hides what is under it */
 
 enum hub_font { /* hub_container_def.font: the G2's two text styles */
 	HUB_FONT_BG27 = 0, /* line height 27, baseline 22 below the line's top */
@@ -192,7 +195,12 @@ struct hub_container_def {
 #define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)
 
 /* ---- events ---- */
-enum hub_event_type { /* the EvenHub OsEventTypeList values */
+/*
+ * The EvenHub OsEventTypeList values, except that the two FOREGROUND events tell what happens
+ * to the hub's page: the G2's events of these numbers are about the app that covers the page
+ * (4: one came up over it, 5: it has gone; svc_evenhub.c translates).
+ */
+enum hub_event_type {
 	HUB_EVT_CLICK = 0,
 	HUB_EVT_SCROLL_TOP = 1, /* HUB_KEY_UP on a capturing text that is at its top */
 	HUB_EVT_SCROLL_BOTTOM = 2, /* HUB_KEY_DOWN on one that is at its end */
@@ -275,6 +283,13 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
  * as hub_open(), and -ENOENT when the owner has no open page.
  */
 int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n);
+/*
+ * Adds containers to the owner's page, after (so: drawn over) the ones it has, and removes
+ * the last n again: a question put over a page. An added container that captures takes the
+ * input while it is there. Errors as hub_rebuild(); -EINVAL also for an id the page has.
+ */
+int hub_append(uint8_t owner, const struct hub_container_def *c, uint8_t n);
+int hub_trim(uint8_t owner, uint8_t n);
 /* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */
 int hub_close(uint8_t owner);
 /* Owner of the open page, HUB_OWNER_NONE without one. */
