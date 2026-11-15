@@ -73,6 +73,26 @@ uint8_t take_msg_timeout_flag(void)
 	return ret;
 }
 
+/*
+ * The message shown is closed without having been read: it counts as unread again, so that
+ * it stays among the kept ones and does not come up again by itself. On both lenses (the
+ * slave: MSG_SIGNAL_KEEP).
+ */
+void notification_keep_shown(void)
+{
+	uint8_t idx = get_cur_show_msg_idx();
+	struct notif_msg *m;
+
+	if (idx < count_messages()) {
+		m = get_message_by_index(idx);
+		if (m->read) {
+			m->read = 0;
+			m->start_show_time = 0;
+		}
+	}
+	get_dashboard_state()->unread_msg_num = count_unread_messages();
+}
+
 int sync_message_signal_to_slave(uint8_t signal)
 {
 	int64_t start = k_uptime_get();
@@ -969,7 +989,9 @@ static void notification_gesture(struct GlassesState *state, enum page_gesture g
 		 * (comm/esb/esb_tx.c, handle_msg_touch_key()) */
 		slave_msg_key_pending = 1;
 	} else if (g == PAGE_BACK) {
-		/* its display time is over */
+		/* kept on both lenses, and its display time is over */
+		sync_message_signal_to_slave(MSG_SIGNAL_KEEP);
+		notification_keep_shown();
 		state->stay_time_left_s = 0;
 	}
 }

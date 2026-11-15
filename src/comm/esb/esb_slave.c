@@ -267,6 +267,9 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 					set_msg_show_state(0);
 				}
 				break;
+			case MSG_SIGNAL_KEEP:
+				notification_keep_shown();
+				break;
 			case 3:
 				new_msg_signal_received = 1;
 				if (get_dashboard_state()->message_mode &&

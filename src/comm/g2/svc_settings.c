@@ -21,6 +21,7 @@
 #include "comm/g2/service.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
+#include "services/notifications/notify.h"
 #include "services/storage/file_storage.h"
 #include "services/storage/setting_store.h"
 #include "services/tasks/tasks.h"
@@ -199,7 +200,9 @@ static void put_status(struct pb_writer *w)
 	v[RB_RIGHT_CALIB] = gs->panel.brightness_calibration >> 4;
 	v[RB_RECALIB_OK] = st.recalibrated;
 	v[RB_AUTO_BRIGHTNESS] = gs->opt3007_context.auto_brightness != 0;
-	v[RB_UNREAD] = gs->unread_msg_num;
+	/* the notifications the glasses keep, the one shown included (a G2's
+	 * SVC_ANCC_GetNotifCount(), setting_build_full_status_package 0x4aa24e) */
+	v[RB_UNREAD] = count_messages();
 	for (uint32_t i = RB_TYPE; i < RB_COUNT; i++) {
 		if (i == RB_LEFT_VERSION || i == RB_RIGHT_VERSION) {
 			pb_put_string(w, i, FW_VERSION_STRING);

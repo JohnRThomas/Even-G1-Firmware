@@ -19,6 +19,10 @@ extern uint8_t new_msg_signal_received;
 extern atomic_t dashboard_flags;
 extern atomic_t close_app_flags;
 
+/* sync_message_signal_to_slave(): the shown message is closed and kept */
+#define MSG_SIGNAL_KEEP 4
+
+void notification_keep_shown(void);
 void set_msg_timeout_flag(void);
 uint8_t take_msg_timeout_flag(void);
 int sync_message_signal_to_slave(uint8_t signal);
