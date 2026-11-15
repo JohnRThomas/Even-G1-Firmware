@@ -1223,12 +1223,9 @@ static const uint8_t *lz4_length(const uint8_t *ip, const uint8_t *end, uint32_t
 	return ip;
 }
 
-/*
- * CompressMode 2: unpacks the LZ4 block of n bytes at src, the end of the buffer buf, to
- * buf's start (sequences of {token, literals, 16-bit offset of the match}). Returns the
- * bytes unpacked, 0 for bad data or when they would run into the data not yet read.
- */
-static uint32_t lz4_unpack(uint8_t *buf, const uint8_t *src, uint32_t n)
+/* CompressMode 2 (service.h; navigation's maps use it too): sequences of {token, literals,
+ * 16-bit offset of the match} */
+uint32_t lz4_unpack(uint8_t *buf, const uint8_t *src, uint32_t n)
 {
 	const uint8_t *ip = src, *end = src + n;
 	uint8_t *op = buf;

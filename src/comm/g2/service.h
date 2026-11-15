@@ -44,6 +44,13 @@ static inline bool g2_header_fits(uint32_t cmd, uint32_t magic)
 	return cmd <= UINT8_MAX && magic <= UINT8_MAX;
 }
 
+/*
+ * svc_evenhub.c: unpacks the LZ4 block of n bytes at src, the end of the buffer buf, to buf's
+ * start, in place (EvenHub images and navigation maps, CompressMode 2). Returns the bytes
+ * unpacked, 0 for bad data or when they would run into the data not yet read.
+ */
+uint32_t lz4_unpack(uint8_t *buf, const uint8_t *src, uint32_t n);
+
 /* status byte of the [sub, status] replies of the raw file and OTA engines */
 enum efs_status {
 	EFS_OK = 0,
