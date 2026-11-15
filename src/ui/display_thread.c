@@ -23,7 +23,6 @@
 #include "ui/screens/ui_notification.h"
 #include "ui/screens/ui_set_imu_pitch.h"
 #include "drivers/display/jbd013_cmd.h"
-#include "drivers/display/jbd_panel_flush.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 
@@ -281,17 +280,18 @@ void display_thread_handler(struct GlassesState *gs)
 								DISP_UI_POWER_OFF);
 					break;
 				case DISP_MSG_PANEL:
-					if (msg.data[0]) {
-						reflash_fb_data_to_lcd(gs->panel.current_row,
-								       gs->panel.current_column, 0,
-								       0, PANEL_WIDTH - 1,
-								       PANEL_FB_ROWS - 1);
-					} else {
+					if (!msg.data[0]) {
 						/* cleared, and nothing more is written to it
-						 * until it has been powered up again (the
-						 * screen goes on drawing into the frame buffer) */
+						 * until it has been powered up again */
 						jbd_clear_cache_sync(0);
 						gs->panel.init_done = 0;
+					} else if (disp_state.screen_id == SCREEN_HUB) {
+						/* the panel's start cleared the frame buffer
+						 * with it (panel_init()): a hub page, which
+						 * draws only what changed, draws itself whole
+						 * (the other screens do at their next refresh) */
+						display_reflash_handler(gs, SCREEN_HUB, ctx,
+									DISP_UI_POWER_ON);
 					}
 					break;
 				default:

@@ -64,7 +64,7 @@ int display_reflash_screen(uint8_t screen_id);
 /*
  * The panel's power under a screen that stays open (the glasses in the case or off the head,
  * system/monitor.c). Before it goes off (on false) the panel is cleared; when it is back the
- * frame buffer, which the screen went on drawing into, is written to it whole.
+ * open screen draws itself again whole.
  */
 int display_panel_power(bool on);
 
