@@ -753,7 +753,8 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
 
 /*
  * The hub's page (ui/hub/hub.h), until it closes or silent mode, the case or a DFU hides it;
- * a new notification covers it. A hidden page that stays open comes back from idle.
+ * a new notification covers it, unless the app asked for running apps to be left alone
+ * (avoidDisturbEnable). A hidden page that stays open comes back from idle.
  */
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
@@ -771,7 +772,8 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 			hub_screen_leave();
 			return SCREEN_CHANGED;
 		}
-		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible()) {
+		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible() &&
+		    !notification_avoid_disturb()) {
 			hub_screen_leave();
 			sync_message_signal_to_slave(0);
 			update_temp_task_status(state, SCREEN_NEW_MESSAGE, 2);

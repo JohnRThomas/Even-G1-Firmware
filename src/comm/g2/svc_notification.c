@@ -49,6 +49,9 @@ static void handle_notification(struct ble_context *ctx, struct link_msg *msg, u
 	uint32_t crc;
 	size_t mark;
 
+	if (!g2_header_fits(cmd, magic)) {
+		return;
+	}
 	sub = pb_get_bytes(msg->payload, msg->len,
 			   cmd - 1 < ARRAY_SIZE(payload_field) ? payload_field[cmd - 1] : 0,
 			   &sub_len);
@@ -61,9 +64,10 @@ static void handle_notification(struct ble_context *ctx, struct link_msg *msg, u
 		for (int i = 0; i < 5; i++) {
 			v[i] = (uint8_t)pb_get_varint(sub, sub_len, i + 1, 0);
 		}
-		/* avoidDisturbEnable (do not interrupt a running app) needs nothing: a
-		 * notification only comes up over the idle screen or the dashboard */
-		notification_set_control(v[0] != 0, v[1] != 0, v[2] ? v[2] : DISP_TIME_DEFAULT_S);
+		/* avoidDisturbEnable: a new notification does not come up over a running app
+		 * (other than the dashboard; G2 0x4a59e8) */
+		notification_set_control(v[0] != 0, v[1] != 0, v[2] ? v[2] : DISP_TIME_DEFAULT_S,
+					 v[4] != 0);
 		/* the G2 echoes fields 1, 2, 3 and 5 of the request, leaving out zeros */
 		mark = pb_sub_begin(&w, 3);
 		for (int i = 0; i < 5; i++) {

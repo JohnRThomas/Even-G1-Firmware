@@ -52,15 +52,20 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 			      uint32_t magic)
 {
 	struct pb_writer w;
-	const uint8_t *sub;
-	uint32_t sub_len;
+	const uint8_t *sub, *touch;
+	uint32_t sub_len, touch_len;
 	uint32_t val;
-	size_t mark;
+	size_t mark, inner;
 
+	if (!g2_header_fits(cmd, magic)) {
+		return;
+	}
 	sub = pb_get_bytes(msg->payload, msg->len, cmd + 2, &sub_len);
 	switch (cmd) {
 	case OB_CONFIG:
-		/* a step of the onboarding, or its end; the answer carries the process id */
+		/* a step of the onboarding, or its end; the answer is the config as it came,
+		 * its error code cleared: the process id and, if it has one, the touch process
+		 * (APP_PbTxEncodeOnboardingConfig 0x4bbeac) */
 		val = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
 		ob.running = val != OB_FINISH;
 		ob.worn = get_wear_state_event();
@@ -70,6 +75,15 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 		reply_begin(&w, cmd, magic);
 		mark = pb_sub_begin(&w, 3);
 		pb_put_varint(&w, 1, val);
+		touch = pb_get_bytes(sub, sub_len, 3, &touch_len);
+		if (touch != NULL) {
+			inner = pb_sub_begin(&w, 3);
+			val = (uint32_t)pb_get_varint(touch, touch_len, 1, 0);
+			if (val != 0) {
+				pb_put_varint(&w, 1, val);
+			}
+			pb_sub_end(&w, inner);
+		}
 		pb_sub_end(&w, mark);
 		break;
 	case OB_HEARTBEAT:
