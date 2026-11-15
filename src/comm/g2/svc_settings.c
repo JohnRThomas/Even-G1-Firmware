@@ -25,6 +25,7 @@
 #include "services/storage/setting_store.h"
 #include "services/tasks/tasks.h"
 #include "system/retained_mem.h"
+#include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 #include "ui/screens/ui_bitmap.h"
 
@@ -576,9 +577,13 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_silent(gs, val != 0);
 		break;
 	case SET_ADVANCED:
-		/* {1 killAllFeature}: close whatever runs */
+		/* {1 killAllFeature}: close whatever runs, a hub page too (the master's
+		 * RequestDisplayStop(0), setting_handle_advanced_setting 0x46c614) */
 		if (val == 1) {
 			exit_running_task(gs, 0);
+			if (is_master() == 1) {
+				hub_close(HUB_OWNER_NONE);
+			}
 		}
 		break;
 	case SET_UNITS:

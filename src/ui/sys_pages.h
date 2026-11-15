@@ -18,6 +18,8 @@ void sys_page_legal(void);
 void sys_page_dashboard_long_press(void);
 /* A gesture went to the hub page in front: one of these pages stays up for its time again. */
 void sys_pages_touched(void);
+/* Closes whichever of these pages is up; nothing comes back after it. */
+void sys_pages_close(void);
 /* Nothing is displayed: starts what a closed page left to start (the entry picked in the
  * menu, the dashboard a page lay over). Screen task. */
 void sys_pages_idle(void);

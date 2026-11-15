@@ -103,6 +103,9 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint32_t 
 	err = hub_open_containers(owner, c, 1, flags, cb);
 	if (err) {
 		sp.over_dashboard = false;
+	} else if (screen() != SCREEN_DASHBOARD) {
+		/* a dashboard that was asked for and is not up yet gives its place to the page */
+		get_dashboard_state()->dashboard_ts->dashboard_hold = 0;
 	}
 	return err;
 }
@@ -321,6 +324,16 @@ void sys_page_dashboard_long_press(void)
 void sys_pages_touched(void)
 {
 	hub_keepalive(SID_MENU);
+}
+
+void sys_pages_close(void)
+{
+	uint8_t owner = hub_owner();
+
+	if (owner == SID_MENU || owner == OWNER_LEGAL || owner == OWNER_HINT) {
+		hub_close(owner);
+		closed(0, false);
+	}
 }
 
 void sys_pages_idle(void)

@@ -25,6 +25,7 @@
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
 #include "services/storage/setting_store.h"
+#include "comm/g2/svc_onboarding.h"
 #include "ui/hub/hub.h"
 #include "ui/input.h"
 #include "ui/screen_ids.h"
@@ -219,7 +220,9 @@ static void idle_dashboard_starts(struct GlassesState *state, struct imu_ctx *ct
 		head_up_taken = false;
 	} else if (!head_up_taken && state->suspend_state != 5 && input_allowed()) {
 		head_up_taken = true;
-		if (!get_dashboard_startup_mode()) {
+		/* "imu startup disable(head_up_switch off),drop lookup event", "onboarding is
+		 * running,drop lookup event" */
+		if (!get_dashboard_startup_mode() && !onboarding_running()) {
 			dashboard_open();
 		}
 	}
@@ -889,6 +892,7 @@ void silent_mode_toggle(void)
 		state->display_mode = DISPLAY_MODE_NORMAL;
 	} else {
 		report_event_to_phone(4);
+		sys_pages_close();
 		sync_to_slave(state, 4, NULL, 0);
 		exit_running_task(state, 0);
 		state->display_mode = DISPLAY_MODE_SILENT;
