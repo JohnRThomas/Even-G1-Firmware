@@ -353,6 +353,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 								->bitmap_info->sync_pending);
 					}
 				} else {
+					if (state->dashboard_ts->exit_pending &&
+					    state->dashboard_ts->dashboard_hold) {
+						/* a dashboard that is asked for now is not the
+						 * one that was to make way */
+						state->dashboard_ts->exit_pending = 0;
+					}
 					if (state->dashboard_ts->exit_pending) {
 						cnt++;
 						k_msleep(50);
@@ -705,10 +711,12 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 {
 	int ret = dashboard_show(state, ctx, reason);
 
-	/* what asked for the dashboard ends with it (0: the dashboard goes on) */
+	/* what asked for the dashboard, and what asked it to make way, end with it (0: the
+	 * dashboard goes on) */
 	if (ret != 0) {
 		dashboard_running = false;
 		state->dashboard_ts->dashboard_hold = 0;
+		state->dashboard_ts->exit_pending = 0;
 	}
 	return ret;
 }
