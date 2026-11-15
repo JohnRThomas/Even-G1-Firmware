@@ -205,7 +205,11 @@ struct flash_ops {
 	void (*fn)(struct flash_ops *ops);
 };
 
-#define PANEL_FB_ROWS 200
+/*
+ * Rows of the frame buffer: the G2's canvas height (HUB_CANVAS_H). The panel has PANEL_ROWS
+ * (panel.h); the buffer is shown in a window of it (panel_window_update()).
+ */
+#define PANEL_FB_ROWS 288
 
 struct jbd_panel_context;
 typedef int (*panel_cb_t)(struct jbd_panel_context *c);

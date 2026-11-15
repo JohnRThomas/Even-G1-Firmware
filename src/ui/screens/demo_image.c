@@ -76,6 +76,15 @@ static void pixelto4bithex(uint8_t pix, int width, uint16_t row)
 	}
 }
 
+/*
+ * First frame-buffer row of a 640 x 200 production-test picture: it holds the screens' layout
+ * from its row canvas_y on, as the 200-row frame buffer it was made for did.
+ */
+static int demo_picture_top(void)
+{
+	return gui_screen_y_offset() - get_dashboard_state()->canvas_y;
+}
+
 static void get_demo_image_source(uint32_t idx)
 {
 	struct bmp_file_header fh;
@@ -83,6 +92,7 @@ static void get_demo_image_source(uint32_t idx)
 	uint8_t *buf;
 	uint32_t addr;
 	int off, width, height, bytes, stride, ret;
+	int top = demo_picture_top();
 
 	buf = malloc(BMP_READ_BUF_LEN);
 	if (buf == NULL) {
@@ -145,9 +155,9 @@ static void get_demo_image_source(uint32_t idx)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						if (y < PANEL_FB_ROWS) {
+						if (top + y >= 0 && top + y < PANEL_FB_ROWS) {
 							memcpy(get_dashboard_state()
-								       ->panel.panel_buffer[y],
+								       ->panel.panel_buffer[top + y],
 							       line_buf, LINE_BYTES);
 						}
 					}
@@ -254,7 +264,7 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, int event)
 		demo_shown = demo_idx;
 		gui_screen_clear();
 		demo_x = 0;
-		demo_y = 0;
+		demo_y = demo_picture_top();
 		get_demo_picture(0, &w, &h);
 		get_demo_image_source(demo_idx);
 		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,

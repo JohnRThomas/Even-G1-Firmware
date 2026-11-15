@@ -18,11 +18,24 @@
 #define GUI_SCREEN_WIDTH PANEL_WIDTH
 
 /*
- * Frame-buffer rows the fades of the screens mask and send (gui_fade_rows(),
- * gui_fade_flush()): all of them.
+ * The screens that are not hub pages (dashboard, notifications, settings pages, binding tip,
+ * production-test pictures) are laid out on GUI_LAYOUT_ROWS rows; they are drawn in the middle
+ * of the frame buffer's rows, from GUI_LAYOUT_Y0 = gui_screen_y_offset() on.
  */
-#define GUI_FADE_Y0   0
-#define GUI_FADE_ROWS PANEL_FB_ROWS
+#define GUI_LAYOUT_ROWS 136
+#define GUI_LAYOUT_Y0   ((PANEL_FB_ROWS - GUI_LAYOUT_ROWS) / 2)
+
+/*
+ * Frame-buffer rows the fades of those screens mask and send (gui_fade_rows(),
+ * gui_fade_flush()): the 200 rows the frame buffer had when it held nothing but them, with the
+ * layout 32 rows (the default factory offset) below their first, so a fade is the picture and
+ * takes the time it did then. Every row those screens draw on is inside: the layout and the 4
+ * rows the head-up calibration page reaches below it.
+ */
+#define GUI_FADE_ROWS 200
+#define GUI_FADE_Y0   (GUI_LAYOUT_Y0 - 32)
+
+BUILD_ASSERT(GUI_FADE_Y0 >= 0 && GUI_FADE_Y0 + GUI_FADE_ROWS <= PANEL_FB_ROWS);
 
 typedef int (*gui_effect_cb_t)(int arg, const char *str, int font, int x, int y);
 

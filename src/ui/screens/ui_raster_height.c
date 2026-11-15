@@ -38,8 +38,13 @@ void panel_window_update(struct GlassesState *gs)
 	}
 	/* the lenses shift in opposite directions */
 	x = gs->canvas_x + (gs->is_master == 1 ? -shift : shift);
-	y = gs->canvas_y;
-	row = (8 - p->raster_height_offset) * 35;
+	y = GUI_LAYOUT_Y0;
+	/*
+	 * The 136-row layout keeps the panel row it had in the 200-row frame buffer, 35 rows a
+	 * height gear below the factory offset, as far as the window can follow.
+	 */
+	row = (8 - p->raster_height_offset) * 35 + gs->canvas_y - GUI_LAYOUT_Y0;
+	row = CLAMP(row, 0, PANEL_WINDOW_ROW_MAX);
 	if (x != p->origin_x || y != p->origin_y || row != (int)p->current_column) {
 		G1_LOG_WRN("canvas_distance_gear:%d, raster_height_gear:%d: origin %d,%d row %d\n",
 			   p->canvas_distance_gear, p->raster_height_offset, x, y, row);

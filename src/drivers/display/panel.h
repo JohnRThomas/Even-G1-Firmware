@@ -31,8 +31,13 @@
 #define JBD_PANEL_DEVICE_ID 0x4010
 
 #define PANEL_WIDTH     640
+#define PANEL_ROWS      480
 #define PANEL_FB_STRIDE (PANEL_WIDTH / 2)          /* 4 bpp */
 #define PANEL_FB_SIZE   (PANEL_FB_ROWS * PANEL_FB_STRIDE)
+/* largest panel row the frame buffer's first row can be shown at */
+#define PANEL_WINDOW_ROW_MAX (PANEL_ROWS - PANEL_FB_ROWS)
+
+BUILD_ASSERT(PANEL_FB_ROWS <= PANEL_ROWS);
 
 #define LP_JBD_BIT BIT(8)
 
