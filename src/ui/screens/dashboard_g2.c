@@ -40,7 +40,16 @@
 #define ROW_H     27
 #define CLOCK_FONT 2 /* the G1's 39-px clock digits */
 
+/* dashboard_ts.news_mode (svc_dashboard.c): the list is in, there is no feed */
+#define NEWS_SHOWN 2
+#define NEWS_NONE  4
+
 static uint32_t drawn_sig; /* the signature of what is on the panel, 0: nothing */
+/* the widget as it was last drawn: its text changes with a redraw the data asks for, not
+ * with each pass (a set of quotes shows when the last of them is in, as on a G2) */
+static uint8_t drawn_widget = DASH_NO_WIDGET;
+static char drawn_body[400];
+static uint32_t drawn_health;
 
 /* ---- pixels, in canvas coordinates ---- */
 
@@ -167,7 +176,14 @@ static void widget_text(struct view *v)
 
 	b[0] = '\0';
 	switch (v->widget) {
-	case 0: /* news: the article in front, its source */
+	case 0: /* news: the article in front, its source; shown once the five are in */
+		if (get_dashboard_state()->dashboard_ts->news_mode != NEWS_SHOWN) {
+			snprintf(b, cap, "News\n%s",
+				 get_dashboard_state()->dashboard_ts->news_mode == NEWS_NONE
+					 ? "Add more sources in the app"
+					 : "Loading...");
+			return;
+		}
 		for (int i = 0; i < ARRAY_SIZE(news_items); i++) {
 			const struct news_item *it = &news_items[(news_index + i) % ARRAY_SIZE(news_items)];
 
@@ -241,7 +257,6 @@ static void view_get(struct view *v)
 		snprintf(v->unread, sizeof(v->unread), unread > 10 ? "10+" : "%d", unread);
 	}
 	v->widget = dashboard_tile(&v->tile, &v->tiles);
-	widget_text(v);
 }
 
 /* ---- drawing ---- */
@@ -295,13 +310,25 @@ void dashboard_g2_draw(bool force)
 	uint32_t sig;
 
 	view_get(&v);
+	if (force || drawn_sig == 0 || v.widget != drawn_widget) {
+		widget_text(&v);
+		memcpy(drawn_body, v.body, sizeof(drawn_body));
+		drawn_widget = v.widget;
+	} else {
+		memcpy(v.body, drawn_body, sizeof(v.body));
+	}
 	sig = crc32_ieee((const uint8_t *)&v, sizeof(v));
 	if (v.widget == 3) {
-		/* the health widget's numbers */
-		for (uint8_t t = HEALTH_STEPS; t <= HEALTH_PRODUCTIVITY; t++) {
-			sig = crc32_ieee_update(sig, (const uint8_t *)health_metric(t),
-						sizeof(struct health_metric));
+		/* the health widget's numbers, as of the last redraw the data asked for */
+		if (force || drawn_sig == 0) {
+			drawn_health = 0;
+			for (uint8_t t = HEALTH_STEPS; t <= HEALTH_PRODUCTIVITY; t++) {
+				drawn_health = crc32_ieee_update(drawn_health,
+								 (const uint8_t *)health_metric(t),
+								 sizeof(struct health_metric));
+			}
 		}
+		sig ^= drawn_health;
 	}
 	sig |= 1; /* 0 is "nothing drawn" */
 	if (!force && sig == drawn_sig) {
