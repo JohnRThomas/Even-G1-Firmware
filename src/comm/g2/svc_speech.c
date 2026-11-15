@@ -100,7 +100,7 @@ enum speech_container {
 	C_BODY = 3,
 };
 
-#define ROW_H     57 /* one 27 px text row of the panel on the canvas (27 * 288 / 136) */
+#define ROW_H     HUB_LINE_H /* a text line */
 #define TEXT_CAP  512 /* bytes of lines shown */
 #define AUX_CAP   256
 #define TITLE_CAP 64
@@ -115,16 +115,16 @@ static const struct hub_container_def page[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_AUX,
 	 .flags = HUB_CF_TAIL | HUB_CF_DIM,
-	 .y = ROW_H + 1,
+	 .y = ROW_H,
 	 .w = HUB_CANVAS_W,
 	 .h = ROW_H,
 	 .cap = AUX_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
 	 .flags = HUB_CF_TAIL,
-	 .y = 2 * ROW_H + 1,
+	 .y = 2 * ROW_H,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - 2 * ROW_H - 1,
+	 .h = (HUB_CANVAS_H / ROW_H - 2) * ROW_H,
 	 .cap = TEXT_CAP},
 };
 

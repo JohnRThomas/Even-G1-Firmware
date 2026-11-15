@@ -126,8 +126,8 @@ int gui_string_draw(int font, const char *str, int x0, int y0, int x1, int y1, i
 
 /*
  * Primitives of the hub renderer. Like the others they draw into the frame buffer and, when
- * GUI_FLAG_NOTIFICATION_SHOWING is set, flush what they drew at once. Coordinates are panel
- * pixels; x1 / y1 are inclusive; whatever is outside the frame buffer is clipped. grey is a
+ * GUI_FLAG_NOTIFICATION_SHOWING is set, flush what they drew at once. Coordinates are frame
+ * buffer pixels; x1 / y1 are inclusive; whatever is outside the frame buffer is clipped. grey is a
  * 4 bpp level, 0..15.
  */
 /* Width plus the spacing to `next` of a code point of the 26 px text font (0: no glyph). */

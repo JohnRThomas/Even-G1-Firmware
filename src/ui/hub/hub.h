@@ -8,16 +8,18 @@
  * own screen (SCREEN_HUB) on both lenses, and the owner hears what happens to it through its
  * event callback.
  *
- * Canvas transform. The G1 panel shows HUB_SCREEN_H rows below the canvas origin
- * (gui_screen_x_offset(), gui_screen_y_offset()) where the G2 shows 288, so x and widths are
- * kept and every vertical length is scaled by HUB_SCREEN_H / HUB_CANVAS_H (17 / 36):
+ * Canvas transform. None: the frame buffer holds the canvas pixel for pixel, as a G2's does.
+ * Canvas row y is frame-buffer row y (HUB_CANVAS_H is the buffer's height), canvas column x is
+ * frame-buffer column X0 + x, X0 = gui_screen_x_offset(); the position settings place the
+ * buffer on the panel (panel_window_update()):
  *     screen_x = X0 + x                 screen_w = w
- *     screen_y = Y0 + y * 17 / 36       screen_h = h * 17 / 36   (also the padding)
- * Border widths are not scaled. Text is drawn in the 26 px font on 27 px lines, as many lines
- * as fit between the insets (border + padding), at least one: a text or list container shorter
- * than a line grows to one line. Image containers keep their height (screen_h = h): an image
- * is shown pixel for pixel from the scaled top-left corner (x rounded down to even). Whatever
- * falls outside the canvas is clipped; geometry outside it is clamped onto it.
+ *     screen_y = y                      screen_h = h
+ * Border widths and the padding are pixels on all four sides. Text is drawn in the 26 px font
+ * on HUB_LINE_H (27) px lines, as on a G2's EvenHub pages: as many lines as fit between the
+ * insets (border + padding), at least one: a text or list container lower than a line grows
+ * to one line (the G2 shows such a label's text clipped). An image is shown pixel for pixel
+ * from its container's top-left corner (x rounded down to even). Whatever falls outside the
+ * canvas is clipped; geometry outside it is clamped onto it.
  *
  * Memory. A page's containers and content are one block of the kernel heap (k_malloc(),
  * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
@@ -70,8 +72,7 @@
 /* ---- limits ---- */
 #define HUB_CANVAS_W       576   /* logical canvas */
 #define HUB_CANVAS_H       288
-#define HUB_SCREEN_H       136   /* G1 rows the canvas is scaled onto */
-#define HUB_LINE_H         27    /* text line pitch on the G1 panel */
+#define HUB_LINE_H         27    /* text line pitch: HUB_CANVAS_H holds 10 lines */
 #define HUB_MAX_CONTAINERS 12
 #define HUB_NAME_MAX       16    /* bytes of a container name */
 #define HUB_TEXT_POOL_MAX  6144  /* text and list item bytes of a page */
