@@ -20,7 +20,7 @@ enum disp_msg_type {
 	DISP_MSG_INPUT = 5,        /* display_inputEvent() */
 	DISP_MSG_POWER_ON = 7,     /* display_powerEvent(1) */
 	DISP_MSG_POWER_OFF = 8,    /* display_powerEvent(!1) */
-	DISP_MSG_REPAINT = 9,      /* display_repaint() */
+	DISP_MSG_PANEL = 9,        /* display_panel_power() */
 };
 
 struct disp_msg {
@@ -62,10 +62,10 @@ int display_inputEvent(uint8_t a, uint8_t b);
 int display_powerEvent(int on);
 int display_reflash_screen(uint8_t screen_id);
 /*
- * The panel was powered up again under a screen that is open (the glasses taken out of the
- * case or put on again, system/monitor.c): the frame buffer, which the screen went on drawing
- * into, is written to the panel whole.
+ * The panel's power under a screen that stays open (the glasses in the case or off the head,
+ * system/monitor.c). Before it goes off (on false) the panel is cleared; when it is back the
+ * frame buffer, which the screen went on drawing into, is written to it whole.
  */
-int display_repaint(void);
+int display_panel_power(bool on);
 
 #endif /* G1_DISPLAY_THREAD_H_ */

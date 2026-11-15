@@ -280,10 +280,15 @@ void display_thread_handler(struct GlassesState *gs)
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
 								DISP_UI_POWER_OFF);
 					break;
-				case DISP_MSG_REPAINT:
-					reflash_fb_data_to_lcd(gs->panel.current_row,
-							       gs->panel.current_column, 0, 0,
-							       PANEL_WIDTH - 1, PANEL_FB_ROWS - 1);
+				case DISP_MSG_PANEL:
+					if (msg.data[0]) {
+						reflash_fb_data_to_lcd(gs->panel.current_row,
+								       gs->panel.current_column, 0,
+								       0, PANEL_WIDTH - 1,
+								       PANEL_FB_ROWS - 1);
+					} else {
+						jbd_clear_cache_sync(0);
+					}
 					break;
 				default:
 					break;
@@ -397,9 +402,9 @@ int display_inputEvent(uint8_t a, uint8_t b)
 	return 0;
 }
 
-int display_repaint(void)
+int display_panel_power(bool on)
 {
-	struct disp_msg msg = {.type = DISP_MSG_REPAINT};
+	struct disp_msg msg = {.type = DISP_MSG_PANEL, .len = 1, .data = {on}};
 
 	return k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0 ? -1 : 0;
 }

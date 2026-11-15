@@ -212,13 +212,18 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 	}
 	if (want != 0) {
 		if (mode != want) {
+			if (mode == 2) {
+				/* the display thread clears the panel before its power goes */
+				display_panel_power(false);
+				k_msleep(100);
+			}
 			change_work_mode(want);
 			G1_LOG_ERR("display off: mode %d\n", want);
 		}
 	} else if (mode != 2 && mode != 3) {
 		if (is_task_running(get_dashboard_state())) {
 			change_work_mode(2);
-			display_repaint();
+			display_panel_power(true);
 			G1_LOG_ERR("MODE_NORMAL_RUN_ID\n");
 		} else {
 			change_work_mode(3);
