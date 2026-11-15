@@ -155,8 +155,3 @@ void request_not_disturb_bitmap(uint8_t mode)
 		get_dashboard_state()->bitmap_info->sync_pending = 1;
 	}
 }
-
-int draw_template_bitmap_page(struct jbd_panel_context *panel, void *arg)
-{
-	return 0;
-}

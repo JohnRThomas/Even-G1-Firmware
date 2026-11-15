@@ -75,10 +75,6 @@ struct usr_settings {
 #define FLASH_DEV             DEVICE_DT_GET(DT_NODELABEL(mx25r64))
 #define EXT_FLASH_SECTOR_SIZE 4096
 
-/* QuickNote context behind GLOBAL_STATE->quicknote */
-#define QUICKNOTE_TITLE_LEN 0x29
-#define QUICKNOTE_TEXT_LEN  0x119
-
 /* setting_store.c record (flash) and CURRENT_LANGUAGE */
 struct app_setting {
 	uint8_t magic; /* flash record: SETTING_MAGIC; CURRENT_LANGUAGE: language set by the phone

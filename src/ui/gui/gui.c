@@ -19,8 +19,6 @@
 
 static int gui_font_kerning(uint16_t cur, uint16_t next);
 
-struct gui_text_anim text_anim;
-uint8_t text_anim_buf[0x80];
 /* text grey level used by the gui_utf_draw* family */
 uint8_t text_grey_level = 0x55;
 
@@ -95,12 +93,6 @@ int gui_dynamic_bitmap_reset(void)
 	return 0;
 }
 
-int gui_icon_area_clear(int x, int y)
-{
-	clean_fb_data(frame_buffer, 0, x, y, x + 40, y + 40);
-	return 0;
-}
-
 int gui_bmp_dynamic_bitmap_draw(int id, int x, int y, int a, int b, int c, uint8_t loop)
 {
 	int w = 0, h = 0;
@@ -142,63 +134,14 @@ int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, in
 		return 0;
 	}
 
-	if (id < 0x16 || id > 0x87) {
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x, y, x + 24, y + 24);
-		}
-		data = get_small_glyph_bitmap((uint8_t)id, 0x120);
-		copy_to_frame_buffer(frame_buffer, data, 12, 24, x, y);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-					       get_dashboard_state()->panel.current_column, x, y,
-					       x + 24, y + 24);
-		}
-	} else {
-		if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
-			G1_LOG_WRN("can't find resource,please check resource name !\n");
-			return -1;
-		}
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x, y, w + 2 + x, y + h);
-		}
-		copy_to_frame_buffer(frame_buffer, data, w / 2, h, x, y);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-					       get_dashboard_state()->panel.current_column, x, y,
-					       w + 2 + x, y + h);
-		}
-	}
-	return 0;
-}
-
-int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t *buf, uint8_t level)
-{
-	int w, h;
-	const uint8_t *data;
-	size_t size;
-
-	if (level == 0) {
-		G1_LOG_WRN("dark light value parampter error,exit!\n");
-		return -1;
-	}
-
 	if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
 		G1_LOG_WRN("can't find resource,please check resource name !\n");
 		return -1;
 	}
-
-	size = w / 2 * h;
-	memcpy(buf, data, size);
-	for (int i = 0; i < (int)size; i++) {
-		if (buf[i] != 0) {
-			buf[i] &= level;
-		}
-	}
-
 	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
 		clean_fb_data(frame_buffer, 0, x, y, w + 2 + x, y + h);
 	}
-	copy_to_frame_buffer(frame_buffer, buf, w / 2, h, x, y);
+	copy_to_frame_buffer(frame_buffer, data, w / 2, h, x, y);
 	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
 		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
 				       get_dashboard_state()->panel.current_column, x, y, w + 2 + x,
@@ -520,100 +463,6 @@ int gui_utf_draw_truncate(int arg, const char *str, int font, int x0, int y0, in
 				}
 				x_off = 0;
 				line_w = 0;
-			}
-		}
-
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-					       get_dashboard_state()->panel.current_column, x0, y0,
-					       x1, y1);
-		}
-	} else if (cb != NULL) {
-		G1_LOG_WRN("exex process effect callback function\n");
-		return cb(0, str, font, x0, y0);
-	}
-	return 0;
-}
-
-int gui_utf_draw_darkword_by_lines(int arg, const char *str, int font, int x0, int y0, int x1,
-				   int y1, uint32_t max_lines, uint8_t dark_lines, int effect,
-				   gui_effect_cb_t cb, int no_draw)
-{
-	uint16_t count = 0;
-	const uint8_t *data = NULL;
-	uint16_t *code = utf8_to_unicode_buf(str, &count);
-	int w = 0, h = 0;
-
-	if (effect == 0 && cb == NULL && no_draw == 0) {
-		int x_off = 0, y_off = 0, line_w = 0, lines = 0;
-
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x0, y0, x1, y1);
-		}
-
-		for (uint32_t i = 0; i < count; i++) {
-			uint8_t glyph[676];
-			uint16_t c = *code++;
-			int ret = check_printable_code(c);
-
-			if (ret == 0) {
-				if (resource_manger_get(font, c, &w, &h, &data, NULL) < 0) {
-					G1_LOG_WRN("can not find 0x%x font resource\n", c);
-					continue;
-				}
-				memcpy(glyph, data, h * (w / 2));
-				line_w += w + gui_font_kerning(code[-1], code[0]);
-				/* dimmed by the line the glyph lands on, the next one when it
-				 * wraps */
-				if (dark_lines != 0 &&
-				    lines + (line_w > (uint32_t)(x1 - x0)) < dark_lines) {
-					for (int k = 0; k < h * (w / 2); k++) {
-						glyph[k] &= text_grey_level;
-					}
-				}
-				if (line_w > (uint32_t)(x1 - x0)) {
-					y_off += h;
-					if (font == 0) {
-						y_off++;
-					}
-					lines++;
-					if (lines >= max_lines) {
-						break;
-					}
-					if (y_off >= (uint32_t)(y1 - y0)) {
-						break;
-					}
-					copy_to_frame_buffer(frame_buffer, glyph, w / 2, h, x0,
-							     y0 + y_off);
-					x_off = w + gui_font_kerning(code[-1], code[0]);
-					line_w = x_off;
-				} else {
-					copy_to_frame_buffer(frame_buffer, glyph, w / 2, h,
-							     x0 + x_off, y0 + y_off);
-					x_off += gui_font_kerning(code[-1], code[0]) + w;
-				}
-			} else if (ret == -1 && (c == '\r' || c == '\n')) {
-				if (h != 0) {
-					y_off += h;
-					if (font == 0) {
-						y_off++;
-					}
-				} else {
-					if (font != 0) {
-						y_off += 26;
-					} else {
-						y_off += 27;
-					}
-				}
-				lines++;
-				if (lines >= max_lines) {
-					break;
-				}
-				if (y_off >= (uint32_t)(y1 - y0)) {
-					break;
-				}
-				line_w = 0;
-				x_off = 0;
 			}
 		}
 
@@ -1102,14 +951,6 @@ int gui_dynamic_bitmap_reset_thunk(void)
 	return gui_dynamic_bitmap_reset();
 }
 
-int64_t abs_diff_u64(int64_t a, int64_t b)
-{
-	if (a >= b) {
-		return a - b;
-	}
-	return b - a;
-}
-
 int gui_utf_adv_draw_reset(void)
 {
 	struct gui_utf_adv_cfg cfg;
@@ -1144,49 +985,6 @@ int gui_screen_y_offset(void)
 		get_dashboard_state()->canvas_y = 4;
 	}
 	return get_dashboard_state()->canvas_y;
-}
-
-int gui_utf_draw_scroll_line(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
-			     uint32_t max_lines, uint32_t dark_cnt)
-{
-	if (gui_screen_y_offset() <= 32) {
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x0, y0 + 27, x1, y1 + 27);
-		}
-		clear_showing_notification_on_gui();
-		gui_utf_draw(0, str, 0, x0, y0 + 27, x1, y1 + 27, max_lines, dark_cnt, 0, NULL, 0);
-		set_showing_notification_on_gui();
-		for (int i = 0; i < 9; i++) {
-			const int offs[9] = {3, 6, 9, 12, 15, 18, 21, 24, 27};
-
-			reflash_fb_data_to_lcd_ex(get_dashboard_state()->panel.current_row,
-						  get_dashboard_state()->panel.current_column, x0,
-						  y0, x1, y1, offs[i]);
-		}
-		copy_frame_buffer_rows(frame_buffer, x0, y0, x0, y0 + 27, 27, x1 - x0);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x0, y1, x1, y1 + 27);
-		}
-	} else if (gui_screen_y_offset() > 32) {
-		copy_frame_buffer_rows(frame_buffer, x0, y0 - 27, x0, y0, 27, x1 - x0);
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x0, y0, x1, y1);
-		}
-		clear_showing_notification_on_gui();
-		gui_utf_draw(0, str, 0, x0, y0, x1, y1, max_lines, dark_cnt, 0, NULL, 0);
-		set_showing_notification_on_gui();
-		for (int i = 0; i < 9; i++) {
-			const int offs[9] = {-27, -21, -18, -15, -12, -9, -6, -3, 0};
-
-			reflash_fb_data_to_lcd_ex(get_dashboard_state()->panel.current_row,
-						  get_dashboard_state()->panel.current_column, x0,
-						  y0, x1, y1, offs[i]);
-		}
-		if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-			clean_fb_data(frame_buffer, 0, x0, y0 - 27, x1, y0);
-		}
-	}
-	return 0;
 }
 
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h)
@@ -1319,127 +1117,6 @@ int hide_icon_notification_on_gui(void)
 	return 0;
 }
 
-int gui_verticalLine_process_bar(int x0, int y0, int x1, int y1, int reserved, uint8_t percent,
-				 int unused)
-{
-	uint8_t color;
-	int pct;
-	int col;
-	uint8_t **fb;
-
-	if (x0 != x1 || y0 > y1) {
-		G1_LOG_WRN("input param error,please check postion content\n");
-		return -1;
-	}
-
-	color = (x0 & 1) ? 0x0f : 0xf0;
-	pct = percent;
-	if (pct > 100) {
-		pct = 100;
-	}
-	col = x0 / 2;
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		clean_fb_data(frame_buffer, 0, x0 - 6, y0, x0 + 6, y1);
-	}
-	fb = frame_buffer;
-	for (int i = 0; i < y1 - y0; i++) {
-		fb[y0 + i][col] = color;
-	}
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x0 - 6, y0,
-				       x1 + 6, y1);
-	}
-	gui_bmp_bitmap_draw(0x17, x0 - 4, pct * (y1 - y0 - 13) / 100 + y0, 0, 0, 0);
-	return 0;
-}
-
-int gui_horizontal_percentage_bar(int x0, int y0, int x1, int y1, uint8_t segments, uint8_t gap,
-				  uint8_t percent)
-{
-	int width, bar_width, fill;
-	int seg_num, pct;
-	uint8_t pix;
-	int x;
-	int seg_len, seg, seg_w, col0;
-
-	if (x0 > x1 || y0 > y1) {
-		G1_LOG_WRN("input param error,please check postion content\n");
-		return -1;
-	}
-
-	seg_num = segments;
-	pct = percent;
-	if (seg_num == 0) {
-		seg_num = 1;
-	}
-	if (pct > 100) {
-		pct = 100;
-	}
-	bar_width = x1 - x0 - gap * (seg_num - 1);
-	width = x1 - x0;
-	seg_w = bar_width / seg_num;
-	fill = bar_width * pct / 100;
-	col0 = x0 / 2;
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		clean_fb_data(frame_buffer, 0, x0, y0, x1, y1);
-	}
-
-	pix = 0;
-	seg = 0;
-	seg_len = 0;
-	for (x = 0; x < width; x++, seg_len++) {
-		if (seg_len >= seg_w) {
-			seg++;
-			if (seg >= seg_num) {
-				break;
-			}
-			x += gap;
-			if (x > width) {
-				break;
-			}
-			seg_len = 0;
-		}
-		int col = col0 + (x >> 1);
-		uint8_t **rows = frame_buffer + y0;
-
-		if (fill != 0) {
-			for (int r = 0; r < y1 - y0; r++) {
-				if ((x & 1) == 0) {
-					pix = 0xf0;
-				} else {
-					pix |= 0x0f;
-				}
-				if (((x + 1) & 1) == 0) {
-					rows[r][col] = pix;
-				}
-			}
-		} else {
-			for (int r = 0; r < y1 - y0; r++) {
-				if ((x & 1) == 0) {
-					pix = text_grey_level & 0xf0;
-				} else {
-					pix |= text_grey_level & 0x0f;
-				}
-				if (((x + 1) & 1) == 0) {
-					rows[r][col] = pix;
-				}
-			}
-		}
-		if (fill > 0) {
-			fill--;
-		}
-	}
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x0, y0, x1, y1);
-	}
-	return 0;
-}
-
 int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color)
 {
 	uint8_t **fb;
@@ -1496,148 +1173,6 @@ int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t 
 		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
 				       get_dashboard_state()->panel.current_column, x0 - 2, y0,
 				       x1 + 2, y1);
-	}
-	return 0;
-}
-
-int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp1, const uint8_t *bmp2,
-			  uint8_t color1, uint8_t color2)
-{
-	uint8_t **fb;
-	int n;
-
-	if (x0 > x1 || y0 > y1 || (color1 | color2) > 0x0f) {
-		G1_LOG_WRN("input param error,please check postion content\n");
-		return -1;
-	}
-	if (x0 & 1) {
-		G1_LOG_WRN(
-			"Scenarios where the starting point of x is an even number are not currently supported.\n");
-		return -1;
-	}
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		clean_fb_data(frame_buffer, 0, x0, y0, x1, y1);
-	}
-
-	int x_byte = x0 / 2;
-
-	fb = frame_buffer;
-	n = (x1 - x0) >> 3;
-	int k = 0;
-	for (int r = 0; r < y1 - y0; r++) {
-		for (int i = 0; i < n; i++) {
-			uint8_t bits1 = bmp1[k];
-			uint8_t bits2 = bmp2[k];
-			k++;
-			uint8_t pix = 0;
-			uint8_t out[4] = {0};
-
-			for (int b = 0; b < 8; b++) {
-				if ((bits1 >> b) & 1) {
-					if (b & 1) {
-						pix |= color1;
-					} else {
-						pix |= (uint8_t)(color1 << 4);
-					}
-				}
-				if ((bits2 >> b) & 1) {
-					if (b & 1) {
-						pix |= color2;
-					} else {
-						pix |= (uint8_t)(color2 << 4);
-					}
-				}
-				if (((b + 1) & 1) == 0) {
-					out[b >> 1] = pix;
-					pix = 0;
-				}
-			}
-			*(uint32_t *)&fb[y0 + r][x_byte + i * 4] = *(uint32_t *)out;
-		}
-	}
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x0, y0, x1, y1);
-	}
-	return 0;
-}
-
-int gui_1bit_bitmap_override(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color)
-{
-	uint8_t **fb;
-	int n;
-
-	if (x0 > x1 || y0 > y1 || color > 0x0f) {
-		G1_LOG_WRN("input param error,please check postion content\n");
-		return -1;
-	}
-	if (x0 & 1) {
-		G1_LOG_WRN(
-			"Scenarios where the starting point of x is an even number are not currently supported.\n");
-		return -1;
-	}
-
-	int x_byte = x0 / 2;
-
-	fb = frame_buffer;
-	n = (x1 - x0) >> 3;
-	int k = 0;
-	for (int r = 0; r < y1 - y0; r++) {
-		for (int i = 0; i < n; i++) {
-			uint8_t bits = bmp[k++];
-			uint8_t pix = 0;
-			uint8_t out[4] = {0};
-
-			for (int b = 0; b < 8; b++) {
-				if ((bits >> b) & 1) {
-					if (b & 1) {
-						pix |= color;
-					} else {
-						pix |= (uint8_t)(color << 4);
-					}
-				}
-				if (((b + 1) & 1) == 0) {
-					out[b >> 1] = pix;
-					pix = 0;
-				}
-			}
-			for (int j = 0; j < 4; j++) {
-				fb[y0 + r][x_byte + i * 4 + j] |= out[j];
-			}
-		}
-	}
-
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x0 - 2, y0,
-				       x1 + 2, y1);
-	}
-	return 0;
-}
-
-int gui_4bit_bitmap_override(int id, uint32_t x, uint32_t y)
-{
-	int w = 0, h = 0;
-	const uint8_t *data = NULL;
-
-	if (x > 640 || y > 480) {
-		G1_LOG_ERR(
-			"gui_4bit_bitmap_override parampter overstep!!! stop draw bitmap !!! x= %d,y= %d\n",
-			x, y);
-		return -1;
-	}
-	if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
-		G1_LOG_WRN("can't find resource,please check resource name !\n");
-		return -1;
-	}
-
-	or_to_frame_buffer(frame_buffer, data, w, h, x, y);
-	if (gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) {
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, x, y, w + x,
-				       h + y);
 	}
 	return 0;
 }

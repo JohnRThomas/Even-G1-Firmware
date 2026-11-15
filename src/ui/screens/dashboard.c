@@ -31,17 +31,11 @@
 #include "drivers/display/panel_fb.h"
 #include "drivers/display/jbd_panel_flush.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 #include "comm/g2/svc_lists.h"
-
-#define QUICKNOTE_NUM       4
-#define QUICKNOTE_TITLE_LEN 0x29
-#define QUICKNOTE_TEXT_LEN  0x119
 
 struct stock_item stock_items[4];
 struct news_item news_items[5];
 struct schedule_item schedule_items[8];
-uint8_t citywalk_canvas_valid;
 
 uint8_t notes_index;
 uint8_t stocks_index;
@@ -110,8 +104,6 @@ void dashboard_draw_add_note_hint_wide(void)
 
 void init_dashboard_info(void)
 {
-	int ret;
-
 	if (is_ncs_mem_initialized() == 0) {
 		G1_LOG_INF("system startup ,NCS memory is vaild\n");
 		restore_dashboard_ts_from_ncs_mem();
@@ -120,22 +112,6 @@ void init_dashboard_info(void)
 		get_dashboard_state()->dashboard_ts->ts = 1704067200;          /* 2024-01-01 */
 		get_dashboard_state()->dashboard_ts->ms_ts = 1704067200000ULL;
 		set_wall_clock_ms(get_dashboard_state()->dashboard_ts->ms_ts);
-	}
-	for (uint8_t i = 0; i < QUICKNOTE_NUM; i++) {
-		ret = getQuickNoteDataFromFlash(
-			i, get_dashboard_state()->quicknote->notes[i].title, QUICKNOTE_TITLE_LEN,
-			get_dashboard_state()->quicknote->notes[i].text, QUICKNOTE_TEXT_LEN);
-		if (ret == -1) {
-			get_dashboard_state()->quicknote->notes[i].valid = 0;
-			G1_LOG_INF("QuickNote %d is invaild,don't export\n", i);
-		} else if (ret == 0) {
-			get_dashboard_state()->quicknote->notes[i].valid = 1;
-			G1_LOG_INF(
-				"success export quicknote text from flash,quicknote index = %d\n",
-				i);
-		} else {
-			G1_LOG_ERR("!!!! getQuickNoteDataFromFlash return unknown value.\n");
-		}
 	}
 }
 
@@ -166,33 +142,11 @@ uint8_t get_pane_mode(void)
 	return dashboard_prv.pane_mode;
 }
 
-/* advance the dashboard clock, keeping the phone's schedule time stamp in sync */
+/* advance the dashboard clock */
 void update_dashboard_clock(struct GlassesState *gs, uint32_t *total_s)
 {
-	if (gs->user_sched_info->ts != 0) {
-		gs->dashboard_ts->ts = gs->user_sched_info->ts;
-	}
 	accumulate_elapsed_seconds(total_s, 0, 0);
-	if (gs->user_sched_info->ts != 0) {
-		gs->user_sched_info->ts = gs->dashboard_ts->ts;
-	}
 	set_ncs_mem_ts(gs->dashboard_ts->ts);
-}
-
-uint32_t get_dashboard_tx_ctx(void)
-{
-	return get_dashboard_state()->dashboard_ts->ts;
-}
-
-/* no-op template pages of the dashboard screens (template_pages.c): ids 3/6 and 8 */
-int draw_template_dashboard_page(struct jbd_panel_context *panel, void *arg)
-{
-	return 0;
-}
-
-int draw_template_schedule_page(struct jbd_panel_context *panel, void *arg)
-{
-	return 0;
 }
 
 /* 0 = battery ok for "power info" (left > 20 % or right in 3..20 %) */
@@ -614,8 +568,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			} else if (ctx->pane_mode == 4) {
 				uint8_t mode = db->citywalk_disp_mode;
 
-				if (mode == 0 ||
-				    (ctx->screen_cleared == 0 && citywalk_canvas_valid == 0)) {
+				if (mode == 0 || ctx->screen_cleared == 0) {
 					if (ctx->citywalk_disp_mode != mode) {
 						ctx->citywalk_disp_mode = mode;
 						gui_area_clear(DB_X(0x100), DB_Y(0), DB_X(0x23c),
@@ -635,27 +588,6 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 					s = get_string(0x50);
 					DB_TEXT(gui_utf_draw_middle, s, 0, 0x10a, 0x2a, 0x234, 0x60,
 						2);
-				} else if (mode == 3 && citywalk_canvas_valid == 1 &&
-					   (ctx->screen_cleared == 0 || db->citywalk_state == 3) &&
-					   db->citywalk_x <= 0x108 && db->citywalk_y <= 0x68) {
-					if (ctx->screen_cleared) {
-						db->citywalk_state = 0;
-						get_dashboard_state()
-							->dashboard_ts->citywalk_state = 0;
-					}
-					if (ctx->citywalk_disp_mode != db->citywalk_disp_mode) {
-						ctx->citywalk_disp_mode = db->citywalk_disp_mode;
-						gui_area_clear(DB_X(0x100), DB_Y(0), DB_X(0x23c),
-							       DB_Y(0x88));
-					}
-					gui_bitmap_draw(DB_X(0x10a), DB_Y(0), DB_X(0x232),
-							DB_Y(0x88), citywalk_canvas_bitmap, 2);
-					gui_1bit_bitmap_override(DB_X(0x10a) + db->citywalk_x,
-								 DB_Y(0) + db->citywalk_y,
-								 DB_X(0x10a) + db->citywalk_x +
-									 0x20,
-								 DB_Y(0) + db->citywalk_y + 0x20,
-								 citywalk_arrow_full, 0xf);
 				}
 			}
 		} else {
@@ -1140,8 +1072,7 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 			case 4: {
 				uint8_t mode = db->citywalk_disp_mode;
 
-				if (mode == 0 ||
-				    (ctx->screen_cleared == 0 && citywalk_canvas_valid == 0)) {
+				if (mode == 0 || ctx->screen_cleared == 0) {
 					if (ctx->citywalk_disp_mode != mode) {
 						ctx->citywalk_disp_mode = mode;
 						gui_area_clear(DB_X(0xae), DB_Y(0), DB_X(0x23c),
@@ -1161,26 +1092,6 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 					s = get_string(0x50);
 					DB_TEXT(gui_utf_draw_middle, s, 0, 0xb8, 0x2a, 0x234, 0x60,
 						2);
-				} else if (mode == 3 && citywalk_canvas_valid == 1 &&
-					   (ctx->screen_cleared == 0 || db->citywalk_state == 3) &&
-					   db->citywalk_x <= 0x158 && db->citywalk_y <= 0x68) {
-					if (ctx->screen_cleared == 1) {
-						db->citywalk_state = 0;
-						get_dashboard_state()
-							->dashboard_ts->citywalk_state = 0;
-					}
-					if (ctx->citywalk_disp_mode != db->citywalk_disp_mode) {
-						ctx->citywalk_disp_mode = db->citywalk_disp_mode;
-						gui_area_clear(DB_X(0xae), DB_Y(0), DB_X(0x23c),
-							       DB_Y(0x88));
-					}
-					gui_bitmap_draw(DB_X(0xb8), DB_Y(0), DB_X(0x230),
-							DB_Y(0x88), citywalk_canvas_bitmap, 2);
-					gui_1bit_bitmap_override(DB_X(0xb8) + db->citywalk_x,
-								 DB_Y(0) + db->citywalk_y,
-								 DB_X(0xb8) + db->citywalk_x + 0x20,
-								 DB_Y(0) + db->citywalk_y + 0x20,
-								 citywalk_arrow_dual, 0xf);
 				}
 				return;
 			}
@@ -1510,73 +1421,6 @@ void set_screen_cleared(void)
 	dashboard_prv.screen_cleared = 0;
 }
 
-int send_message_count_to_app(void)
-{
-	if (get_dashboard_state()->is_master == 2) {
-		return 0;
-	}
-	uint8_t data[16] = {0};
-
-	data[0] = 0x22;
-	data[1] = 0x0a;
-	data[4] = 0x01;
-	data[5] = count_unread_messages();
-	data[6] = get_dashboard_state()->dashboard_ts->low_power;
-	data[7] = get_dashboard_state()->dashboard_ts->disp_mode;
-	data[8] = get_dashboard_state()->dashboard_ts->area;
-	if (dashboard_prv.pane_mode == 0) {
-		data[9] = getNotesIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 1) {
-		data[9] = getStocksIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 2) {
-		data[9] = getNewsIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 3) {
-		data[9] = getCalenadrIndex() + 1;
-	}
-	send_response_data_to_msgqueue(data, 10);
-	return send_response_data_to_ble();
-}
-
-int sync_dashboard_key_event_to_app(void)
-{
-	if (get_dashboard_state()->is_master == 2) {
-		return 0;
-	}
-	uint8_t data[16] = {0};
-
-	data[0] = 0x22;
-	data[1] = 0x08;
-	data[4] = 0x02;
-	data[5] = get_dashboard_state()->dashboard_ts->disp_mode;
-	data[6] = dashboard_prv.pane_mode;
-	if (dashboard_prv.pane_mode == 0) {
-		data[7] = getNotesIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 1) {
-		data[7] = getStocksIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 2) {
-		data[7] = getNewsIndex() + 1;
-	} else if (dashboard_prv.pane_mode == 3) {
-		data[7] = getCalenadrIndex() + 1;
-		G1_LOG_ERR("calendar index = %d\n", data[7]);
-	}
-	send_response_data_to_msgqueue(data, 8);
-	return send_response_data_to_ble();
-}
-
-#define SEND_DASHBOARD_LOCK_INFO()                                                                 \
-	do {                                                                                       \
-		uint8_t lock[6] = {0};                                                             \
-		lock[0] = 0x50;                                                                    \
-		lock[1] = 0x06;                                                                    \
-		lock[4] = 0x01;                                                                    \
-		lock[5] = 0x02;                                                                    \
-                                                                                                   \
-		G1_LOG_INF("send dashboard lock info to app ,status = %d \n", 2);                  \
-		send_response_data_to_msgqueue(lock, 6);                                           \
-		send_response_data_to_ble();                                                       \
-		atomic_or(&dashboard_lock_reported, BIT(1));                                       \
-	} while (0)
-
 int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 {
 	struct GlassesState *gs = get_dashboard_state();
@@ -1593,7 +1437,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
 			report_event_to_phone(0x1f);
 			gui_screen_clear();
-			atomic_clear_bit(&dashboard_head_up_opened, 1);
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}
@@ -1705,34 +1548,15 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				prv->state = 1;
 				prv->screen_cleared = 1;
 				set_display_wait_ms(0x42);
-				send_message_count_to_app();
 			}
 			if (get_dashboard_state()->is_master == 1 && get_glasses_ble_status() != 1 &&
 			    dmic_get_stop_state() != 1) {
 				dmic_stream_stop();
 			}
 		}
-		if (!atomic_test_bit(&dashboard_lock_requested, 1)) {
-			return 0;
-		}
-		if (atomic_test_bit(&dashboard_lock_reported, 1)) {
-			return 0;
-		}
-		SEND_DASHBOARD_LOCK_INFO();
 		return 0;
 
 	case 1:
-		if (atomic_test_bit(&dashboard_lock_requested, 1) &&
-		    !atomic_test_bit(&dashboard_lock_reported, 1)) {
-			SEND_DASHBOARD_LOCK_INFO();
-		}
-		if (count_unread_messages() != prv->msg_count) {
-			prv->msg_count = count_unread_messages();
-			G1_LOG_INF(
-				"notify message count has changed,send message count to app. unread messgae count = %d\n",
-				prv->msg_count);
-			send_message_count_to_app();
-		}
 		set_showing_notification_on_gui();
 		G1_LOG_INF("Enter DASHBOARD_RUNING_STATUS task....\n");
 
@@ -1741,7 +1565,6 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			get_dashboard_state()->dashboard_ts->dashboard_on = 0;
 			report_event_to_phone(0x1f);
 			gui_screen_fade_out();
-			atomic_clear_bit(&dashboard_head_up_opened, 1);
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}
@@ -1789,18 +1612,15 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			if (mode != 4) {
 				DashBoard_Reflash(db, get_dashboard_state(), 4,
 						  gs->ui.db.display_mode);
-				sync_dashboard_key_event_to_app();
 			}
 		}
 		if (event == UI_EVT_LOW_POWER) {
 			G1_LOG_INF("received system low power event.\n");
 			get_dashboard_state()->dashboard_ts->low_power = 1;
-			send_message_count_to_app();
 		}
 		if (event == UI_EVT_POWER_RESUME) {
 			G1_LOG_INF("received system  power resume event.\n");
 			get_dashboard_state()->dashboard_ts->low_power = 0;
-			send_message_count_to_app();
 		}
 
 		if (get_dashboard_state()->is_master == 1) {

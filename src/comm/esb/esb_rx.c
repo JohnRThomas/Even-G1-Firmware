@@ -25,7 +25,6 @@
 #define ESB_CMD_MASK 0x3f
 #define ESB_DIR_MASK 0xc0
 #define ESB_DIR_UP   0x80
-#define ESB_DIR_DOWN 0x40
 
 uint8_t slave_msg_key_pending;
 static uint8_t esbm_last_seq;
@@ -68,39 +67,10 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		return 0;
 	}
 
-	if (data_pkg->screen_id == 9 || data_pkg->screen_id == 11 || data_pkg->screen_id == 10) {
-		if ((buf[0] & ESB_DIR_MASK) == ESB_DIR_UP) {
-			if (gs->esb_up_recving) {
-				data_pkg->package_id++;
-				G1_LOG(0, "slave recv up recving\n");
-				return 0;
-			}
-		} else if ((buf[0] & ESB_DIR_MASK) == ESB_DIR_DOWN && gs->esb_down_recving) {
-			data_pkg->package_id++;
-			G1_LOG(0, "slave recv down recving\n");
-			return 0;
-		}
-	} else if (data_pkg->screen_id == 0x10 && gs->esb_up_recving) {
-		G1_LOG(0, "slave even ai recv down recving\n");
-		data_pkg->package_id++;
-		return 0;
-	}
-
 	if (new_data_pkg->screen_id != 6 && new_data_pkg->screen_id != 0) {
-		gs->esb_up_seq = data[3];
 		gs->esb_down_seq = data[4];
-		if (cmd == 0) {
-			if ((buf[0] & ESB_DIR_MASK) == ESB_DIR_UP ||
-			    (new_data_pkg->screen_id == 0x10 && GLOBAL_STATE->dash_buf->type >= 6 &&
-			     GLOBAL_STATE->dash_buf->type <= 9)) {
-				if (gs->esb_up_id != data[3] &&
-				    gs->esb_up_snapshot[ESB_SNAPSHOT_SEQ] != data[3]) {
-					data_pkg->package_id++;
-					G1_LOG(0, "slave recv wrong up package\n");
-					return 0;
-				}
-			} else if (gs->esb_down_id != data[4] &&
-				   gs->esb_down_snapshot[ESB_SNAPSHOT_SEQ] != data[4]) {
+		if (cmd == 0 && (buf[0] & ESB_DIR_MASK) != ESB_DIR_UP) {
+			if (gs->esb_down_id != data[4] && data[4] != 0) {
 				data_pkg->package_id++;
 				G1_LOG(0, "slave recv wrong down package\n");
 				return 0;
@@ -116,9 +86,6 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 	*data_pkg = *new_data_pkg;
 	gs->imu.mode = new_data_pkg->hdr.dir;
 	gs->dashboard_ts->ts = UNALIGNED_GET((const uint32_t *)&data[7]);
-	if (gs->user_sched_info->ts) {
-		gs->user_sched_info->ts = gs->dashboard_ts->ts;
-	}
 	gs->esb_dir = new_data_pkg->hdr.dir;
 	gs->esb_screen_id = new_data_pkg->screen_id;
 	if (new_data_pkg->flags & BIT(2)) {
@@ -172,31 +139,6 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 			confirm_message(id);
 			push_msg_syncing = 0;
 		}
-		break;
-	case 13:
-		reset_dash_buf(0);
-		g = GLOBAL_STATE;
-		g->dash_buf->type = 2;
-		if (g->task_status->task != 0x10) {
-			update_persist_task_status(g, 0x10, 2);
-		}
-		break;
-	case 14:
-		GLOBAL_STATE->dash_buf->type = 4;
-		break;
-	case 15:
-		GLOBAL_STATE->dash_buf->type = 6;
-		break;
-	case 16:
-		g = GLOBAL_STATE;
-		g->dash_buf->type = 11;
-		g->sync.stay_time_left_s = 8;
-		break;
-	case 17:
-		GLOBAL_STATE->dash_buf->type = 14;
-		break;
-	case 18:
-		GLOBAL_STATE->dash_buf->type = 16;
 		break;
 	case 12:
 		if (new_data_pkg->arg[0] == 11) {
@@ -280,13 +222,6 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		k_sem_give(&gs->dashboard_position_sem);
 		show_not_disturb_bitmap(1);
 		break;
-	case 6:
-		if (gs->esb_pkt.subcmd == 1) {
-			gs->quicknote_show_info->longpress_req = 1;
-		} else if (gs->esb_pkt.subcmd == 0) {
-			gs->quicknote_show_info->longpress_req = 2;
-		}
-		break;
 	case 7:
 		SlaveDoubleClickEventInject();
 		break;
@@ -319,35 +254,8 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		}
 		break;
 	case 14:
-		if (gs->esb_pkt.subcmd == 4) {
-			GLOBAL_STATE->onboarding->action = gs->esb_pkt.value;
-		} else if (gs->esb_pkt.subcmd == 5) {
+		if (gs->esb_pkt.subcmd == 5) {
 			request_not_disturb_bitmap(gs->esb_pkt.value);
-		}
-		break;
-	case 15:
-		if (GLOBAL_STATE->dash_buf->type == 1) {
-			break;
-		}
-		reset_dash_buf(0);
-		GLOBAL_STATE->dash_buf->type = 1;
-		break;
-	case 16:
-		if (GLOBAL_STATE->dash_buf->type == 4) {
-			GLOBAL_STATE->dash_buf->type = 5;
-		}
-		break;
-	case 17:
-		if (gs->esb_pkt.subcmd == 6) {
-			struct GlassesState *g = GLOBAL_STATE;
-
-			if (g->task_status->task == 0x14 && g->evenai_buf->state == 1 &&
-			    g->evenai_buf->sub == 4 && g->evenai_buf->action_status == 0x13) {
-				G1_LOG(1, "evenai_v2 need to show network_err tip\n");
-			} else if (gs->esb_pkt.value < 3) {
-				g->evenai_buf->sub = 6;
-				g->evenai_buf->action_status = gs->esb_pkt.value;
-			}
 		}
 		break;
 	default:

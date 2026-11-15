@@ -41,8 +41,7 @@ set_property(SOURCE ${G1_ANCS_CLIENT_SRC} TARGET_DIRECTORY zephyr APPEND PROPERT
 # Set BLE connection security to L2 (src/comm/ble/bt_conn_security.c).
 zephyr_ld_options(-Wl,--wrap=bt_conn_add_le -Wl,--wrap=bt_conn_set_security)
 
-# Build identification in the boot log and the "#t" debug command: configure time and
-# the git commit of this tree.
+# Build identification in the boot log: configure time and the git commit of this tree.
 string(TIMESTAMP G1_BUILD_TIME "%Y-%m-%d %H:%M:%S")
 execute_process(COMMAND git rev-parse --short=8 HEAD
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -50,7 +49,7 @@ execute_process(COMMAND git rev-parse --short=8 HEAD
 if(NOT G1_GIT_COMMIT)
   set(G1_GIT_COMMIT unknown)
 endif()
-set_property(SOURCE src/main.c src/comm/ble/debug_cmd.c TARGET_DIRECTORY app APPEND PROPERTY
+set_property(SOURCE src/main.c TARGET_DIRECTORY app APPEND PROPERTY
              COMPILE_DEFINITIONS G1_BUILD_TIME="${G1_BUILD_TIME}" G1_GIT_COMMIT="${G1_GIT_COMMIT}")
 
 # Once the DFU package is built, move it out of the build tree to

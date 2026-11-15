@@ -4,6 +4,5 @@ target_sources(app PRIVATE
   date.c
   json_scan.c
   mahony_ahrs.c
-  md5.c
   utf8.c
 )

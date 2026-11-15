@@ -57,10 +57,9 @@ BUILD_ASSERT(DMIC_PDM_GAIN <= NRF_PDM_GAIN_MAXIMUM);
 K_MEM_SLAB_DEFINE_STATIC(dmic_mem_slab, MAX_BLOCK_SIZE, BLOCK_COUNT, 4);
 
 static struct k_msgq dmic_msgq;
-atomic_t audio_stream_recording;
 static uint32_t audio_flash_offset = AUDIO_FLASH_START;
 uint8_t dmic_send_pending;                        /* set when the BLE rx thread was kicked */
-static uint8_t dmic_stop_state = 1;          /* 1 = stop, 2 = paused */
+static uint8_t dmic_stop_state = 1;          /* 1 = stop */
 
 struct dmic_msg {
 	uint8_t data[DMIC_MSG_SIZE];
@@ -165,14 +164,6 @@ void app_codec_lc3_test(void *pcm, int len)
 						audio_flash_offset += frames * LC3_FRAME_BYTES;
 					}
 				}
-			} else if (atomic_get(&audio_stream_recording)) {
-				int64_t ts = 0;
-
-				get_wall_clock_ms(&ts);
-				G1_LOG_INF(
-					"send audio stream data to storage thread,timestemp = %lld\n",
-					ts);
-				sendAudioStram2Cache(out);
 			} else if (frame_bytes == LC3_FRAME_BYTES_PHONE) {
 				/* a queue entry holds 200 bytes: five 40-byte frames per entry */
 				for (uint16_t off = 0; off + DMIC_MSG_SIZE <= frames * frame_bytes;
@@ -255,18 +246,6 @@ void mic_release(uint8_t owner)
 	if (owner != 0) {
 		mic_ctl(owner, false);
 	}
-}
-
-int dmic_stream_pause(int pause)
-{
-	if (get_dashboard_state()->is_master == 1) {
-		if (pause) {
-			dmic_stop_state = 2;
-		} else {
-			dmic_stop_state = 0;
-		}
-	}
-	return 0;
 }
 
 /*

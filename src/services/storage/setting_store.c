@@ -130,19 +130,6 @@ int upgradeDoubleTapCustomizeToFlash(uint32_t mode)
 	return 0;
 }
 
-int upgradeLongpressTapCustomizeToFlash(uint32_t mode)
-{
-	if (mode > 1) {
-		G1_LOG_ERR("Err:longpress_tap_customize is out of range!\n");
-		return -1;
-	}
-	if (get_dashboard_state()->f_1246_pair.a != mode) {
-		get_dashboard_state()->f_1246_pair.a = mode;
-		storage_commit_request(0, 0);
-	}
-	return 0;
-}
-
 uint8_t getAppLanguageInfofromFlash(void)
 {
 	struct app_setting rec;

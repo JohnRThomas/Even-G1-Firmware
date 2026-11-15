@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include "system/glasses_state.h"
 
-extern char net_build_time[32]; /* build time string reported by the network core */
 extern int esb_tx_count;        /* ESB package counters reported by the network core */
 extern int esb_tx_fail_count;
 extern int esb_rx_count;

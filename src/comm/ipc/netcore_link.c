@@ -14,7 +14,6 @@
 
 #define RTC_SYNC_WORD (*(volatile uint32_t *)0x20070000)
 
-char net_build_time[32];
 int esb_tx_count;
 int esb_tx_fail_count;
 int esb_rx_count;
@@ -134,8 +133,6 @@ int netcore_ctrl_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		if (k_sem_count_get(&gs->ipc_sem) == 0) {
 			k_sem_give(&gs->ipc_sem);
 		}
-		strncpy(net_build_time, &data[1], len - 1);
-		net_build_time[sizeof(net_build_time) - 1] = 0;
 		break;
 	case IPC_RESP_CPUNET_ESB_PACKAGES:
 		memcpy(&esb_tx_count, &data[1], 4);

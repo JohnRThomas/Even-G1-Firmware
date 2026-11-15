@@ -353,11 +353,9 @@ static void check_disp_onboarding(int force)
 		if ((is_wearing && get_dashboard_state()->task_status->task == 0 &&
 		     get_dashboard_state()->dashboard_mode == 0 &&
 		     get_dashboard_state()->is_master == 1) &&
-		    (!is_ble_device_bound() || get_dashboard_state()->onboarding->in_progress)) {
-			if (!is_ble_device_bound()) {
-				G1_LOG_WRN("ble device unbound,prepare to show binding tip\n");
-				get_dashboard_state()->onboarding->action = 0;
-			}
+		    !is_ble_device_bound()) {
+			G1_LOG_WRN("ble device unbound,prepare to show binding tip\n");
+			get_dashboard_state()->onboarding->action = 0;
 			get_dashboard_state()->onboarding->sub_step = 0;
 			onboarding_shown_sub_step = get_dashboard_state()->onboarding->sub_step;
 			data[0] = get_dashboard_state()->onboarding->action;
@@ -553,11 +551,6 @@ static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3)
 			check_work_mode(in_box, lid_closed, connected);
 			check_disp_onboarding(in_box);
 			ble_drop_silent_phone(state, conn, k_uptime_get());
-			if (state->user_data_reset_pending) {
-				state->user_data_reset_pending = 0;
-				exit_running_task(get_dashboard_state(), 0);
-				reset_all_usr_data(state, 1);
-			}
 			check_sw0_status();
 			cnt = 0;
 		}

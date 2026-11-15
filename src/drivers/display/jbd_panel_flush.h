@@ -10,8 +10,6 @@ extern uint32_t JDB_PANEL_ID;
 extern struct k_mutex lcd_mutex;
 int reflash_fb_data_to_lcd(uint32_t row, uint32_t column, int x_start, int y_start, int x_end,
 			   int y_end);
-int reflash_fb_data_to_lcd_ex(uint32_t row, uint32_t column, int x_start, int y_start, int x_end,
-			      int y_end, int offset);
 int jbd_panel_suspend(void);
 int jbd_panel_resume(struct jbd_panel_context *c);
 void lock_lcd_mutex(k_timeout_t timeout);

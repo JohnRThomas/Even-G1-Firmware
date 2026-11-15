@@ -21,7 +21,7 @@
 static uint8_t normal_mode;
 static void on_double_click(void)
 {
-	BLE_PRINTK(
+	G1_LOG_INF(
 		"#############################on_double_click################################\n");
 	set_aging_mode(2);
 }
@@ -41,7 +41,7 @@ void exit_silent_mode(void)
 
 static void on_triple_click(void)
 {
-	BLE_PRINTK(
+	G1_LOG_INF(
 		"#############################on_triple_click################################\n");
 	if (!normal_mode) {
 		exit_silent_mode();

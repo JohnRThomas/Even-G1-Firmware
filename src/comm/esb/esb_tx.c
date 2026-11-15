@@ -7,7 +7,6 @@
 #include <string.h>
 #include <zephyr/kernel.h>
 #include "comm/esb/esb.h"
-#include "comm/ble/report.h"
 #include "comm/ipc/ipc_host.h"
 #include "system/logging.h"
 #include "system/system_state.h"
@@ -19,7 +18,6 @@
 #include "ui/screen_task.h"
 #include "util/date.h"
 #include "system/clock.h"
-#include "drivers/mic/dmic.h"
 
 uint8_t push_msg_syncing;
 static uint8_t esb_sending;
@@ -107,11 +105,7 @@ int sync_to_slave(struct GlassesState *state, int cmd, void *data, size_t len)
 				esb_last_cmd = cmd;
 			}
 			seq = state->sync_seq;
-			if (state->dashboard_mode == 10) {
-				st = state->nav->imu_action_status;
-			} else {
-				st = state->imu.mode;
-			}
+			st = state->imu.mode;
 			state->sync_seq = seq + 1;
 			state->sync_hdr = (struct esb_hdr){.cmd = cmd, .dir = st};
 			state->esb_hdr.dir = 1;
@@ -138,43 +132,11 @@ int sync_to_slave(struct GlassesState *state, int cmd, void *data, size_t len)
 					G1_LOG_ERR("ESB send imu status is changed, ignore it.\n");
 					skip = 1;
 				}
-				if (!skip) {
-					if (state->dashboard_mode == 16) {
-						if (state->esb_up_seq != state->esb_up_id ||
-						    state->esb_up_recving) {
-							state->sync_seq = seq;
-							G1_LOG_ERR(
-								"ESB send even ai is changed or receiving, ignore it.\n");
-							skip = 1;
-						}
-					} else if (state->esb_dir == 2 &&
-						   state->esb_up_seq != state->esb_up_id) {
-						state->sync_seq = seq;
-						G1_LOG_ERR(
-							"ESB send up package is changed, ignore it.\n");
-						skip = 1;
-					}
-				}
-				if (!skip) {
-					if (state->imu.mode != 2) {
-						if (state->imu.mode == 1 &&
-						    state->esb_down_seq != state->esb_down_id) {
-							state->sync_seq = seq;
-							G1_LOG_ERR(
-								"ESB send down package is changed, ignore it.\n");
-							skip = 1;
-						}
-					} else if (state->esb_up_recving) {
-						state->sync_seq = seq;
-						G1_LOG_ERR(
-							"ESB send up package is receiving, ignore it.\n");
-						skip = 1;
-					}
-				}
-				if (!skip && state->imu.mode == 1 && state->esb_down_recving) {
+				if (!skip && state->imu.mode == 1 &&
+				    state->esb_down_seq != state->esb_down_id) {
 					state->sync_seq = seq;
 					G1_LOG_ERR(
-						"ESB send down package is receiving, ignore it.\n");
+						"ESB send down package is changed, ignore it.\n");
 					skip = 1;
 				}
 				if (!skip && state->esb_screen_id != state->dashboard_mode &&
@@ -340,114 +302,11 @@ static void sync_push_message(void)
 
 static void msg_sync_thread(void *p1, void *p2, void *p3)
 {
-	struct GlassesState *state = p1;
-	uint8_t data[4];
-	int64_t now;
-
 	for (;;) {
 		if (get_dashboard_state()->work_mode == 1 ||
 		    get_dashboard_state()->work_mode == 8) {
 			k_sleep(K_MSEC(5000));
 			continue;
-		}
-		if (get_dashboard_state()->is_master == 1) {
-			switch (get_dashboard_state()->dash_buf->type) {
-			case 1:
-				if (sync_to_slave(get_dashboard_state(), 0xd, NULL, 0) < 500) {
-					exit_temp_task(state, 0);
-					reset_dash_buf(0);
-					if (dmic_get_stop_state()) {
-						get_dashboard_state()->dash_buf->type = 2;
-					} else {
-						get_dashboard_state()->dash_buf->type = 3;
-					}
-					if (get_dashboard_state()->task_status->task != 0x10) {
-						update_persist_task_status(get_dashboard_state(),
-									   0x10, 2);
-					}
-				}
-				break;
-			case 3:
-				if (sync_to_slave(get_dashboard_state(), 0xe, NULL, 0) < 500) {
-					get_dashboard_state()->dash_buf->type = 4;
-				}
-				break;
-			case 5:
-				if (sync_to_slave(get_dashboard_state(), 0xf, NULL, 0) < 500) {
-					dmic_stream_stop();
-					report_event_to_phone(0x18);
-					get_dashboard_state()->dash_buf->type = 6;
-				}
-				break;
-			case 10:
-				if (sync_to_slave(get_dashboard_state(), 0x10, NULL, 0) < 500) {
-					get_dashboard_state()->dash_buf->type = 0xb;
-					get_dashboard_state()->stay_time_left_s = 8;
-				}
-				break;
-			case 13:
-				if (sync_to_slave(get_dashboard_state(), 0x11, NULL, 0) < 500) {
-					get_dashboard_state()->dash_buf->type = 0xe;
-				}
-				break;
-			case 15:
-				if (sync_to_slave(get_dashboard_state(), 0x12, NULL, 0) < 500) {
-					get_dashboard_state()->dash_buf->type = 0x10;
-				}
-				break;
-			default:
-				break;
-			}
-			if (get_dashboard_state()->evenai_buf->sub == 6 &&
-			    get_dashboard_state()->evenai_buf->action_status < 3) {
-				data[0] = 0xe;
-				data[1] = get_dashboard_state()->evenai_buf->sub;
-				data[2] = get_dashboard_state()->evenai_buf->action_status;
-				data[3] = 0;
-				if (sync_to_slave(get_dashboard_state(), 6, data, 4) < 500) {
-					exit_temp_task(get_dashboard_state(), 0);
-					if (get_dashboard_state()->task_status->task == 0x14 &&
-					    get_dashboard_state()->evenai_buf->state == 1 &&
-					    get_dashboard_state()->evenai_buf->sub == 4 &&
-					    get_dashboard_state()->evenai_buf->action_status ==
-						    0x13) {
-						G1_LOG_WRN(
-							"evenai_v2 need to show network_err tip\n");
-						get_dashboard_state()->task_status->status = 2;
-					} else {
-						if (get_dashboard_state()->task_status->task !=
-						    0x14) {
-							get_dashboard_state()->evenai_buf->state =
-								1;
-							memset(get_dashboard_state()
-								       ->evenai_buf->data,
-							       0, 0x200);
-							update_persist_task_status(
-								get_dashboard_state(), 0x14, 2);
-						}
-						get_dashboard_state()->evenai_buf->sub = 7;
-						now = k_uptime_get();
-						get_dashboard_state()->evenai_buf->ts = now;
-					}
-				}
-			}
-		} else {
-			switch (get_dashboard_state()->dash_buf->type) {
-			case 1:
-				sync_to_master(get_dashboard_state(), 0xf, NULL, 0);
-				exit_temp_task(state, 0);
-				break;
-			case 5:
-				sync_to_master(get_dashboard_state(), 0x10, NULL, 0);
-				break;
-			default:
-				break;
-			}
-			if (get_dashboard_state()->evenai_buf->sub == 6) {
-				data[0] = get_dashboard_state()->evenai_buf->sub;
-				data[1] = get_dashboard_state()->evenai_buf->action_status;
-				sync_to_master(get_dashboard_state(), 0x11, data, 2);
-			}
 		}
 		sync_push_message();
 		if (get_dashboard_state()->is_master == 1 && slave_msg_key_pending) {

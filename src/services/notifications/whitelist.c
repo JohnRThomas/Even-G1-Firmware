@@ -1,24 +1,21 @@
 /*
  * Notification white list (which phone apps may raise notifications):
- * flash storage, JSON exchange with the phone app and look-up.
+ * flash storage, the phone app's whitelist file and look-up.
  * Record layout and limits: whitelist.h.
  */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <stdlib.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 #include "system/logging.h"
 #include "services/notifications/notify.h"
 #include "services/notifications/whitelist.h"
-#include "comm/ble/proto.h"
 #include "services/storage/storage.h"
 #include "services/storage/flash_settings.h"
 #include "util/json_scan.h"
 
-static char *whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
 static bool whitelist_off;
 
@@ -35,9 +32,9 @@ static int store_whitelist(void)
 			break;
 		}
 		k_sleep(K_MSEC(5));
-		BLE_PRINTK("write to flash failed, should retry ! \n");
+		G1_LOG_ERR("write to flash failed, should retry ! \n");
 	} while (--retry);
-	BLE_PRINTK("[%s-%d] flash_settings_write_and_verify ret is %d \n", __func__, __LINE__, ret);
+	G1_LOG_INF("[%s-%d] flash_settings_write_and_verify ret is %d \n", __func__, __LINE__, ret);
 	return ret;
 }
 
@@ -49,14 +46,14 @@ static int load_whitelist(void)
 	memset(&tmp, 0, sizeof(tmp));
 	ret = flash_settings_read(WHITELIST_FLASH_ADDR, &tmp, sizeof(tmp));
 	if (ret) {
-		BLE_PRINTK("[%s-%d] flash_settings_read error,ret is %d \n", __func__, __LINE__,
+		G1_LOG_ERR("[%s-%d] flash_settings_read error,ret is %d \n", __func__, __LINE__,
 			   ret);
 		return -1;
 	}
 
 	/* the app list must fit */
 	if (tmp.app_count > MAX_WHITE_LIST_APP_NUM) {
-		BLE_PRINTK("[%s-%d] error,appCounts is %d \n", __func__, __LINE__, tmp.app_count);
+		G1_LOG_ERR("[%s-%d] error,appCounts is %d \n", __func__, __LINE__, tmp.app_count);
 		return -1;
 	}
 	memcpy(&g_appWhiteListInfo, &tmp, sizeof(tmp));
@@ -87,7 +84,7 @@ bool whitelist_file_crc(uint32_t *crc)
 
 /*
  * 2: the app's notifications are shown, 1: they are not (the app is not on the list, or
- * its kind is switched off), 3: part of the iOS calendar id (ANCS: a schedule), 0: bad id.
+ * its kind is switched off), 3: part of the iOS calendar id (ANCS drops it), 0: bad id.
  */
 uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 {
@@ -95,14 +92,14 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 		return 2;
 	}
 	if (pkg_name == NULL) {
-		BLE_PRINTK("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
 		return 0;
 	}
 	if (strlen(pkg_name) >= 40) {
-		BLE_PRINTK("[%s-%d] pkg_name length is too long !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d] pkg_name length is too long !\n", __func__, __LINE__);
 		return 0;
 	}
-	BLE_PRINTK("pkg_name is %s \n", pkg_name);
+	G1_LOG_INF("pkg_name is %s \n", pkg_name);
 	/* the Even apps' own notifications pass whatever the list holds (G2 firmware,
 	 * SVC_IsOnWhitelistByIdentifier) */
 	if (strncmp("com.even.sg", pkg_name, 11) == 0 ||
@@ -114,44 +111,44 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 	    strncmp("com.android.phone_incall", pkg_name, 24) == 0 ||
 	    strncmp("com.android.phone_missed", pkg_name, 24) == 0) {
 		if (g_appWhiteListInfo.call_enable) {
-			BLE_PRINTK("whitelist type call is enable ! \n");
+			G1_LOG_INF("whitelist type call is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type call is disable ! \n");
+		G1_LOG_INF("whitelist type call is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.MobileSMS", pkg_name, 19) == 0 ||
 	    strncmp("com.android.even_sms", pkg_name, 20) == 0) {
 		if (g_appWhiteListInfo.msg_enable) {
-			BLE_PRINTK("whitelist type message is enable ! \n");
+			G1_LOG_INF("whitelist type message is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type message is disable ! \n");
+		G1_LOG_INF("whitelist type message is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.mobilecal", pkg_name, 19) == 0 ||
 	    strncmp("com.android.even_calendar", pkg_name, 25) == 0) {
 		if (g_appWhiteListInfo.calendar_enable) {
-			BLE_PRINTK("whitelist type calendar is enable ! \n");
+			G1_LOG_INF("whitelist type calendar is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type calendar is disable ! \n");
+		G1_LOG_INF("whitelist type calendar is disable ! \n");
 		return 1;
 	}
 	if (strncmp("com.apple.mobilemail", pkg_name, 20) == 0) {
 		if (g_appWhiteListInfo.ios_mail_enable) {
-			BLE_PRINTK("whitelist type mail is enable ! \n");
+			G1_LOG_INF("whitelist type mail is enable ! \n");
 			return 2;
 		}
-		BLE_PRINTK("whitelist type mail is disable ! \n");
+		G1_LOG_INF("whitelist type mail is disable ! \n");
 		return 1;
 	}
-	BLE_PRINTK("appcounts is %d \n", g_appWhiteListInfo.app_count);
+	G1_LOG_INF("appcounts is %d \n", g_appWhiteListInfo.app_count);
 	if (g_appWhiteListInfo.app_enable && g_appWhiteListInfo.app_count) {
 		for (uint8_t i = 0; i < g_appWhiteListInfo.app_count; i++) {
 			const char *id = g_appWhiteListInfo.list[i].id;
 
-			BLE_PRINTK("g_appWhiteListInfo.listAppInfo[%d].id is %s \n", i, id);
+			G1_LOG_INF("g_appWhiteListInfo.listAppInfo[%d].id is %s \n", i, id);
 			if (strncmp(id, pkg_name, strlen(id)) == 0) {
 				return 2;
 			}
@@ -161,42 +158,6 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name)
 		return 3;
 	}
 	return 1;
-}
-
-void put_whitelist_app_from_app(struct ble_context *ctx, uint8_t *hdr, const uint8_t *data,
-				uint16_t len, uint8_t *rsp)
-{
-	if (whitelist_buf == NULL) {
-		whitelist_buf = malloc(PKCS7_PACK_BUF_SIZE);
-		if (whitelist_buf == NULL) {
-			BLE_PRINTK("[%s-%d] malloc failed !!\n", __func__, __LINE__);
-		} else {
-			memset(whitelist_buf, 0, PKCS7_PACK_BUF_SIZE);
-		}
-	}
-	if (whitelist_buf != NULL) {
-		int ret = parse_receiver_pack_pkcs7((uint8_t *)whitelist_buf, data, len);
-
-		rsp[1] = ret;
-		if (ret == PKCS7_PACK_DONE) {
-			const char *nul = memchr(whitelist_buf, '\0', PKCS7_PACK_BUF_SIZE);
-			size_t n = nul ? (size_t)(nul - whitelist_buf) : PKCS7_PACK_BUF_SIZE;
-
-			/* an unchanged record is not written again */
-			if (parse_app_white_list_json(whitelist_buf, n)) {
-				if (store_whitelist()) {
-					BLE_PRINTK("store_write#whitelist_app: FAIL");
-					rsp[1] = 0xca;
-				}
-			} else {
-				BLE_PRINTK("invalid whilte list json ! \n");
-				rsp[1] = 0xca;
-			}
-			free(whitelist_buf);
-			whitelist_buf = NULL;
-		}
-	}
-	ctx->write(rsp, 2);
 }
 
 int whitelist_import(const char *json, size_t len, uint32_t crc)
@@ -385,19 +346,6 @@ int parse_app_white_list_json(const char *json, size_t len)
 	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
 	(void)wl_scan(json, len, &g_appWhiteListInfo);
 	return 1;
-}
-
-/*
- * G1 GET 0x2e (proto_get.c, the G1 dispatcher only): it answered the record as JSON text
- * made with cJSON, which the firmware no longer has. Not answered, as when that text could
- * not be made. (The G2 app reads the list as the export of the file service,
- * svc_file_export.c.)
- */
-void get_whitelist_app_from_device(struct ble_context *ctx, const uint8_t *rsp)
-{
-	ARG_UNUSED(ctx);
-	ARG_UNUSED(rsp);
-	G1_LOG_WRN("G1 whitelist read (0x2e) not supported\n");
 }
 
 void load_app_white_list_from_flash(void)

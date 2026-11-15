@@ -205,24 +205,6 @@ uint8_t opt3007_get_brightness_level(struct opt3007_context *ctx) /* ctx is unus
 	return level;
 }
 
-int opt3007_get_max_lux(void)
-{
-	int lux;
-	double max_lux;
-
-	if (!opt3007_ready) {
-		return -1;
-	}
-	lux = opt3007_read(0);
-	if (lux == 0 || lux == -1) {
-		return lux;
-	}
-	max_lux = (double)((int64_t)lux * get_dashboard_state()->luminance_curve) / 1000000.0;
-	G1_LOG_INF("opt3007_get_max_lux %d %f luminance_curve_a0 %d\n", lux, max_lux,
-		   get_dashboard_state()->luminance_curve);
-	return (int)max_lux;
-}
-
 int opt3007_chip_init(struct opt3007_context *ctx)
 {
 	uint16_t value = 0;

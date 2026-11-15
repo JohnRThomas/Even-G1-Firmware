@@ -5,13 +5,11 @@
 #include <stdint.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/sensor.h>
-#include <zephyr/sys/atomic.h>
 
 #include "util/mahony_ahrs.h"
 #include "system/glasses_state.h"
 
 /* imu_fusion.c */
-extern atomic_t dashboard_head_up_opened; /* imu/dashboard lock bits */
 extern uint32_t imu_roll_x100;
 extern uint32_t imu_yaw_x100;
 extern uint32_t imu_pitch_x100;

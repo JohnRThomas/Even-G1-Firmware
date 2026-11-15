@@ -1,6 +1,5 @@
 /*
- * "New message" screen: the incoming-notification hint shown over the dashboard
- * and its template page.
+ * "New message" screen: the incoming-notification hint shown over the dashboard.
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -28,7 +27,7 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, int 
 		return 0;
 	}
 	if (event == 2) {
-		BLE_PRINTK("ui_new_message_come_on_task exit !");
+		G1_LOG_INF("ui_new_message_come_on_task exit !");
 		gui_screen_clear();
 		new_msg_drawn = 0;
 		new_msg_entered = 0;
@@ -50,7 +49,7 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, int 
 		return 0;
 	}
 	type = parse_message_type((uint8_t)(get_dashboard_state()->unread_msg_num - 1));
-	BLE_PRINTK("new msgType is %d \n", type);
+	G1_LOG_INF("new msgType is %d \n", type);
 	if (new_msg_entered) {
 		return 0;
 	}
@@ -93,10 +92,5 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, int 
 	}
 	set_showing_notification_on_gui();
 	new_msg_entered = 1;
-	return 0;
-}
-
-int draw_template_new_message_page(struct jbd_panel_context *panel, void *arg)
-{
 	return 0;
 }

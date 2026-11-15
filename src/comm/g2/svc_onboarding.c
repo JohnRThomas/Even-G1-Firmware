@@ -7,7 +7,7 @@
  * 3 errorCode}}; each command is answered with its id, the magic and its message, errorCode
  * SUCCESS left out. The onboarding runs from START_UP to FINISH; while it runs the glasses
  * push the wear state on their own. Its pages are the app's: the glasses draw nothing for
- * them (the G1 tutorial pages answer the G1 app's steps, which the G2 app does not send).
+ * them.
  */
 #include "comm/g2/service.h"
 #include "system/monitor.h"

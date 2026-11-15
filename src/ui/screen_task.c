@@ -22,7 +22,6 @@
 #include "services/tasks/tasks.h"
 #include "drivers/mic/dmic.h"
 #include "services/power/charger_box.h"
-#include "ui/screens/ui_teleprompter.h"
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
 #include "services/storage/setting_store.h"
@@ -65,12 +64,12 @@ int sync_message_signal_to_slave(uint8_t signal)
 	data[0] = signal;
 	ret = sync_to_slave(get_dashboard_state(), 7, data, 1);
 	if (get_dashboard_state()->sync_ack != 2) {
-		BLE_PRINTK("%s failed !", __func__);
+		G1_LOG_ERR("%s failed !", __func__);
 	} else {
-		BLE_PRINTK("%s successfully !", __func__);
+		G1_LOG_INF("%s successfully !", __func__);
 	}
 	if (start + 3000 < k_uptime_get()) {
-		BLE_PRINTK("retry sync_to_slave failed !");
+		G1_LOG_ERR("retry sync_to_slave failed !");
 	}
 	return ret;
 }
@@ -78,7 +77,7 @@ int sync_message_signal_to_slave(uint8_t signal)
 static void check_showing_message(void)
 {
 	while (get_msg_show_state() == 5 && cur_message_show_state() == 2) {
-		BLE_PRINTK("[csh_debug_msg] check showing msg timeout \n");
+		G1_LOG_INF("[csh_debug_msg] check showing msg timeout \n");
 		if (sync_message_signal_to_slave(2) >= 3000) {
 			continue;
 		}
@@ -124,7 +123,7 @@ int send_msg_key_to_master(void)
 			ret = -1;
 		}
 	} else {
-		BLE_PRINTK("#########timeout,should retry !");
+		G1_LOG_ERR("#########timeout,should retry !");
 		ret = -1;
 	}
 	msg_busy = 0;
@@ -146,7 +145,7 @@ static uint32_t get_msg_stay_time(int type, uint32_t def)
 void handle_msg_touch_key(void)
 {
 	k_uptime_get();
-	BLE_PRINTK("[csh_debug_msg] set touch key flag get_msg_show_state() %d\n",
+	G1_LOG_INF("[csh_debug_msg] set touch key flag get_msg_show_state() %d\n",
 		   get_msg_show_state());
 	if (get_msg_show_state() == 2 || get_msg_show_state() == 4) {
 		g_arrMsgContent_count();
@@ -246,7 +245,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 	bool show;
 
 	clear_dashboard_flag();
-	reset_dash_buf(1);
 	if (!is_persist_task_active(state, state->dashboard_mode)) {
 		if (ctx->mode != 2) {
 			trigger_screen_state_change("goto idle1", state, 0);
@@ -287,9 +285,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 				if (state->dashboard_ts->exit_pending) {
 					state->dashboard_ts->exit_pending = 0;
 				}
-				if (state->evenai_buf->state > 1) {
-					state->evenai_buf->state = 0;
-				}
 				trigger_screen_state_change("BLE:wakeup:persist_task", state, 1);
 				break;
 			}
@@ -300,13 +295,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 				break;
 			}
 			if (get_pt_test_mode() != 1) {
-				if (state->onboarding->in_progress || !is_ble_device_bound() ||
+				if (!is_ble_device_bound() ||
 				    get_dashboard_state()->bitmap_info->sync_pending) {
 					cnt++;
 					if ((cnt & 0x1f) == 0) {
 						G1_LOG_ERR(
-							"There is an unfinished task,skip the local tasks:%d,%d,%d\n",
-							state->onboarding->in_progress,
+							"There is an unfinished task,skip the local tasks:%d,%d\n",
 							is_ble_device_bound(),
 							get_dashboard_state()
 								->bitmap_info->sync_pending);
@@ -320,17 +314,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 						} else if (cnt % 40 == 0) {
 							G1_LOG_WRN(
 								"dashboard wait for starting other task\n");
-						}
-						continue;
-					}
-					if (state->evenai_buf->state > 1) {
-						cnt++;
-						k_msleep(50);
-						if (cnt >= 100) {
-							state->evenai_buf->state = 0;
-						} else if (cnt % 40 == 0) {
-							G1_LOG_WRN(
-								"evenai v2 wait for starting other task\n");
 						}
 						continue;
 					}
@@ -410,7 +393,7 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 								return SCREEN_CHANGED;
 							}
 							if (state->dashboard_mode == 4) {
-								BLE_PRINTK(
+								G1_LOG_INF(
 									"goto message show task !");
 								return SCREEN_CHANGED;
 							}
@@ -468,52 +451,6 @@ static int process_for_wait_blow_head(struct GlassesState *state, struct imu_ctx
 		if (ctx->mode == 1 || get_dashboard_state()->double_tap_customize == 4) {
 			state->dashboard_mode = 0;
 			return SCREEN_CHANGED;
-		}
-		if (state->task_status->status == 2 && state->task_status->task == 16) {
-			state->dashboard_mode = 16;
-			trigger_screen_state_change("BLE:wakeup:persist_task", state, 1);
-			return 0;
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_countdown(struct GlassesState *state, struct imu_ctx *ctx,
-				 const char **reason)
-{
-	struct countdown_ts_context *cd;
-
-	while (1) {
-		if (!state->countdown_ts->enabled || state->display_mode != 10) {
-			task_stop(state, ctx);
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			TASK_EXIT("countdown:trigger-off-imm");
-		}
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("countdown:imu-trigger-off-imm");
-		}
-		cd = state->countdown_ts;
-		if (cd->seconds == 0) {
-			cd->enabled = 0;
-			update_persist_task_status(state, state->task_status->task, 1);
-			TASK_EXIT("countdown:ts is over");
-		}
-		if (ctx->mode == 2) {
-			if (state->unread_msg_num) {
-				update_temp_task_status(state, 4, 2);
-				set_msg_timeout_flag();
-			} else {
-				get_dashboard_state()->dashboard_ts->dashboard_on = 1;
-				update_temp_task_status(state, 6, 2);
-			}
-			update_persist_task_status(state, state->task_status->task, 3);
-			return SCREEN_CHANGED;
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
 		}
 		k_sleep(K_MSEC(50));
 	}
@@ -672,18 +609,9 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 				}
 				switch (state->sync_status.task) {
 				case 7:
-				case 8:
-				case 9:
-				case 10:
-				case 11:
-				case 12:
 				case 14:
 				case 15:
-				case 16:
 				case 17:
-				case 18:
-				case 19:
-				case 20:
 					state->dashboard_mode = state->sync_status.task;
 					return SCREEN_CHANGED;
 				default:
@@ -720,7 +648,7 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 			if (state->is_master == 2) {
 				k_msleep(150);
 			}
-			BLE_PRINTK(
+			G1_LOG_INF(
 				"goto message show task becasse screen id is E_ID_SCREEN_ANCS_NOTIFICATION!");
 			return SCREEN_CHANGED;
 		}
@@ -737,161 +665,6 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 			return SCREEN_CHANGED;
 		}
 		get_dashboard_state();
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_unread_msg(struct GlassesState *state, struct imu_ctx *ctx,
-				  const char **reason)
-{
-	state->schedule_notif_pending = 0;
-	get_dashboard_state()->unread_msg_num = count_unread_messages();
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("imu-trigger-off-imm");
-		}
-		if (ctx->mode == 1 && state->display_mode == 10) {
-			sync_to_slave(state, 8, NULL, 0);
-			update_persist_task_status_to_idle(state);
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			TASK_EXIT("imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_teleprompter(struct GlassesState *state, struct imu_ctx *ctx,
-				    const char **reason)
-{
-	struct teleprompter_info *blk = state->teleprompter;
-
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("teleprompter:imu-trigger-off-imm");
-		}
-		if (!blk->ready) {
-			dmic_stream_stop();
-			if (ctx->mode == 2) {
-				trigger_screen_state_change("IMU:wakeup:dashboard", state, 1);
-				teleprompter_state_reset();
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-				k_sleep(K_MSEC(300));
-			} else {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				teleprompter_state_reset();
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-			}
-			TASK_EXIT("temeprompter:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_navigation(struct GlassesState *state, struct imu_ctx *ctx,
-				  const char **reason)
-{
-	struct nav_info *blk = state->nav;
-
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("navigation:imu-trigger-off-imm");
-		}
-		if (!blk->running) {
-			if (ctx->mode == 2) {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				trigger_screen_state_change("IMU:wakeup:dashboard", state, 1);
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-				k_sleep(K_MSEC(300));
-			} else {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-			}
-			TASK_EXIT("navigation:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_translate(struct GlassesState *state, struct imu_ctx *ctx,
-				 const char **reason)
-{
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("translate:self exit");
-		}
-		if (!state->translate_src->data[0] && !state->translate_dst->data[0]) {
-			if (ctx->mode == 2) {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-				k_sleep(K_MSEC(300));
-			} else {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-				if (state->is_master == 1) {
-					k_sleep(K_MSEC(500));
-				}
-			}
-			TASK_EXIT("translate:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_quicknote(struct GlassesState *state, struct imu_ctx *ctx,
-				 const char **reason)
-{
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("quicknote:imu-trigger-off-imm");
-		}
-		if (!state->quicknote_show_info->enable) {
-			if (ctx->mode == 2) {
-				task_stop(state, ctx);
-				trigger_screen_state_change("IMU:wakeup:dashboard", state, 1);
-			} else {
-				sync_to_slave(state, 8, NULL, 0);
-				update_persist_task_status_to_idle(state);
-			}
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			TASK_EXIT("quicknote:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("dashboard:imu-trigger-off-imm");
-		}
 		k_sleep(K_MSEC(50));
 	}
 }
@@ -953,122 +726,6 @@ static int process_for_raster_height(struct GlassesState *state, const char **re
 static int process_for_set_imu_pitch(struct GlassesState *state, const char **reason)
 {
 	SIMPLE_TASK("set_imu_pitch", state->horiz_pitch_cfg[0], 500)
-}
-
-static int process_for_transcribe(struct GlassesState *state, const char **reason)
-{
-	SIMPLE_TASK("transcribe", state->transcribe_buf->running, 500)
-}
-
-static int process_for_prompt(struct GlassesState *state, const char **reason)
-{
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("prompt:dfu");
-		}
-		if (state->is_master == 1 && state->ts_info->enable &&
-		    k_uptime_get() - state->ts_info->ts > 4000) {
-			state->ts_info->enable = 0;
-		}
-		if (!state->ts_info->enable) {
-			sync_to_slave(state, 8, NULL, 0);
-			update_persist_task_status_to_idle(state);
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			TASK_EXIT("prompt:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("prompt:imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_evenai(struct GlassesState *state, struct imu_ctx *ctx, const char **reason)
-{
-	struct dash_data_buf *ai;
-	int cnt = 0;
-	uint8_t st;
-
-	while (1) {
-		if (state->display_mode == 12) {
-			task_stop(state, ctx);
-			reset_dash_buf(1);
-			TASK_EXIT("evenai:self exit");
-		}
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			reset_dash_buf(1);
-			TASK_EXIT("evenai:self exit");
-		}
-		if (!get_glasses_ble_status() && get_dashboard_state()->dash_buf->type > 1 &&
-		    get_dashboard_state()->dash_buf->type < 10) {
-			get_dashboard_state()->dash_buf->type = 10;
-		}
-		ai = state->dash_buf;
-		st = state->dash_buf->type;
-		if (!ai->data[0] || !get_dashboard_state()->dash_buf->type ||
-		    ((st == 8 || st == 11) && !state->stay_time_left_s)) {
-			if (state->is_master == 1) {
-				report_event_to_phone(0);
-			}
-			sync_to_slave(state, 8, NULL, 0);
-			update_persist_task_status_to_idle(state);
-			reset_dash_buf(1);
-			TASK_EXIT("evenai:self exit");
-		}
-		if (state->dashboard_mode == 1) {
-			reset_dash_buf(1);
-			TASK_EXIT("evenai:imu-trigger-off-imm");
-		}
-		cnt++;
-		if (state->is_master == 1 && (st == 7 || st == 8 || st == 11) && cnt % 20 == 0) {
-			state->stay_time_left_s--;
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
-static int process_for_even_ai_v2_show(struct GlassesState *state, const char **reason)
-{
-	if (get_dashboard_state()->is_master == 2 &&
-	    k_sem_count_get(&get_dashboard_state()->sem_2) == 0) {
-		k_sem_give(&get_dashboard_state()->sem_2);
-	}
-	state->evenai_buf->ts = k_uptime_get();
-	state->dashboard_ts->exit_pending = 0;
-	while (1) {
-		if (IS_DFU(state)) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("evenai_v2:dfu");
-		}
-		if ((state->is_master == 1 && state->evenai_buf->state == 1) &&
-		    ((k_uptime_get() - state->evenai_buf->ts > 5000 &&
-		      ((state->evenai_buf->sub == 7 && state->evenai_buf->action_status == 1) ||
-		       (state->evenai_buf->sub == 4 &&
-			state->evenai_buf->action_status == 0x13))) ||
-		     (k_uptime_get() - state->evenai_buf->ts > 15000 &&
-		      state->evenai_buf->sub == 2))) {
-			state->evenai_buf->state = 0;
-		}
-
-		if (is_master() == 1 && state->evenai_buf->state == 2) {
-			state->evenai_buf->state = 3;
-		}
-		if (state->evenai_buf->state == 0 || state->evenai_buf->state == 3) {
-			if (sync_to_slave(state, 8, NULL, 0) < 3000) {
-				update_persist_task_status_to_idle(state);
-				TASK_EXIT("evenai_v2:self exit");
-			}
-			G1_LOG_ERR("sync exit evenai_v2 fail!\n");
-		}
-		if (state->dashboard_mode == 1) {
-			TASK_EXIT("evenai_v2:imu-trigger-off-imm");
-		}
-		k_sleep(K_MSEC(50));
-	}
 }
 
 /*
@@ -1147,11 +804,6 @@ static int process_for_new_message_come_on(struct GlassesState *state, struct im
 		}
 		if (ctx->mode == 2 || state->display_mode == 11) {
 			set_particle_pending();
-			if (state->schedule_notif_pending == 1) {
-				state->dashboard_mode = 8;
-				set_msg_show_state(4);
-				return SCREEN_CHANGED;
-			}
 			if (state->dashboard_mode == 5 && state->is_master == 1) {
 				sync_message_signal_to_slave(1);
 				clear_timeout_message(0);
@@ -1175,7 +827,6 @@ static int process_for_new_message_come_on(struct GlassesState *state, struct im
 			state->stay_time_left_s--;
 		}
 		if (!state->stay_time_left_s) {
-			state->schedule_notif_pending = 0;
 			task_stop(state, ctx);
 			set_msg_show_state(6);
 			TASK_EXIT("new-msg-timeout-goto-idle");
@@ -1212,24 +863,6 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 		case 6:
 			ret = process_for_DASHBOARD_show(state, ctx, &reason);
 			break;
-		case 2:
-			ret = process_for_countdown(state, ctx, &reason);
-			break;
-		case 9:
-			ret = process_for_teleprompter(state, ctx, &reason);
-			break;
-		case 12:
-			ret = process_for_quicknote(state, ctx, &reason);
-			break;
-		case 10:
-			ret = process_for_navigation(state, ctx, &reason);
-			break;
-		case 11:
-			ret = process_for_translate(state, ctx, &reason);
-			break;
-		case 8:
-			ret = process_for_unread_msg(state, ctx, &reason);
-			break;
 		case 7:
 			ret = process_for_not_disturb(state, &reason);
 			break;
@@ -1239,20 +872,8 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 		case 15:
 			ret = process_for_raster_height(state, &reason);
 			break;
-		case 16:
-			ret = process_for_evenai(state, ctx, &reason);
-			break;
-		case 20:
-			ret = process_for_even_ai_v2_show(state, &reason);
-			break;
 		case 17:
 			ret = process_for_set_imu_pitch(state, &reason);
-			break;
-		case 18:
-			ret = process_for_prompt(state, &reason);
-			break;
-		case 19:
-			ret = process_for_transcribe(state, &reason);
 			break;
 		case SCREEN_HUB:
 			ret = process_for_hub(state, &reason);
@@ -1278,35 +899,12 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 	return 0;
 }
 
-void reset_dash_buf(int clear)
-{
-	get_dashboard_state()->esb_up_seq = 0;
-	get_dashboard_state()->esb_down_seq = 0;
-	get_dashboard_state()->esb_up_id = 0;
-	get_dashboard_state()->esb_down_id = 0;
-	get_dashboard_state()->esb_up_recving = 0;
-	get_dashboard_state()->esb_down_recving = 0;
-	if (clear) {
-		get_dashboard_state()->dash_buf->data[0] = 0;
-		get_dashboard_state()->dash_buf->type = 0;
-	} else {
-		get_dashboard_state()->dash_buf->data[0] = 13;
-	}
-	memset(&get_dashboard_state()->dash_buf->data[1], 0, DASH_DATA_LEN - 1);
-}
-
 static void screen_task_thread(void *p1, void *p2, void *p3)
 {
 	struct GlassesState *state = p1;
 
 	G1_LOG_WRN("enter\n");
 	memset(state->task_status, 0, sizeof(struct msg_status));
-	memset(state->teleprompter, 0, sizeof(struct teleprompter_info));
-	memset(state->nav, 0, sizeof(struct nav_info));
-	memset(state->translate_src, 0, sizeof(struct translate_buf));
-	memset(state->translate_dst, 0, sizeof(struct translate_buf));
-	memset(state->dash_buf, 0, sizeof(struct dash_data_buf));
-	memset(state->schedule_notif, 0, sizeof(struct schedule_notif));
 	while (1) {
 		if (!(state->module_mask & BIT(7))) {
 			k_msleep(1000);

@@ -13,7 +13,6 @@
 #define TASK_RUNNING 2
 #define TASK_PAUSE   3
 
-static uint8_t saved_auto_brightness;
 uint8_t task_status_lock;
 
 uint8_t is_persist_task_active(struct GlassesState *state, int mode)
@@ -50,8 +49,6 @@ int update_persist_task_status(struct GlassesState *state, int task, int status)
 				case 4:
 				case 6:
 				case 7:
-				case 16:
-				case 20:
 					break;
 				default:
 					task_status_lock = 0;
@@ -66,15 +63,6 @@ int update_persist_task_status(struct GlassesState *state, int task, int status)
 	}
 	if (status == TASK_RUNNING) {
 		G1_LOG_ERR("persist task [running]: %d\n", task);
-		if (task == 16) {
-			saved_auto_brightness = state->opt3007_context.auto_brightness;
-			if (state->opt3007_context.auto_brightness == 1) {
-				state->opt3007_context.auto_brightness = 0;
-			}
-		}
-		if (state->evenai_buf->state > 1) {
-			state->evenai_buf->state = 0;
-		}
 	} else if (status == TASK_PAUSE) {
 		G1_LOG_ERR("persist task [pause]: %d\n", task);
 	} else {
@@ -135,9 +123,6 @@ int update_persist_task_status_to_idle(struct GlassesState *state)
 	}
 	if (state->dashboard_mode != 0 && state->dashboard_mode != 1) {
 		display_close_screen(state->dashboard_mode);
-	}
-	if (state->dashboard_mode == 16) {
-		state->opt3007_context.auto_brightness = saved_auto_brightness;
 	}
 	G1_LOG_ERR("persist task [stop]: %d\n", 0);
 	state->dashboard_mode = 0;

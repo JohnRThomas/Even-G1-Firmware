@@ -76,19 +76,6 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
 		G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->dashboard_ts);
 		return 0;
 	}
-	if (!strcmp(key, "countdown_ts")) {
-		if (get_dashboard_state()->countdown_ts == NULL) {
-			return 0;
-		}
-		rc = read_cb(cb_arg, get_dashboard_state()->countdown_ts,
-			     sizeof(struct countdown_ts_context));
-		if (rc < 0) {
-			G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
-			return rc;
-		}
-		G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->countdown_ts);
-		return 0;
-	}
 	if (!strcmp(key, "first_enter_flag")) {
 		rc = read_cb(cb_arg, &get_dashboard_state()->first_enter_flag, sizeof(int));
 		if (rc < 0) {
@@ -134,18 +121,6 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
 			return rc;
 		}
 		G1_LOG_INF("key:%s, val=%d\n", key, get_dashboard_state()->work_mode);
-		return 0;
-	}
-	if (!strcmp(key, "user_sched_info")) {
-		if (get_dashboard_state()->user_sched_info == NULL) {
-			return 0;
-		}
-		rc = read_cb(cb_arg, get_dashboard_state()->user_sched_info,
-			     sizeof(struct user_schedule_context));
-		if (rc < 0) {
-			G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
-			return rc;
-		}
 		return 0;
 	}
 	if (!strcmp(key, "wakeup_angle")) {
@@ -231,7 +206,7 @@ int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len)
 	 * a few KB, and cannot be relied on for a whole sector */
 	buf = k_malloc(EXT_FLASH_SECTOR_SIZE);
 	if (buf == NULL) {
-		BLE_PRINTK("[%s-%d]error, have no memory ! \n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]error, have no memory ! \n", __func__, __LINE__);
 		return -1;
 	}
 	if (!device_is_ready(FLASH_DEV)) {
@@ -285,7 +260,7 @@ int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size)
 	int16_t last;
 	uint8_t i;
 
-	BLE_PRINTK("size is %d\n", size);
+	G1_LOG_INF("size is %d\n", size);
 	pages = size / EXT_FLASH_SECTOR_SIZE + 1;
 	last = size - (pages - 1) * EXT_FLASH_SECTOR_SIZE;
 	for (i = 0; i < pages; i++) {
@@ -294,65 +269,6 @@ int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size)
 			i < pages - 1 ? EXT_FLASH_SECTOR_SIZE : last);
 	}
 	return ret;
-}
-
-int write_font(uint32_t addr, const void *data, size_t len)
-{
-	uint8_t buf[EXT_FLASH_SECTOR_SIZE] = {0};
-	int retry = 0;
-	int ret;
-
-	if (len > sizeof(buf)) {
-		printk("font data too long %d\n", (int)len);
-		return -EINVAL;
-	}
-	while (1) {
-		if (!device_is_ready(FLASH_DEV)) {
-			printk(" [%s] device not ready.\n", FLASH_DEV->name);
-			ret = -1;
-		} else {
-			ret = get_dashboard_state()->flash_read(get_dashboard_state(), addr, buf,
-								EXT_FLASH_SECTOR_SIZE);
-			if (ret) {
-				printk("Flash read font failed! %d\n", ret);
-			} else if (memcmp(data, buf, len) == 0) {
-				printk("write font data and read data is same, exit\n");
-				return 0;
-			} else {
-				ret = get_dashboard_state()->flash_erase(
-					get_dashboard_state(), addr, EXT_FLASH_SECTOR_SIZE);
-				if (ret) {
-					printk("Flash erase font failed! %d\n", ret);
-				} else {
-					memset(buf, 0xff, sizeof(buf));
-					memcpy(buf, data, len);
-					ret = get_dashboard_state()->flash_write(
-						get_dashboard_state(), addr, buf,
-						ROUND_UP(len, FLASH_WRITE_ALIGN));
-					if (ret) {
-						printk("Flash write font failed! %d\n", ret);
-					} else {
-						ret = get_dashboard_state()->flash_read(
-							get_dashboard_state(), addr, buf,
-							EXT_FLASH_SECTOR_SIZE);
-						if (ret) {
-							printk("Flash read font failed! %d\n", ret);
-						} else if (memcmp(data, buf, len) == 0) {
-							return 0;
-						} else {
-							printk("flash verify font failed\n");
-							ret = 1;
-						}
-					}
-				}
-			}
-		}
-		retry++;
-		if (retry == 10) {
-			return ret;
-		}
-		k_sleep(K_MSEC(100));
-	}
 }
 
 #define FLASH_CRC_CHUNK_LEN 1024

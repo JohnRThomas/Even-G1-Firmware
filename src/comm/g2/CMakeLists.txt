@@ -1,5 +1,4 @@
 target_sources(app PRIVATE
-  g1_bridge.c
   service.c
   svc_app_sync.c
   svc_case.c

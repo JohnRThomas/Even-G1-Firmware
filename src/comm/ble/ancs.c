@@ -88,17 +88,17 @@ static void err_code_print(uint8_t err_code_np)
 {
 	switch (err_code_np) {
 	case BT_ATT_ERR_ANCS_NP_UNKNOWN_COMMAND:
-		BLE_PRINTK("Error: Command ID was not recognized by the Notification Provider.\n");
+		G1_LOG_ERR("Error: Command ID was not recognized by the Notification Provider.\n");
 		break;
 	case BT_ATT_ERR_ANCS_NP_INVALID_COMMAND:
-		BLE_PRINTK("Error: Command failed to be parsed on the Notification Provider.\n");
+		G1_LOG_ERR("Error: Command failed to be parsed on the Notification Provider.\n");
 		break;
 	case BT_ATT_ERR_ANCS_NP_INVALID_PARAMETER:
-		BLE_PRINTK(
+		G1_LOG_ERR(
 			"Error: Parameter does not refer to an existing object on the Notification Provider.\n");
 		break;
 	case BT_ATT_ERR_ANCS_NP_ACTION_FAILED:
-		BLE_PRINTK(
+		G1_LOG_ERR(
 			"Error: Perform Notification Action Failed on the Notification Provider.\n");
 		break;
 	default:
@@ -336,7 +336,7 @@ static int enqueue_ancs(struct notif_msg *data)
 	}
 	if (k_msgq_num_used_get(&ancs_msgq) == ANCS_MSGQ_MAX) {
 		k_msgq_get(&ancs_msgq, &msg, K_NO_WAIT);
-		BLE_PRINTK("enqueue ancs drop package! \n");
+		G1_LOG_ERR("enqueue ancs drop package! \n");
 	}
 	memcpy(&msg, data, sizeof(msg));
 	err = k_msgq_put(&ancs_msgq, &msg, K_NO_WAIT);
@@ -348,17 +348,9 @@ static int enqueue_ancs(struct notif_msg *data)
 
 /* the dashboard is not in a mode that suppresses notifications */
 #define ANCS_NOTIF_MODE_ALLOWED()                                                                  \
-	(get_dashboard_state()->dashboard_mode != 11 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 10 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 9 &&                                             \
-	 get_dashboard_state()->dashboard_mode != 12 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 16 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 20 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 14 &&                                            \
+	(get_dashboard_state()->dashboard_mode != 14 &&                                            \
 	 get_dashboard_state()->dashboard_mode != 15 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 17 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 18 &&                                            \
-	 get_dashboard_state()->dashboard_mode != 19)
+	 get_dashboard_state()->dashboard_mode != 17)
 
 /* wait while the ESB link is busy */
 #define ANCS_WAIT_ESB_IDLE()                                                                       \
@@ -447,7 +439,7 @@ static int enqueue_uid(const struct bt_ancs_evt_notif *notif)
 	}
 	if (k_msgq_num_used_get(&uid_msgq) == UID_MSGQ_MAX) {
 		k_msgq_get(&uid_msgq, &local_data, K_NO_WAIT);
-		BLE_PRINTK("enqueue uid drop package! \n");
+		G1_LOG_ERR("enqueue uid drop package! \n");
 	}
 	memcpy(&local_data, notif, sizeof(local_data));
 	G1_LOG_ERR("local_data uid %d\n", local_data.notif_uid);
@@ -602,7 +594,7 @@ static int request_ancs_attr_ext(void)
 	     notif_attr_app_id_latest.attr_id == BT_ANCS_NOTIF_ATTR_ID_APP_IDENTIFIER) &&
 	    (notif_attr_app_id_latest.attr_len != 0 &&
 	     notif_attr_app_id_latest.attr_data[0] != '\0')) {
-		BLE_PRINTK("Request for %s: retry_time %d\n", notif_attr_app_id_latest.attr_data,
+		G1_LOG_INF("Request for %s: retry_time %d\n", notif_attr_app_id_latest.attr_data,
 			   retry_time);
 		while (retry_time < 200) {
 			err = bt_ancs_request_app_attr(&ancs_c, notif_attr_app_id_latest.attr_data,
@@ -619,7 +611,7 @@ static int request_ancs_attr_ext(void)
 		}
 	}
 
-	BLE_PRINTK("notif_attr_app_id_latest.attr_id (%d/%d) retry_time %d\n",
+	G1_LOG_INF("notif_attr_app_id_latest.attr_id (%d/%d) retry_time %d\n",
 		   notif_attr_app_id_latest.attr_id, notif_attr_app_id_latest.attr_len, retry_time);
 	return err;
 }
@@ -644,7 +636,6 @@ static void format_ancs_date(uint8_t *s)
 static void recv_ble_data(void)
 {
 	struct notif_msg data;
-	bool schedule = false;
 	int ret;
 
 	memset(&data, 0, sizeof(data));
@@ -657,11 +648,10 @@ static void recv_ble_data(void)
 		dump_ancs("FROM:ancs", &data);
 		if (data.action < 2) {
 			ret = is_on_whitelist_by_identifier(data.app_identifier);
-			if (ret == 3) {
-				schedule = true;
-			} else if (ret != 2) {
+			/* 3, a part of the calendar's id, was the G1's schedule page: dropped */
+			if (ret != 2) {
 				if (ret == 1) {
-					BLE_PRINTK("blocked! app(%s) not in whitelist \n",
+					G1_LOG_INF("blocked! app(%s) not in whitelist \n",
 						   data.app_identifier);
 					send_whilelist_app_info_wrapper(&data);
 				}
@@ -673,7 +663,7 @@ static void recv_ble_data(void)
 				sizeof(data.app_identifier));
 		}
 		format_ancs_date(data.date);
-		notification_from_ancs(&data, schedule);
+		notification_from_ancs(&data);
 	}
 }
 
@@ -739,18 +729,6 @@ void start_ancs_work_thread(struct ble_context *ctx)
 			K_THREAD_STACK_SIZEOF(ancs_work_thread_stack), ble_ancs_data_req_thread,
 			ctx, NULL, NULL, ANCS_THREAD_PRIORITY, 0, K_NO_WAIT);
 	G1_LOG_INF("exit\n\n");
-}
-
-void ancs_delete_notification(uint32_t uid)
-{
-	struct ble_context *ctx = get_ble_context();
-	struct bt_ancs_evt_notif notif;
-
-	notif.notif_uid = uid;
-	notif.evt_id = BT_ANCS_EVENT_ID_NOTIFICATION_REMOVED;
-	if (!enqueue_uid(&notif)) {
-		k_sem_give(&ctx->ancs_get_attr_req_sem);
-	}
 }
 
 int set_ancs_enable(int enable)

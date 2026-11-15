@@ -33,7 +33,6 @@ const uint8_t *get_demo_picture(int id, int *w, int *h);
 void free_demo_line_buf(void);
 extern uint8_t demo_mode;
 extern uint8_t *line_buf; /* heap line buffer */
-void get_demo_image_source_from_flash(void);
 void demo_image_select(uint8_t idx);
 void demo_image_next(void);
 int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, int event);

@@ -3,7 +3,8 @@
  *
  *   type 0: 26 px text font (built-in subset, rest from external flash)
  *   type 1: 32 px clock digits, type 2: 39 px clock digits, type 3: 26 px ASCII
- *   type 4: icons (id 0x16..0x87), type 5: animations (id 1..12, with frame count)
+ *   type 4: icons (ids 0x16..0x87; the G1 screens' icons are gone, their ids stay unused)
+ *   type 5: animations with their frame count (6, 7; the G1 screens' ids stay unused)
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -263,31 +264,6 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 			break;
 		}
 		switch (id) {
-		case 0x17:
-			*data = icon_scrollbar_thumb;
-			*w = 10;
-			*h = 13;
-			return 0;
-		case 0x18:
-			*data = icon_teleprompter;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x19:
-			*data = icon_teleprompter_auto;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x1a:
-			*data = icon_teleprompter_manual;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x1b:
-			*data = icon_pause;
-			*w = 20;
-			*h = 26;
-			return 0;
 		case 0x3c:
 			*data = icon_notification_bell;
 			*w = 20;
@@ -321,41 +297,6 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 		case 0x3b:
 			*data = icon_quicknote;
 			*w = 20;
-			*h = 26;
-			return 0;
-		case 0x1c:
-			*data = icon_list_bullet;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x1d:
-			*data = icon_list_unchecked;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x1e:
-			*data = icon_list_checked;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x1f:
-			*data = icon_list_number_1;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x20:
-			*data = icon_list_number_2;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x21:
-			*data = icon_list_number_3;
-			*w = 18;
-			*h = 26;
-			return 0;
-		case 0x22:
-			*data = icon_list_number_4;
-			*w = 18;
 			*h = 26;
 			return 0;
 		case 0x23:
@@ -438,50 +379,15 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 			*w = 20;
 			*h = 26;
 			return 0;
-		case 0x33:
-			*data = icon_translate;
-			*w = 20;
-			*h = 26;
-			return 0;
 		case 0x3e:
 			*data = icon_bluetooth_disconnected;
 			*w = 20;
 			*h = 26;
 			return 0;
-		case 0x3f:
-			*data = icon_phone_disconnected;
-			*w = 20;
-			*h = 20;
-			return 0;
 		case 0x16:
 			*data = icon_even_logo;
 			*w = 24;
 			*h = 26;
-			return 0;
-		case 0x41:
-			*data = icon_g1_logo;
-			*w = 48;
-			*h = 26;
-			return 0;
-		case 0x55:
-			*data = icon_frame_top_wide;
-			*w = 402;
-			*h = 2;
-			return 0;
-		case 0x56:
-			*data = icon_frame_top_narrow;
-			*w = 314;
-			*h = 2;
-			return 0;
-		case 0x57:
-			*data = icon_frame_bottom_wide;
-			*w = 402;
-			*h = 2;
-			return 0;
-		case 0x58:
-			*data = icon_frame_bottom_narrow;
-			*w = 314;
-			*h = 2;
 			return 0;
 		case 0x59:
 			*data = icon_pane_divider_left;
@@ -495,61 +401,6 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 			return 0;
 		case 0x49:
 			*data = icon_silent_mode;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4a:
-			*data = icon_error;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4b:
-			*data = icon_ai_cmd_auto_brightness;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4c:
-			*data = icon_ai_cmd_brightness;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4d:
-			*data = icon_ai_cmd_dashboard;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4e:
-			*data = icon_ai_cmd_head_up;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x4f:
-			*data = icon_ai_cmd_display_distance;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x50:
-			*data = icon_ai_cmd_display_height;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x51:
-			*data = icon_ai_cmd_navigate;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x52:
-			*data = icon_ai_cmd_teleprompt;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x53:
-			*data = icon_ai_cmd_transcribe;
-			*w = 20;
-			*h = 20;
-			return 0;
-		case 0x54:
-			*data = icon_ai_cmd_translate;
 			*w = 20;
 			*h = 20;
 			return 0;
@@ -588,271 +439,16 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 			*w = 20;
 			*h = 20;
 			return 0;
-		case 0x5f:
-			*data = icon_nav_position_marker;
-			*w = 14;
-			*h = 13;
-			return 0;
-		case 0x5b:
-			*data = icon_frame_corner_top_left;
-			*w = 10;
-			*h = 10;
-			return 0;
-		case 0x5c:
-			*data = icon_frame_corner_bottom_left;
-			*w = 10;
-			*h = 10;
-			return 0;
-		case 0x5d:
-			*data = icon_frame_corner_top_right;
-			*w = 10;
-			*h = 10;
-			return 0;
-		case 0x5e:
-			*data = icon_frame_corner_bottom_right;
-			*w = 10;
-			*h = 10;
-			return 0;
-		case 0x61:
-			*data = icon_nav_straight_dashed;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x62:
-			*data = icon_nav_straight;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x63:
-			*data = icon_nav_turn_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x64:
-			*data = icon_nav_turn_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x65:
-			*data = icon_nav_slight_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x66:
-			*data = icon_nav_slight_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x67:
-			*data = icon_nav_sharp_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x68:
-			*data = icon_nav_sharp_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x69:
-			*data = icon_nav_uturn_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6a:
-			*data = icon_nav_uturn_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6b:
-			*data = icon_nav_merge;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6c:
-			*data = icon_nav_roundabout_sharp_right_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6d:
-			*data = icon_nav_roundabout_sharp_right_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6e:
-			*data = icon_nav_roundabout_right_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x6f:
-			*data = icon_nav_roundabout_right_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x70:
-			*data = icon_nav_roundabout_slight_right_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x71:
-			*data = icon_nav_roundabout_slight_right_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x72:
-			*data = icon_nav_roundabout_straight_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x73:
-			*data = icon_nav_roundabout_straight_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x74:
-			*data = icon_nav_roundabout_slight_left_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x75:
-			*data = icon_nav_roundabout_slight_left_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x76:
-			*data = icon_nav_roundabout_left_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x77:
-			*data = icon_nav_roundabout_left_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x78:
-			*data = icon_nav_roundabout_sharp_left_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x79:
-			*data = icon_nav_roundabout_sharp_left_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7a:
-			*data = icon_nav_roundabout_uturn_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7b:
-			*data = icon_nav_roundabout_uturn_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7c:
-			*data = icon_nav_roundabout_enter_ccw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7d:
-			*data = icon_nav_roundabout_enter_cw;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7e:
-			*data = icon_nav_merge_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x7f:
-			*data = icon_nav_merge_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x80:
-			*data = icon_nav_ramp_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x81:
-			*data = icon_nav_ramp_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x82:
-			*data = icon_nav_fork_right;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x83:
-			*data = icon_nav_fork_left;
-			*w = 50;
-			*h = 50;
-			return 0;
-		case 0x85:
-			*data = icon_underline_left;
-			*w = 34;
-			*h = 1;
-			return 0;
-		case 0x86:
-			*data = icon_underline_right;
-			*w = 44;
-			*h = 1;
-			return 0;
 		case 0x87:
 			*data = icon_horizon_line;
 			*w = 410;
 			*h = 1;
-			return 0;
-		case 0x40:
-			*data = icon_warning;
-			*w = 20;
-			*h = 20;
 			return 0;
 		default:
 			return -1;
 		}
 	case 5:
 		switch (id) {
-		case 1:
-			*data = anim_listening;
-			*w = 20;
-			*h = 26;
-			if (frames != NULL) {
-				*frames = 45;
-			}
-			return 0;
-		case 2:
-			*data = anim_head_up_hint;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 22;
-			}
-			return 0;
-		case 3:
-			*data = anim_head_down_hint;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 22;
-			}
-			return 0;
-		case 4:
-			*data = anim_ai_answer;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 15;
-			}
-			return 0;
-		case 5:
-			*data = anim_message_popup;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 9;
-			}
-			return 0;
 		case 6:
 			*data = anim_silent_mode_on;
 			*w = 20;
@@ -867,46 +463,6 @@ int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, 
 			*h = 20;
 			if (frames != NULL) {
 				*frames = 9;
-			}
-			return 0;
-		case 8:
-			*data = anim_nav_route_generating;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 34;
-			}
-			return 0;
-		case 9:
-			*data = anim_processing;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 19;
-			}
-			return 0;
-		case 10:
-			*data = anim_teleprompter;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 17;
-			}
-			return 0;
-		case 11:
-			*data = anim_single_tap_hint;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 21;
-			}
-			return 0;
-		case 12:
-			*data = anim_double_tap_hint;
-			*w = 20;
-			*h = 20;
-			if (frames != NULL) {
-				*frames = 29;
 			}
 			return 0;
 		default:

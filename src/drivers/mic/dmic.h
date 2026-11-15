@@ -10,7 +10,6 @@
 
 #define DMIC_MSG_SIZE 200
 
-extern atomic_t audio_stream_recording;
 extern uint8_t dmic_send_pending; /* pending 0xf1 dmic request */
 
 int enqueue_dmic(void *msg);
@@ -20,7 +19,6 @@ void app_codec_lc3_test(void *pcm, int len);
 uint8_t dmic_get_stop_state(void);
 /* Stops the stream, unless it has an owner (mic_acquire()): only the owner's release ends it. */
 int dmic_stream_stop(void);
-int dmic_stream_pause(int pause);
 int dmic_stream_start(void);
 int erase_audio_buffer(void);
 

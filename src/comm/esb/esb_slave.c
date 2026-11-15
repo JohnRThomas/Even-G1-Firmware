@@ -118,13 +118,9 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				}
 			}
 			screen_switch_busy = 1;
-			if (state->dashboard_mode == 9 || state->dashboard_mode == 12 ||
-			    state->dashboard_mode == 10 || state->dashboard_mode == 11 ||
-			    state->dashboard_mode == 6 || state->dashboard_mode == 7 ||
+			if (state->dashboard_mode == 6 || state->dashboard_mode == 7 ||
 			    state->dashboard_mode == 14 || state->dashboard_mode == 15 ||
-			    state->dashboard_mode == 16 || state->dashboard_mode == 20 ||
-			    state->dashboard_mode == 17 || state->dashboard_mode == 18 ||
-			    state->dashboard_mode == 19 || state->dashboard_mode == 0) {
+			    state->dashboard_mode == 17 || state->dashboard_mode == 0) {
 				state->imu.mode = 2;
 			}
 			change_work_mode(2);
@@ -136,10 +132,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			change_work_mode(7);
 			break;
 		case 6:
-			if (state->sync_data[0] == 9) {
-				upgradeDashboardStartupModeInfoToFlash(state->sync_data[1]);
-				break;
-			}
 			switch (state->sync_data[0]) {
 			case 10:
 				atomic_or(&dashboard_flags, 2);
@@ -150,24 +142,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				} else if (state->sync_data[1] == 2) {
 					state->double_tap_dashboard_on = 0;
 					state->dashboard_ts->dashboard_hold = 0;
-				}
-				break;
-			case 1:
-				if (state->dashboard_mode == 12) {
-					if (state->sync_data[1] == 0) {
-						display_DelayClose(10000);
-						k_yield();
-					}
-				} else if (state->sync_data[1] == 1) {
-					exit_temp_task(state, 0);
-					state->esb_screen_id = 12;
-					state->quicknote_show_info->enable = 1;
-					state->quicknote_show_info->started_by_app = 0;
-					state->quicknote_show_info->action = 7;
-					memset(get_dashboard_state()->quicknote_show_info->data, 0,
-					       0x14a);
-					update_persist_task_status(state, 12, 2);
-					k_sem_give(&state->sem_2);
 				}
 				break;
 			case 2: {
@@ -218,34 +192,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				}
 				break;
 			}
-			case 3:
-				if (state->dashboard_mode == 9) {
-					if (state->sync_data[1] == 1) {
-						display_MasterSendClose();
-						k_yield();
-					} else {
-						G1_LOG_ERR(
-							"slave received unknown command,drop it\n");
-					}
-				} else {
-					G1_LOG_ERR(
-						"The master Send the teleprompter command, but the slave's current ScreenID is not teleprompter.drop this command..\n");
-				}
-				break;
-			case 6:
-				if (state->dashboard_mode == 10) {
-					if (state->sync_data[1] == 1) {
-						display_MasterSendClose();
-						k_yield();
-					} else {
-						G1_LOG_ERR(
-							"slave received unknown command,drop it\n");
-					}
-				} else {
-					G1_LOG_ERR(
-						"The master Send the navigation command, but the slave's current ScreenID is not navigation.drop this command..\n");
-				}
-				break;
 			case 7:
 				if (state->dashboard_mode == 6) {
 					display_powerEvent(state->sync_data[1]);
@@ -255,34 +201,20 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 						"The master Send the power notify command, but the slave's current ScreenID is not dashboard.drop this command..\n");
 				}
 				break;
-			case 8: {
-				uint8_t lang = state->sync_data[1];
-
-				if (CURRENT_LANGUAGE.magic != lang) {
-					G1_LOG_WRN(
-						"The information sent by the host is different from that of the APP\n");
-				}
-				upgradeAppLanguageInfoToFlash(lang);
-				break;
-			}
 			case 4: {
 				uint8_t show;
 
 				state->esb_down_id = state->onboarding->sub_step;
 				state->onboarding->action = state->sync_data[1];
 				state->onboarding->sub_step = state->sync_data[2];
-				onboarding_check_step_finished();
 				onboarding_shown_sub_step = state->sync_data[2];
 				show = state->sync_data[3];
 				gui_dynamic_bitmap_reset_thunk();
 				onboarding_request_redraw();
 				state->onboarding->ts = k_uptime_get();
-				if (state->task_status->task != 14 &&
-				    (!is_ble_device_bound() || state->onboarding->in_progress)) {
-					if (!is_ble_device_bound()) {
-						G1_LOG_WRN(
-							"ble device unbound,prepare to show binding tip\n");
-					}
+				if (state->task_status->task != 14 && !is_ble_device_bound()) {
+					G1_LOG_WRN(
+						"ble device unbound,prepare to show binding tip\n");
 					if (show == 1) {
 						state->onboarding->active = 1;
 						update_persist_task_status(state, 14, 2);
@@ -290,15 +222,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 							state->panel.panel_brightness_level;
 						state->panel.panel_brightness_level = 0x2a;
 					}
-				} else if (state->onboarding->action == 3) {
-					if (onboarding_shown_sub_step == 0x12) {
-						state->onboarding->sync_arg = show;
-						state->onboarding->calib_state_a = 3;
-						state->onboarding->calib_state_b = 3;
-					}
-				} else if (state->onboarding->action == 11) {
-					get_dashboard_state()->onboarding->active = 0;
-					get_dashboard_state()->onboarding->in_progress = 0;
 				}
 				trigger_screen_state_change("IMU:wakeup:onboarding", state, 1);
 				k_sem_give(&state->sem_2);
@@ -307,38 +230,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			case 5:
 				show_not_disturb_bitmap(state->sync_data[1]);
 				trigger_screen_state_change("TOUCH:wakeup:not_disturb", state, 1);
-				k_sem_give(&state->sem_2);
-				break;
-			case 12:
-				upgradeDoubleTapCustomizeToFlash(state->sync_data[1]);
-				break;
-			case 13:
-				upgradeLongpressTapCustomizeToFlash(state->sync_data[1]);
-				break;
-			case 14:
-				if (state->sync_data[1] == 6) {
-					exit_temp_task(get_dashboard_state(), 0);
-					if (get_dashboard_state()->task_status->task == 0x14 &&
-					    get_dashboard_state()->evenai_buf->state == 1 &&
-					    get_dashboard_state()->evenai_buf->sub == 4 &&
-					    get_dashboard_state()->evenai_buf->action_status ==
-						    0x13) {
-						G1_LOG_WRN(
-							"evenai_v2 need to show network_err tip\n");
-						get_dashboard_state()->task_status->status = 2;
-						break;
-					}
-					if (get_dashboard_state()->task_status->task != 0x14) {
-						get_dashboard_state()->evenai_buf->state = 1;
-						memset(get_dashboard_state()->evenai_buf->data, 0,
-						       0x200);
-						update_persist_task_status(get_dashboard_state(),
-									   0x14, 2);
-					}
-					get_dashboard_state()->evenai_buf->sub = 7;
-					get_dashboard_state()->evenai_buf->action_status =
-						state->sync_data[2];
-				}
 				k_sem_give(&state->sem_2);
 				break;
 			default:

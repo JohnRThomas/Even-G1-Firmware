@@ -1,7 +1,6 @@
 /*
- * Phone link: the BLE context, the GATT services, link state, message queues,
- * sending to the phone and the bridge that runs G1 commands on behalf of the
- * service handlers.
+ * Phone link: the BLE context, the GATT services, link state, message queues
+ * and sending to the phone.
  *
  * Four services with one write and one notify characteristic each carry the
  * 0xAA frames: control (5401/5402), audio (6401/6402), file (7401/7402) and
@@ -9,8 +8,8 @@
  * into messages and queued for the BLE work thread, which handles them through
  * services_handle(). A message lost on the way (wrong CRC, a fragment missing) is
  * answered with a control frame carrying its status, which makes the app send it
- * again. The thread's own packet queue (enqueue_bt_data) carries commands raised
- * inside the firmware.
+ * again. The thread's own packet queue (enqueue_bt_data) carries the reports raised
+ * inside the firmware (report.h).
  *
  * The phone sends its features to the right lens (the master) only. The master hands
  * every such message to the slave over the lens bus as well, where it goes through the
@@ -18,7 +17,6 @@
  * events it raises to the master, which reports them to the phone (services.c).
  */
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
@@ -31,6 +29,7 @@
 #include "comm/ble/ble_link.h"
 #include "comm/ble/ble.h"
 #include "comm/ble/proto.h"
+#include "comm/ble/report.h"
 #include "comm/esb/lens_bus.h"
 #include "services/storage/settings_records.h"
 #include "main.h"
@@ -59,7 +58,7 @@
 
 /* a mirrored phone message: {pipe, seq, sid, flags} and the payload */
 #define MIRROR_HDR_LEN 4
-/* largest G1 event packet the slave hands over */
+/* largest event packet the slave hands over */
 #define PEER_EVENT_MAX 64
 
 struct pipe_state {
@@ -97,17 +96,6 @@ K_MSGQ_DEFINE(bt_data_msgq, sizeof(struct bt_data_msg), BT_DATA_MSGQ_MAX, 4);
 /* transport statuses waiting for the work thread */
 /* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
 K_MSGQ_DEFINE(ack_msgq, ACK_LEN, 4, 1);
-
-/* capture of G1 responses while a command runs for a service handler */
-static struct {
-	bool active;
-	uint8_t cmd;
-	uint8_t *buf;
-	uint16_t cap;
-	uint16_t len;
-	int count;
-} capture;
-static uint8_t g1_pkt_buf[0x300];
 
 static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr, const void *buf,
 			     uint16_t len, uint16_t offset, uint8_t flags);
@@ -709,26 +697,15 @@ int link_ack(const struct link_msg *req, uint8_t status)
 	return send_control(req->pipe, req->seq, req->sid, status);
 }
 
-/* ---- bridge to the G1 handlers ---- */
+/* ---- the glasses' own reports ---- */
 
 /*
- * The context's write function. While a G1 command runs on behalf of a
- * service handler, its response packets are captured, with or without a phone
- * (the slave handles mirrored messages without one). Everything else written
- * is an event to translate for the phone: on the slave the master reports most
- * of them (event_to_master()). Without a phone the packet is dropped.
+ * The context's write function: a report packet (report.c) for the phone. On the slave
+ * the master reports most of them (event_to_master()); the others go to the services.
+ * Without a phone the packet is dropped.
  */
 static int link_write(const uint8_t *data, uint16_t len)
 {
-	if (capture.active && len > 0 && data[0] == capture.cmd) {
-		if (capture.len + 1 + len <= capture.cap) {
-			capture.buf[capture.len] = (uint8_t)len;
-			memcpy(&capture.buf[capture.len + 1], data, len);
-			capture.len += 1 + len;
-			capture.count++;
-		}
-		return 0;
-	}
 	if (event_to_master(data, len)) {
 		return 0;
 	}
@@ -739,46 +716,7 @@ static int link_write(const uint8_t *data, uint16_t len)
 	return 0;
 }
 
-int g1_run(struct ble_context *ctx, const uint8_t *pkt, uint16_t len, uint8_t *resp,
-	   uint16_t resp_cap, uint16_t *resp_len)
-{
-	struct ble_req_hdr hdr;
-	int count;
-
-	if (len == 0 || len > sizeof(g1_pkt_buf)) {
-		*resp_len = 0;
-		return 0;
-	}
-	memset(g1_pkt_buf, 0, len < BLE_SMALL_PKT_MAX ? BLE_SMALL_PKT_MAX : len);
-	memcpy(g1_pkt_buf, pkt, len);
-	hdr.cmd = pkt[0];
-	hdr.source = 1;
-	hdr.len = len;
-
-	capture.active = true;
-	capture.cmd = pkt[0];
-	capture.buf = resp;
-	capture.cap = resp_cap;
-	capture.len = 0;
-	capture.count = 0;
-	ble_process_req_dispatch(ctx, &hdr, g1_pkt_buf);
-	capture.active = false;
-	count = capture.count;
-	*resp_len = capture.len;
-	return count;
-}
-
-const uint8_t *g1_resp_first(const uint8_t *resp, uint16_t resp_len, uint8_t *len)
-{
-	if (resp_len < 2) {
-		*len = 0;
-		return NULL;
-	}
-	*len = resp[0];
-	return resp + 1;
-}
-
-/* ---- the firmware's own packet queue to the BLE work thread ---- */
+/* ---- the firmware's own report queue to the BLE work thread ---- */
 
 int enqueue_bt_data(void *data, uint8_t len)
 {
@@ -788,13 +726,13 @@ int enqueue_bt_data(void *data, uint8_t len)
 	memset(&msg, 0, sizeof(msg));
 	if (k_msgq_num_used_get(&bt_data_msgq) == BT_DATA_MSGQ_MAX) {
 		k_msgq_get(&bt_data_msgq, &msg, K_NO_WAIT);
-		BLE_PRINTK("enqueue_bt_data drop package! \n");
+		G1_LOG_ERR("enqueue_bt_data drop package! \n");
 	}
-	msg.len = len;
-	memcpy(msg.data, data, sizeof(msg.data));
+	msg.len = MIN(len, sizeof(msg.data));
+	memcpy(msg.data, data, msg.len);
 	err = k_msgq_put(&bt_data_msgq, &msg, K_NO_WAIT);
 	if (err) {
-		BLE_PRINTK("enqueue_bt_data failed !\n");
+		G1_LOG_ERR("enqueue_bt_data failed !\n");
 	}
 	return err;
 }
@@ -826,8 +764,6 @@ void ble_context_init(struct ble_context *ctx)
 	ctx->connected = 0;
 	ctx->send_enabled = 0;
 	ctx->restart_adv = 0;
-	ctx->small_buf = malloc(BLE_SMALL_BUF_SIZE);
-	memset(ctx->small_buf, 0, BLE_SMALL_BUF_SIZE);
 	link_ctx = ctx;
 	frame_rx_init(&rx, rx_buf, sizeof(rx_buf));
 	k_timer_init(&rx_wait_timer, rx_wait_expired, NULL);

@@ -1,6 +1,6 @@
 /*
  * Notification screen: the "new notification" page (message, time since
- * received, unread counter) and its template page.
+ * received, unread counter).
  */
 #include <stdio.h>
 #include <string.h>
@@ -50,7 +50,7 @@ static void draw_time(char *buf, uint32_t recv_time)
 
 	memset(buf, 0, 32);
 	elapsed = (int)diff < 0 ? 0 : diff;
-	BLE_PRINTK("currentTime is %d,recvTime is %d,unReadTime is %d \n", now, recv_time, elapsed);
+	G1_LOG_INF("currentTime is %d,recvTime is %d,unReadTime is %d \n", now, recv_time, elapsed);
 	lang = get_current_language();
 	if (lang == LANGUAGE_GERMAN) {
 		struct bp_date date;
@@ -86,9 +86,9 @@ static void draw_time(char *buf, uint32_t recv_time)
 		} else if (elapsed >= 3 * SECONDS_PER_HOUR && elapsed < SECONDS_PER_DAY) {
 			memset(&date, 0, sizeof(date));
 			timestamp_to_date(recv_time, &date);
-			BLE_PRINTK("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
+			G1_LOG_INF("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
 				   date.month, date.day, date.hour, date.minute, date.second);
-			BLE_PRINTK("time_disp_mode is %d \n",
+			G1_LOG_INF("time_disp_mode is %d \n",
 				   get_dashboard_state()->dashboard_ts->time_disp_mode);
 			if (!get_dashboard_state()->dashboard_ts->time_disp_mode) {
 				sprintf(buf, "%02d:%02d", date.hour, date.minute);
@@ -124,9 +124,9 @@ static void draw_time(char *buf, uint32_t recv_time)
 		} else if (elapsed >= 3 * SECONDS_PER_HOUR && elapsed < SECONDS_PER_DAY) {
 			memset(&date, 0, sizeof(date));
 			timestamp_to_date(recv_time, &date);
-			BLE_PRINTK("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
+			G1_LOG_INF("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
 				   date.month, date.day, date.hour, date.minute, date.second);
-			BLE_PRINTK("time_disp_mode is %d \n",
+			G1_LOG_INF("time_disp_mode is %d \n",
 				   get_dashboard_state()->dashboard_ts->time_disp_mode);
 			if (!get_dashboard_state()->dashboard_ts->time_disp_mode) {
 				sprintf(buf, "%02d:%02d", date.hour, date.minute);
@@ -162,9 +162,9 @@ static void draw_time(char *buf, uint32_t recv_time)
 		} else if (elapsed >= 3 * SECONDS_PER_HOUR && elapsed < SECONDS_PER_DAY) {
 			memset(&date, 0, sizeof(date));
 			timestamp_to_date(recv_time, &date);
-			BLE_PRINTK("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
+			G1_LOG_INF("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
 				   date.month, date.day, date.hour, date.minute, date.second);
-			BLE_PRINTK("time_disp_mode is %d \n",
+			G1_LOG_INF("time_disp_mode is %d \n",
 				   get_dashboard_state()->dashboard_ts->time_disp_mode);
 			if (!get_dashboard_state()->dashboard_ts->time_disp_mode) {
 				sprintf(buf, "%02d:%02d", date.hour, date.minute);
@@ -200,9 +200,9 @@ static void draw_time(char *buf, uint32_t recv_time)
 		} else if (elapsed >= 3 * SECONDS_PER_HOUR && elapsed < SECONDS_PER_DAY) {
 			memset(&date, 0, sizeof(date));
 			timestamp_to_date(recv_time, &date);
-			BLE_PRINTK("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
+			G1_LOG_INF("date: %u: %04d/%02d/%02d-%02d:%02d:%02d", recv_time, date.year,
 				   date.month, date.day, date.hour, date.minute, date.second);
-			BLE_PRINTK("time_disp_mode is %d \n",
+			G1_LOG_INF("time_disp_mode is %d \n",
 				   get_dashboard_state()->dashboard_ts->time_disp_mode);
 			if (!get_dashboard_state()->dashboard_ts->time_disp_mode) {
 				sprintf(buf, "%02d:%02d", date.hour, date.minute);
@@ -232,7 +232,7 @@ static void draw_time(char *buf, uint32_t recv_time)
 	gui_utf_draw_align_right(0, buf, 0, gui_screen_x_offset() + 406, gui_screen_y_offset(),
 				 gui_screen_x_offset() + 512, gui_screen_y_offset() + 27, 1, 0, 0,
 				 NULL, 0);
-	BLE_PRINTK("gui_getScreenoffset_x=%d,timeDiffBuf is %s \n", gui_screen_x_offset(), buf);
+	G1_LOG_INF("gui_getScreenoffset_x=%d,timeDiffBuf is %s \n", gui_screen_x_offset(), buf);
 }
 
 void draw_message(uint8_t unread, struct notif_msg *msg)
@@ -244,11 +244,11 @@ void draw_message(uint8_t unread, struct notif_msg *msg)
 	uint8_t type;
 
 	if (msg == NULL) {
-		BLE_PRINTK("[%s-%d]curMsg is NULL !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]curMsg is NULL !\n", __func__, __LINE__);
 		return;
 	}
 	type = parse_message_type(get_cur_show_msg_idx());
-	BLE_PRINTK("show msgType is %d unReadCount %d\n", type, unread);
+	G1_LOG_INF("show msgType is %d unReadCount %d\n", type, unread);
 	switch (type) {
 	case 2:
 		memset(title, 0, sizeof(title));
@@ -305,7 +305,7 @@ void draw_message(uint8_t unread, struct notif_msg *msg)
 	gui_utf_draw_truncate(0, title, 0, gui_screen_x_offset() + 36, gui_screen_y_offset(),
 			      gui_screen_x_offset() + 390, gui_screen_y_offset() + 27, 1, 0, 0,
 			      NULL, 0);
-	BLE_PRINTK("recvTime is %u,curMsg->message %s\n", msg->recv_time, msg->message);
+	G1_LOG_INF("recvTime is %u,curMsg->message %s\n", msg->recv_time, msg->message);
 	draw_time(time_str, msg->recv_time);
 	gui_bmp_bitmap_draw(0x3c, gui_screen_x_offset() + 528, gui_screen_y_offset(), 0, 0, 0);
 	memset(count, 0, sizeof(count));
@@ -347,12 +347,12 @@ void draw_message(uint8_t unread, struct notif_msg *msg)
 static void draw_particle_effects(uint8_t **fb, uint8_t unread, struct notif_msg *msg)
 {
 	if (msg == NULL) {
-		BLE_PRINTK("[%s-%d]curMsg is NULL !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]curMsg is NULL !\n", __func__, __LINE__);
 		return;
 	}
 
 	if (fb == NULL) {
-		BLE_PRINTK("[%s-%d]fb is NULL !\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]fb is NULL !\n", __func__, __LINE__);
 		return;
 	}
 	clear_showing_notification_on_gui();
@@ -391,7 +391,7 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, int eve
 	uint8_t num;
 
 	if (event == 2) {
-		BLE_PRINTK("ui_ancs_notificaton_task exit !");
+		G1_LOG_INF("ui_ancs_notificaton_task exit !");
 		last_idx = 0xff;
 		last_num = 0xff;
 		last_uid = -1;
@@ -410,7 +410,7 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, int eve
 	idx = get_cur_show_msg_idx();
 	num = count_unread_messages();
 	if (pull_message(&msg) >= MSG_NORMAL_NUM) {
-		BLE_PRINTK("pull message error !\r\n");
+		G1_LOG_ERR("pull message error !\r\n");
 		last_idx = 0xff;
 		last_num = 0xff;
 		last_uid = -1;
@@ -420,14 +420,14 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, int eve
 		last_idx = 0xff;
 		last_num = 0xff;
 		last_uid = -1;
-		BLE_PRINTK("message has not set to show!\r\n");
+		G1_LOG_INF("message has not set to show!\r\n");
 		return 0;
 	}
 	if (msg->busy == 0) {
 		last_idx = 0xff;
 		last_num = 0xff;
 		last_uid = -1;
-		BLE_PRINTK("message has not confirm!\r\n");
+		G1_LOG_INF("message has not confirm!\r\n");
 		return 0;
 	}
 	uint8_t **fb = panel->panel_buffer;
@@ -446,10 +446,5 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, int eve
 	last_num = num;
 	last_uid = msg->uid;
 	msg_busy = 0;
-	return 0;
-}
-
-int draw_template_notification_page(struct jbd_panel_context *panel, void *arg)
-{
 	return 0;
 }

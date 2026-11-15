@@ -17,7 +17,6 @@
 #include "ui/screen_task.h"
 #include "services/storage/file_storage.h"
 #include "services/production_test/pt_aging.h"
-#include "services/production_test/pt_mic.h"
 
 void init_threads(struct GlassesState *state)
 {
@@ -29,7 +28,6 @@ void init_threads(struct GlassesState *state)
 		esb_sync_start(state);
 	} else {
 		start_aging_mode_thread();
-		start_mic_transm_thread();
 	}
 	nfc_thread_start();
 	if (state->is_master == 1) {

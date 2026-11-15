@@ -1,7 +1,7 @@
 /*
  * Production-test (PT) protocol: command table, command handlers and frame
- * processing.  The aging test is in pt_aging.c, the microphone transfer in
- * pt_mic.c, the transport in pt_comm.c / pt_data.c / serial_*.c.
+ * processing.  The aging test is in pt_aging.c, the transport in pt_comm.c /
+ * pt_data.c / serial_*.c.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +71,7 @@ static uint8_t battery_full_count;
 static uint8_t mic_chunk_buf[MIC_DATA_CHUNK];
 static uint8_t flash_info_cache[0x4e];
 
-uint32_t mic_flash_addr = 0x400000; /* mic data base address in ext flash */
+static uint32_t mic_flash_addr = 0x400000; /* mic data base address in ext flash */
 
 static int get_mac_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len,
 			void *arg)
@@ -1611,7 +1611,7 @@ uint8_t get_pt_test_mode(void)
 
 void set_test_mode(uint8_t mode)
 {
-	BLE_PRINTK("set testmode is %d \n", mode);
+	G1_LOG_INF("set testmode is %d \n", mode);
 	pt_test_mode = mode;
 }
 
@@ -1633,7 +1633,7 @@ static int enter_into_testmode(const uint8_t *req, uint32_t req_len, uint8_t **r
 	p[3] = 1;
 	val = req[4];
 	if (val > 1) {
-		BLE_PRINTK("[%s-%d]invalid vaule\n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]invalid vaule\n", __func__, __LINE__);
 		p[4] = 3;
 	} else if (pt_test_mode == val) {
 		p[4] = 4;
@@ -1689,7 +1689,7 @@ static int set_mic_nocompress(const uint8_t *req, uint32_t req_len, uint8_t **re
 	p[3] = 1;
 	val = req[4];
 	if (val > 1) {
-		BLE_PRINTK("[%s-%d]invalid vaule \n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]invalid vaule \n", __func__, __LINE__);
 		p[4] = 3;
 	} else if (get_dashboard_state()->mic_nocompress == val) {
 		p[4] = 4;
@@ -1803,7 +1803,7 @@ static int set_aging_test_info(const uint8_t *req, uint32_t req_len, uint8_t **r
 	p[3] = 1;
 	val = req[4];
 	if (val > 1) {
-		BLE_PRINTK("[%s-%d]invalid vaule \n", __func__, __LINE__);
+		G1_LOG_ERR("[%s-%d]invalid vaule \n", __func__, __LINE__);
 		p[4] = 3;
 	} else if (get_aging_mode() == val) {
 		p[4] = 4;

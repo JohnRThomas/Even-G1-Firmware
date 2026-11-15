@@ -1,37 +1,8 @@
 /*
- * CRC-32 (IEEE, table driven) and CRC-16 variants.
+ * CRC-16 variants.
  */
 #include <stddef.h>
 #include "util/crc.h"
-
-static uint32_t crc32_table[256];
-void crc32_init(void)
-{
-	uint32_t i, j, c;
-
-	for (i = 0; i < 256; i++) {
-		c = i;
-		for (j = 0; j < 8; j++) {
-			if (c & 1) {
-				c = (c >> 1) ^ 0xedb88320;
-			} else {
-				c >>= 1;
-			}
-		}
-		crc32_table[i] = c;
-	}
-}
-
-uint32_t crc32(uint32_t crc, const uint8_t *buf, int len)
-{
-	const uint8_t *end = buf + len;
-
-	crc = ~crc;
-	while (buf != end) {
-		crc = crc32_table[(crc ^ *buf++) & 0xff] ^ (crc >> 8);
-	}
-	return ~crc;
-}
 
 uint16_t crc16_usb(uint16_t crc, const uint8_t *buf, int len)
 {

@@ -21,11 +21,8 @@
 #include "system/retained_mem.h"
 #include "system/power.h"
 #include "system/system_state.h"
-#include "services/audio/audio_stream.h"
-#include "ui/screens/ui_countdown.h"
 #include "services/storage/flash_settings.h"
 #include "services/storage/setting_store.h"
-#include "services/storage/quicknote_store.h"
 
 char SERIAL_NUMBER[32] = "S100demodevice";
 char glasses_name[32] = "S100demoglasses";
@@ -328,22 +325,28 @@ static int erase_legacy_usage_stats(void)
 	return flash_settings_write_and_verify(LEGACY_USAGE_STATS_ADDR, blank, sizeof(blank));
 }
 
+/*
+ * The same for the G1's QuickNote texts and the table of its voice recordings (the
+ * recordings themselves follow from 0x421000 and are unreachable without the table).
+ */
+#define LEGACY_VOICE_TABLE_ADDR 0x400000
+#define LEGACY_QUICKNOTE_ADDR   0x403000
+
+static void erase_legacy_quicknote(struct GlassesState *gs)
+{
+	if (gs->flash_erase != NULL) {
+		gs->flash_erase(gs, LEGACY_VOICE_TABLE_ADDR, EXT_FLASH_SECTOR_SIZE);
+		gs->flash_erase(gs, LEGACY_QUICKNOTE_ADDR, EXT_FLASH_SECTOR_SIZE);
+	}
+}
+
 void reset_all_usr_data(struct GlassesState *gs, int reboot)
 {
-	int i;
-
 	cleanNotesIndex();
 	cleanStocksIndex();
 	cleanNewsIndex();
 	cleanCalenadrIndex();
-	if (gs->is_master == 1) {
-		delAudioStreamRecord(0xff);
-		k_msleep(1000);
-	}
-	for (i = 0; i < 4; i++) {
-		deleteQuickNoteData(i);
-		k_msleep(200);
-	}
+	erase_legacy_quicknote(gs);
 	cleanAppLanguageInfo();
 	k_msleep(200);
 	cleanDashBoardStartUpModeInfo();
@@ -367,7 +370,6 @@ void reset_all_usr_data(struct GlassesState *gs, int reboot)
 int get_settings_from_flash(struct GlassesState *gs)
 {
 	gs->store.write("dashboard_ts", gs->dashboard_ts, sizeof(struct dashboard_ts_context));
-	gs->store.write("countdown_ts", gs->countdown_ts, sizeof(struct countdown_ts_context));
 	gs->store.write("brightness_level", &gs->panel.panel_brightness_level, sizeof(uint8_t));
 	gs->store.write("3dof_enable", &gs->imu.dof3_enable, sizeof(uint8_t));
 	gs->store.write("display_mode", &gs->display_mode, sizeof(uint8_t));
@@ -461,8 +463,8 @@ int read_usr_settting_from_flash(struct usr_settings *out)
 
 int load_settings_from_flash(struct GlassesState *gs)
 {
-	if (load_sys_setting(gs) == 0 && load_usr_setting(gs) == 0) {
-		countdown_reset(get_dashboard_state()->countdown_ts);
+	if (load_sys_setting(gs) == 0) {
+		load_usr_setting(gs);
 	}
 	return 0;
 }

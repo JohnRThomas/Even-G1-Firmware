@@ -79,16 +79,6 @@ struct jbd_panel_context *get_jdb_panel_context(void)
 	return &get_dashboard_state()->panel;
 }
 
-int copy_to_frame_buffer_raw(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
-{
-	int i;
-
-	for (i = 0; i < h; i++) {
-		memcpy(fb[y + i] + x % PANEL_FB_STRIDE, src + i * w, w);
-	}
-	return y;
-}
-
 int copy_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
 {
 	int i;
@@ -103,39 +93,4 @@ int copy_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, 
 		memcpy(fb[y + i] + x / 2, src + i * w, MIN(w, PANEL_FB_STRIDE - x / 2));
 	}
 	return y;
-}
-
-int or_to_frame_buffer(uint8_t **fb, const uint8_t *src, int w, int h, int x, int y)
-{
-	int k = 0;
-	int i, j;
-	int x_byte;
-
-	if (y >= PANEL_FB_ROWS) {
-		y = PANEL_FB_ROWS;
-	}
-	if (x >= PANEL_WIDTH) {
-		x = PANEL_WIDTH;
-	}
-	x_byte = x / 2;
-	for (i = 0; i < h && y + i < PANEL_FB_ROWS; i++) {
-		for (j = 0; j < w / 2; j++, k++) {
-			if (x_byte + j < PANEL_FB_STRIDE) {
-				fb[y + i][x_byte + j] |= src[k];
-			}
-		}
-	}
-	return y;
-}
-
-void copy_frame_buffer_rows(uint8_t **fb, int dst_x, int dst_y, int src_x, int src_y, int h, int w)
-{
-	int i;
-
-	for (i = 0; i < h; i++) {
-		/* moving down, the last row goes first: overlapping rows are read before written */
-		int r = dst_y > src_y ? h - 1 - i : i;
-
-		memcpy(fb[dst_y + r] + dst_x / 2, fb[src_y + r] + src_x / 2, w / 2);
-	}
 }

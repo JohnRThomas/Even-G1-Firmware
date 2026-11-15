@@ -24,26 +24,6 @@ int trigger_screen_state_change(const char *who, struct GlassesState *state, uin
 	return on;
 }
 
-static int set_imu_on_state(struct GlassesState *state, uint32_t on)
-{
-	if (state->imu.on != on) {
-		state->imu.on = on;
-		if (state->display_mode == 10 && on && !state->imu_busy) {
-			state->imu_event = 1;
-			k_sem_give(&state->imu_sem);
-		}
-		return 0;
-	}
-	return -1;
-}
-
-int trigger_imu_state_change(void *dev, struct GlassesState *state, bool on)
-{
-	set_imu_on_state(state, on);
-	trigger_screen_state_change(on ? "imu-on" : "imu-off", state, on);
-	return 0;
-}
-
 int global_system_suspend(struct GlassesState *state)
 {
 	if (state->suspend_state == 0 || state->suspend_state == 4) {

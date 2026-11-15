@@ -18,7 +18,8 @@
 struct g2_service {
 	uint8_t sid; /* service id (frame header byte 6) */
 	void (*handle)(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic);
-	/* glasses-originated G1 packet that apps_event() routes to this service; may be NULL */
+	/* a report packet of the glasses (report.h) that apps_event() routes to this service;
+	 * may be NULL */
 	void (*event)(struct ble_context *ctx, const uint8_t *pkt, uint16_t len);
 	/* periodic work on the BLE work thread; may be NULL */
 	void (*tick)(struct ble_context *ctx);
@@ -44,7 +45,7 @@ enum efs_status {
 	EFS_CHECK_FAILED = 6,
 };
 
-/* svc_stub.c: services without a G1 counterpart, and every unregistered service id */
+/* svc_stub.c: every service id without a registered service */
 void handle_stub(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic);
 
 #endif /* G2_SERVICE_H_ */

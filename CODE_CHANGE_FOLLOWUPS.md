@@ -83,19 +83,12 @@ change with the fixes.
 
 ## Suppressions to revisit
 
-- `font_ascii_get_glyph()` (`src/ui/gui/fonts/font_ascii.c`) returns a glyph offset cast to a
-  pointer from a NULL base (`NOLINTNEXTLINE(performance-no-int-to-ptr)`).  Its callers
-  in `src/ui/screens/ui_countdown.c` pass the result straight to
-  `copy_to_frame_buffer_raw()` as a bitmap, so returning an offset needs the ASCII
-  glyph table the offset indexes, which this tree does not have.  The suppression
-  stays until that table is identified.
-- `spec_ble_command_hook()` (`src/comm/ble/debug_cmd.c`) uses `atoi()` for test-command
-  arguments, inside `NOLINTBEGIN(bugprone-unchecked-string-to-number-conversion)`.
-  Fine for a test hook; drop the block if the hook ever parses real input.
-- `mbedtls_md5_update()` (`src/util/md5.c`) has two
-  `NOLINTNEXTLINE(clang-analyzer-security.ArrayBound)` false positives.  The app image
-  uses TinyCrypt, which has no MD5, and mbedTLS is not in the image; with the
-  application flash at 97 % the file stays.
+- [x] `font_ascii_get_glyph()` (`src/ui/gui/fonts/font_ascii.c`), which returned a glyph
+  offset cast to a pointer from a NULL base: deleted with its only caller, the G1
+  countdown screen.
+- [x] `spec_ble_command_hook()` (`src/comm/ble/debug_cmd.c`), the G1 debug console: deleted.
+- [x] `mbedtls_md5_update()` (`src/util/md5.c`): the file is deleted; its only user was the
+  G1 firmware read-back command.
 - [x] `ndefMessageEncode()` (`src/services/nfc_wlc/ndef.c`): `info` is initialised, the
   suppression is gone.
 - `K_THREAD_DEFINE` in `net_core/src/timeslot.c` is wrapped in `NOLINTBEGIN` for three

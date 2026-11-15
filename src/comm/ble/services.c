@@ -14,7 +14,7 @@
 #include "system/logging.h"
 #include "comm/ble/ble_link.h"
 #include "comm/ble/internal.h"
-#include "comm/ble/proto.h"
+#include "comm/ble/report.h"
 #include "comm/ble/ble.h"
 #include "main.h"
 #include "system/monitor.h"
@@ -23,7 +23,6 @@
 #include "services/storage/settings_records.h"
 
 static uint8_t tx_payload[TX_PAYLOAD_MAX];
-static uint8_t g1_resp[128];
 
 /* ---- helpers ---- */
 
@@ -70,71 +69,6 @@ int reply_result(const struct link_msg *req, uint32_t cmd, uint32_t magic, uint3
 	}
 	pb_sub_end(&w, mark);
 	return reply_send(req, &w);
-}
-
-/*
- * Runs a 20-byte style G1 command and returns its status byte (0xc9 ok), or
- * 0 if nothing was captured. `out` receives the first response packet.
- */
-uint8_t g1_cmd(struct ble_context *ctx, const uint8_t *pkt, uint16_t len, const uint8_t **out,
-	       uint8_t *out_len)
-{
-	uint16_t resp_len;
-	const uint8_t *first;
-	uint8_t first_len;
-
-	g1_run(ctx, pkt, len, g1_resp, sizeof(g1_resp), &resp_len);
-	first = g1_resp_first(g1_resp, resp_len, &first_len);
-	if (out != NULL) {
-		*out = first;
-		*out_len = first_len;
-	}
-	return first != NULL && first_len >= 2 ? first[1] : 0;
-}
-
-/* G1 command with up to four argument bytes */
-uint8_t g1_simple(struct ble_context *ctx, uint8_t cmd, int nargs, uint8_t a, uint8_t b, uint8_t c,
-		  uint8_t d)
-{
-	uint8_t pkt[5] = {cmd, a, b, c, d};
-
-	return g1_cmd(ctx, pkt, 1 + nargs, NULL, NULL);
-}
-
-/* G1 GET returning its value bytes (after cmd and status) */
-const uint8_t *g1_get(struct ble_context *ctx, uint8_t cmd, uint8_t *len)
-{
-	uint8_t pkt[1] = {cmd};
-	const uint8_t *out;
-	uint8_t out_len;
-
-	g1_cmd(ctx, pkt, 1, &out, &out_len);
-	if (out == NULL || out_len < 2) {
-		*len = 0;
-		return NULL;
-	}
-	*len = out_len - 2;
-	return out + 2;
-}
-
-/* G1 sub-command packet: [cmd, u16 len, seq, sub, payload...] */
-uint8_t g1_subcmd(struct ble_context *ctx, uint8_t cmd, uint8_t seq, uint8_t sub,
-		  const uint8_t *payload, uint8_t payload_len, const uint8_t **out,
-		  uint8_t *out_len)
-{
-	uint8_t pkt[5 + 64];
-	uint16_t len = 5 + payload_len;
-
-	if (payload_len > sizeof(pkt) - 5) {
-		return 0;
-	}
-	pkt[0] = cmd;
-	pkt[1] = (uint8_t)len;
-	pkt[2] = (uint8_t)(len >> 8);
-	pkt[3] = seq;
-	pkt[4] = sub;
-	memcpy(&pkt[5], payload, payload_len);
-	return g1_cmd(ctx, pkt, len, out, out_len);
 }
 
 bool services_mirrored(const struct link_msg *msg)
@@ -197,12 +131,12 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 	apps_handle(ctx, msg, cmd, magic);
 }
 
-/* ---- glasses-originated G1 packets ---- */
+/* ---- the glasses' report packets (report.h) ---- */
 
 /*
  * The app listens to the right lens only. The slave hands its events to the master
  * (services_event_for_master()), except the status ones each lens pushes on its own link
- * and its link's own events; audio and debug stay on each lens. Some events both lenses
+ * and its link's own events; audio stays on each lens. Some events both lenses
  * raise for one occurrence, as they keep their state in step: the master reports the first
  * of the two copies and drops the other one when it comes within EVENT_PAIR_MS.
  */
@@ -214,7 +148,7 @@ static struct {
 	bool from_slave;
 } event_seen[6];
 
-/* events about the state the lenses share (exit, dashboard, onboarding, wear, case ...) */
+/* events about the state the lenses share (exit, dashboard, wear, case ...) */
 static bool event_both_lenses(uint8_t code)
 {
 	switch (code) {
@@ -227,12 +161,7 @@ static bool event_both_lenses(uint8_t code)
 	case 0x0b: /* in the case, lid closed */
 	case 0x0e: /* case charging state */
 	case 0x0f: /* case battery */
-	case 0x10: /* onboarding */
-	case 0x13:
-	case 0x14:
-	case 0x15:
-	case 0x16:
-	case 0x18: /* recording ended */
+	case 0x18: /* long press released (a hub page's key, ui/hub) */
 	case 0x1e: /* dashboard shown */
 	case 0x1f: /* dashboard closed */
 		return true;
@@ -269,13 +198,11 @@ static bool event_paired(uint8_t code, bool from_slave)
 static void event_dispatch(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	switch (pkt[0]) {
-	case BLE_CMD_EVENT:
+	case REPORT_EVENT:
 		if (len < 3) {
 			return;
 		}
 		apps_event(ctx, pkt, len);
-		break;
-	case BLE_CMD_DEBUG:
 		break;
 	default:
 		apps_event(ctx, pkt, len);
@@ -290,7 +217,7 @@ void services_event(const uint8_t *pkt, uint16_t len)
 	if (len == 0 || !link_authenticated()) {
 		return;
 	}
-	if (is_master() == 1 && pkt[0] == BLE_CMD_EVENT && len >= 3 && event_both_lenses(pkt[1]) &&
+	if (is_master() == 1 && pkt[0] == REPORT_EVENT && len >= 3 && event_both_lenses(pkt[1]) &&
 	    event_paired(pkt[1], false)) {
 		return;
 	}
@@ -301,7 +228,7 @@ void services_peer_event(const uint8_t *pkt, uint16_t len)
 {
 	struct ble_context *ctx = &get_dashboard_state()->ble_context;
 
-	if (len < 3 || pkt[0] != BLE_CMD_EVENT || !link_authenticated()) {
+	if (len < 3 || pkt[0] != REPORT_EVENT || !link_authenticated()) {
 		return;
 	}
 	if (event_both_lenses(pkt[1]) && event_paired(pkt[1], true)) {
@@ -314,7 +241,7 @@ void services_peer_event(const uint8_t *pkt, uint16_t len)
 
 bool services_event_for_master(const uint8_t *pkt, uint16_t len)
 {
-	if (len < 3 || pkt[0] != BLE_CMD_EVENT) {
+	if (len < 3 || pkt[0] != REPORT_EVENT) {
 		return false;
 	}
 	switch (pkt[1]) {
