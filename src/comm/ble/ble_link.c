@@ -71,8 +71,7 @@ struct pipe_state {
 static struct ble_context *link_ctx;
 static struct bt_conn *link_conn;
 static struct pipe_state pipes[PIPE_COUNT];
-/* one fragmented message is put together at a time, whatever its pipe */
-static uint8_t rx_buf[FRAME_PAYLOAD_MAX + FRAME_CRC_LEN];
+/* the fragmented messages being put together, whatever their pipes */
 static struct frame_rx rx;
 /* the next fragment of a message is waited for FRAME_RX_TIMEOUT_MS: the message
  * {pipe, seq, sid} it belongs to */
@@ -393,17 +392,18 @@ static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *at
 	if (link_conn == NULL) {
 		link_on_connected(conn);
 	}
-	res = frame_rx_feed(&rx, pipe, buf, len, k_uptime_get(), &m);
-	/* as on the G2, every data frame ends the wait for a fragment, and one that
-	 * leaves a message incomplete starts it again */
+	/* a fragment fills a write: the ATT payload less the frame header (a G2 takes
+	 * MTU - 11 too) */
+	res = frame_rx_feed(&rx, pipe, buf, len, bt_gatt_get_mtu(conn) - 3 - FRAME_HDR_LEN,
+			    k_uptime_get(), &m);
+	/* as on the G2, whatever is written ends the wait for a fragment, and a fragment
+	 * that leaves a message incomplete starts it again */
+	k_timer_stop(&rx_wait_timer);
 	if (res == FRAME_RX_MORE) {
-		k_timer_stop(&rx_wait_timer);
 		rx_wait[0] = pipe;
 		rx_wait[1] = m.seq;
 		rx_wait[2] = m.sid;
 		k_timer_start(&rx_wait_timer, K_MSEC(FRAME_RX_TIMEOUT_MS), K_NO_WAIT);
-	} else if (res != FRAME_RX_NONE && res != FRAME_RX_CONTROL) {
-		k_timer_stop(&rx_wait_timer);
 	}
 	switch (res) {
 	case FRAME_RX_MSG:
@@ -765,7 +765,6 @@ void ble_context_init(struct ble_context *ctx)
 	ctx->send_enabled = 0;
 	ctx->restart_adv = 0;
 	link_ctx = ctx;
-	frame_rx_init(&rx, rx_buf, sizeof(rx_buf));
 	k_timer_init(&rx_wait_timer, rx_wait_expired, NULL);
 	services_init();
 	lens_bus_register(LENS_BUS_PHONE_MSG, peer_phone_msg);
