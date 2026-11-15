@@ -365,6 +365,14 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 							    1) {
 								continue;
 							}
+							/* the phone had it opened: the slave
+							 * holds its own too */
+							if (state->dashboard_ts->dashboard_hold ==
+							    DASHBOARD_HOLD_PHONE) {
+								uint8_t hold[2] = {0x0a, 3};
+
+								sync_to_slave(state, 6, hold, 2);
+							}
 						}
 						get_dashboard_state()->dashboard_ts->dashboard_on =
 							1;
@@ -548,17 +556,7 @@ static int dashboard_goto_persist_task(struct GlassesState *state)
 	return SCREEN_CHANGED;
 }
 
-/* how long the dashboard stays up once shown (s), 0 = until the head goes down; set by the
- * phone (comm/g2/svc_module.c) */
-static uint16_t dashboard_auto_close_s;
-
-void set_dashboard_auto_close(uint16_t s)
-{
-	dashboard_auto_close_s = s;
-}
-
-static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx,
-				      const char **reason)
+static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const char **reason)
 {
 	int64_t shown = k_uptime_get();
 	bool held = false;
@@ -583,10 +581,21 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 		} else {
 			do_close = !state->dashboard_ts->dashboard_hold;
 		}
-		/* the auto-close time is over: the master closes it as on a head down */
-		auto_close = !do_close && !held && state->is_master == 1 &&
-			     dashboard_auto_close_s != 0 &&
-			     k_uptime_get() - shown >= dashboard_auto_close_s * MSEC_PER_SEC;
+		/* the auto-close time (GlassesState.dashboard_auto_close, set by the phone) is
+		 * over: the master closes it as on a head down; a dashboard the phone had
+		 * opened is let go of on both lenses first, as a double tap does (ui/input.c) */
+		auto_close = !do_close && state->is_master == 1 &&
+			     (!held ||
+			      state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) &&
+			     state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
+			     k_uptime_get() - shown >=
+				     (int64_t)state->dashboard_auto_close * MSEC_PER_SEC;
+		if (auto_close && held) {
+			d[0] = 0x0a;
+			d[1] = 2;
+			sync_to_slave(state, 6, d, 2);
+			state->dashboard_ts->dashboard_hold = 0;
+		}
 		if (do_close || auto_close) {
 			clear_dashboard_flag();
 			if (is_persist_task_active(state, state->dashboard_mode) == 1 &&
@@ -667,6 +676,20 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 		get_dashboard_state();
 		k_sleep(K_MSEC(50));
 	}
+}
+
+/* screen 6: the dashboard, until it closes or gives way */
+static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx,
+				      const char **reason)
+{
+	int ret = dashboard_show(state, ctx, reason);
+
+	/* the phone's request for the dashboard (comm/g2/svc_settings.c) ends with it (0: the
+	 * dashboard goes on) */
+	if (ret != 0 && state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) {
+		state->dashboard_ts->dashboard_hold = 0;
+	}
+	return ret;
 }
 
 static int process_for_not_disturb(struct GlassesState *state, const char **reason)

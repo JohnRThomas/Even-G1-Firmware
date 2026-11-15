@@ -66,7 +66,8 @@ struct usr_settings {
 	struct u8pair longpress_head_up_mic;
 	uint8_t app_brightness;
 	uint8_t brightness_calibration;
-	uint8_t reserved[4];
+	uint16_t dashboard_auto_close; /* the phone's value + 1; 0 or 0xffff: never set */
+	uint8_t reserved[2];
 };
 
 #define SYS_SETTINGS_ADDR 0x130000
