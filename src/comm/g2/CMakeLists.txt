@@ -1,4 +1,5 @@
 target_sources(app PRIVATE
+  pb_limit.c
   service.c
   svc_app_sync.c
   svc_case.c
