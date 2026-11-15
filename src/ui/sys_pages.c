@@ -160,14 +160,42 @@ static void menu_event(const struct hub_event *e)
 	}
 }
 
-static void menu_open(void)
+/* over another app's page the menu is the hub's overlay (the page goes on under it, covered):
+ * a pick ends that app for the entry's, a double click or the gesture again takes it away */
+static void menu_overlay_event(const struct hub_event *e)
+{
+	int index = e->index;
+
+	switch (e->type) {
+	case HUB_EVT_CLICK:
+		hub_overlay_close();
+		if (index < 0 || index >= MENU_ITEMS_MAX || sp.apps[index] == e->owner) {
+			/* the app under it: it is running already */
+			break;
+		}
+		/* "send reStart command to both" (0x4678a4): the app under it ends, the entry's
+		 * starts once nothing is displayed */
+		hub_close(HUB_OWNER_NONE);
+		menu_pick(index);
+		break;
+	case HUB_EVT_DOUBLE_CLICK:
+		hub_overlay_close();
+		break;
+	default:
+		break;
+	}
+}
+
+#define MENU_OVERLAY_ID 250 /* no app's container id */
+
+static void menu_open(bool overlay)
 {
 	struct hub_str items[MENU_ITEMS_MAX];
 	/* a G2's menu: a frame of 196 x 288 at the left edge, 1 px white, radius 6 */
 	struct hub_container_def c = {
 		.kind = HUB_KIND_LIST,
-		.id = 1,
-		.flags = HUB_CF_CAPTURE,
+		.id = overlay ? MENU_OVERLAY_ID : 1,
+		.flags = HUB_CF_CAPTURE | (overlay ? HUB_CF_OPAQUE : 0),
 		.w = 212,
 		.h = HUB_CANVAS_H,
 		.border_width = 1,
@@ -188,6 +216,10 @@ static void menu_open(void)
 				break;
 			}
 		}
+	}
+	if (overlay) {
+		hub_overlay_open(&c, 1, menu_overlay_event);
+		return;
 	}
 	if (open_page(SID_MENU, &c, HUB_PF_TIMEOUT(MENU_TIMEOUT_S), menu_event, true) == 0 &&
 	    sp.over_dashboard) {
@@ -213,7 +245,16 @@ void sys_page_menu_gesture(void)
 		closed(0, true);
 		return;
 	}
+	if (hub_overlay_up()) {
+		hub_overlay_close();
+		return;
+	}
 	if (owner != HUB_OWNER_NONE) {
+		/* over an app's page (the background layer): the menu over it, the page goes on
+		 * covered (0x45db64) */
+		if (owner < HUB_OWNER_APP_FIRST) {
+			menu_open(true);
+		}
 		return;
 	}
 	switch (screen()) {
@@ -226,7 +267,7 @@ void sys_page_menu_gesture(void)
 	case SCREEN_IDLE:
 	case SCREEN_WAIT_HEAD_DOWN:
 	case SCREEN_DASHBOARD:
-		menu_open();
+		menu_open(false);
 		break;
 	default:
 		break;
