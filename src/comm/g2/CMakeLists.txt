@@ -22,6 +22,7 @@ target_sources(app PRIVATE
   svc_settings.c
   svc_speech.c
   svc_teleprompter.c
+  svc_terminal.c
   svc_tracepoint.c
 )
 

@@ -4,7 +4,6 @@
  *   0x03 menu       the apps the glasses offer: accepted (the G1 has no app menu)
  *   0x0C quicklist  the task list, kept here and drawn in the dashboard's widget pane
  *   0x12 note       the note list, kept here; a voice draft on a hub page
- *   0x30 terminal   the coding-agent console on a hub page
  *
  * Every message is {1 commandId, 2 magicRandom, <field>: the command's message}. What the
  * services share: the answer {1 cmd, 2 magic, field: {1 a, 2 b}} (respond()) and the pushes
@@ -12,9 +11,9 @@
  * the app keeps on the glasses, and the hub's events of the two pages, which arrive on the
  * system work queue and are answered from the BLE work thread (lists_tick()). Field numbers
  * and values: the G2 app 2.4.0 definitions (tests/reg/ref_g2/menu_set.ref, quicklist_*.ref,
- * note_*.ref, terminal_*.ref).
+ * note_*.ref). Terminal (0x30) is svc_terminal.c.
  *
- * The pages are the master's: notes and terminal run on the right lens only. The quicklist is
+ * The pages are the master's: notes run on the right lens only. The quicklist is
  * mirrored, as each lens draws its own dashboard from its own copy of the tasks.
  */
 #include <string.h>
@@ -71,50 +70,17 @@ enum note_cmd {
 #define NOTE_VOICE_STOP_MANUAL  2
 #define NOTE_VOICE_STOP_TIMEOUT 3
 
-enum terminal_cmd {
-	TERM_OPEN = 1,
-	TERM_CLOSE = 2,
-	TERM_ASR_RESULT = 3,
-	TERM_SESSION_STATE_UPDATE = 4,
-	TERM_CONTENT_UPSERT = 5,
-	TERM_QUERY = 6,
-	TERM_ERROR_MSG = 7,
-	TERM_SESSION_LIST_UPDATE = 8,
-	TERM_SESSION_SWITCH_RESULT = 9,
-	TERM_SESSION_CHANGE = 10,
-	TERM_NEW_SESSION_RESULT = 11,
-	TERM_CONTENT_SYNC = 12,
-	TERM_NEW_SESSION_START = 13,
-	TERM_VOICE_INPUT = 162,
-	TERM_QUERY_REPLY = 163,
-	TERM_EXIT_NOTIFY = 171,
-	TERM_COMM_RESP = 240,
-	TERM_HEART_BEAT = 255,
-};
-
-#define TERM_ERR_FAIL          1 /* TerminalErrorCode */
-#define TERM_ERR_ASR_FAILED    2
-#define TERM_KIND_USER_INPUT   1 /* TerminalContentKind */
-#define TERM_VOICE_START       1 /* TerminalVoiceCmd */
-#define TERM_VOICE_STOP_MANUAL 2
-
 /* gui_strings ids shown on the pages */
-#define STR_NETWORK_ERROR  82
 #define STR_RECORDING      68 /* "QuickNote recording..." */
 #define STR_RELEASE        69 /* "Release to Finish Recording" */
-#define STR_NOT_UNDERSTOOD 96
 
 /* ---- sizes ---- */
 
 #define ITEM_TEXT     48  /* bytes of an item's title with its NUL */
 #define QL_MAX        20  /* the app sends at most 20 tasks a message (g2-python quicklist.py) */
 #define NOTE_MAX      8
-#define SESSION_MAX   8
-#define OPTION_MAX    6   /* options of a query */
 #define PANE_LINES    4   /* lines of the dashboard pane under its title line */
 #define DRAFT_MAX     256 /* bytes of a voice draft shown */
-#define BODY_CAP      512 /* bytes of terminal content shown */
-#define QUESTION_CAP  160
 #define DRAFT_TIMEOUT 30  /* s without a recognised word: the draft is kept and closed */
 
 /* ---- one bounded store of keyed items ---- */
@@ -134,10 +100,8 @@ struct store {
 
 static struct item quicklist_items[QL_MAX];
 static struct item note_items[NOTE_MAX];
-static struct item session_items[SESSION_MAX];
 static struct store quicklist = {quicklist_items, 0, QL_MAX};
 static struct store notes = {note_items, 0, NOTE_MAX};
-static struct store sessions = {session_items, 0, SESSION_MAX};
 
 static struct item *store_find(struct store *s, uint32_t key)
 {
@@ -282,8 +246,6 @@ enum container_id {
 #define LINES      (HUB_CANVAS_H / HUB_LINE_H)  /* text lines of the canvas: 10 */
 #define HEAD_H     HUB_LINE_H                   /* one line */
 #define BODY_H     ((LINES - 1) * HUB_LINE_H)   /* the nine lines below it */
-#define QUESTION_H (2 * HUB_LINE_H)             /* two lines, the options in the eight below */
-#define OPTIONS_H  ((LINES - 2) * HUB_LINE_H)
 
 static void on_event(const struct hub_event *e);
 
@@ -313,47 +275,6 @@ static const struct hub_page_def draft_page = {
 	.on_event = on_event,
 };
 
-/* the console: the current session's title, its latest content (the end of it) */
-static const struct hub_container_def console_containers[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .id = C_HEAD,
-	 .w = HUB_CANVAS_W,
-	 .h = HEAD_H,
-	 .cap = ITEM_TEXT,
-	 .text = HUB_S("Terminal")},
-	{.kind = HUB_KIND_TEXT,
-	 .id = C_BODY,
-	 .flags = HUB_CF_TAIL,
-	 .y = HEAD_H,
-	 .w = HUB_CANVAS_W,
-	 .h = BODY_H,
-	 .cap = BODY_CAP},
-};
-
-/* a query: the question, its options to pick from (the left touch bar moves, a tap picks) */
-static const struct hub_container_def query_containers[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .id = C_HEAD,
-	 .w = HUB_CANVAS_W,
-	 .h = QUESTION_H,
-	 .cap = QUESTION_CAP},
-	{.kind = HUB_KIND_LIST,
-	 .id = C_LIST,
-	 .flags = HUB_CF_CAPTURE,
-	 .y = QUESTION_H,
-	 .w = HUB_CANVAS_W,
-	 .h = OPTIONS_H,
-	 .cap = OPTION_MAX * (HUB_ITEM_MAX + 1)},
-};
-
-/* no time-out: the console stays until the app closes it, the user leaves or the phone goes */
-static const struct hub_page_def console_page = {
-	.owner = SID_TERMINAL,
-	.count = ARRAY_SIZE(console_containers),
-	.containers = console_containers,
-	.on_event = on_event,
-};
-
 /* ---- state ---- */
 
 #define KEY_DOWN BIT(0)
@@ -373,15 +294,6 @@ static struct {
 	bool heard; /* a result replaced the "release" notice */
 	uint16_t dropped; /* characters of the text the full page no longer holds */
 } draft;
-
-static struct {
-	bool open;
-	bool voice;
-	uint8_t options;  /* options of the query shown (0: the console is shown) */
-	uint32_t session; /* currentSessionId */
-	uint32_t query;   /* queryId shown */
-	uint32_t option_id[OPTION_MAX];
-} term;
 
 /* hub events (system work queue) -> lists_tick() */
 static void on_event(const struct hub_event *e)
@@ -735,238 +647,6 @@ static void handle_note(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 	respond(msg, NOTE_COMM_RESP, magic, 12, cmd, err);
 }
 
-/* ---- terminal (0x30) ---- */
-
-/* the current session's title in the console's head */
-static void term_title(void)
-{
-	const struct item *it = store_find(&sessions, term.session);
-
-	if (it != NULL && term.options == 0) {
-		hub_set_text(SID_TERMINAL, C_HEAD, it->text, strlen(it->text));
-	}
-}
-
-/* TerminalSessionListItem {1 sessionId, 2 title} */
-static void term_session(const uint8_t *m, uint32_t len, void *arg)
-{
-	struct item *it = store_put(&sessions, pb_get_varint(m, len, 1, 0));
-
-	if (it != NULL) {
-		get_title(m, len, 2, it);
-	}
-}
-
-/* TerminalSessionList {1 currentSessionId, 2 sessions} */
-static void term_sessions(const uint8_t *m, uint32_t len)
-{
-	sessions.n = 0;
-	each(m, len, 2, term_session, NULL);
-	term.session = pb_get_varint(m, len, 1, 0);
-	term_title();
-}
-
-/* the console's body: a prefix and bytes field `num` of m */
-static void term_body(const char *prefix, const uint8_t *m, uint32_t len, uint32_t num)
-{
-	uint32_t n;
-	const char *s = get_text(m, len, num, &n);
-
-	hub_set_text(SID_TERMINAL, C_BODY, prefix, strlen(prefix));
-	hub_append_text(SID_TERMINAL, C_BODY, s, n);
-}
-
-/* TerminalErrorMsg {1 errCode}: the speech was not understood, or the agent cannot be
- * reached (the localised strings of Even AI) */
-static void term_error(uint32_t code)
-{
-	const char *s =
-		get_string(code == TERM_ERR_ASR_FAILED ? STR_NOT_UNDERSTOOD : STR_NETWORK_ERROR);
-
-	hub_set_text(SID_TERMINAL, C_BODY, s, strlen(s));
-}
-
-static void term_console(void)
-{
-	term.options = 0;
-	hub_rebuild(SID_TERMINAL, console_containers, ARRAY_SIZE(console_containers));
-	term_title();
-}
-
-/* TerminalQuery {1 queryId, 2 question, 3 options {1 optionId, 2 optionText}} */
-static void term_query(const uint8_t *m, uint32_t len)
-{
-	struct hub_str opt[OPTION_MAX];
-	struct pb_reader r;
-	struct pb_field f;
-	const char *s;
-	uint32_t n;
-	uint8_t count = 0;
-
-	if (hub_rebuild(SID_TERMINAL, query_containers, ARRAY_SIZE(query_containers)) != 0) {
-		return;
-	}
-	pb_reader_init(&r, m, len);
-	while (pb_next(&r, &f)) {
-		if (f.num != 3 || f.wire != PB_WIRE_BYTES || count == OPTION_MAX) {
-			continue;
-		}
-		term.option_id[count] = pb_get_varint(f.data, f.len, 1, 0);
-		s = get_text(f.data, f.len, 2, &n);
-		/* an empty item is NULL: a length of 0 would mean NUL-terminated */
-		opt[count].len = MIN(n, HUB_ITEM_MAX + 1); /* the hub cuts at a character */
-		opt[count].s = opt[count].len != 0 ? s : NULL;
-		count++;
-	}
-	term.query = pb_get_varint(m, len, 1, 0);
-	term.options = count;
-	s = get_text(m, len, 2, &n);
-	hub_set_text(SID_TERMINAL, C_HEAD, s, n);
-	hub_set_list(SID_TERMINAL, C_LIST, opt, count, 0);
-}
-
-/* TerminalVoiceInput {1 cmd}: the microphone follows */
-static void term_voice(bool on)
-{
-	if (term.voice == on) {
-		return;
-	}
-	term.voice = on;
-	if (on) {
-		mic_acquire(SID_TERMINAL);
-	} else {
-		mic_release(SID_TERMINAL);
-	}
-	push(SID_TERMINAL, TERM_VOICE_INPUT, 22, on ? TERM_VOICE_START : TERM_VOICE_STOP_MANUAL, 0);
-}
-
-static void term_stop(void)
-{
-	term.open = false;
-	term.voice = false;
-	term.options = 0;
-	mic_release(SID_TERMINAL);
-}
-
-/* the user left Terminal, or it was put away: TERMINAL_EXIT_NOTIFY (field 21, empty) */
-static void term_exit(void)
-{
-	term_stop();
-	push(SID_TERMINAL, TERM_EXIT_NOTIFY, 21, 0, 0);
-}
-
-/*
- * A tap picks the focused option of a query (TERMINAL_QUERY_REPLY, field 23 {1 queryId,
- * 2 optionId}); holding the touch bar dictates (TERMINAL_VOICE_INPUT, start and stop); a
- * double tap leaves.
- */
-static void term_event(const struct hub_event *e)
-{
-	if (!term.open) {
-		return;
-	}
-	switch (e->type) {
-	case HUB_EVT_CLICK:
-		if (e->id == C_LIST && e->index >= 0 && e->index < term.options) {
-			push(SID_TERMINAL, TERM_QUERY_REPLY, 23, term.query,
-			     term.option_id[e->index]);
-			term_console();
-		}
-		break;
-	case HUB_EVT_LONG_PRESS:
-	case HUB_EVT_LONG_PRESS_RELEASE:
-		term_voice(e->type == HUB_EVT_LONG_PRESS);
-		break;
-	case HUB_EVT_DOUBLE_CLICK:
-		hub_close(SID_TERMINAL);
-		term_exit();
-		break;
-	case HUB_EVT_SYSTEM_EXIT:
-	case HUB_EVT_ABNORMAL_EXIT:
-		if (hub_owner() != SID_TERMINAL) {
-			term_exit();
-		}
-		break;
-	default:
-		break;
-	}
-}
-
-/*
- * TerminalDataPackage: every command of the app is answered with TERMINAL_COMM_RESP, field 40
- * TerminalCommResp {1 errCode}. OPEN (field 3 TerminalOpenContext {2 sessionList}) brings the
- * console up, CLOSE takes it down; the user's words (ASR_RESULT 5, CONTENT_UPSERT 7 of kind
- * USER_INPUT) show after a prompt, the agent's content of the current session as it comes,
- * an error (ERROR_MSG 15) as its message; QUERY (8) shows the question and its options; the
- * session list (SESSION_LIST_UPDATE 10) and SESSION_CHANGE (12) name the session in the head.
- * The session's state, the switch and new-session results, the content sync bracket and the
- * heartbeat are answered only.
- */
-static void handle_terminal(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
-			    uint32_t magic)
-{
-	static const uint8_t fields[] = {0, 3, 4, 5, 6, 7, 8, 15, 10, 11, 12, 13, 14, 16};
-	static const char prompt[] = "> ";
-	uint32_t err = 0;
-	uint32_t len;
-	const uint8_t *m = cmd_msg(msg, fields, sizeof(fields), cmd, &len);
-
-	switch (cmd) {
-	case TERM_OPEN:
-		m = pb_get_bytes(m, len, 2, &len);
-		term_stop();
-		if (hub_open(&console_page) == 0) {
-			term.open = true;
-			term_sessions(m, len);
-		} else {
-			err = TERM_ERR_FAIL;
-		}
-		break;
-	case TERM_CLOSE:
-		if (term.open) {
-			hub_close(SID_TERMINAL);
-			term_stop();
-		}
-		break;
-	case TERM_ASR_RESULT:
-		term_body(prompt, m, len, 1);
-		break;
-	case TERM_CONTENT_UPSERT:
-		if (pb_get_varint(m, len, 1, 0) == term.session && term.options == 0) {
-			term_body(pb_get_varint(m, len, 3, 0) == TERM_KIND_USER_INPUT ? prompt : "",
-				  m, len, 4);
-		}
-		break;
-	case TERM_QUERY:
-		if (term.open) {
-			term_query(m, len);
-		}
-		break;
-	case TERM_ERROR_MSG:
-		term_error(pb_get_varint(m, len, 1, 0));
-		break;
-	case TERM_SESSION_LIST_UPDATE:
-		term_sessions(m, len);
-		break;
-	case TERM_SESSION_CHANGE:
-		term.session = pb_get_varint(m, len, 1, 0);
-		term_title();
-		hub_set_text(SID_TERMINAL, C_BODY, NULL, 0);
-		break;
-	case TERM_SESSION_STATE_UPDATE:
-	case TERM_SESSION_SWITCH_RESULT:
-	case TERM_NEW_SESSION_RESULT:
-	case TERM_CONTENT_SYNC:
-	case TERM_NEW_SESSION_START:
-	case TERM_HEART_BEAT:
-		break;
-	default:
-		err = TERM_ERR_FAIL;
-		break;
-	}
-	respond(msg, TERM_COMM_RESP, magic, 40, err, 0);
-}
-
 /* ---- BLE work thread ---- */
 
 static void lists_tick(struct ble_context *ctx)
@@ -987,21 +667,14 @@ static void lists_tick(struct ble_context *ctx)
 	while (k_msgq_get(&lists_evq, &e, K_NO_WAIT) == 0) {
 		if (e.owner == SID_NOTE) {
 			draft_event(&e);
-		} else if (e.owner == SID_TERMINAL) {
-			term_event(&e);
 		}
 	}
 	/* without the phone the pages have nothing to show */
 	if (!link_authenticated()) {
 		draft_end(NOTE_VOICE_STOP_MANUAL, NOTE_DRAFT_DISCARD);
-		if (term.open) {
-			hub_close(SID_TERMINAL);
-			term_stop();
-		}
 	}
 }
 
 G2_SERVICE_DEFINE(menu_service, .sid = SID_MENU, .handle = handle_menu);
 G2_SERVICE_DEFINE(quicklist_service, .sid = SID_QUICKLIST, .handle = handle_quicklist);
 G2_SERVICE_DEFINE(note_service, .sid = SID_NOTE, .handle = handle_note, .tick = lists_tick);
-G2_SERVICE_DEFINE(terminal_service, .sid = SID_TERMINAL, .handle = handle_terminal);
