@@ -53,8 +53,11 @@
 /* The master tells the left lens the stream's owner at each change and again every
  * MIC_BEAT_MS while there is one; the left lens stops MIC_HOLD_MS after it last heard of one
  * (the lens link down, the master restarted). */
-#define MIC_BEAT_MS 2000
-#define MIC_HOLD_MS 5000
+#define MIC_BEAT_MS      2000
+#define MIC_HOLD_MS      5000
+/* a stream's end that could not be queued for the left lens is tried again this often */
+#define MIC_END_RETRY_MS 100
+#define MIC_END_RETRIES  20
 
 /* Microphone gain, in 0.5 dB steps where NRF_PDM_GAIN_DEFAULT (0x28) is 0 dB:
  * 0x40 is +12 dB.  The Zephyr PDM driver has no gain setting; dmic_configure()
@@ -231,11 +234,18 @@ static K_WORK_DELAYABLE_DEFINE(mic_beat, mic_tell);
 
 static void mic_tell(struct k_work *work)
 {
+	static uint8_t retries;
 	uint8_t owner = mic_owner;
+	int err = lens_bus_send(LENS_BUS_MIC, NULL, 0, &owner, sizeof(owner));
 
-	lens_bus_send(LENS_BUS_MIC, NULL, 0, &owner, sizeof(owner));
 	if (owner != 0) {
+		retries = 0;
 		k_work_reschedule(&mic_beat, K_MSEC(MIC_BEAT_MS));
+	} else if (err != 0 && retries++ < MIC_END_RETRIES) {
+		/* the end of a stream that found the lens bus's queue full: once more soon */
+		k_work_reschedule(&mic_beat, K_MSEC(MIC_END_RETRY_MS));
+	} else {
+		retries = 0;
 	}
 }
 

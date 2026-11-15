@@ -79,8 +79,8 @@ enum ctrl_cmd {
 #define TR_F_MODE  6
 
 /* Conversate: ConversateDataPackage and ConversateControl fields */
-#define CV_F_SETTINGS 2  /* ConversateControl.settings {1 aiCue, 2 transcribe, 3 autoPopEn,
-			  * 4 useAudio, 5 cueDuration} */
+/* ConversateControl.settings {1 aiCue, 2 transcribe, 3 autoPopEn, 4 useAudio, 5 cueDuration} */
+#define CV_F_SETTINGS 2
 #define CV_F_NOTE     3  /* ConversateControl.noteInfo {1 title, 2 totalPackets} */
 #define CV_F_LIST_REQ 4  /* prepNoteListRequest {} */
 #define CV_F_LIST     5  /* prepNoteList {1 list [{1 id, 2 title}], 2 selectId} */
@@ -105,31 +105,31 @@ struct pb_limit {
 
 /* TranslateDataPackage (descriptor 0x7b3e08) */
 static const struct pb_limit tr_limits[] = {
-	{{3, 2}, LIM_BYTES, 8},    /* ctrl.languagePair */
-	{{3, 5}, LIM_COUNT, 20},   /* ctrl.langList */
-	{{3, 5, 1}, LIM_BYTES, 8}, /* its key */
-	{{3, 5, 2}, LIM_BYTES, 32},
-	{{3, 6}, LIM_BYTES, 8},    /* ctrl.srcKey, dstKey */
-	{{3, 7}, LIM_BYTES, 8},
-	{{4, 1}, LIM_BYTES, 1024}, /* result.srcText, dstText, speaker */
-	{{4, 2}, LIM_BYTES, 1024},
-	{{4, 5}, LIM_BYTES, 64},
+	{{3, 2}, LIM_BYTES, 8},     /* ctrl.languagePair */
+	{{3, 5}, LIM_COUNT, 20},    /* ctrl.langList */
+	{{3, 5, 1}, LIM_BYTES, 8},  /* its key */
+	{{3, 5, 2}, LIM_BYTES, 32}, /* its text */
+	{{3, 6}, LIM_BYTES, 8},     /* ctrl.srcKey */
+	{{3, 7}, LIM_BYTES, 8},     /* ctrl.dstKey */
+	{{4, 1}, LIM_BYTES, 1024},  /* result.srcText */
+	{{4, 2}, LIM_BYTES, 1024},  /* result.dstText */
+	{{4, 5}, LIM_BYTES, 64},    /* result.speaker */
 };
 
 /* ConversateDataPackage (descriptor 0x7abbb8) */
 static const struct pb_limit cv_limits[] = {
-	{{3, 2}, LIM_U8, UINT8_MAX},  /* ctrl.settings: five bytes */
-	{{3, 3, 1}, LIM_BYTES, 128},  /* ctrl.noteInfo.title */
-	{{3, 5}, LIM_COUNT, 20},      /* ctrl.langList, its key and text */
-	{{3, 5, 1}, LIM_BYTES, 8},
-	{{3, 5, 2}, LIM_BYTES, 32},
-	{{3, 6}, LIM_BYTES, 8},       /* ctrl.curLangKey */
-	{{5, 1}, LIM_COUNT, 20},      /* prepNoteList.list, its titles */
-	{{5, 1, 2}, LIM_BYTES, 128},
-	{{7, 2}, LIM_BYTES, 128},     /* tagData.tagText, tagTextExtend */
-	{{7, 3}, LIM_BYTES, 1024},
-	{{8, 1}, LIM_BYTES, 1024},    /* transcribeData.transcribeText */
-	{{13, 2}, LIM_BYTES, 4000},   /* prepNotePacket.text */
+	{{3, 2}, LIM_U8, UINT8_MAX}, /* ctrl.settings: five bytes */
+	{{3, 3, 1}, LIM_BYTES, 128}, /* ctrl.noteInfo.title */
+	{{3, 5}, LIM_COUNT, 20},     /* ctrl.langList */
+	{{3, 5, 1}, LIM_BYTES, 8},   /* its key */
+	{{3, 5, 2}, LIM_BYTES, 32},  /* its text */
+	{{3, 6}, LIM_BYTES, 8},      /* ctrl.curLangKey */
+	{{5, 1}, LIM_COUNT, 20},     /* prepNoteList.list */
+	{{5, 1, 2}, LIM_BYTES, 128}, /* its titles */
+	{{7, 2}, LIM_BYTES, 128},    /* tagData.tagText */
+	{{7, 3}, LIM_BYTES, 1024},   /* tagData.tagTextExtend */
+	{{8, 1}, LIM_BYTES, 1024},   /* transcribeData.transcribeText */
+	{{13, 2}, LIM_BYTES, 4000},  /* prepNotePacket.text */
 };
 
 static bool limit_ok(const uint8_t *m, uint32_t len, const struct pb_limit *l, int depth)
@@ -163,20 +163,20 @@ static bool limit_ok(const uint8_t *m, uint32_t len, const struct pb_limit *l, i
 
 struct speech_svc {
 	uint8_t sid;
-	uint8_t result_cmd;   /* the command carrying a line */
+	uint8_t result_cmd; /* the command carrying a line */
 	uint8_t result_field; /* its sub-message's field */
-	uint8_t text_field;   /* the line's text in it */
-	uint8_t aux_field;    /* the text shown above the lines (0: none) */
-	uint8_t end_field;    /* endFlag: 1 on the line's last update */
+	uint8_t text_field; /* the line's text in it */
+	uint8_t aux_field; /* the text shown above the lines (0: none) */
+	uint8_t end_field; /* endFlag: 1 on the line's last update */
 	uint8_t notify_field; /* the status notice's field */
-	uint8_t resp_field;   /* COMM_RESP's field */
-	uint8_t timeout_s;    /* the page exits without a request taken for this long */
-	uint8_t clear_s;      /* the lines are cleared this long after the last one (0: kept) */
-	uint8_t fail;         /* errorCode of a request that is refused */
+	uint8_t resp_field; /* COMM_RESP's field */
+	uint8_t timeout_s; /* the page exits without a request taken for this long */
+	uint8_t clear_s; /* the lines are cleared this long after the last one (0: kept) */
+	uint8_t fail; /* errorCode of a request that is refused */
 	uint8_t nlimits;
 	const struct pb_limit *limits;
 	const char *name;
-	const char *saved;    /* the end notice (NULL: the page closes without one) */
+	const char *saved; /* the end notice (NULL: the page closes without one) */
 };
 
 static const struct speech_svc svcs[] = {
@@ -197,8 +197,8 @@ static const struct speech_svc svcs[] = {
 #define SVC_CONVERSATE (&svcs[2])
 
 /* the G2's texts (English) */
-#define TXT_LOST        "Connection lost. To continue please\nreconnect your glasses to the app."
-#define TXT_NETWORK     "Network error"
+#define TXT_LOST    "Connection lost. To continue please\nreconnect your glasses to the app."
+#define TXT_NETWORK "Network error"
 #define TXT_UNSUPPORTED                                                                            \
 	"Unsupported language pair. To continue please\nchoose a supported language pair on App."
 #define TXT_TR_WRONG    "Something went wrong, Translate closed."
@@ -219,17 +219,15 @@ static const struct {
 	uint8_t hold_long; /* held 5000 ms, not 750 */
 	const char *text;
 } close_notice[] = {
-	{SID_TRANSLATE, 2, 0, TXT_NETWORK},
-	{SID_TRANSLATE, 3, 1, TXT_UNSUPPORTED},
-	{SID_TRANSLATE, 4, 0, TXT_TR_WRONG},
-	{SID_CONVERSATE, 2, 0, TXT_NETWORK},
+	{SID_TRANSLATE, 2, 0, TXT_NETWORK},    {SID_TRANSLATE, 3, 1, TXT_UNSUPPORTED},
+	{SID_TRANSLATE, 4, 0, TXT_TR_WRONG},   {SID_CONVERSATE, 2, 0, TXT_NETWORK},
 	{SID_CONVERSATE, 3, 0, TXT_CV_SWITCH},
 };
 
 /* ---- times (ms) ---- */
 
 #define REPEAT_MS    3000 /* the same magic within this: the app's repeat */
-#define START_MS     500  /* AsyncRequestDisplayStartUp(app, 500) */
+#define START_MS     500 /* AsyncRequestDisplayStartUp(app, 500) */
 /* an end notice (common_exit_prompt_show 0x5a9e80): 250 ms in, held 750 or 5000, 250 ms
  * out; the app's close fades the page out first, 250 ms */
 #define NOTICE_MS    1250
@@ -252,9 +250,9 @@ enum speech_container {
 };
 
 #define ROW_H      HUB_LINE_H /* a text line */
-#define TEXT_CAP   512  /* bytes of lines kept and shown */
-#define SRC_CAP    256  /* Translate: of the source text */
-#define TITLE_CAP  128  /* a cue's tagText */
+#define TEXT_CAP   512 /* bytes of lines kept and shown */
+#define SRC_CAP    256 /* Translate: of the source text */
+#define TITLE_CAP  128 /* a cue's tagText */
 #define NOTICE_CAP 128
 #define CARD_CAP   1024 /* a cue's tagTextExtend */
 #define NOTE_CAP   4000 /* bytes of the prepared note kept (a G2: 14000) */
@@ -350,26 +348,26 @@ enum ui_state {
 	UI_LOADING,
 	UI_MAIN,
 	UI_MENU, /* the prep-note list */
-	UI_CUE,  /* a cue's card */
+	UI_CUE, /* a cue's card */
 	UI_NOTE, /* the prepared note */
 	UI_CLOSING,
 };
 
 /* why a page leaves (the UI events MENU_EXIT with its value, APP_EXIT) */
 enum exit_reason {
-	EXIT_USER,    /* the close question's YES */
+	EXIT_USER, /* the close question's YES */
 	EXIT_TIMEOUT, /* nothing from the app for the service's time-out */
-	EXIT_APP,     /* the app's close, with its error code */
+	EXIT_APP, /* the app's close, with its error code */
 };
 
 enum timer {
-	T_START,  /* the page of sp.start comes up */
-	T_BEAT,   /* the service's time-out */
-	T_EXIT,   /* the end notice is over */
-	T_CLEAR,  /* the lines' time is over */
-	T_LOAD,   /* Conversate: the loading page */
+	T_START, /* the page of sp.start comes up */
+	T_BEAT, /* the service's time-out */
+	T_EXIT, /* the end notice is over */
+	T_CLEAR, /* the lines' time is over */
+	T_LOAD, /* Conversate: the loading page */
 	T_SELECT, /* Conversate: the selection */
-	T_CUE,    /* Conversate: the countdown's next second */
+	T_CUE, /* Conversate: the countdown's next second */
 	T_COUNT
 };
 
@@ -395,13 +393,13 @@ struct svc_state {
 };
 
 static struct {
-	const struct speech_svc *svc;   /* the service whose page is up, NULL: none */
+	const struct speech_svc *svc; /* the service whose page is up, NULL: none */
 	const struct speech_svc *start; /* the service whose page is about to come up */
-	void (*after)(void);            /* what a request leads to once it is answered */
-	uint8_t ui;                     /* enum ui_state of svc's page */
-	uint8_t mode;                   /* Translate: 1 the source text is shown too */
-	uint8_t armed;                  /* BIT(enum timer) */
-	char pair[20];                  /* Translate: "src>dst" */
+	void (*after)(void); /* what a request leads to once it is answered */
+	uint8_t ui; /* enum ui_state of svc's page */
+	uint8_t mode; /* Translate: 1 the source text is shown too */
+	uint8_t armed; /* BIT(enum timer) */
+	char pair[20]; /* Translate: "src>dst" */
 	uint32_t at[T_COUNT];
 	struct svc_state st[ARRAY_SIZE(svcs)];
 } sp;
@@ -418,38 +416,38 @@ struct cue {
 /* Conversate's session memory, from the kernel heap while there is one */
 struct cv_store {
 	uint32_t note_id[CV_ITEMS]; /* of the list's entries after "Skip & Start" */
-	uint8_t cues[CUE_POOL];     /* struct cue, oldest first, each a multiple of 4 bytes */
-	uint16_t cue_len;           /* bytes of them */
+	uint8_t cues[CUE_POOL]; /* struct cue, oldest first, each a multiple of 4 bytes */
+	uint16_t cue_len; /* bytes of them */
 	uint8_t title_len;
-	char title[64];             /* the prepared note's */
+	char title[64]; /* the prepared note's */
 };
 BUILD_ASSERT(offsetof(struct cv_store, cues) % 4 == 0 && CUE_POOL % 4 == 0);
 
 static struct {
 	struct cv_store *store;
-	char *note;           /* NOTE_CAP bytes, while the session has a note */
+	char *note; /* NOTE_CAP bytes, while the session has a note */
 	uint16_t note_len;
-	uint16_t note_total;  /* packets of the note, and how many came */
+	uint16_t note_total; /* packets of the note, and how many came */
 	uint16_t note_got;
-	uint16_t card_cap;    /* the page's room for a card */
-	uint16_t card_top;    /* first line of the card shown */
-	bool tags;            /* the cue store is set up (START to the page's exit) */
-	bool ai_cue;          /* ConversateSettings */
+	uint16_t card_cap; /* the page's room for a card */
+	uint16_t card_top; /* first line of the card shown */
+	bool tags; /* the cue store is set up (START to the page's exit) */
+	bool ai_cue; /* ConversateSettings */
 	bool transcribe;
-	bool auto_pop;        /* autoPopEn and aiCue */
-	uint8_t cue_s;        /* cueDuration, 0: by the cue's length */
-	bool has_note;        /* the main page has its "Prep notes" entry */
-	bool selected;        /* the main page's list is up, an entry selected */
-	uint8_t sel;          /* ... which */
+	bool auto_pop; /* autoPopEn and aiCue */
+	uint8_t cue_s; /* cueDuration, 0: by the cue's length */
+	bool has_note; /* the main page has its "Prep notes" entry */
+	bool selected; /* the main page's list is up, an entry selected */
+	uint8_t sel; /* ... which */
 	uint8_t ncues;
-	int8_t auto_last;     /* the last cue that popped up by itself, -1: none yet */
-	uint8_t nnotes;       /* entries of the prep-note list */
-	bool pick_skip;       /* what was chosen there */
+	int8_t auto_last; /* the last cue that popped up by itself, -1: none yet */
+	uint8_t nnotes; /* entries of the prep-note list */
+	bool pick_skip; /* what was chosen there */
 	uint32_t pick_id;
-	uint32_t card_id;     /* the cue whose card is up */
-	uint32_t card_at;     /* ms when it opened */
-	bool card_auto;       /* it popped up by itself */
-	uint8_t card_time;    /* seconds of its countdown, and how many are left */
+	uint32_t card_id; /* the cue whose card is up */
+	uint32_t card_at; /* ms when it opened */
+	bool card_auto; /* it popped up by itself */
+	uint8_t card_time; /* seconds of its countdown, and how many are left */
 	uint8_t card_left;
 } cv;
 
@@ -494,8 +492,7 @@ static struct svc_state *state_of(const struct speech_svc *d)
 
 /* a push of `cmd` with {1: v[0], 2: v[1], ...} in `field` (zeros left out); its magic is the
  * last request's plus one */
-static void push(const struct speech_svc *d, uint32_t cmd, uint32_t field, const uint32_t *v,
-		 int n)
+static void push(const struct speech_svc *d, uint32_t cmd, uint32_t field, const uint32_t *v, int n)
 {
 	struct pb_writer w;
 	size_t mark;
@@ -737,7 +734,8 @@ static struct cue *cue_at(uint8_t i)
 	struct cue *q = (struct cue *)cv.store->cues;
 
 	while (i-- > 0) {
-		q = (struct cue *)((uint8_t *)q + ROUND_UP(sizeof(*q) + q->title_len + q->ext_len, 4));
+		q = (struct cue *)((uint8_t *)q +
+				   ROUND_UP(sizeof(*q) + q->title_len + q->ext_len, 4));
 	}
 	return q;
 }
@@ -1087,8 +1085,7 @@ static void lines_result(const struct speech_svc *d, const uint8_t *m, uint32_t 
 }
 
 /* translate_data_recv_handler (0x60dd3e) */
-static bool lines_handle(const struct speech_svc *d, uint32_t cmd, const uint8_t *p,
-			 uint32_t plen)
+static bool lines_handle(const struct speech_svc *d, uint32_t cmd, const uint8_t *p, uint32_t plen)
 {
 	uint8_t ui = ui_of(d);
 	const uint8_t *m;
