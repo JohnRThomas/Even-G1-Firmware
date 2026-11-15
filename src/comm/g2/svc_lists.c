@@ -20,6 +20,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include "main.h"
+#include "comm/g2/pb_limit.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_lists.h"
 #include "drivers/mic/dmic.h"
@@ -40,6 +41,7 @@ enum menu_cmd {
 enum quicklist_cmd {
 	QL_ITEM = 1,
 	QL_MULT_ITEMS = 2,
+	QL_EVENT = 3,
 };
 
 enum quicklist_data_type {
@@ -420,15 +422,35 @@ static void handle_quicklist(struct ble_context *ctx, struct link_msg *msg, uint
 			     uint32_t magic)
 {
 	static const uint8_t fields[] = {0, 3, 4};
+	static const struct pb_limit limits[] = {{{4, 3}, PB_LIM_COUNT, QL_MAX}};
 	uint32_t type = 0, total = 0, field = 0;
 	uint32_t len;
 	const uint8_t *m = cmd_msg(msg, fields, sizeof(fields), cmd, &len);
 
+	/* a command other than ITEM, MULT_ITEMS and EVENT, or a message that does not decode
+	 * (more than 20 tasks): no answer (APP_PbRxQuicklistFrameDataProcess 0x577374) */
+	if (cmd < QL_ITEM || cmd > QL_EVENT ||
+	    !pb_limits_ok(msg->payload, msg->len, limits, ARRAY_SIZE(limits))) {
+		return;
+	}
 	if (cmd == QL_ITEM) {
+		struct pb_writer w;
+		size_t mark;
+
+		/* the answer first, {3 {1 uid, 2 index, 3 isCompleted}} (0x5777c6), then the
+		 * task */
+		reply_begin(&w, cmd, magic);
+		mark = pb_sub_begin(&w, 3);
+		for (uint32_t f = 1; f <= 3; f++) {
+			put_nonzero(&w, f, (uint32_t)pb_get_varint(m, len, f, 0));
+		}
+		pb_sub_end(&w, mark);
+		reply_send(msg, &w);
 		if (m != NULL) {
 			quicklist_item(m, len, NULL);
 		}
 		quicklist_changed();
+		return;
 	} else if (cmd == QL_MULT_ITEMS) {
 		type = pb_get_varint(m, len, 1, 0);
 		total = pb_get_varint(m, len, 2, 0);
