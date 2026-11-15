@@ -8,6 +8,7 @@
 #include "system/logging.h"
 #include "main.h"
 #include "comm/ble/report.h"
+#include "system/monitor.h"
 #include "ui/gui/gui.h"
 #include "ui/screen_ids.h"
 #include "ui/hub/hub_internal.h"
@@ -167,6 +168,9 @@ static int make_recs(const struct hub_container_def *c, uint8_t n, struct hub_re
 			}
 		}
 		capture += (c[i].flags & HUB_CF_CAPTURE) != 0;
+		if (c[i].font > HUB_FONT_FG29) {
+			return -EINVAL;
+		}
 		r[i] = (struct hub_rec){
 			.kind = c[i].kind,
 			.id = c[i].id,
@@ -175,6 +179,12 @@ static int make_recs(const struct hub_container_def *c, uint8_t n, struct hub_re
 			.bc = MIN(c[i].border_color, 15),
 			.br = c[i].border_radius,
 			.pad = c[i].padding,
+			.font = c[i].font,
+			.line_space = c[i].line_space,
+			.level = c[i].level ? MIN(c[i].level, 15) : 15,
+			.item_h = c[i].item_h ? c[i].item_h : HUB_ITEM_H,
+			.eye_dx = c[i].eye_dx,
+			.item_w = c[i].item_w,
 			.name_len = MIN(len, HUB_NAME_MAX),
 			.x = c[i].x,
 			.y = c[i].y,
@@ -240,7 +250,7 @@ static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t c
 }
 
 /* the image of a definition: begin, data, end (hub_lock held) */
-static int store_image(struct hub_cont *c, const uint8_t *px, uint8_t w, uint8_t hgt)
+static int store_image(struct hub_cont *c, const uint8_t *px, uint16_t w, uint16_t hgt)
 {
 	struct hub_op_hdr h = {.op = HUB_OP_IMG_BEGIN, .id = c->id, .a = w, .b = hgt};
 	int err = hub_emit(&h, NULL, 0);
@@ -249,17 +259,18 @@ static int store_image(struct hub_cont *c, const uint8_t *px, uint8_t w, uint8_t
 		return err;
 	}
 	memcpy(c->img, px, (size_t)((w + 1) / 2) * hgt);
-	hub_sync_send_image(c);
 	h.op = HUB_OP_IMG_END;
 	return hub_emit(&h, NULL, 0);
 }
 
-/* OPEN, then the content of every container (hub_lock held) */
-static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags)
+/* OPEN (or APPEND to the page's containers), then the content of every new container
+ * (hub_lock held) */
+static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		     uint8_t op)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
-	struct hub_op_hdr h = {
-		.op = HUB_OP_OPEN, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
+	struct hub_op_hdr h = {.op = op, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
+	int keep = op == HUB_OP_APPEND ? hub_page.n : 0;
 	size_t len;
 	int err;
 
@@ -278,7 +289,7 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 		return err;
 	}
 	for (int i = 0; i < n; i++) {
-		struct hub_cont *cont = &hub_page.c[i];
+		struct hub_cont *cont = &hub_page.c[keep + i];
 		struct hub_op_hdr th = {.op = HUB_OP_TEXT_SET, .id = cont->id};
 		const char *s;
 
@@ -317,7 +328,7 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 	LOCK();
 	old_owner = hub_page.owner;
 	old_cb = hub.cb;
-	err = open_page(owner, c, n, flags);
+	err = open_page(owner, c, n, flags, HUB_OP_OPEN);
 	if (err == 0) {
 		hub.cb = on_event;
 		hub.seen = hub.shown;
@@ -349,13 +360,37 @@ int hub_open(const struct hub_page_def *def)
 				   def->on_event);
 }
 
-int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+/* a new set of containers for the owner's page, or more of them */
+static int reopen(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint8_t op)
 {
 	int err = -ENOENT;
 
 	LOCK();
 	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
-		err = open_page(owner, c, n, hub_page.flags);
+		err = open_page(owner, c, n, hub_page.flags, op);
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+{
+	return reopen(owner, c, n, HUB_OP_OPEN);
+}
+
+int hub_append(uint8_t owner, const struct hub_container_def *c, uint8_t n)
+{
+	return reopen(owner, c, n, HUB_OP_APPEND);
+}
+
+int hub_trim(uint8_t owner, uint8_t n)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TRIM, .a = n};
+	int err = -ENOENT;
+
+	LOCK();
+	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
+		err = hub_emit(&h, NULL, 0);
 	}
 	UNLOCK();
 	return err;
@@ -508,45 +543,97 @@ int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars)
 	return edit_text(owner, id, chars, HUB_TEXT_END, NULL, 0, true);
 }
 
-int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
+/* one operation without data on a container of the owner's page, of the given kind */
+static int emit_op(uint8_t owner, uint8_t id, int kind, uint8_t op, uint16_t a, uint16_t b)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_DIM, .id = id, .a = chars};
+	struct hub_op_hdr h = {.op = op, .id = id, .a = a, .b = b};
 	int err = 0;
 
 	LOCK();
-	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
+	if (get(owner, id, kind, true, &err) != NULL) {
 		err = hub_emit(&h, NULL, 0);
 	}
 	return changed(err);
 }
 
+int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
+{
+	return emit_op(owner, id, HUB_KIND_TEXT, HUB_OP_DIM, chars, 0);
+}
+
+/* scrolls a text to px (hub_lock held) */
+static int scroll_to(struct hub_cont *c, int32_t px)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_SCROLL,
+			       .id = c->id,
+			       .a = (uint32_t)px & 0xffff,
+			       .b = (uint32_t)px >> 16};
+
+	return hub_emit(&h, NULL, 0);
+}
+
 int hub_scroll(uint8_t owner, uint8_t id, int line)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_SCROLL, .id = id, .a = (uint16_t)(int16_t)line};
+	struct hub_cont *c;
 	int err = 0;
 
 	if (line < HUB_SCROLL_END || line > INT16_MAX) {
 		return -EINVAL;
 	}
 	LOCK();
-	if (get(owner, id, HUB_KIND_TEXT, true, &err) != NULL) {
-		err = hub_emit(&h, NULL, 0);
+	c = get(owner, id, HUB_KIND_TEXT, true, &err);
+	if (c != NULL) {
+		err = scroll_to(c, line < 0 ? HUB_SCROLL_END : line * hub_pitch(c));
 	}
 	return changed(err);
 }
 
+/*
+ * The G2's scroll of a text for a swipe (common_text_inject_event 0x4f620c, the state of
+ * common_text_update_scroll_state 0x4f5728): px further, not beyond the top or the text's end;
+ * within 3 px of that end already, or with nothing to scroll, the event of the end instead.
+ * Returns 0 or the event, a negative error (hub_lock held).
+ */
+static int scroll_by(struct hub_cont *c, int px)
+{
+	int max, at;
+
+	hub_text_lines(c, &max);
+	at = (c->flags & HUB_CF_TAIL) || c->scroll == HUB_SCROLL_END ? max : MIN(c->scroll, max);
+	if (px > 0 ? max - at < 3 : at < 3) {
+		return px > 0 ? HUB_EVT_SCROLL_BOTTOM : HUB_EVT_SCROLL_TOP;
+	}
+	return scroll_to(c, CLAMP(at + px, 0, max));
+}
+
+int hub_scroll_by(uint8_t owner, uint8_t id, int px)
+{
+	struct hub_cont *c;
+	int err = 0;
+
+	LOCK();
+	c = get(owner, id, HUB_KIND_TEXT, true, &err);
+	if (c != NULL) {
+		err = scroll_by(c, px);
+	}
+	return changed(err);
+}
+
+int hub_set_level(uint8_t owner, uint8_t id, uint8_t level)
+{
+	return emit_op(owner, id, HUB_KIND_TEXT, HUB_OP_LEVEL, level, 0);
+}
+
 int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows)
 {
-	struct hub_rect outer, inner;
 	struct hub_cont *c;
 	int err = 0;
 
 	LOCK();
 	c = get(owner, id, HUB_KIND_TEXT, false, &err);
 	if (c != NULL) {
-		hub_geometry(c, &outer, &inner);
-		*rows = hub_rows(&inner);
-		*lines = hub_wrap(c->buf, c->len, inner.x1 - inner.x0, 0, NULL, 0);
+		*rows = hub_rows(c);
+		*lines = hub_text_lines(c, NULL);
 	}
 	UNLOCK();
 	return err;
@@ -568,17 +655,10 @@ int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t
 
 int hub_select(uint8_t owner, uint8_t id, int index)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = id, .a = (uint16_t)index};
-	int err = 0;
-
 	if (index < 0 || index >= HUB_LIST_MAX_ITEMS) {
 		return -EINVAL;
 	}
-	LOCK();
-	if (get(owner, id, HUB_KIND_LIST, true, &err) != NULL) {
-		err = hub_emit(&h, NULL, 0);
-	}
-	return changed(err);
+	return emit_op(owner, id, HUB_KIND_LIST, HUB_OP_SELECT, index, 0);
 }
 
 int hub_selected(uint8_t owner, uint8_t id)
@@ -639,16 +719,9 @@ int hub_get_name(uint8_t owner, uint8_t id, char *out, size_t size)
 	return err;
 }
 
-int hub_image_begin(uint8_t owner, uint8_t id, uint8_t w, uint8_t h)
+int hub_image_begin(uint8_t owner, uint8_t id, uint16_t w, uint16_t h)
 {
-	struct hub_op_hdr op = {.op = HUB_OP_IMG_BEGIN, .id = id, .a = w, .b = h};
-	int err = 0;
-
-	LOCK();
-	if (get(owner, id, HUB_KIND_IMAGE, true, &err) != NULL) {
-		err = hub_emit(&op, NULL, 0);
-	}
-	return changed(err);
+	return emit_op(owner, id, HUB_KIND_IMAGE, HUB_OP_IMG_BEGIN, w, h);
 }
 
 int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *data, size_t len)
@@ -660,7 +733,7 @@ int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *da
 	c = get(owner, id, HUB_KIND_IMAGE, true, &err);
 	if (c != NULL) {
 		/* kept here; the slave gets the whole image with hub_image_end() */
-		if (c->img_state != HUB_IMG_LOADING ||
+		if ((c->img_state != HUB_IMG_LOADING && c->img_state != HUB_IMG_RELOADING) ||
 		    offset + len > (size_t)((c->img_w + 1) / 2) * c->img_h) {
 			err = -EINVAL;
 		} else {
@@ -672,38 +745,34 @@ int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *da
 
 int hub_image_end(uint8_t owner, uint8_t id)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_IMG_END, .id = id};
-	struct hub_cont *c;
-	int err = 0;
-
-	LOCK();
-	c = get(owner, id, HUB_KIND_IMAGE, true, &err);
-	if (c != NULL) {
-		err = -EINVAL;
-		if (c->img_state == HUB_IMG_LOADING) {
-			hub_sync_send_image(c);
-			err = hub_emit(&h, NULL, 0);
-		}
-	}
-	return changed(err);
+	/* -EINVAL without a hub_image_begin() */
+	return emit_op(owner, id, HUB_KIND_IMAGE, HUB_OP_IMG_END, 0, 0);
 }
 
 /* ---- input ---- */
 
 bool hub_input(enum hub_key key, enum hub_lens lens)
 {
-	static const uint8_t types[] = {
+	static const int8_t types[] = {
 		[HUB_KEY_TAP] = HUB_EVT_CLICK,
 		[HUB_KEY_DOUBLE_TAP] = HUB_EVT_DOUBLE_CLICK,
 		[HUB_KEY_LONG_PRESS] = HUB_EVT_LONG_PRESS,
 		[HUB_KEY_LONG_RELEASE] = HUB_EVT_LONG_PRESS_RELEASE,
+		[HUB_KEY_DOWN] = -1, /* no event of their own */
+		[HUB_KEY_UP] = -1,
 	};
 	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE, .lens = lens};
 	struct hub_cont *c = NULL;
 	hub_event_cb cb;
+	int type, step;
 
 	if (!on_master() || !hub.shown || key >= ARRAY_SIZE(types)) {
 		return false;
+	}
+	/* glasses that are not on a head (wear detection on) or lie in their case: a G2 drops
+	 * the gesture before any page sees it (SVC_Settings_InputEventCheck 0x46f178) */
+	if (!get_wearing_state()) {
+		return true;
 	}
 	LOCK();
 	if (hub_page.owner == HUB_OWNER_NONE) {
@@ -715,27 +784,38 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 			c = &hub_page.c[i];
 		}
 	}
+	type = types[key];
+	step = key == HUB_KEY_DOWN ? 1 : key == HUB_KEY_UP ? -1 : 0;
 	if (c != NULL) {
 		e.id = c->id;
 		e.kind = c->kind;
 		if (c->kind == HUB_KIND_LIST) {
-			e.index = c->selected;
-			/* the left touch bar moves the selection */
-			if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c->item_count) {
-				struct hub_op_hdr h = {.op = HUB_OP_SELECT,
-						       .id = c->id,
-						       .a = (c->selected + 1) % c->item_count};
+			struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = c->id};
+			int to = c->selected + step;
 
-				hub_emit(&h, NULL, 0);
-				UNLOCK();
-				return true;
+			e.index = c->selected;
+			/* the left touch bar moves the selection, from the last item to the first
+			 */
+			if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c->item_count) {
+				to = (c->selected + 1) % c->item_count;
+				type = -1;
 			}
+			if (to != c->selected && to >= 0 && to < c->item_count) {
+				h.a = to;
+				hub_emit(&h, NULL, 0);
+			}
+		} else if (c->kind == HUB_KIND_TEXT && step) {
+			/* the end of the text is reported: SCROLL_TOP / SCROLL_BOTTOM */
+			type = scroll_by(c, step * HUB_SCROLL_STEP);
+			type = type > 0 ? type : -1;
 		}
 	}
 	e.owner = hub_page.owner;
 	cb = hub.cb;
 	UNLOCK();
-	post_event(cb, types[key], &e);
+	if (type >= 0) {
+		post_event(cb, type, &e);
+	}
 	return true;
 }
 

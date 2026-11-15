@@ -1,12 +1,13 @@
 /*
  * Hub: the renderer of the hub screen (display thread).
  *
- * The page is drawn into the frame buffer in batch mode and flushed once: the whole canvas
- * when the screen opens or the page was replaced, otherwise the rectangle of each changed
- * container (a container drawn over by a changed one is drawn again too). Text is word
- * wrapped (anywhere in CJK text, by character inside a word longer than a line), drawn line by
- * line with the built-in font functions of gui.c; the canvas transform is described in hub.h.
+ * The page is drawn into the frame buffer and flushed: the whole canvas when the screen opens
+ * or the page was replaced, otherwise the box of each changed container, in which every
+ * container that reaches into it is drawn again, in the page's order. What a container looks
+ * like is the G2's EvenHub renderer (hub.h); the functions here name the G2 firmware 2.3.0.24
+ * function or the LVGL 9.3 rule they follow.
  */
+#include <limits.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include "system/logging.h"
@@ -17,51 +18,148 @@
 #include "ui/gui/gui.h"
 #include "ui/hub/hub_internal.h"
 
-#define MAX_ROWS    (HUB_CANVAS_H / HUB_LINE_H + 1)
-#define ITEM_INDENT 6 /* text of a list item inside its selection outline */
-#define ITEM_RADIUS 4
+/* lines that reach into a box of the canvas's height, the cut ones at both ends included */
+#define MAX_LINES   (HUB_CANVAS_H / HUB_LINE_H + 2)
+#define GLYPH_H     26 /* rows of a cell of the G1 text font */
+#define ITEM_PAD    12 /* the G2's list item: its text's distance from the item's sides */
+#define ITEM_RADIUS 10 /* and the radius of its outline */
+/* the G2's scroll bar: LVGL's default theme (6 px from the box, at least 8 long), 4 wide,
+ * white at opacity 180: grey 11 on black */
+#define SB_PAD      6
+#define SB_W        4
+#define SB_MIN      8
+#define SB_ALPHA    11
+#define OPAQUE      15
+
+struct hub_rect {
+	int16_t x0, y0, x1, y1; /* frame-buffer pixels, x1 / y1 exclusive */
+};
 
 static struct {
 	bool entered; /* the page was drawn since the screen opened */
 	bool blank;   /* the canvas was cleared after the page closed */
+	uint8_t **fb;
+	struct hub_rect clip; /* the frame-buffer pixels that may change */
 } draw;
 
-/* ---- geometry ---- */
+/*
+ * The G2's text styles: the line height, and the row of a line at which the cell of a G1 glyph
+ * starts: its baseline is its row 21, a G2 line's is 22 (BG27) or 23 (FG29) below its top.
+ */
+static const struct {
+	uint8_t line_h;
+	uint8_t cell_y;
+} fonts[] = {
+	[HUB_FONT_BG27] = {27, 1},
+	[HUB_FONT_FG29] = {29, 2},
+};
 
 /* the frame buffer's rows are the canvas's (hub.h) */
 BUILD_ASSERT(HUB_CANVAS_H == PANEL_FB_ROWS);
 
-void hub_geometry(const struct hub_cont *c, struct hub_rect *o, struct hub_rect *in)
-{
-	int x0 = gui_screen_x_offset();
-	int x = MIN(c->x, HUB_CANVAS_W), y = MIN(c->y, HUB_CANVAS_H);
-	int w = MIN(c->w, HUB_CANVAS_W - x);
-	int h = MIN(c->h, HUB_CANVAS_H - y);
-	int inset = c->bw + c->pad;
+/* ---- pixels ---- */
 
-	if (c->kind != HUB_KIND_IMAGE) {
-		/* a text or list container lower than a line grows to one, on the canvas */
-		h = MIN(MAX(h, HUB_LINE_H + 2 * inset), HUB_CANVAS_H - y);
+/* grey g with coverage a (0..OPAQUE) over a pixel */
+static void px(int x, int y, unsigned int g, unsigned int a)
+{
+	unsigned int old;
+	uint8_t *p;
+
+	if (x < draw.clip.x0 || x >= draw.clip.x1 || y < draw.clip.y0 || y >= draw.clip.y1) {
+		return;
 	}
-	o->x0 = MIN(x0 + x, GUI_SCREEN_WIDTH);
-	o->x1 = MIN(x0 + x + w, GUI_SCREEN_WIDTH);
-	o->y0 = y;
-	o->y1 = y + h;
-	in->x0 = o->x0 + inset;
-	in->x1 = MAX(o->x1 - inset, in->x0);
-	in->y0 = o->y0 + inset;
-	in->y1 = MAX(o->y1 - inset, in->y0);
+	p = &draw.fb[y][x >> 1];
+	old = x & 1 ? *p & 0x0f : *p >> 4;
+	g = (old * (OPAQUE - a) + g * a + 7) / 15;
+	*p = x & 1 ? (*p & 0xf0) | g : (*p & 0x0f) | (g << 4);
 }
 
-int hub_rows(const struct hub_rect *in)
+static void intersect(struct hub_rect *r, const struct hub_rect *with)
 {
-	/* a line needs the glyph's 26 rows, the 27th is the gap to the next */
-	return (in->y1 - in->y0 + 1) / HUB_LINE_H;
+	r->x0 = MAX(r->x0, with->x0);
+	r->y0 = MAX(r->y0, with->y0);
+	r->x1 = MAX(MIN(r->x1, with->x1), r->x0);
+	r->y1 = MAX(MIN(r->y1, with->y1), r->y0);
 }
 
-/* ---- text ---- */
+static bool empty(const struct hub_rect *r)
+{
+	return r->x1 <= r->x0 || r->y1 <= r->y0;
+}
 
-/* next code point of UTF-8 text (outside the BMP: U+FFFD; a stray byte: '?') */
+/* blackens a rectangle of the canvas, to the pixel */
+static void clear(const struct hub_rect *r)
+{
+	int x0 = (r->x0 + 1) & ~1, x1 = r->x1 & ~1;
+
+	draw.clip = *r;
+	for (int y = r->y0; y < r->y1; y++) {
+		px(r->x0, y, 0, OPAQUE);
+		px(r->x1 - 1, y, 0, OPAQUE);
+		if (x1 > x0) {
+			memset(&draw.fb[y][x0 / 2], 0, (x1 - x0) / 2);
+		}
+	}
+}
+
+/*
+ * Sends rows of the frame buffer to the panel. reflash_fb_data_to_lcd() sends the bytes from
+ * that of x_start up to, not including, that of x_end, and then one black pixel (the panel's
+ * dummy clocks): the rows are sent up to the canvas's right edge, so that this pixel falls
+ * beside the canvas and not on what is right of the rectangle.
+ */
+static void flush(const struct hub_rect *r)
+{
+	struct jbd_panel_context *p = &get_dashboard_state()->panel;
+
+	reflash_fb_data_to_lcd(p->current_row, p->current_column, r->x0 & ~1, r->y0,
+			       gui_screen_x_offset() + HUB_CANVAS_W + 1, r->y1 - 1);
+}
+
+/* one-pixel outline, quarter circles of radius r in the corners (midpoint circle); x1 / y1
+ * inclusive */
+static void outline(int x0, int y0, int x1, int y1, uint8_t grey, int r)
+{
+	int cx0, cx1, cy0, cy1;
+	int x, y = 0, err;
+
+	r = MIN(r, MIN(x1 - x0, y1 - y0) / 2);
+	cx0 = x0 + r;
+	cx1 = x1 - r;
+	cy0 = y0 + r;
+	cy1 = y1 - r;
+	x = r;
+	err = 1 - r;
+	for (int i = cx0; i <= cx1; i++) {
+		px(i, y0, grey, OPAQUE);
+		px(i, y1, grey, OPAQUE);
+	}
+	for (int i = cy0; i <= cy1; i++) {
+		px(x0, i, grey, OPAQUE);
+		px(x1, i, grey, OPAQUE);
+	}
+	while (r > 0 && x >= y) {
+		px(cx0 - x, cy0 - y, grey, OPAQUE);
+		px(cx0 - y, cy0 - x, grey, OPAQUE);
+		px(cx1 + x, cy0 - y, grey, OPAQUE);
+		px(cx1 + y, cy0 - x, grey, OPAQUE);
+		px(cx0 - x, cy1 + y, grey, OPAQUE);
+		px(cx0 - y, cy1 + x, grey, OPAQUE);
+		px(cx1 + x, cy1 + y, grey, OPAQUE);
+		px(cx1 + y, cy1 + x, grey, OPAQUE);
+		y++;
+		if (err < 0) {
+			err += 2 * y + 1;
+		} else {
+			x--;
+			err += 2 * (y - x) + 1;
+		}
+	}
+}
+
+/* ---- text layout ---- */
+
+/* next code point of UTF-8 text (outside the BMP: 0, no glyph; a stray byte: '?') */
 static uint16_t utf8_next(const char *s, uint16_t len, uint16_t *pos)
 {
 	uint8_t b = s[(*pos)++];
@@ -86,7 +184,7 @@ static uint16_t utf8_next(const char *s, uint16_t len, uint16_t *pos)
 	while (more-- > 0 && *pos < len && (s[*pos] & 0xc0) == 0x80) {
 		cp = (cp << 6) | (s[(*pos)++] & 0x3f);
 	}
-	return cp > 0xffff ? 0xfffd : cp;
+	return cp > 0xffff ? 0 : cp;
 }
 
 static uint16_t utf8_peek(const char *s, uint16_t len, uint16_t pos)
@@ -94,238 +192,469 @@ static uint16_t utf8_peek(const char *s, uint16_t len, uint16_t pos)
 	return pos < len ? utf8_next(s, len, &pos) : 0;
 }
 
-static void put_line(struct hub_line *lines, int max, int first, int line, uint16_t start,
-		     uint16_t end, uint16_t chars)
+/*
+ * Pixels from a glyph to the next one: the G2 font's advance with its kerning, or the G1
+ * glyph's own width where the G2 tables have none; 0: no glyph (nothing is drawn, as on a G2).
+ * A tab is two spaces (LVGL's lv_font_get_glyph_dsc).
+ */
+static int advance(const struct hub_cont *c, uint16_t code, uint16_t next)
 {
-	struct hub_line *l = NULL;
+	int tab = code == '\t' ? hub_g2_advance(c->font, ' ', 0) : 0;
+	int w;
 
-	if (max <= 0) {
-		return;
+	if (code == '\t') {
+		code = ' ';
 	}
-	if (first < 0) {
-		l = &lines[line % max];
-	} else if (line >= first && line < first + max) {
-		l = &lines[line - first];
-	}
-	if (l != NULL) {
-		*l = (struct hub_line){.start = start, .end = end, .chars = chars};
-	}
+	w = hub_g2_advance(c->font, code, next);
+	return w >= 0 ? w + MAX(tab, 0) : gui_glyph_advance(code, next) * (tab ? 2 : 1);
 }
 
-int hub_wrap(const char *s, uint16_t len, int width, int first, struct hub_line *lines, int max)
+/* LVGL's break characters (lv_text_is_break_char, 0x492ca4) */
+static bool is_break(uint16_t c)
 {
-	int line = 0;
-	uint16_t start = 0, start_chars = 0; /* the line being filled */
+	return c != 0 && c < 0x80 && strchr(" ,.;:-_)]}", c) != NULL;
+}
+
+/* characters that are each a word of their own: CJK (lv_text_is_a_word, 0x492cd0) */
+static bool is_cjk(uint16_t c)
+{
+	static const uint16_t ranges[][2] = {
+		{0x2e80, 0x2eff}, {0x3000, 0x30ff}, {0x31c0, 0x31ef}, {0x4e00, 0x9fff},
+		{0xfe10, 0xfe1f}, {0xfe30, 0xfe4f}, {0xff01, 0xff5e},
+	};
+
+	for (int i = 0; i < ARRAY_SIZE(ranges); i++) {
+		if (c >= ranges[i][0] && c <= ranges[i][1]) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * The next word of a line that has max_w px left (lv_text_get_next_word, 0x492e98): the bytes
+ * it takes, with its width in *word_w, or 0 when it does not fit. A word ends before a break
+ * character or a line end, which is a word of its own, and fits only together with the
+ * kerning towards it. `first`: the line's first word, which is cut at the character that does
+ * not fit instead (LV_TEXT_FLAG_BREAK_ALL).
+ */
+static uint16_t next_word(const struct hub_cont *c, const char *s, uint16_t len, uint16_t pos,
+			  int max_w, bool first, int *word_w)
+{
+	uint16_t i = pos, i_next = pos, brk = UINT16_MAX;
+	uint16_t letter = 0, next = 0;
+	int cur = 0, letters = 0;
+
+	*word_w = 0;
+	while (i < len) {
+		i_next = i;
+		letter = utf8_next(s, len, &i_next);
+		next = utf8_peek(s, len, i_next);
+		letters++;
+		cur += advance(c, letter, next);
+		if (brk == UINT16_MAX && cur > max_w) {
+			brk = i;
+			if (first) {
+				break;
+			}
+		}
+		if (letter == '\n' || letter == '\r' || is_break(letter)) {
+			if (i == pos && brk == UINT16_MAX) {
+				*word_w = cur;
+			}
+			letters--;
+			break;
+		}
+		if (is_cjk(next) || is_cjk(letter)) {
+			*word_w = cur;
+			i = i_next;
+			break;
+		}
+		if (brk == UINT16_MAX) {
+			*word_w = cur;
+		}
+		i = i_next;
+	}
+	if (brk == UINT16_MAX) {
+		if (letters == 0 || (letter == '\r' && next == '\n')) {
+			i = i_next;
+		}
+		return i - pos;
+	}
+	if (first) {
+		return brk - pos;
+	}
+	*word_w = 0;
+	return 0;
+}
+
+/* where the line after the one at s[pos] starts (lv_text_get_next_line, 0x492ffc) */
+static uint16_t next_line(const struct hub_cont *c, const char *s, uint16_t len, uint16_t pos,
+			  int max_w, int *line_w)
+{
+	uint16_t i = pos, n;
+	int w;
+
+	*line_w = 0;
+	if (c->flags & HUB_CF_NOWRAP) {
+		max_w = INT_MAX;
+	}
+	while (i < len && max_w > 0) {
+		n = next_word(c, s, len, i, max_w, i == pos, &w);
+		max_w -= w;
+		*line_w += w;
+		if (n == 0) {
+			break;
+		}
+		i += n;
+		if (s[pos] == '\n' || s[pos] == '\r') {
+			break;
+		}
+		if (i < len && (s[i] == '\n' || s[i] == '\r')) {
+			i++;
+			break;
+		}
+	}
+	if (i == pos) { /* a line holds at least a character */
+		*line_w = advance(c, utf8_next(s, len, &i), 0);
+	}
+	return i;
+}
+
+int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
+	     struct hub_line *lines, int max)
+{
 	uint16_t pos = 0, chars = 0;
-	int x = 0;
-	/* last place this line can be broken: where the next line starts, where this one ends */
-	bool brk = false;
-	uint16_t brk_next = 0, brk_end = 0, brk_chars = 0;
-	int brk_x = 0;
+	uint8_t level = c->level;
+	int n = 0;
 
 	while (pos < len) {
-		uint16_t at = pos, at_chars = chars;
-		uint16_t c = utf8_next(s, len, &pos);
+		struct hub_line *l = NULL;
 		int w;
+		uint16_t end = next_line(c, s, len, pos, width, &w);
 
-		chars++;
-		if (c == '\n') {
-			put_line(lines, max, first, line++, start, at, start_chars);
-			start = pos;
-			start_chars = chars;
-			x = 0;
-			brk = false;
-			continue;
+		if (max > 0 && first < 0) {
+			l = &lines[n % max];
+		} else if (n >= first && n < first + max) {
+			l = &lines[n - first];
 		}
-		w = gui_glyph_advance(c, utf8_peek(s, len, pos));
-		if (c == ' ' && x + w > width && at > start) {
-			/* a space that does not fit ends the line and is not drawn */
-			put_line(lines, max, first, line++, start, at, start_chars);
-			start = pos;
-			start_chars = chars;
-			x = 0;
-			brk = false;
-			continue;
+		if (l != NULL) {
+			*l = (struct hub_line){.start = pos,
+					       .end = end,
+					       .chars = chars,
+					       .width = w,
+					       .level = level};
 		}
-		while (x + w > width && at > start) {
-			if (brk && brk_next > start) { /* at the last space */
-				put_line(lines, max, first, line++, start, brk_end, start_chars);
-				start = brk_next;
-				start_chars = brk_chars;
-				x -= brk_x;
-			} else { /* inside a word */
-				put_line(lines, max, first, line++, start, at, start_chars);
-				start = at;
-				start_chars = at_chars;
-				x = 0;
+		for (; pos < end; pos++) {
+			uint8_t b = s[pos];
+
+			chars += (b & 0xc0) != 0x80;
+			if ((c->flags & HUB_CF_LEVELS) && b >= 0x10 && b < 0x20) {
+				level = b - 0x10;
 			}
-			brk = false;
 		}
-		x += w;
-		if (c == ' ' || c == '-' || c >= 0x2e80) {
-			brk = true;
-			brk_next = pos;
-			brk_end = c == ' ' ? at : pos;
-			brk_chars = chars;
-			brk_x = x;
-		}
+		n++;
 	}
-	if (pos > start) {
-		put_line(lines, max, first, line++, start, pos, start_chars);
-	}
-	return line;
+	return n;
 }
 
-/* width of a line without its trailing spaces */
-static int line_width(const char *s, const struct hub_line *l)
+int hub_pitch(const struct hub_cont *c)
 {
-	uint16_t pos = l->start, end = l->end;
-	int w = 0;
-
-	while (end > pos && (s[end - 1] == ' ' || s[end - 1] == '\r')) {
-		end--;
-	}
-	while (pos < end) {
-		uint16_t c = utf8_next(s, end, &pos);
-
-		w += gui_glyph_advance(c, utf8_peek(s, end, pos));
-	}
-	return w;
+	return fonts[c->font].line_h + c->line_space;
 }
 
-/* one line of text from x to x1, its first `dim - chars` characters dimmed */
-static void draw_line(const char *s, const struct hub_line *l, int x, int y, int x1, uint16_t dim)
+int hub_wrap_width(const struct hub_cont *c)
+{
+	return MAX(c->w - 2 * c->pad, 1);
+}
+
+int hub_rows(const struct hub_cont *c)
+{
+	return MAX((c->h - 2 * (c->bw + c->pad) + c->line_space) / hub_pitch(c), 1);
+}
+
+/*
+ * Height of a text of `lines` lines as an LVGL label has it (lv_text_get_size): a line more
+ * after a final line end, one line for an empty text, no line space after the last.
+ */
+static int text_height(const struct hub_cont *c, int lines)
+{
+	if (c->len && (c->buf[c->len - 1] == '\n' || c->buf[c->len - 1] == '\r')) {
+		lines++;
+	}
+	return MAX(lines, 1) * hub_pitch(c) - c->line_space;
+}
+
+/* px a text of `lines` lines can be scrolled: until its end is at the box's inner bottom */
+static int max_scroll(const struct hub_cont *c, int lines)
+{
+	return MAX(text_height(c, lines) - (c->h - 2 * (c->bw + c->pad)), 0);
+}
+
+int hub_text_lines(const struct hub_cont *c, int *scroll_max)
+{
+	int lines = hub_wrap(c, c->buf, c->len, hub_wrap_width(c), 0, NULL, 0);
+
+	if (scroll_max != NULL) {
+		*scroll_max = max_scroll(c, lines);
+	}
+	return lines;
+}
+
+/* ---- containers ---- */
+
+/*
+ * The box of a container in frame-buffer pixels; text_h: the height of its text, which a
+ * HUB_CF_BOTTOM container shrinks to, its bottom edge staying.
+ */
+static void box_of(const struct hub_cont *c, int text_h, struct hub_rect *b)
+{
+	int h = c->h;
+
+	if (c->flags & HUB_CF_BOTTOM) {
+		h = MIN(h, text_h + 2 * (c->bw + c->pad));
+	}
+	b->x0 = gui_screen_x_offset() + c->x;
+	if (get_dashboard_state()->is_master == 2) {
+		b->x0 += c->eye_dx;
+	}
+	b->x1 = b->x0 + c->w;
+	b->y1 = c->y + c->h;
+	b->y0 = b->y1 - h;
+}
+
+/*
+ * The G1 glyph of a code point that advances by adv px. A Latin glyph starts at the pen, as a
+ * G2's; a CJK cell is centred in its advance, and one that is wider than the G2's advance (a
+ * Hangul syllable: 24 px for 18) is drawn at 3 / 4 of its size, which is the G2 glyph's: of 4
+ * columns one is left out (its vertical strokes are 2 px wide), of 4 rows two are merged (the
+ * horizontal ones are 1 px high).
+ */
+static void draw_glyph(uint16_t code, int x, int y, uint8_t level, int adv)
+{
+	const uint8_t *data;
+	int w = 0, h = 0;
+	int num = 4;
+
+	if (resource_manger_get(0, code, &w, &h, &data, NULL) < 0) {
+		return;
+	}
+	if (code >= 0x2e80) {
+		if (w > adv) {
+			num = 3;
+			y += 4;
+		}
+		x += (adv - w * num / 4) / 2;
+	}
+	for (int r = 0; r < GLYPH_H; r++) {
+		for (int i = 0; i < w * num / 4; i++) {
+			int col = i * 4 / num;
+			uint8_t b = data[r * (w / 2) + col / 2];
+
+			b = col & 1 ? b & 0x0f : b >> 4;
+			if (b) {
+				px(x + i, y + r * num / 4, level, b);
+			}
+		}
+	}
+}
+
+/*
+ * One line of text from x on, its first `dim - chars` characters dimmed. dots_x >= 0: the
+ * line is the last one shown of a text that goes on: three dots replace it from the character
+ * on that reaches into their width before dots_x, or its last character (LVGL's
+ * LV_LABEL_LONG_DOT, lv_label_refr_text).
+ */
+static void draw_line(const struct hub_cont *c, const char *s, const struct hub_line *l, int x,
+		      int y, uint16_t dim, int dots_x)
 {
 	uint16_t pos = l->start, chars = l->chars;
+	uint8_t level = l->level;
+	int dot_w = advance(c, '.', '.');
 
 	while (pos < l->end) {
-		uint16_t c = utf8_next(s, l->end, &pos);
+		uint16_t code = utf8_next(s, l->end, &pos);
+		int w = advance(c, code, utf8_peek(s, l->end, pos));
 
-		if (c != '\r' && c != '\n') {
-			x += gui_glyph_draw(c, utf8_peek(s, l->end, pos), x, y, x1,
-					    chars < dim ? text_grey_level : 0xff);
+		if ((c->flags & HUB_CF_LEVELS) && code >= 0x10 && code < 0x20) {
+			level = code - 0x10;
 		}
+		if (dots_x >= 0 && (x + w > dots_x - 3 * dot_w || pos == l->end)) {
+			for (int i = 0; i < 3; i++) {
+				draw_glyph('.', x + i * dot_w, y, level, dot_w);
+			}
+			return;
+		}
+		if (w > 0 && code >= 0x20) {
+			draw_glyph(code, x, y, chars < dim ? HUB_LEVEL_DIM : level, w);
+		}
+		x += w;
 		chars++;
 	}
 }
 
-static void draw_text(const struct hub_cont *c, const struct hub_rect *in)
+/*
+ * The scroll bar of a box whose content is scrolled by `scroll` of `max` px, as LVGL places it
+ * (lv_obj_get_scrollbar_area); its ends are rounded.
+ */
+static void draw_scrollbar(const struct hub_rect *b, int scroll, int max)
 {
-	struct hub_line lines[MAX_ROWS];
-	int rows = MIN(hub_rows(in), MAX_ROWS);
-	int width = in->x1 - in->x0;
+	int h = b->y1 - b->y0;
+	int track = h - 2 * SB_PAD;
+	int len = MAX(track * h / (h + max), SB_MIN);
+	int rem = track - len;
+	int y = b->y0 + SB_PAD + rem - rem * (max - MIN(scroll, max)) / max;
+	int x = b->x1 - SB_PAD - SB_W;
+
+	for (int r = 0; r < len; r++) {
+		int end = r == 0 || r == len - 1;
+
+		for (int i = end; i < SB_W - end; i++) {
+			px(x + i, y + r, 15, SB_ALPHA);
+		}
+	}
+}
+
+/* a text container (common_text_create, 0x4f4c0a); *box becomes the box it takes */
+static void draw_text(const struct hub_cont *c, struct hub_rect *box)
+{
+	struct hub_line lines[MAX_LINES] = {0};
+	int pitch = hub_pitch(c), inset = c->bw + c->pad, width = hub_wrap_width(c);
 	bool tail = (c->flags & HUB_CF_TAIL) || c->scroll == HUB_SCROLL_END;
 	uint16_t dim = c->flags & HUB_CF_DIM ? UINT16_MAX : c->dim;
-	int total, top;
+	int scroll = tail ? 0 : c->scroll;
+	int rows = c->flags & HUB_CF_DOTS ? hub_rows(c) : INT_MAX;
+	int total, limit, first, most;
 
-	if (rows <= 0 || c->len == 0) {
-		return;
+	for (;;) {
+		first = tail ? -1 : MAX(scroll - inset, 0) / pitch;
+		total = hub_wrap(c, c->buf, c->len, width, first, lines, MAX_LINES);
+		most = max_scroll(c, total);
+		/* hub_scroll() may put any line at the top, the last one at most */
+		limit = MAX(most, (total - 1) * pitch);
+		if (tail || scroll <= limit) {
+			break;
+		}
+		scroll = limit;
 	}
 	if (tail) {
-		total = hub_wrap(c->buf, c->len, width, -1, lines, rows);
-		top = MAX(0, total - rows);
-	} else {
-		top = c->scroll;
-		total = hub_wrap(c->buf, c->len, width, top, lines, rows);
-		if (top > MAX(0, total - 1)) { /* scrolled past the end: the last line */
-			top = MAX(0, total - 1);
-			hub_wrap(c->buf, c->len, width, top, lines, rows);
-		}
+		scroll = most;
+		first = MAX(total - MAX_LINES, 0);
 	}
-	for (int i = 0; i < rows && top + i < total; i++) {
-		const struct hub_line *l = tail ? &lines[(top + i) % rows] : &lines[i];
-		int x = in->x0;
+	box_of(c, text_height(c, total), box);
+	draw.clip.y0 = MAX(draw.clip.y0, box->y0);
+	for (int i = first; i < MIN(MIN(total, rows), first + MAX_LINES); i++) {
+		const struct hub_line *l = &lines[tail ? i % MAX_LINES : i - first];
+		int y = box->y0 + inset - scroll + i * pitch;
+		int x = box->x0 + inset;
 
 		if (c->flags & HUB_CF_CENTER) {
-			x += MAX(0, (width - line_width(c->buf, l)) / 2);
+			x += (width - l->width) / 2;
+		} else if (c->flags & HUB_CF_RIGHT) {
+			x += width - l->width;
 		}
-		draw_line(c->buf, l, x, in->y0 + i * HUB_LINE_H, in->x1, dim);
+		if (y + pitch > draw.clip.y0 && y < draw.clip.y1) {
+			draw_line(c, c->buf, l, x, y + fonts[c->font].cell_y, dim,
+				  i == rows - 1 && total > rows ? box->x0 + inset + width : -1);
+		}
+	}
+	if ((c->flags & HUB_CF_SCROLLBAR) && most > 0) {
+		draw_scrollbar(box, scroll, most);
 	}
 }
 
-/* one item a line; the window follows the selection, which is outlined */
-static void draw_list(struct hub_cont *c, const struct hub_rect *in)
+/* a list container (common_list_create 0x4f3284; styles of the items 0x4f2b32) */
+static void draw_list(const struct hub_cont *c, const struct hub_rect *box)
 {
-	int rows = hub_rows(in);
+	int n = c->item_count, vh = c->h - 2 * c->pad;
+	int max_w = MAX((c->item_w ? c->item_w : c->w) - 2 * ITEM_PAD, 1);
+	int x = box->x0 + c->bw + c->pad;
+	/* all items fit: they are centred in the height (0x4f2a7e) */
+	int y = box->y0 + c->bw + c->pad - c->scroll + MAX(vh - n * c->item_h, 0) / 2;
 	const char *item = c->buf;
 
-	if (rows <= 0 || c->item_count == 0) {
-		return;
-	}
-	if (c->selected < c->list_top) {
-		c->list_top = c->selected;
-	} else if (c->selected >= c->list_top + rows) {
-		c->list_top = c->selected - rows + 1;
-	}
-	for (int i = 0; i < c->item_count; i++) {
-		struct hub_line l = {.start = 0, .end = strlen(item)};
-		int y = in->y0 + (i - c->list_top) * HUB_LINE_H;
+	for (int i = 0; i < n; i++, y += c->item_h) {
+		struct hub_line l = {0};
+		uint16_t len = strlen(item);
+		bool sel = i == c->selected;
+		int lines, w;
 
-		if (i >= c->list_top && i < c->list_top + rows) {
-			draw_line(item, &l, in->x0 + ITEM_INDENT, y, in->x1 - ITEM_INDENT, 0);
-			if (i == c->selected) {
-				gui_rect_draw(in->x0, y, in->x1 - 1, y + HUB_LINE_H - 1, 1, 15,
-					      ITEM_RADIUS);
+		if (y + c->item_h > draw.clip.y0 && y < draw.clip.y1) {
+			lines = hub_wrap(c, item, len, max_w, 0, &l, 1);
+			l.level = sel ? c->level : HUB_LEVEL_DIM;
+			draw_line(c, item, &l, x + ITEM_PAD,
+				  y + (c->item_h - fonts[c->font].line_h) / 2 +
+					  fonts[c->font].cell_y,
+				  0, lines > 1 ? x + ITEM_PAD + max_w : -1);
+			if (sel && (c->flags & HUB_CF_SEL_BORDER)) {
+				w = c->item_w ? c->item_w
+					      : (lines > 1 ? max_w : l.width) + 2 * ITEM_PAD;
+				outline(x, y, x + w - 1, y + c->item_h - 1, 15, ITEM_RADIUS);
 			}
 		}
-		item += l.end + 1;
+		item += len + 1;
 	}
 }
 
-static void draw_container(struct hub_cont *c, const struct hub_rect *o, const struct hub_rect *in)
+static void draw_image(const struct hub_cont *c, const struct hub_rect *box)
 {
+	int stride = (c->img_w + 1) / 2;
+	int x = box->x0 + c->bw + c->pad, y = box->y0 + c->bw + c->pad;
+
+	for (int r = 0; r < c->img_h; r++) {
+		for (int i = 0; i < c->img_w; i++) {
+			uint8_t b = c->img[r * stride + i / 2];
+
+			px(x + i, y + r, i & 1 ? b & 0x0f : b >> 4, OPAQUE);
+		}
+	}
+}
+
+/* draws what of a container is inside `region` */
+static void draw_container(const struct hub_cont *c, const struct hub_rect *region)
+{
+	struct hub_rect box;
+
+	box_of(c, INT16_MAX, &box);
+	draw.clip = box;
+	intersect(&draw.clip, region);
+	if (empty(&draw.clip)) {
+		return;
+	}
+	if (c->flags & HUB_CF_OPAQUE) {
+		clear(&draw.clip);
+	}
 	switch (c->kind) {
 	case HUB_KIND_TEXT:
-		draw_text(c, in);
+		draw_text(c, &box);
 		break;
 	case HUB_KIND_LIST:
-		draw_list(c, in);
+		draw_list(c, &box);
 		break;
 	default:
-		if (c->img_state == HUB_IMG_READY) {
-			gui_4bpp_blit(in->x0, in->y0, c->img_w, c->img_h, c->img, in->x1 - 1,
-				      in->y1 - 1);
+		if (c->img_state >= HUB_IMG_READY) {
+			draw_image(c, &box);
 		}
 		break;
 	}
-	/* last: a glyph's bytes may reach into the border's column */
-	if (c->bw) {
-		gui_rect_draw(o->x0, o->y0, o->x1 - 1, o->y1 - 1, c->bw, c->bc, c->br);
-	}
-}
-
-static bool overlap(const struct hub_rect *a, const struct hub_rect *b)
-{
-	return a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1;
-}
-
-static void clear(const struct hub_rect *r)
-{
-	if (r->x1 > r->x0 && r->y1 > r->y0) {
-		clean_fb_data(get_dashboard_state()->panel.panel_buffer, 0, r->x0, r->y0, r->x1 - 1,
-			      r->y1 - 1);
-	}
-}
-
-static void flush(const struct hub_rect *r)
-{
-	struct jbd_panel_context *p = &get_dashboard_state()->panel;
-
-	if (r->x1 > r->x0 && r->y1 > r->y0) {
-		reflash_fb_data_to_lcd(p->current_row, p->current_column, r->x0, r->y0, r->x1 - 1,
-				       r->y1 - 1);
+	/* the border is inside the box, over the content (LVGL: border_post) */
+	for (int t = 0; t < c->bw; t++) {
+		outline(box.x0 + t, box.y0 + t, box.x1 - 1 - t, box.y1 - 1 - t, c->bc,
+			MAX(c->br - t, 0));
 	}
 }
 
 static void hub_draw(bool full)
 {
-	static const struct hub_rect screen = {0, 0, GUI_SCREEN_WIDTH, PANEL_FB_ROWS};
-	struct hub_rect o[HUB_MAX_CONTAINERS], in[HUB_MAX_CONTAINERS];
+	struct hub_rect canvas = {.y1 = HUB_CANVAS_H};
+	struct hub_rect region;
 	bool immediate = gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING;
-	uint32_t dirty, redraw = 0;
-	int n;
+	uint32_t dirty;
 
+	canvas.x0 = gui_screen_x_offset();
+	canvas.x1 = MIN(canvas.x0 + HUB_CANVAS_W, GUI_SCREEN_WIDTH);
 	k_mutex_lock(&hub_lock, K_FOREVER);
+	draw.fb = get_dashboard_state()->panel.panel_buffer;
 	dirty = hub_page.dirty;
 	hub_page.dirty = 0;
 	if (!draw.entered || full) {
@@ -334,51 +663,36 @@ static void hub_draw(bool full)
 	if (hub_page.owner == HUB_OWNER_NONE) {
 		/* closed while on the panel: blank until the screen goes */
 		if (!draw.blank) {
-			clear(&screen);
-			flush(&screen);
+			clear(&canvas);
+			flush(&canvas);
 			draw.blank = true;
 		}
 		k_mutex_unlock(&hub_lock);
 		return;
 	}
-	n = hub_page.n;
 	if (dirty == 0) {
 		k_mutex_unlock(&hub_lock);
 		return;
 	}
 	clear_showing_notification_on_gui();
-	for (int i = 0; i < n; i++) {
-		hub_geometry(&hub_page.c[i], &o[i], &in[i]);
-	}
-	if (dirty & HUB_DIRTY_ALL) {
-		clear(&screen);
-		redraw = BIT_MASK(n);
-	} else {
-		for (int i = 0; i < n; i++) {
-			if (!(dirty & BIT(i))) {
+	/* the canvas, or the box of each changed container: cleared, then everything in it */
+	for (int i = dirty & HUB_DIRTY_ALL ? -1 : 0; i < hub_page.n; i++) {
+		region = canvas;
+		if (i >= 0) {
+			if (dirty & HUB_DIRTY_ALL || !(dirty & BIT(i))) {
 				continue;
 			}
-			clear(&o[i]);
-			for (int j = 0; j < n; j++) {
-				if (overlap(&o[i], &o[j])) {
-					redraw |= BIT(j);
-				}
-			}
+			box_of(&hub_page.c[i], INT16_MAX, &region);
+			intersect(&region, &canvas);
 		}
-	}
-	for (int i = 0; i < n; i++) {
-		if (redraw & BIT(i)) {
-			draw_container(&hub_page.c[i], &o[i], &in[i]);
+		if (empty(&region)) {
+			continue;
 		}
-	}
-	if (dirty & HUB_DIRTY_ALL) {
-		flush(&screen);
-	} else {
-		for (int i = 0; i < n; i++) {
-			if (dirty & BIT(i)) {
-				flush(&o[i]);
-			}
+		clear(&region);
+		for (int j = 0; j < hub_page.n; j++) {
+			draw_container(&hub_page.c[j], &region);
 		}
+		flush(&region);
 	}
 	draw.entered = true;
 	draw.blank = false;

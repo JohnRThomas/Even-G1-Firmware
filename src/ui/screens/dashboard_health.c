@@ -13,6 +13,8 @@
 #include <stdio.h>
 #include <zephyr/sys/util.h>
 #include "comm/g2/svc_health.h"
+#include "drivers/display/panel_fb.h"
+#include "main.h"
 #include "ui/gui/gui.h"
 #include "ui/screens/dashboard.h"
 
@@ -58,23 +60,23 @@ static void goal_row(const char *name, enum health_type type, uint32_t dflt_goal
 {
 	uint32_t goal = health_metric(type)->goal != 0 ? health_metric(type)->goal : dflt_goal;
 	int v = shown(type);
-	int bar_x = x0 + TEXT_W + 8;
-	int fill;
+	uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
+	int bar_x = (x0 + TEXT_W + 8) & ~1;
+	int fill, by;
 	char num[12];
 	char buf[24];
 
 	snprintf(buf, sizeof(buf), "%s %s", name, number(num, sizeof(num), v, ""));
 	text(buf, x0, y, x0 + TEXT_W);
-	fill = (int)((int64_t)MIN((uint32_t)v, goal) * (x1 - bar_x) / goal);
-	for (int r = 0; r < BAR_H; r++) {
-		int by = y + (ROW_H - BAR_H) / 2 + r;
-
-		if (fill > 0) {
-			gui_hline(bar_x, bar_x + fill - 1, by, 15);
-		}
-		if (bar_x + fill < x1) {
-			gui_hline(bar_x + fill, x1 - 1, by, BAR_OFF);
-		}
+	/* in whole frame-buffer bytes (two pixels each): the bar is drawn into the frame buffer,
+	 * which the dashboard sends out whole */
+	fill = (int)((int64_t)MIN((uint32_t)v, goal) * (x1 - bar_x) / goal) & ~1;
+	by = y + (ROW_H - BAR_H) / 2;
+	if (fill > 0) {
+		clean_fb_data(fb, 0xff, bar_x, by, bar_x + fill - 1, by + BAR_H - 1);
+	}
+	if (bar_x + fill < x1) {
+		clean_fb_data(fb, BAR_OFF * 0x11, bar_x + fill, by, x1 - 1, by + BAR_H - 1);
 	}
 }
 

@@ -125,28 +125,10 @@ int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t 
 int gui_string_draw(int font, const char *str, int x0, int y0, int x1, int y1, int *out_w);
 
 /*
- * Primitives of the hub renderer. Like the others they draw into the frame buffer and, when
- * GUI_FLAG_NOTIFICATION_SHOWING is set, flush what they drew at once. Coordinates are frame
- * buffer pixels; x1 / y1 are inclusive; whatever is outside the frame buffer is clipped. grey is a
- * 4 bpp level, 0..15.
+ * For the hub renderer: width plus the spacing to `next` of a code point of the 26 px text
+ * font (0: no glyph).
  */
-/* Width plus the spacing to `next` of a code point of the 26 px text font (0: no glyph). */
 int gui_glyph_advance(uint16_t code, uint16_t next);
-/*
- * Draws a code point of the 26 px text font at x, y unless it would end beyond x_end; its
- * pixels are ANDed with mask (0xff, or text_grey_level to dim it). Returns the advance as
- * gui_glyph_advance(), drawn or not.
- */
-int gui_glyph_draw(uint16_t code, uint16_t next, int x, int y, int x_end, uint8_t mask);
-void gui_hline(int x0, int x1, int y, uint8_t grey);
-void gui_vline(int x, int y0, int y1, uint8_t grey);
-/* Rectangle outline `width` pixels thick, corners rounded with `radius` (0: square). */
-void gui_rect_draw(int x0, int y0, int x1, int y1, int width, uint8_t grey, int radius);
-/*
- * Copies a w x h 4 bpp image (2 pixels a byte, high nibble left, (w + 1) / 2 bytes a row)
- * to x (rounded down to even), y, clipped to x1, y1.
- */
-void gui_4bpp_blit(int x, int y, int w, int h, const uint8_t *px, int x1, int y1);
 
 /* gui_strings.c */
 const char *get_string_in_language(int language, uint32_t string_id);
