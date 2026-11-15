@@ -156,8 +156,8 @@ static void put_status(struct pb_writer *w)
 
 	v[RB_TYPE] = st.read_type;
 	v[RB_BRIGHTNESS] = brightness_level(&gs->panel);
-	v[RB_Y] = gs->panel.raster_height_offset;
-	v[RB_X] = gs->panel.canvas_distance_gear;
+	v[RB_Y] = gs->panel.height_level;
+	v[RB_X] = gs->panel.distance_level;
 	v[RB_HEAD_UP] = get_dashboard_startup_mode() == STARTUP_HEAD_UP;
 	v[RB_HEAD_UP_ANGLE] = gs->imu.level;
 	v[RB_WEAR] = gs->check_mode != 0;
@@ -434,14 +434,14 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_brightness(gs, v, len);
 		break;
 	case SET_Y:
-		/* {1 yCoordinateLevel}: the height, the G1's raster gear 0..8 */
-		gs->panel.raster_height_offset = (uint8_t)MIN(val, 8);
+		/* {1 yCoordinateLevel}: the height, 0..12 as on a G2 */
+		gs->panel.height_level = (uint8_t)MIN(val, PANEL_HEIGHT_LEVEL_MAX);
 		storage_commit_request(0, 0);
 		show_setting_display(gs);
 		break;
 	case SET_X:
-		/* {1 xCoordinateLevel}: the distance, the G1's canvas gear 1..9 */
-		gs->panel.canvas_distance_gear = (uint8_t)CLAMP(val, 1, 9);
+		/* {1 xCoordinateLevel}: the distance, 0..2 as on a G2 */
+		gs->panel.distance_level = (uint8_t)MIN(val, PANEL_DISTANCE_LEVEL_MAX);
 		storage_commit_request(0, 0);
 		show_setting_display(gs);
 		break;

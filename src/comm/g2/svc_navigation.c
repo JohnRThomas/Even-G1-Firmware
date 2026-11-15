@@ -80,23 +80,23 @@ enum nav_container {
 #define ROUTE_CAP 160 /* arrow, distance, manoeuvre and road at FIELD_MAX each */
 #define TRIP_CAP  128 /* two lines */
 
-/* three lines (81 of the panel's 136 rows) and two below them */
+/* three lines and two below them, at the top of the canvas */
 static const struct hub_container_def nav_containers[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_ROUTE,
 	 .flags = HUB_CF_CENTER,
 	 .x = 0,
 	 .y = 0,
-	 .w = 576,
-	 .h = 172,
+	 .w = HUB_CANVAS_W,
+	 .h = 3 * HUB_LINE_H,
 	 .cap = ROUTE_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_TRIP,
 	 .flags = HUB_CF_CENTER,
 	 .x = 0,
-	 .y = 172,
-	 .w = 576,
-	 .h = 116,
+	 .y = 3 * HUB_LINE_H,
+	 .w = HUB_CANVAS_W,
+	 .h = 2 * HUB_LINE_H,
 	 .cap = TRIP_CAP},
 };
 

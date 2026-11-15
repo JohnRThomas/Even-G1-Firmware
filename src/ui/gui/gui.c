@@ -959,32 +959,18 @@ int gui_utf_adv_draw_reset(void)
 	return gui_utf_adv_draw_configure(cfg);
 }
 
-/* horizontal text origin: the stored x shift plus the panel's per-eye offset */
+/*
+ * Origin of the screens in the frame buffer (panel_window_update()): the column of the
+ * canvas's left edge, and the row their 136-row layouts start at.
+ */
 int gui_screen_x_offset(void)
 {
-	/* an unset canvas (both 0) gets both defaults, so x and y may be read in either order */
-	if (get_dashboard_state()->canvas_x == 0 && get_dashboard_state()->canvas_y == 0) {
-		get_dashboard_state()->canvas_x = 32;
-		get_dashboard_state()->canvas_y = 32;
-	} else if (get_dashboard_state()->canvas_x > 64) {
-		get_dashboard_state()->canvas_x = 32;
-	}
-	return get_dashboard_state()->canvas_x + get_dashboard_state()->panel.y_offset;
+	return get_dashboard_state()->panel.origin_x;
 }
 
-/* vertical text origin (display height setting, clamped to 4..64) */
 int gui_screen_y_offset(void)
 {
-	if (get_dashboard_state()->canvas_x == 0 && get_dashboard_state()->canvas_y == 0) {
-		get_dashboard_state()->canvas_x = 32;
-		get_dashboard_state()->canvas_y = 32;
-	} else if (get_dashboard_state()->canvas_y > 64) {
-		get_dashboard_state()->canvas_y = 32;
-	}
-	if (get_dashboard_state()->canvas_y < 4) {
-		get_dashboard_state()->canvas_y = 4;
-	}
-	return get_dashboard_state()->canvas_y;
+	return get_dashboard_state()->panel.origin_y;
 }
 
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h)
@@ -1078,20 +1064,32 @@ int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool i
 	return 0;
 }
 
-int gui_screen_fade_out(void)
+void gui_fade_rows(unsigned int level)
 {
-	for (int step = 0; step < 8; step++) {
-		for (int row = 0; row < GUI_FB_ROWS; row++) {
-			for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {
-				if (frame_buffer[row][col] != 0) {
-					frame_buffer[row][col] &=
-						gui_fade_mask_at(row % 26, 7 - step, col);
-				}
+	for (int row = 0; row < GUI_FADE_ROWS; row++) {
+		uint8_t *line = get_dashboard_state()->panel.panel_buffer[GUI_FADE_Y0 + row];
+
+		for (int col = 0; col < PANEL_FB_STRIDE; col++) {
+			if (line[col] != 0) {
+				line[col] &=
+					gui_fade_mask_at(row % GUI_FADE_PATTERN_ROWS, level, col);
 			}
 		}
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, 0, 0,
-				       GUI_SCREEN_WIDTH, 199);
+	}
+}
+
+void gui_fade_flush(void)
+{
+	reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
+			       get_dashboard_state()->panel.current_column, 0, GUI_FADE_Y0,
+			       GUI_SCREEN_WIDTH, GUI_FADE_Y0 + GUI_FADE_ROWS - 1);
+}
+
+int gui_screen_fade_out(void)
+{
+	for (int step = 0; step < GUI_FADE_STEPS; step++) {
+		gui_fade_rows(GUI_FADE_STEPS - 1 - step);
+		gui_fade_flush();
 		k_busy_wait(5000);
 	}
 	gui_screen_clear();
@@ -1100,18 +1098,9 @@ int gui_screen_fade_out(void)
 
 int hide_icon_notification_on_gui(void)
 {
-	for (int step = 0; step < 8; step++) {
-		for (int row = 0; row < 199; row++) {
-			for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {
-				if (frame_buffer[row][col] != 0) {
-					frame_buffer[row][col] &=
-						gui_fade_mask_at(row % 26, 7 - step, col);
-				}
-			}
-		}
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, 0, 0,
-				       GUI_SCREEN_WIDTH, 199);
+	for (int step = 0; step < GUI_FADE_STEPS; step++) {
+		gui_fade_rows(GUI_FADE_STEPS - 1 - step);
+		gui_fade_flush();
 	}
 	gui_screen_clear();
 	return 0;
@@ -1142,7 +1131,7 @@ int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t 
 	/* bytes per bitmap row */
 	n = (x1 - x0) >> 3;
 	int k = 0;
-	for (int r = 0; r < y1 - y0 && y0 + r < GUI_FB_ROWS; r++) {
+	for (int r = 0; r < y1 - y0 && y0 + r < PANEL_FB_ROWS; r++) {
 		for (int i = 0; i < n; i++) {
 			uint8_t bits = bmp[k++];
 			uint8_t pix = 0;
@@ -1162,9 +1151,9 @@ int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t 
 				}
 			}
 			/* clipped at the right edge of the row */
-			if (x_byte + i * 4 < GUI_FB_ROW_BYTES) {
+			if (x_byte + i * 4 < PANEL_FB_STRIDE) {
 				memcpy(&fb[y0 + r][x_byte + i * 4], out,
-				       MIN(4, GUI_FB_ROW_BYTES - (x_byte + i * 4)));
+				       MIN(4, PANEL_FB_STRIDE - (x_byte + i * 4)));
 			}
 		}
 	}
@@ -1339,7 +1328,7 @@ static void fb_pixel(int x, int y, uint8_t grey)
 {
 	uint8_t *p;
 
-	if ((unsigned int)x >= GUI_SCREEN_WIDTH || (unsigned int)y >= GUI_FB_ROWS) {
+	if ((unsigned int)x >= GUI_SCREEN_WIDTH || (unsigned int)y >= PANEL_FB_ROWS) {
 		return;
 	}
 	p = &frame_buffer[y][x >> 1];
@@ -1412,7 +1401,7 @@ void gui_4bpp_blit(int x, int y, int w, int h, const uint8_t *px, int x1, int y1
 
 	x &= ~1;
 	x1 = MIN(x1, GUI_SCREEN_WIDTH - 1);
-	y1 = MIN(y1, GUI_FB_ROWS - 1);
+	y1 = MIN(y1, PANEL_FB_ROWS - 1);
 	n = MIN(stride, (x1 - x + 1) / 2);
 	if (x < 0 || y < 0 || n <= 0) {
 		return;

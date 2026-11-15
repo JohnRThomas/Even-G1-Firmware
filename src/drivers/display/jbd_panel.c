@@ -2,7 +2,6 @@
  * JBD013VGA micro-LED panel layer: panel context callbacks and brightness
  * (the frame buffer clear is in panel_fb.c, the flush in jbd_panel_flush.c).
  */
-#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 
@@ -170,9 +169,15 @@ static int jdb_panel_init(struct jbd_panel_context *c)
 	return 0;
 }
 
+/*
+ * The frame buffer, with room for the 5-byte command header reflash_fb_data_to_lcd() writes in
+ * front of a row and the byte it writes behind one.
+ */
+static uint8_t panel_fb[5 + PANEL_FB_SIZE + 3];
+
 void register_jdb_panel_context(struct jbd_panel_context *c)
 {
-	uint8_t *buf;
+	uint8_t *buf = panel_fb;
 	int i;
 
 	k_mutex_init(&lcd_mutex);
@@ -185,8 +190,6 @@ void register_jdb_panel_context(struct jbd_panel_context *c)
 	c->draw_image_cb = panel_draw_cb;
 	c->clear_cb = clear_panel;
 	c->set_brightness_cb = panel_set_brightness_level;
-	/* 5 bytes command header in front of the frame buffer, 3 behind */
-	buf = malloc(PANEL_FB_SIZE + 8);
 	c->current_buffer = buf + 5;
 	for (i = 0; i < PANEL_FB_ROWS; i++) {
 		c->panel_buffer[i] = buf + 5 + i * PANEL_FB_STRIDE;

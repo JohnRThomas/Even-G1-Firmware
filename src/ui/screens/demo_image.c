@@ -20,7 +20,7 @@
 #define DEMO_IMAGE_FLASH_ADDR 0x180000
 #define DEMO_IMAGE_SIZE       0x3ebe
 #define DEMO_IMAGE_NUM        5
-#define LINE_BYTES            320
+#define LINE_BYTES            PANEL_FB_STRIDE
 #define BMP_READ_BUF_LEN      0x50   /* BMP headers, or one 1 bpp row of a 640 px image */
 
 /* picture table of get_demo_picture */
@@ -76,6 +76,15 @@ static void pixelto4bithex(uint8_t pix, int width, uint16_t row)
 	}
 }
 
+/*
+ * First frame-buffer row of a 640 x 200 production-test picture: it holds the screens' layout
+ * from its row canvas_y on, as the 200-row frame buffer it was made for did.
+ */
+static int demo_picture_top(void)
+{
+	return gui_screen_y_offset() - get_dashboard_state()->canvas_y;
+}
+
 static void get_demo_image_source(uint32_t idx)
 {
 	struct bmp_file_header fh;
@@ -83,6 +92,8 @@ static void get_demo_image_source(uint32_t idx)
 	uint8_t *buf;
 	uint32_t addr;
 	int off, width, height, bytes, stride, ret;
+	uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
+	int top = demo_picture_top();
 
 	buf = malloc(BMP_READ_BUF_LEN);
 	if (buf == NULL) {
@@ -145,8 +156,9 @@ static void get_demo_image_source(uint32_t idx)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						memcpy(get_dashboard_state()->panel.panel_buffer[y],
-						       line_buf, LINE_BYTES);
+						if (top + y >= 0 && top + y < PANEL_FB_ROWS) {
+							memcpy(fb[top + y], line_buf, LINE_BYTES);
+						}
 					}
 				}
 			}
@@ -195,48 +207,48 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, int event)
 
 				switch (i) {
 				default:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_left;
 					break;
 				case 1:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_left;
 					break;
 				case 2:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_left;
 					break;
 				case 3:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_left;
 					break;
 				case 4:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_left;
 					break;
 				case 5:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_left;
 					break;
 				case 6:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_right;
 					break;
 				case 7:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_right;
 					break;
 				case 8:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_right;
 					break;
 				}
@@ -251,7 +263,7 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, int event)
 		demo_shown = demo_idx;
 		gui_screen_clear();
 		demo_x = 0;
-		demo_y = 0;
+		demo_y = demo_picture_top();
 		get_demo_picture(0, &w, &h);
 		get_demo_image_source(demo_idx);
 		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,

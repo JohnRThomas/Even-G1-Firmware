@@ -218,22 +218,20 @@ static void task_stop(struct GlassesState *state, struct imu_ctx *ctx)
 }
 
 /*
- * Send the canvas distance / raster height gears to the slave.  A macro, not a
+ * Send the display position (distance and height level) to the slave.  A macro, not a
  * function: the log carries the __func__ of the screen handler that expands it.
  */
 #define sync_canvas_to_slave(state)                                                                \
 	do {                                                                                       \
 		uint8_t data[3];                                                                   \
                                                                                                    \
-		G1_LOG_WRN("master sync canvas_distance_gear:%d,raster_height_gear:%d\n",          \
-			   (state)->panel.canvas_distance_gear,                                    \
-			   (state)->panel.raster_height_offset);                                   \
+		G1_LOG_WRN("master sync distance_level:%d,height_level:%d\n",                      \
+			   (state)->panel.distance_level, (state)->panel.height_level);            \
 		data[0] = 0xb;                                                                     \
-		data[1] = (state)->panel.canvas_distance_gear;                                     \
-		data[2] = (state)->panel.raster_height_offset;                                     \
+		data[1] = (state)->panel.distance_level;                                           \
+		data[2] = (state)->panel.height_level;                                             \
 		sync_to_slave((state), 0xc, data, 3);                                              \
-		cal_panel_canvas_coord(&(state)->panel.y_offset,                                   \
-				       (int *)&(state)->panel.current_column);                     \
+		panel_window_update(state);                                                        \
 	} while (0)
 
 static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)

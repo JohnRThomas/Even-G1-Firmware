@@ -50,14 +50,14 @@ struct usr_settings {
 	uint8_t auto_brightness;
 	uint8_t bonded;
 	uint8_t check_mode;
-	uint8_t raster_height_gear;
+	uint8_t raster_height_gear;      /* G1 height gear 0..8: kept, see position_level */
 	struct pk7 bonded_addr;
 	uint8_t imu_wear;
 	uint8_t message_mode;
 	uint8_t charge_limit_upper;
 	uint8_t charge_limit_lower;
 	uint8_t test_mode;
-	uint8_t canvas_distance_gear;
+	uint8_t canvas_distance_gear;    /* G1 distance gear 1..9: kept, see position_level */
 	uint8_t message_stay_time;
 	uint8_t double_tap_customize;
 	uint32_t user_horiz_pitch;
@@ -66,8 +66,19 @@ struct usr_settings {
 	struct u8pair longpress_head_up_mic;
 	uint8_t app_brightness;
 	uint8_t brightness_calibration;
-	uint8_t reserved[4];
+	/*
+	 * The display position as G2 levels, each stored + 1: [0] the height (1..13), [1] the
+	 * distance (1..3). Any other value (0 from a firmware that did not know them, 0xff from
+	 * erased flash) means "never written": the levels are then derived from the two gears
+	 * above, which keep their bytes and their meaning for such a firmware.
+	 */
+	uint8_t position_level[2];
+	uint8_t reserved[2];
 };
+
+/* the record keeps its size and the place of every byte across updates */
+BUILD_ASSERT(sizeof(struct usr_settings) == 44);
+BUILD_ASSERT(offsetof(struct usr_settings, position_level) == 40);
 
 #define SYS_SETTINGS_ADDR 0x130000
 #define USR_SETTINGS_ADDR 0x134000

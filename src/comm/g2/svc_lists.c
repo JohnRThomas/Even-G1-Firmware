@@ -277,9 +277,11 @@ enum container_id {
 	C_LIST = 3,
 };
 
-#define HEAD_H     54  /* one line */
-#define BODY_Y     58  /* four lines below it */
-#define QUESTION_H 116 /* two lines, the options in the three below */
+#define LINES      (HUB_CANVAS_H / HUB_LINE_H)  /* text lines of the canvas: 10 */
+#define HEAD_H     HUB_LINE_H                   /* one line */
+#define BODY_H     ((LINES - 1) * HUB_LINE_H)   /* the nine lines below it */
+#define QUESTION_H (2 * HUB_LINE_H)             /* two lines, the options in the eight below */
+#define OPTIONS_H  ((LINES - 2) * HUB_LINE_H)
 
 static void on_event(const struct hub_event *e);
 
@@ -294,9 +296,9 @@ static const struct hub_container_def draft_containers[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
 	 .flags = HUB_CF_TAIL,
-	 .y = BODY_Y,
+	 .y = HEAD_H,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - BODY_Y,
+	 .h = BODY_H,
 	 .cap = DRAFT_MAX,
 	 .text = HUB_SID(STR_RELEASE)},
 };
@@ -320,9 +322,9 @@ static const struct hub_container_def console_containers[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
 	 .flags = HUB_CF_TAIL,
-	 .y = BODY_Y,
+	 .y = HEAD_H,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - BODY_Y,
+	 .h = BODY_H,
 	 .cap = BODY_CAP},
 };
 
@@ -338,7 +340,7 @@ static const struct hub_container_def query_containers[] = {
 	 .flags = HUB_CF_CAPTURE,
 	 .y = QUESTION_H,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - QUESTION_H,
+	 .h = OPTIONS_H,
 	 .cap = OPTION_MAX * (HUB_ITEM_MAX + 1)},
 };
 

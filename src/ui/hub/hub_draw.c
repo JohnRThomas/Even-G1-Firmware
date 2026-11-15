@@ -17,11 +17,9 @@
 #include "ui/gui/gui.h"
 #include "ui/hub/hub_internal.h"
 
-#define MAX_ROWS    (HUB_SCREEN_H / HUB_LINE_H + 1)
+#define MAX_ROWS    (HUB_CANVAS_H / HUB_LINE_H + 1)
 #define ITEM_INDENT 6 /* text of a list item inside its selection outline */
 #define ITEM_RADIUS 4
-#define FB_LAST_X   (GUI_SCREEN_WIDTH - 1)
-#define FB_LAST_Y   (GUI_FB_ROWS - 1)
 
 static struct {
 	bool entered; /* the page was drawn since the screen opened */
@@ -30,34 +28,29 @@ static struct {
 
 /* ---- geometry ---- */
 
-static int scale_y(int v)
-{
-	return v * HUB_SCREEN_H / HUB_CANVAS_H;
-}
+/* the frame buffer's rows are the canvas's (hub.h) */
+BUILD_ASSERT(HUB_CANVAS_H == PANEL_FB_ROWS);
 
 void hub_geometry(const struct hub_cont *c, struct hub_rect *o, struct hub_rect *in)
 {
-	int x0 = gui_screen_x_offset(), y0 = gui_screen_y_offset();
+	int x0 = gui_screen_x_offset();
 	int x = MIN(c->x, HUB_CANVAS_W), y = MIN(c->y, HUB_CANVAS_H);
 	int w = MIN(c->w, HUB_CANVAS_W - x);
-	int sy = scale_y(y);
-	int vpad = c->bw + scale_y(c->pad);
-	int sh;
+	int h = MIN(c->h, HUB_CANVAS_H - y);
+	int inset = c->bw + c->pad;
 
-	if (c->kind == HUB_KIND_IMAGE) {
-		sh = c->h; /* images are not scaled */
-	} else {
-		sh = MAX(scale_y(MIN(c->h, HUB_CANVAS_H - y)), HUB_LINE_H + 2 * vpad);
+	if (c->kind != HUB_KIND_IMAGE) {
+		/* a text or list container lower than a line grows to one, on the canvas */
+		h = MIN(MAX(h, HUB_LINE_H + 2 * inset), HUB_CANVAS_H - y);
 	}
-	sh = MIN(sh, HUB_SCREEN_H - sy);
 	o->x0 = MIN(x0 + x, GUI_SCREEN_WIDTH);
 	o->x1 = MIN(x0 + x + w, GUI_SCREEN_WIDTH);
-	o->y0 = MIN(y0 + sy, GUI_FB_ROWS);
-	o->y1 = MIN(y0 + sy + sh, GUI_FB_ROWS);
-	in->x0 = o->x0 + c->bw + c->pad;
-	in->x1 = MAX(o->x1 - c->bw - c->pad, in->x0);
-	in->y0 = o->y0 + vpad;
-	in->y1 = MAX(o->y1 - vpad, in->y0);
+	o->y0 = y;
+	o->y1 = y + h;
+	in->x0 = o->x0 + inset;
+	in->x1 = MAX(o->x1 - inset, in->x0);
+	in->y0 = o->y0 + inset;
+	in->y1 = MAX(o->y1 - inset, in->y0);
 }
 
 int hub_rows(const struct hub_rect *in)
@@ -234,8 +227,8 @@ static void draw_text(const struct hub_cont *c, const struct hub_rect *in)
 	} else {
 		top = c->scroll;
 		total = hub_wrap(c->buf, c->len, width, top, lines, rows);
-		if (top > MAX(0, total - rows)) { /* scrolled past the end: the last page */
-			top = MAX(0, total - rows);
+		if (top > MAX(0, total - 1)) { /* scrolled past the end: the last line */
+			top = MAX(0, total - 1);
 			hub_wrap(c->buf, c->len, width, top, lines, rows);
 		}
 	}
@@ -326,7 +319,7 @@ static void flush(const struct hub_rect *r)
 
 static void hub_draw(bool full)
 {
-	static const struct hub_rect screen = {0, 0, GUI_SCREEN_WIDTH, GUI_FB_ROWS};
+	static const struct hub_rect screen = {0, 0, GUI_SCREEN_WIDTH, PANEL_FB_ROWS};
 	struct hub_rect o[HUB_MAX_CONTAINERS], in[HUB_MAX_CONTAINERS];
 	bool immediate = gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING;
 	uint32_t dirty, redraw = 0;

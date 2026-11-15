@@ -1472,26 +1472,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				     dashboard_fade_step++) {
 					DashBoard_Reflash(db, get_dashboard_state(), 1,
 							  gs->ui.db.display_mode);
-					for (int row = 0; row < 199; row++) {
-						for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {
-							const uint8_t steps[8] = {1, 3, 5, 7,
-										  7, 7, 7, 7};
-							uint8_t pix = panel->panel_buffer[row][col];
-
-							if (pix != 0) {
-								panel->panel_buffer[row][col] =
-									pix &
-									gui_fade_mask_at(
-										row % 26,
-										steps[dashboard_fade_step],
-										col);
-							}
-						}
-					}
-					reflash_fb_data_to_lcd(
-						get_dashboard_state()->panel.current_row,
-						get_dashboard_state()->panel.current_column, 0, 0,
-						GUI_SCREEN_WIDTH, 199);
+					/* fade levels 1, 3, 5, 7 */
+					gui_fade_rows(2 * dashboard_fade_step + 1);
+					gui_fade_flush();
 				}
 				set_showing_notification_on_gui();
 				if (get_dashboard_state()->is_master == 1) {

@@ -301,10 +301,14 @@ static void view(uint16_t row, bool report)
 	fill();
 }
 
-/* moves the view by rows within the text held (the glasses' own move) */
+/*
+ * Moves the view by rows within the text held (the glasses' own move). Like the app's scroll
+ * sync, and like a G2, it can put any line at the top: the last line too, so a script that
+ * fits the canvas moves as well.
+ */
 static void move(int delta)
 {
-	int last = rows_before(tp.s.n) - tp.s.rows;
+	int last = rows_before(tp.s.n) - 1;
 
 	if (tp.s.n > 0) {
 		view(CLAMP(MIN(tp.s.top, last) + delta, 0, MAX(last, 0)), true);

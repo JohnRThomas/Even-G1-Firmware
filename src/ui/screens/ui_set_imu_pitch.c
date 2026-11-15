@@ -77,22 +77,9 @@ int ui_set_imu_pitch_task(struct jbd_panel_context *ctx, void *arg, int event)
 			/* fade in */
 			for (int i = 0; i < 8; i++) {
 				set_imu_pitch_reflash();
-				for (int row = 0; row < 199; row++) {
-					for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {
-						const uint8_t steps[8] = {1, 2, 3, 4, 5, 6, 7, 7};
-						uint8_t pix = ctx->panel_buffer[row][col];
-
-						if (pix != 0) {
-							ctx->panel_buffer[row][col] =
-								pix & gui_fade_mask_at(row % 26,
-										       steps[i],
-										       col);
-						}
-					}
-				}
-				reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-						       get_dashboard_state()->panel.current_column,
-						       0, 0, GUI_SCREEN_WIDTH, 199);
+				/* fade levels 1..7, the last one twice */
+				gui_fade_rows(MIN(i + 1, 7));
+				gui_fade_flush();
 			}
 			set_showing_notification_on_gui();
 		} else if (event == 2) {

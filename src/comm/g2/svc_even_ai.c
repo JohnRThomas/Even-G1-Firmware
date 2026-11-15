@@ -71,7 +71,7 @@ enum {
 	ID_SUGGESTIONS = 3,
 };
 
-#define LINE_H          58 /* a 27 px line of the panel on the canvas (hub.h: 17 / 36) */
+#define LINE_H          HUB_LINE_H /* a text line */
 #define DIALOG_CAP      1024
 #define GREETING_CAP    96
 #define MAX_SUGGESTIONS 8
@@ -80,8 +80,8 @@ enum {
 static void on_event(const struct hub_event *e);
 
 /* NOLINTBEGIN(performance-no-int-to-ptr): HUB_SID() carries a gui_strings id */
-/* the dialog: the listening notice, then the question dimmed with the answer below it, the
- * newest line at the bottom */
+/* the dialog, the whole canvas (10 lines): the listening notice, then the question dimmed with
+ * the answer below it, the newest line at the bottom */
 static const struct hub_container_def dialog_c[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_DIALOG,
@@ -101,7 +101,8 @@ static const struct hub_container_def dialog_c[] = {
 static const uint8_t prompt_str[] = {[1] = 82, [2] = 95, [4] = 96};
 #define PROMPT_OTHER "Something went wrong"
 
-/* the home page: the greeting, the suggestions (the left touch bar moves, the right one picks) */
+/* the home page: the greeting on the first line, the suggestions on the nine below it (the left
+ * touch bar moves, the right one picks) */
 static const struct hub_container_def home_c[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_GREETING,
@@ -113,7 +114,7 @@ static const struct hub_container_def home_c[] = {
 	 .flags = HUB_CF_CAPTURE,
 	 .y = LINE_H,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - LINE_H,
+	 .h = (HUB_CANVAS_H / LINE_H - 1) * LINE_H,
 	 .cap = MAX_SUGGESTIONS * (HUB_ITEM_MAX + 1)},
 };
 

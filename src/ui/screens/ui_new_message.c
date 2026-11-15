@@ -77,18 +77,9 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, int 
 					    0, 0, 0);
 			break;
 		}
-		for (int y = 0; y < 199; y++) {
-			for (int x = 0; x < 320; x++) {
-				uint8_t level[8] = {1, 2, 3, 4, 5, 6, 7, 7};
-
-				if (panel->panel_buffer[y][x]) {
-					panel->panel_buffer[y][x] &=
-						gui_fade_mask_at(y % 26, level[step], x);
-				}
-			}
-		}
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, 0, 0, 640, 199);
+		/* fade levels 1..7, the last one twice */
+		gui_fade_rows(MIN(step + 1, 7));
+		gui_fade_flush();
 	}
 	set_showing_notification_on_gui();
 	new_msg_entered = 1;

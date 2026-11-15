@@ -134,9 +134,9 @@ void hub_check_timeout(void);
 
 /* ---- renderer (hub_draw.c) ---- */
 struct hub_rect {
-	int16_t x0, y0, x1, y1; /* panel pixels, x1 / y1 exclusive */
+	int16_t x0, y0, x1, y1; /* frame-buffer pixels, x1 / y1 exclusive */
 };
-/* Screen rectangle of a container and its content area (inside border and padding). */
+/* Frame-buffer rectangle of a container and its content area (inside border and padding). */
 void hub_geometry(const struct hub_cont *c, struct hub_rect *outer, struct hub_rect *inner);
 /* Lines a text container shows at once. */
 int hub_rows(const struct hub_rect *inner);

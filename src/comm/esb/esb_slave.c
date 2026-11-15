@@ -103,18 +103,15 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			break;
 		case 2:
 			if (state->sync_data[0] == 11) {
-				G1_LOG_WRN(
-					"slave rcv canvas_distance_gear:%d,raster_height_gear:%d\n",
-					state->sync_data[1], state->sync_data[2]);
-				if (state->sync_data[1] < 10 && state->sync_data[2] < 9) {
-					get_dashboard_state()->panel.canvas_distance_gear =
+				G1_LOG_WRN("slave rcv distance_level:%d,height_level:%d\n",
+					   state->sync_data[1], state->sync_data[2]);
+				if (state->sync_data[1] <= PANEL_DISTANCE_LEVEL_MAX &&
+				    state->sync_data[2] <= PANEL_HEIGHT_LEVEL_MAX) {
+					get_dashboard_state()->panel.distance_level =
 						state->sync_data[1];
-					get_dashboard_state()->panel.raster_height_offset =
+					get_dashboard_state()->panel.height_level =
 						state->sync_data[2];
-					cal_panel_canvas_coord(
-						&get_dashboard_state()->panel.y_offset,
-						(int *)&get_dashboard_state()
-							->panel.current_column);
+					panel_window_update(get_dashboard_state());
 				}
 			}
 			screen_switch_busy = 1;
