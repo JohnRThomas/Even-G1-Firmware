@@ -83,9 +83,15 @@ void hub_page_free(struct hub_page *p)
 	p->img_bytes = 0;
 }
 
-static size_t img_size(uint8_t w, uint8_t h)
+static size_t img_size(uint16_t w, uint16_t h)
 {
 	return (size_t)((w + 1) / 2) * h;
+}
+
+/* between IMG_BEGIN and IMG_END */
+static bool img_loading(const struct hub_cont *c)
+{
+	return c->img_state == HUB_IMG_LOADING || c->img_state == HUB_IMG_RELOADING;
 }
 
 static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *data,
@@ -102,6 +108,10 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 	}
 	for (size_t i = 0; i < n; i++) {
 		pool += r[i].cap;
+		/* what the renderer divides by and indexes with */
+		if (r[i].font > HUB_FONT_FG29 || r[i].item_h == 0) {
+			return -EINVAL;
+		}
 	}
 	if (pool > HUB_TEXT_POOL_MAX) {
 		return -E2BIG;
@@ -122,8 +132,12 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 		c->bc = r[i].bc;
 		c->br = r[i].br;
 		c->pad = r[i].pad;
-		c->item_count = r[i].item_count;
-		c->selected = r[i].selected;
+		c->font = r[i].font;
+		c->line_space = r[i].line_space;
+		c->level = r[i].level;
+		c->item_h = r[i].item_h;
+		c->eye_dx = r[i].eye_dx;
+		c->item_w = r[i].item_w;
 		c->name_len = MIN(r[i].name_len, HUB_NAME_MAX);
 		memcpy(c->name, r[i].name, c->name_len);
 		c->x = r[i].x;
@@ -144,7 +158,7 @@ static int apply_open(struct hub_page *p, const struct hub_op_hdr *h, const uint
 	return 0;
 }
 
-static int apply_img_begin(struct hub_page *p, struct hub_cont *c, uint8_t w, uint8_t h)
+static int apply_img_begin(struct hub_page *p, struct hub_cont *c, uint16_t w, uint16_t h)
 {
 	size_t size = img_size(w, h);
 	size_t old = c->img ? img_size(c->img_w, c->img_h) : 0;
@@ -152,6 +166,11 @@ static int apply_img_begin(struct hub_page *p, struct hub_cont *c, uint8_t w, ui
 	if (c->kind != HUB_KIND_IMAGE || w == 0 || h == 0 || w > HUB_IMAGE_MAX_W ||
 	    h > HUB_IMAGE_MAX_H) {
 		return -EINVAL;
+	}
+	if (c->img_state >= HUB_IMG_READY && w == c->img_w && h == c->img_h) {
+		/* the image shown stays while the new one is written over it */
+		c->img_state = HUB_IMG_RELOADING;
+		return 0;
 	}
 	if (p->img_bytes - old + size > HUB_IMAGE_POOL_MAX) {
 		return -E2BIG;
@@ -184,12 +203,11 @@ uint16_t hub_chars(const char *s, size_t n)
 }
 
 /*
- * Drops n bytes from the start of a text; the dimmed characters and the first line shown
- * move back with them (a line cut in two stays as the first).
+ * Drops n bytes from the start of a text; the dimmed characters and the scroll position move
+ * back with them (a line cut in two stays).
  */
 static void drop_start(struct hub_cont *c, uint16_t n)
 {
-	struct hub_rect o, in;
 	int lines;
 
 	if (n == 0) {
@@ -197,12 +215,36 @@ static void drop_start(struct hub_cont *c, uint16_t n)
 	}
 	c->dim -= MIN(c->dim, hub_chars(c->buf, n));
 	if (c->scroll > 0) {
-		hub_geometry(c, &o, &in);
-		lines = hub_wrap(c->buf, n, in.x1 - in.x0, 0, NULL, 0) - (c->buf[n - 1] != '\n');
-		c->scroll = MAX(c->scroll - lines, 0);
+		lines = hub_wrap(c, c->buf, n, hub_wrap_width(c), 0, NULL, 0) -
+			(c->buf[n - 1] != '\n');
+		c->scroll = MAX(c->scroll - lines * hub_pitch(c), 0);
 	}
 	c->len -= n;
 	memmove(c->buf, c->buf + n, c->len);
+}
+
+/*
+ * Moves a list's selection to item `to` in single steps, the window following as a G2's
+ * (common_list_inject_event 0x4f40c8): with more items than rows, a step down from the second
+ * row from the bottom, or up from the second row, moves the window by a row while it can,
+ * and the content is then scrolled so that the selected item is on the third row (0x4f2c24).
+ */
+static void list_select(struct hub_cont *c, int to)
+{
+	int rows = MAX((c->h - 2 * c->pad) / c->item_h, 1);
+	int spare = c->item_count - rows;
+
+	while (c->selected != to) {
+		int pos = c->selected - c->list_top;
+		int dir = c->selected < to ? 1 : -1;
+
+		c->selected += dir;
+		if (spare > 0 && (dir > 0 ? pos == rows - 2 && c->list_top < spare
+					  : pos == 1 && c->list_top > 0)) {
+			c->list_top += dir;
+			c->scroll = MAX((c->selected - 2) * c->item_h, 0);
+		}
+	}
 }
 
 int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *data, size_t len)
@@ -242,14 +284,24 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 		c->len += len;
 		break;
 	case HUB_OP_DIM:
-	case HUB_OP_SCROLL:
+	case HUB_OP_LEVEL:
 		if (c->kind != HUB_KIND_TEXT) {
 			return -EINVAL;
 		}
 		if (h->op == HUB_OP_DIM) {
 			c->dim = h->a;
 		} else {
-			c->scroll = (int16_t)h->a;
+			c->level = MIN(h->a, 15);
+		}
+		break;
+	case HUB_OP_SCROLL:
+		if (c->kind == HUB_KIND_TEXT) {
+			c->scroll = (int32_t)(h->a | (uint32_t)h->b << 16);
+		} else if (c->kind == HUB_KIND_LIST && h->b <= c->item_count) {
+			c->scroll = h->a;
+			c->list_top = h->b;
+		} else {
+			return -EINVAL;
 		}
 		break;
 	case HUB_OP_LIST:
@@ -259,26 +311,31 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 		memmove(c->buf, data, len);
 		c->len = len;
 		c->item_count = h->a;
-		c->selected = h->b < h->a ? h->b : 0;
+		c->selected = 0;
 		c->list_top = 0;
+		c->scroll = 0;
+		list_select(c, h->b < h->a ? h->b : 0);
 		break;
 	case HUB_OP_SELECT:
 		if (c->kind != HUB_KIND_LIST || h->a >= c->item_count) {
 			return -EINVAL;
 		}
-		c->selected = h->a;
+		list_select(c, h->a);
 		break;
 	case HUB_OP_IMG_BEGIN:
 		err = apply_img_begin(p, c, h->a, h->b);
+		if (c->img_state == HUB_IMG_RELOADING) {
+			return err; /* nothing changes on the panel */
+		}
 		break;
 	case HUB_OP_IMG_DATA:
-		if (c->img_state != HUB_IMG_LOADING || h->a + len > img_size(c->img_w, c->img_h)) {
+		if (!img_loading(c) || h->a + len > img_size(c->img_w, c->img_h)) {
 			return -EINVAL;
 		}
 		memmove(c->img + h->a, data, len);
 		return 0; /* nothing to show before IMG_END */
 	case HUB_OP_IMG_END:
-		if (c->img_state != HUB_IMG_LOADING) {
+		if (!img_loading(c)) {
 			return -EINVAL;
 		}
 		c->img_state = HUB_IMG_READY;
@@ -388,9 +445,13 @@ static void rec_of(const struct hub_cont *c, struct hub_rec *r)
 		.bc = c->bc,
 		.br = c->br,
 		.pad = c->pad,
-		.item_count = c->item_count,
-		.selected = c->selected,
+		.font = c->font,
+		.line_space = c->line_space,
+		.level = c->level,
+		.item_h = c->item_h,
+		.eye_dx = c->eye_dx,
 		.name_len = c->name_len,
+		.item_w = c->item_w,
 		.x = c->x,
 		.y = c->y,
 		.w = c->w,
@@ -438,7 +499,8 @@ static void send_snapshot(void)
 			}
 			if (err == 0 && c->scroll) {
 				h.op = HUB_OP_SCROLL;
-				h.a = (uint16_t)c->scroll;
+				h.a = (uint32_t)c->scroll & 0xffff;
+				h.b = (uint32_t)c->scroll >> 16;
 				err = send_op(&h, NULL, 0);
 			}
 			break;
@@ -447,6 +509,13 @@ static void send_snapshot(void)
 			h.a = c->item_count;
 			h.b = c->selected;
 			err = send_op(&h, c->buf, c->len);
+			/* the window as the steps so far have left it */
+			if (err == 0) {
+				h.op = HUB_OP_SCROLL;
+				h.a = c->scroll;
+				h.b = c->list_top;
+				err = send_op(&h, NULL, 0);
+			}
 			break;
 		default:
 			if (c->img_state == HUB_IMG_NONE) {
@@ -456,11 +525,16 @@ static void send_snapshot(void)
 			h.a = c->img_w;
 			h.b = c->img_h;
 			err = send_op(&h, NULL, 0);
-			/* a loading image gets its data with its IMG_END */
-			if (err == 0 && c->img_state == HUB_IMG_READY) {
+			/* a loading image gets its data with its IMG_END; one loading over a shown
+			 * image is shown as it is and begun again */
+			if (err == 0 && c->img_state >= HUB_IMG_READY) {
 				err = image_ops(c);
 				h.op = HUB_OP_IMG_END;
 				if (err == 0) {
+					err = send_op(&h, NULL, 0);
+				}
+				h.op = HUB_OP_IMG_BEGIN;
+				if (err == 0 && c->img_state == HUB_IMG_RELOADING) {
 					err = send_op(&h, NULL, 0);
 				}
 			}
@@ -654,6 +728,13 @@ static void selftest_compare(const char *when, bool report)
 		ST_DIFF(pad);
 		ST_DIFF(item_count);
 		ST_DIFF(selected);
+		ST_DIFF(list_top);
+		ST_DIFF(font);
+		ST_DIFF(line_space);
+		ST_DIFF(level);
+		ST_DIFF(item_h);
+		ST_DIFF(eye_dx);
+		ST_DIFF(item_w);
 		ST_DIFF(name_len);
 		ST_DIFF(x);
 		ST_DIFF(y);
@@ -670,7 +751,7 @@ static void selftest_compare(const char *when, bool report)
 			what = "content";
 			goto bad;
 		}
-		if (a->img_state == HUB_IMG_READY &&
+		if (a->img_state >= HUB_IMG_READY &&
 		    memcmp(a->img, b->img, img_size(a->img_w, a->img_h))) {
 			what = "image";
 			goto bad;

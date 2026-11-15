@@ -131,7 +131,7 @@ static const struct hub_container_def tp_text[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = TP_ID,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H,
+	 .h = HUB_CANVAS_H / HUB_LINE_H * HUB_LINE_H, /* whole lines: the box cuts a line */
 	 .cap = HUB_TEXT_POOL_MAX},
 };
 

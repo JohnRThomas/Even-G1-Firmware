@@ -11,19 +11,29 @@
  * Canvas transform. None: the frame buffer holds the canvas pixel for pixel, as a G2's does.
  * Canvas row y is frame-buffer row y (HUB_CANVAS_H is the buffer's height), canvas column x is
  * frame-buffer column X0 + x, X0 = gui_screen_x_offset(); the position settings place the
- * buffer on the panel (panel_window_update()):
- *     screen_x = X0 + x                 screen_w = w
- *     screen_y = y                      screen_h = h
- * Border widths and the padding are pixels on all four sides. Text is drawn in the 26 px font
- * on HUB_LINE_H (27) px lines, as on a G2's EvenHub pages: as many lines as fit between the
- * insets (border + padding), at least one: a text or list container lower than a line grows
- * to one line (the G2 shows such a label's text clipped). An image is shown pixel for pixel
- * from its container's top-left corner (x rounded down to even). Whatever falls outside the
- * canvas is clipped; geometry outside it is clamped onto it.
+ * buffer on the panel (panel_window_update()).
+ *
+ * Rendering, as the G2's EvenHub containers (G2 firmware 2.3.0.24: text common_text_create
+ * 0x4f4c0a, list common_list_create 0x4f3284, image common_image_create 0x4f1c52; LVGL 9.3).
+ * Containers are drawn in the order of the definition, later ones over earlier ones; each is
+ * clipped to its own box (x, y, w, h: border and padding included) and to the canvas, never by
+ * another container. Border widths and the padding are pixels on all four sides; the border is
+ * drawn inside the box, over the content.
+ * - Text: the first line's top left is (x + border + padding, y + border + padding - scroll),
+ *   lines wrap at w - 2 * padding (LVGL's rules: lv_text_get_next_line, 0x492ffc) and follow
+ *   each other at the font's line height plus line_space; every line that reaches into the box
+ *   is drawn, cut by the box. Advances and kerning are the G2 fonts' (CONFIG_HUB_G2_METRICS),
+ *   the glyphs the G1's 26 px ones. A text higher than the box gets the G2's scroll bar with
+ *   HUB_CF_SCROLLBAR.
+ * - List: rows of HUB_ITEM_H px from (x + border + padding, y + border + padding), centred
+ *   vertically when all fit in h - 2 * padding; the selected item white (and outlined with
+ *   HUB_CF_SEL_BORDER), the others at HUB_LEVEL_DIM; an item too long ends in "...". The window
+ *   moves by the G2's rule (common_list_inject_event 0x4f40c8).
+ * - Image: pixel for pixel from the container's top-left corner, at any x.
  *
  * Memory. A page's containers and content are one block of the kernel heap (k_malloc(),
  * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
- * sized when the page opens: 56 bytes a container plus the content's capacities (at most
+ * sized when the page opens: 68 bytes a container plus the content's capacities (at most
  * HUB_TEXT_POOL_MAX). Each image is a block of its own, HUB_IMAGE_POOL_MAX for all of a page.
  * Replacing a page holds the old and the new block for a moment.
  *
@@ -72,15 +82,18 @@
 /* ---- limits ---- */
 #define HUB_CANVAS_W       576   /* logical canvas */
 #define HUB_CANVAS_H       288
-#define HUB_LINE_H         27    /* text line pitch: HUB_CANVAS_H holds 10 lines */
-#define HUB_MAX_CONTAINERS 12
-#define HUB_NAME_MAX       16    /* bytes of a container name */
-#define HUB_TEXT_POOL_MAX  6144  /* text and list item bytes of a page */
+#define HUB_LINE_H         27    /* line height of HUB_FONT_BG27 (HUB_FONT_FG29: 29) */
+#define HUB_ITEM_H         40    /* a list's row, unless item_h says otherwise */
+#define HUB_SCROLL_STEP    28    /* px a G2 scrolls a text by for one swipe */
+#define HUB_LEVEL_DIM      4 /* grey of unselected items and dimmed text (the G2's 0x444444) */
+#define HUB_MAX_CONTAINERS 16 /* the G2's: 4 lists, 8 texts, 4 images */
+#define HUB_NAME_MAX       16 /* bytes of a container name */
+#define HUB_TEXT_POOL_MAX  6144 /* text and list item bytes of a page */
 #define HUB_LIST_MAX_ITEMS 20
-#define HUB_ITEM_MAX       63    /* bytes of one list item */
-#define HUB_IMAGE_MAX_W    200
-#define HUB_IMAGE_MAX_H    100
-#define HUB_IMAGE_POOL_MAX 12288 /* bytes of all images of a page (4 bpp) */
+#define HUB_ITEM_MAX       63 /* bytes of one list item */
+#define HUB_IMAGE_MAX_W    288 /* the G2's largest image container */
+#define HUB_IMAGE_MAX_H    144
+#define HUB_IMAGE_POOL_MAX 24576 /* bytes of all images of a page (4 bpp; 288 x 144 is 20736) */
 
 /* ---- owners ---- */
 #define HUB_OWNER_NONE      0x00 /* hub_owner() without a page; hub_close(): any page */
@@ -95,10 +108,28 @@ enum hub_kind {
 };
 
 /* container flags (hub_container_def.flags) */
-#define HUB_CF_CAPTURE 0x01 /* takes the touch input; at most one container of a page */
-#define HUB_CF_TAIL    0x02 /* text: shows its last lines (streamed text); hub_scroll ignored */
-#define HUB_CF_CENTER  0x04 /* text: every line centred horizontally */
-#define HUB_CF_DIM     0x08 /* text: all of it drawn dimmed (a secondary text) */
+#define HUB_CF_CAPTURE    0x0001 /* takes the touch input; at most one container of a page */
+#define HUB_CF_TAIL       0x0002 /* text: scrolled to its end (streamed text); hub_scroll ignored */
+#define HUB_CF_CENTER     0x0004 /* text: every line centred horizontally */
+#define HUB_CF_DIM        0x0008 /* text: all of it at HUB_LEVEL_DIM (a secondary text) */
+#define HUB_CF_RIGHT      0x0010 /* text: every line right aligned */
+#define HUB_CF_NOWRAP     0x0020 /* text: lines end at "\n" only (too long: cut by the box) */
+/* text: what does not fit the box's whole lines is left out, the last line shown ends in
+ * "..." (LVGL's LV_LABEL_LONG_DOT) */
+#define HUB_CF_DOTS       0x0040
+/* text: the box is only as high as its text (at most h) and keeps its bottom edge at y + h:
+ * it grows upward with the text; the border follows */
+#define HUB_CF_BOTTOM     0x0080
+/* text: the bytes 0x10..0x1f in it set the grey level (0..15) of what follows them (they
+ * count as characters). For pages of built-in owners: a phone's text must not get it. */
+#define HUB_CF_LEVELS     0x0100
+#define HUB_CF_SCROLLBAR  0x0200 /* text: the G2's scroll bar while the text overflows the box */
+#define HUB_CF_SEL_BORDER 0x0400 /* list: the selected item is outlined (1 px white, radius 10) */
+
+enum hub_font { /* hub_container_def.font: the G2's two text styles */
+	HUB_FONT_BG27 = 0, /* line height 27, baseline 22 below the line's top */
+	HUB_FONT_FG29 = 1, /* line height 29, baseline 23 (Even AI, menu, notifications) */
+};
 
 /*
  * A string of a definition: UTF-8 bytes and their length. len 0 means s is NUL-terminated
@@ -110,7 +141,7 @@ struct hub_str {
 	uint16_t len;
 };
 #define HUB_LEN_SID 0xffff
-#define HUB_S(lit)  {(lit), sizeof(lit) - 1}                  /* a string literal */
+#define HUB_S(lit)  {(lit), sizeof(lit) - 1} /* a string literal */
 #define HUB_SID(id) {(const char *)(uintptr_t)(id), HUB_LEN_SID} /* a localised string */
 
 /*
@@ -118,17 +149,23 @@ struct hub_str {
  * the page opens: a definition can be a constant in flash or built on the stack.
  */
 struct hub_container_def {
-	uint8_t kind;          /* enum hub_kind */
-	uint8_t id;            /* chosen by the owner, unique in the page */
-	uint8_t flags;         /* HUB_CF_* */
-	uint8_t border_width;  /* px, 0 = no border */
-	uint8_t border_color;  /* grey level 0..15 */
+	uint8_t kind; /* enum hub_kind */
+	uint8_t id; /* chosen by the owner, unique in the page */
+	uint16_t flags; /* HUB_CF_* */
+	uint8_t border_width; /* px, 0 = no border */
+	uint8_t border_color; /* grey level 0..15 */
 	uint8_t border_radius; /* px */
-	uint8_t padding;       /* px between the border and the content */
-	uint8_t item_count;    /* list: entries of items[] (<= HUB_LIST_MAX_ITEMS) */
-	uint8_t selected;      /* list: item selected when the page opens */
-	uint8_t img_w;         /* image: size of pixels[] (<= HUB_IMAGE_MAX_W x _H) */
-	uint8_t img_h;
+	uint8_t padding; /* px between the border and the content */
+	uint8_t item_count; /* list: entries of items[] (<= HUB_LIST_MAX_ITEMS) */
+	uint8_t selected; /* list: item selected when the page opens */
+	uint8_t font; /* text, list: enum hub_font */
+	uint8_t line_space; /* text: px between two lines, added to the font's line height */
+	uint8_t level; /* text, the selected item of a list: grey 1..15; 0 = white (15) */
+	uint8_t item_h; /* list: height of a row; 0 = HUB_ITEM_H */
+	int8_t eye_dx; /* px added to x on the left lens (the G2's per-eye shifts) */
+	uint16_t item_w; /* list: width of an item's box; 0 = its text's + 24 */
+	uint16_t img_w; /* image: size of pixels[] (<= HUB_IMAGE_MAX_W x _H) */
+	uint16_t img_h;
 	uint16_t x, y, w, h;
 	/*
 	 * Bytes kept for the content in the page block: text, its UTF-8 text; list, its items
@@ -138,10 +175,10 @@ struct hub_container_def {
 	uint16_t cap;
 	struct hub_str name; /* <= HUB_NAME_MAX bytes, reported back in events */
 	union {
-		struct hub_str text;          /* text: initial content */
-		const struct hub_str *items;  /* list: item_count items (cut to HUB_ITEM_MAX) */
-		const uint8_t *pixels;        /* image: 4 bpp, 2 pixels a byte (high nibble left),
-					       * (img_w + 1) / 2 bytes a row; NULL = no image */
+		struct hub_str text; /* text: initial content */
+		const struct hub_str *items; /* list: item_count items (cut to HUB_ITEM_MAX) */
+		const uint8_t *pixels; /* image: 4 bpp, 2 pixels a byte (high nibble left),
+					* (img_w + 1) / 2 bytes a row; NULL = no image */
 	};
 };
 
@@ -157,57 +194,63 @@ struct hub_container_def {
 /* ---- events ---- */
 enum hub_event_type { /* the EvenHub OsEventTypeList values */
 	HUB_EVT_CLICK = 0,
-	HUB_EVT_SCROLL_TOP = 1,
-	HUB_EVT_SCROLL_BOTTOM = 2,
+	HUB_EVT_SCROLL_TOP = 1, /* HUB_KEY_UP on a capturing text that is at its top */
+	HUB_EVT_SCROLL_BOTTOM = 2, /* HUB_KEY_DOWN on one that is at its end */
 	HUB_EVT_DOUBLE_CLICK = 3,
 	HUB_EVT_FOREGROUND_ENTER = 4, /* the page is on the panel: the first time (reason
 				       * HUB_ENTER_FIRST), or again after FOREGROUND_EXIT */
-	HUB_EVT_FOREGROUND_EXIT = 5,  /* a notification, silent mode or the case hides it */
-	HUB_EVT_ABNORMAL_EXIT = 6,    /* the page could not be kept (its content failed) */
-	HUB_EVT_SYSTEM_EXIT = 7,      /* the page was closed by someone else than its owner */
+	HUB_EVT_FOREGROUND_EXIT = 5, /* a notification, silent mode or the case hides it */
+	HUB_EVT_ABNORMAL_EXIT = 6, /* the page could not be kept (its content failed) */
+	HUB_EVT_SYSTEM_EXIT = 7, /* the page was closed by someone else than its owner */
 	HUB_EVT_LONG_PRESS = 9,
 	HUB_EVT_LONG_PRESS_RELEASE = 10,
 };
 
 enum hub_exit_reason { /* hub_event.reason of the exit events and of FOREGROUND_ENTER */
 	HUB_EXIT_REPLACED = 1, /* another owner opened a page */
-	HUB_EXIT_TIMEOUT = 2,  /* HUB_PF_TIMEOUT expired */
-	HUB_EXIT_SYSTEM = 3,   /* hub_close(HUB_OWNER_NONE) */
-	HUB_ENTER_FIRST = 4,   /* FOREGROUND_ENTER: the page appears for the first time */
+	HUB_EXIT_TIMEOUT = 2, /* HUB_PF_TIMEOUT expired */
+	HUB_EXIT_SYSTEM = 3, /* hub_close(HUB_OWNER_NONE) */
+	HUB_ENTER_FIRST = 4, /* FOREGROUND_ENTER: the page appears for the first time */
 };
 
 enum hub_lens {
 	HUB_LENS_RIGHT = 0, /* the master's touch bar */
-	HUB_LENS_LEFT = 1,  /* the slave's, forwarded to the master */
+	HUB_LENS_LEFT = 1, /* the slave's, forwarded to the master */
 };
 
 struct hub_event {
-	uint8_t type;  /* enum hub_event_type */
+	uint8_t type; /* enum hub_event_type */
 	uint8_t owner; /* the page's owner */
-	uint8_t id;    /* input events: the capturing container (0 and HUB_KIND_NONE: none) */
-	uint8_t kind;  /* its enum hub_kind */
+	uint8_t id; /* input events: the capturing container (0 and HUB_KIND_NONE: none) */
+	uint8_t kind; /* its enum hub_kind */
 	int16_t index; /* list: the selected item, -1 otherwise */
-	uint8_t lens;  /* input events: enum hub_lens */
+	uint8_t lens; /* input events: enum hub_lens */
 	uint8_t reason; /* exit events and FOREGROUND_ENTER: enum hub_exit_reason, 0 = none */
 };
 
 typedef void (*hub_event_cb)(const struct hub_event *evt);
 
 struct hub_page_def {
-	uint8_t owner;                               /* != HUB_OWNER_NONE */
-	uint8_t count;                               /* containers */
-	uint32_t flags;                              /* HUB_PF_* | HUB_PF_TIMEOUT(s) */
+	uint8_t owner; /* != HUB_OWNER_NONE */
+	uint8_t count; /* containers */
+	uint32_t flags; /* HUB_PF_* | HUB_PF_TIMEOUT(s) */
 	const struct hub_container_def *containers;
-	hub_event_cb on_event;                       /* may be NULL */
+	hub_event_cb on_event; /* may be NULL */
 };
 
 /*
  * Input mapping on the master while the page is on the panel:
  *   tap (either lens)         CLICK on the capturing container (a list: its selected item)
- *   tap on the left lens      a capturing list moves its selection to the next item (wrapping
- *                             after the last) instead; no event
+ *   tap on the left lens      a capturing list moves its selection to the next item instead
+ *                             (HUB_KEY_DOWN; after the last item to the first, the touch bar
+ *                             has no way back up); no event
  *   double tap                DOUBLE_CLICK (the page stays: the owner decides)
  *   long press / release      LONG_PRESS / LONG_PRESS_RELEASE
+ * The G2's swipes are HUB_KEY_DOWN / HUB_KEY_UP of hub_input() (the touch bar has no gesture
+ * for them): a capturing list moves its selection by one item, without wrapping and without an
+ * event; a capturing text scrolls by HUB_SCROLL_STEP px, and at its end / top, or when all of
+ * it shows, the owner gets SCROLL_BOTTOM / SCROLL_TOP instead (common_text_inject_event
+ * 0x4f620c).
  * Events of a page without a capturing container carry id 0 and kind HUB_KIND_NONE.
  */
 
@@ -278,12 +321,21 @@ int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars);
 /* Draws the first `chars` characters dimmed (a teleprompter's part already read). */
 int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars);
 /*
- * First wrapped line shown: 0 = the top, any line up to the last (the rows below the text's end
- * stay empty; a line beyond it counts as the last), HUB_SCROLL_END = the last page.
+ * Scrolls so that wrapped line `line` is the first one shown: 0 = the top, any line up to the
+ * last (the rows below the text's end stay empty; a line beyond it counts as the last),
+ * HUB_SCROLL_END = the text's end at the box's bottom.
  */
 #define HUB_SCROLL_END (-1)
 int hub_scroll(uint8_t owner, uint8_t id, int line);
-/* Wrapped lines of the text and how many the container shows at once (pages = ceil). */
+/*
+ * Scrolls by px pixels (down: > 0) as a G2 does for a swipe: not beyond the top or the text's
+ * end. Returns 0 when the text moved, HUB_EVT_SCROLL_TOP / HUB_EVT_SCROLL_BOTTOM when it was
+ * at that end already (within 3 px) or all of it shows, or a negative error.
+ */
+int hub_scroll_by(uint8_t owner, uint8_t id, int px);
+/* Grey level (1..15) of a text. */
+int hub_set_level(uint8_t owner, uint8_t id, uint8_t level);
+/* Wrapped lines of the text and how many whole ones the container shows at once (pages = ceil). */
 int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
 
 /*
@@ -292,6 +344,7 @@ int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
  */
 int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
 		 uint8_t selected);
+/* Moves the selection to an item, the window following as for single steps to it. */
 int hub_select(uint8_t owner, uint8_t id, int index);
 /* Selected item (>= 0) or a negative error. */
 int hub_selected(uint8_t owner, uint8_t id);
@@ -301,11 +354,13 @@ int hub_get_name(uint8_t owner, uint8_t id, char *out, size_t size);
 
 /*
  * Image content arriving in fragments: begin sizes it (w <= HUB_IMAGE_MAX_W, h <=
- * HUB_IMAGE_MAX_H; the previous image is dropped and nothing is shown), data stores 4 bpp
- * bytes at a byte offset of the (w + 1) / 2 bytes a row image, end shows it. begin returns
- * -E2BIG over HUB_IMAGE_POOL_MAX for the page, -ENOMEM without heap.
+ * HUB_IMAGE_MAX_H), data stores 4 bpp bytes at a byte offset of the (w + 1) / 2 bytes a row
+ * image, end shows it. A container that shows an image of the same size keeps showing it
+ * while the new one is written over it (as a G2 does); otherwise the previous image is dropped
+ * and nothing is shown until end. begin returns -E2BIG over HUB_IMAGE_POOL_MAX for the page,
+ * -ENOMEM without heap.
  */
-int hub_image_begin(uint8_t owner, uint8_t id, uint8_t w, uint8_t h);
+int hub_image_begin(uint8_t owner, uint8_t id, uint16_t w, uint16_t h);
 int hub_image_data(uint8_t owner, uint8_t id, uint16_t offset, const uint8_t *data, size_t len);
 int hub_image_end(uint8_t owner, uint8_t id);
 
@@ -315,6 +370,8 @@ enum hub_key {
 	HUB_KEY_DOUBLE_TAP,
 	HUB_KEY_LONG_PRESS,
 	HUB_KEY_LONG_RELEASE,
+	HUB_KEY_DOWN, /* the G2's swipes: the next item / scroll down, */
+	HUB_KEY_UP, /* the previous item / scroll up */
 };
 /*
  * A touch gesture while the page is on the panel (master only). Returns true when the page

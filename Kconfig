@@ -14,6 +14,16 @@ config PAIR_SERIAL
 	  whose serial starts with one of S20, S21, S22, S28, S29, P10, P11 and is the
 	  same on both lenses. Empty: the lens serial with its prefix replaced by S21.
 
+config HUB_G2_METRICS
+	bool "Hub text layout with the G2 fonts' advances and kerning"
+	default y
+	help
+	  The hub lays text out with the advance widths and the kerning of the Even G2's
+	  text fonts (src/ui/hub/hub_g2_metrics.c: tables of numbers generated from a G2
+	  firmware image by tools/hub/gen_g2_metrics.py), so that lines break where they do
+	  on a G2. Off: the tables are not built and the hub uses the widths of the G1's own
+	  glyphs.
+
 config HUB_SYNC_SELFTEST
 	bool "Hub lens sync self-test"
 	help

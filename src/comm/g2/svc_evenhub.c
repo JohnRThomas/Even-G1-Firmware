@@ -306,18 +306,21 @@ enum eh_attr {
 	A_CAPTURE,
 	A_CONTENT,
 	A_ITEMS,
+	A_ZORDER,
+	A_TEXT_COLOR,
 };
 
 /*
- * Fields 1..12 of TextContainerProperty, ListContainerProperty and ImageContainerProperty
- * (11 of a list: {1 count, 4 item names}; 7 of an image, zOrder, is not used).
+ * Fields 1..14 of TextContainerProperty, ListContainerProperty and ImageContainerProperty
+ * (11 of a list: List_ItemContainerProperty {1 ItemCount, 2 ItemWidth, 3 IsItemSelectBorderEn,
+ * 4 ItemName[]}).
  */
-static const uint8_t attrs[3][12] = {
+static const uint8_t attrs[3][14] = {
 	[HUB_KIND_TEXT] = {A_X, A_Y, A_W, A_H, A_BORDER_WIDTH, A_BORDER_COLOR, A_BORDER_RADIUS,
-			   A_PADDING, A_ID, A_NAME, A_CAPTURE, A_CONTENT},
+			   A_PADDING, A_ID, A_NAME, A_CAPTURE, A_CONTENT, A_ZORDER, A_TEXT_COLOR},
 	[HUB_KIND_LIST] = {A_X, A_Y, A_W, A_H, A_BORDER_WIDTH, A_BORDER_COLOR, A_BORDER_RADIUS,
-			   A_PADDING, A_ID, A_NAME, A_ITEMS, A_CAPTURE},
-	[HUB_KIND_IMAGE] = {A_X, A_Y, A_W, A_H, A_ID, A_NAME},
+			   A_PADDING, A_ID, A_NAME, A_ITEMS, A_CAPTURE, A_ZORDER},
+	[HUB_KIND_IMAGE] = {A_X, A_Y, A_W, A_H, A_ID, A_NAME, A_ZORDER},
 };
 
 static void parse_container(struct eh_page *pg, struct hub_container_def *d, uint8_t kind,
@@ -329,10 +332,13 @@ static void parse_container(struct eh_page *pg, struct hub_container_def *d, uin
 	d->kind = kind;
 	if (kind == HUB_KIND_LIST) {
 		d->items = items;
+	} else if (kind == HUB_KIND_TEXT) {
+		/* every text of a G2 page has the scroll bar when it overflows (0x4f4c0a) */
+		d->flags = HUB_CF_SCROLLBAR;
 	}
 	pb_reader_init(&r, m, len);
 	while (pb_next(&r, &f)) {
-		uint8_t a = f.num >= 1 && f.num <= 12 ? attrs[kind][f.num - 1] : A_NONE;
+		uint8_t a = f.num >= 1 && f.num <= 14 ? attrs[kind][f.num - 1] : A_NONE;
 		uint64_t v = f.varint;
 
 		if ((f.wire == PB_WIRE_BYTES) != (a == A_NAME || a == A_CONTENT || a == A_ITEMS)) {
@@ -388,8 +394,17 @@ static void parse_container(struct eh_page *pg, struct hub_container_def *d, uin
 				    d->item_count < HUB_LIST_MAX_ITEMS) {
 					/* one byte over: the hub cuts at a character */
 					pb_str(&fi, &items[d->item_count++], HUB_ITEM_MAX + 1);
+				} else if (fi.num == 2 && fi.wire == PB_WIRE_VARINT) {
+					d->item_w = MIN(fi.varint, UINT16_MAX);
+				} else if (fi.num == 3 && fi.wire == PB_WIRE_VARINT && fi.varint) {
+					d->flags |= HUB_CF_SEL_BORDER;
 				}
 			}
+			break;
+		case A_TEXT_COLOR:
+			/* TextColor 0..4: the greys 0x33, 0x66, 0x99, 0xcc, 0xff
+			 * (get_text_color_from_level 0x4f568c) */
+			d->level = 3 * MIN(v, 4) + 3;
 			break;
 		default:
 			break;

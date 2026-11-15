@@ -87,7 +87,7 @@ static const struct hub_container_def dialog_c[] = {
 	 .id = ID_DIALOG,
 	 .flags = HUB_CF_TAIL,
 	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H,
+	 .h = HUB_CANVAS_H / LINE_H * LINE_H, /* whole lines: the hub cuts a line at the box */
 	 .cap = DIALOG_CAP,
 	 .text = HUB_SID(STR_LISTENING)},
 };
