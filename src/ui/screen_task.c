@@ -208,16 +208,18 @@ void dashboard_open(void)
 /*
  * Master, nothing displayed: what starts the dashboard by itself. The head came up (a G2's
  * look-up event, _SyncScheduleManagerThreadHandler 0x4678a4: "imu startup enable,start up
- * dashboard app"): once per raising, with the head-up switch on and unless input events are
- * blocked (0x46f178). And the dashboard that follows the "Silent Mode off" page.
+ * dashboard app"): once per raising, with the head-up switch on. While input events are
+ * blocked (0x46f178) a G2 drops the event; here it waits, as the G1's wear sense takes
+ * seconds to see glasses that were put on with the head up. And the dashboard that follows
+ * the "Silent Mode off" page.
  */
 static void idle_dashboard_starts(struct GlassesState *state, struct imu_ctx *ctx)
 {
 	if (ctx->mode != 2) {
 		head_up_taken = false;
-	} else if (!head_up_taken && state->suspend_state != 5) {
+	} else if (!head_up_taken && state->suspend_state != 5 && input_allowed()) {
 		head_up_taken = true;
-		if (!get_dashboard_startup_mode() && input_allowed()) {
+		if (!get_dashboard_startup_mode()) {
 			dashboard_open();
 		}
 	}

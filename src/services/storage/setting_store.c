@@ -109,27 +109,6 @@ int cleanDashBoardStartUpModeInfo(void)
 	return 0;
 }
 
-int upgradeDoubleTapCustomizeToFlash(uint32_t mode)
-{
-	if (mode > 5) {
-		G1_LOG_ERR("Err:double_tap_customize is out of range!\n");
-		return -1;
-	}
-	if (get_dashboard_state()->double_tap_customize != mode) {
-		get_dashboard_state()->double_tap_customize = mode;
-		get_dashboard_state()->double_tap_dashboard_on = 0;
-		storage_commit_request(0, 0);
-		if (get_dashboard_state()->double_tap_customize == 4) {
-			if (CURRENT_LANGUAGE.startup_mode != 2) {
-				upgradeDashboardStartupModeInfoToFlash(2);
-			}
-		} else {
-			get_dashboard_state()->double_tap_dashboard_on = 0;
-		}
-	}
-	return 0;
-}
-
 uint8_t getAppLanguageInfofromFlash(void)
 {
 	struct app_setting rec;
@@ -356,10 +335,6 @@ int SettingStoreHandler(void)
 		CURRENT_LANGUAGE.startup_mode = rec.startup_mode;
 		G1_LOG_INF("startup mode  infomation  %d store sucess\n",
 			   CURRENT_LANGUAGE.startup_mode);
-		if (CURRENT_LANGUAGE.startup_mode == 0 &&
-		    get_dashboard_state()->double_tap_customize == 4) {
-			upgradeDoubleTapCustomizeToFlash(0);
-		}
 		break;
 	case SETTING_CMD_STARTUP_MODE_CLEAN:
 		if (!device_is_ready(FLASH_DEV)) {

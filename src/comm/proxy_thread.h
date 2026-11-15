@@ -11,7 +11,6 @@ struct GlassesState;
 /* message of the proxy queue */
 enum proxy_msg_type {
 	PROXY_MSG_POWER = 4,              /* SendPowerInfoToSlave */
-	PROXY_MSG_DOUBLE_CLICK = 7,       /* SlaveDoubleClickEventInject */
 };
 
 #define PROXY_MSG_DATA_MAX 20
@@ -26,6 +25,5 @@ struct proxy_msg {
 int start_proxy_thread_handler(void *gs);
 void proxy_thread_handler(void *p1, void *p2, void *p3);
 int SendPowerInfoToSlave(uint8_t on);
-int SlaveDoubleClickEventInject(void);
 
 #endif

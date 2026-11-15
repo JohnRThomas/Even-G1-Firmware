@@ -203,9 +203,6 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 				unwear_cnt = limit;
 				is_wearing = 0;
 				wear_cnt = 0;
-				if (get_dashboard_state()->double_tap_dashboard_on) {
-					get_dashboard_state()->double_tap_dashboard_on = 0;
-				}
 				if (in_box && lid_closed) {
 					exit_running_task(get_dashboard_state(), 1);
 					change_work_mode(6);

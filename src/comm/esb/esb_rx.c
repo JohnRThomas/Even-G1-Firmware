@@ -222,9 +222,6 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		k_sem_give(&gs->dashboard_position_sem);
 		show_not_disturb_bitmap(1);
 		break;
-	case 7:
-		SlaveDoubleClickEventInject();
-		break;
 	case 10:
 		slave_msg_key_pending = 1;
 		break;
