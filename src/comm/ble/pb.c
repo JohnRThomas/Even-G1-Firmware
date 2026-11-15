@@ -74,6 +74,20 @@ bool pb_next(struct pb_reader *r, struct pb_field *f)
 	}
 }
 
+bool pb_valid(const uint8_t *msg, size_t len)
+{
+	struct pb_reader r;
+	struct pb_field f;
+	const uint8_t *at;
+
+	pb_reader_init(&r, msg, len);
+	do {
+		at = r.p;
+	} while (pb_next(&r, &f));
+	/* the reader stopped at the end, not in a field */
+	return at == r.end;
+}
+
 bool pb_find(const uint8_t *msg, size_t len, uint32_t num, struct pb_field *f)
 {
 	struct pb_reader r;

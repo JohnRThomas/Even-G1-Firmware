@@ -62,7 +62,14 @@ static void handle_notification(struct ble_context *ctx, struct link_msg *msg, u
 		uint8_t v[5];
 
 		for (int i = 0; i < 5; i++) {
-			v[i] = (uint8_t)pb_get_varint(sub, sub_len, i + 1, 0);
+			uint64_t raw = pb_get_varint(sub, sub_len, i + 1, 0);
+
+			/* a byte each in the G2's message (descriptor 0x7b0760): a larger
+			 * value fails its decode, and nothing is done or answered */
+			if (raw > UINT8_MAX) {
+				return;
+			}
+			v[i] = (uint8_t)raw;
 		}
 		/* avoidDisturbEnable: a new notification does not come up over a running app
 		 * (other than the dashboard; G2 0x4a59e8) */

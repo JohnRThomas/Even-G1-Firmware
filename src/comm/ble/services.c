@@ -83,16 +83,20 @@ static bool sid_is_engine(uint8_t sid)
  * 0x44407c): with flag bit 5 clear it stays on the lens that received it, where only device
  * config and the update and file engines are served; with bit 5 set it goes to the service
  * table of both lenses, which has no entry for the engines. Whatever falls through is dropped
- * without an answer. The left lens has no way to hand a message on to the right one: of the
- * services of the table it serves device config only.
+ * without an answer, and so is a service's message that does not decode (every service but
+ * the engines takes a protobuf). The left lens has no way to hand a message on to the right
+ * one: of the services of the table it serves device config only.
  */
 static bool services_dropped(const struct link_msg *msg)
 {
-	if (msg->sid == SID_DEVICE_CONFIG) {
-		return false;
-	}
 	if (sid_is_engine(msg->sid)) {
 		return (msg->flags & FRAME_FLAG_SYNC) != 0;
+	}
+	if (!pb_valid(msg->payload, msg->len)) {
+		return true;
+	}
+	if (msg->sid == SID_DEVICE_CONFIG) {
+		return false;
 	}
 	return !(msg->flags & FRAME_FLAG_SYNC) || is_master() != 1;
 }
