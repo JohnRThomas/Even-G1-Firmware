@@ -138,9 +138,22 @@ enum tp_container {
 /* the script's lines at the bottom of the canvas (y and h follow displayLines), the title
  * row 8 px above them as on a G2 */
 #define TP_TEXT_AT 1
+/* the G2's script view (0x5744bc; rendering_spec.md part (c)): the lines 28 px apart (line
+ * space 1) at the bottom, short of the scroll track at the right edge; the status row 8 px
+ * above them */
+#define TP_PITCH (HUB_LINE_H + 1)
 static const struct hub_container_def tp_page[] = {
-	{.kind = HUB_KIND_TEXT, .id = C_TITLE, .w = HUB_CANVAS_W, .h = HUB_LINE_H, .cap = 16},
-	{.kind = HUB_KIND_TEXT, .id = C_TEXT, .w = HUB_CANVAS_W, .cap = VIEW_CAP},
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_TITLE,
+	 .flags = HUB_CF_NOWRAP,
+	 .w = HUB_CANVAS_W,
+	 .h = TP_PITCH,
+	 .cap = 16},
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_TEXT,
+	 .line_space = 1,
+	 .w = 567,
+	 .cap = VIEW_CAP},
 };
 
 /* an end notice: centred */
@@ -627,7 +640,7 @@ static void display_start(void)
 {
 	struct hub_container_def c[ARRAY_SIZE(tp_page)];
 	struct GlassesState *gs = get_dashboard_state();
-	uint16_t h = tp.set.lines * HUB_LINE_H;
+	uint16_t h = tp.set.lines * TP_PITCH;
 
 	tp.start = false;
 	/* a script closed again before its page came up would be the G2's file list */
@@ -638,7 +651,7 @@ static void display_start(void)
 	memcpy(c, tp_page, sizeof(c));
 	c[TP_TEXT_AT].h = h;
 	c[TP_TEXT_AT].y = HUB_CANVAS_H - h;
-	c[0].y = c[TP_TEXT_AT].y - HUB_LINE_H - 9;
+	c[0].y = c[TP_TEXT_AT].y - TP_PITCH - 8;
 	if (gs->display_mode == DISPLAY_SILENT || link_updating() ||
 	    hub_open_containers(SID_TELEPROMPTER, c, ARRAY_SIZE(c), 0, tp_event) != 0) {
 		mic_release(SID_TELEPROMPTER);
