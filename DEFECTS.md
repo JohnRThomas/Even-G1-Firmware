@@ -3,7 +3,8 @@
 Defects found by the G1 regression suite on branch `testing` (`tests/reg/ref/NAME.ref`, run on the Renode
 simulator in `tools/simulator`; this branch still has the older recorded-reference suite). Each entry says what
 fails, how to reproduce it, what goes wrong, and where it stands. A defect is fixed in the firmware; the test
-that shows it stays as it is.
+that shows it stays as it is. Every test must pass on every seed: the seed stands for the radio orderings real
+glasses meet, so a failure under some seeds is a defect, and the failing seed is its repro.
 
 **Reproducing.** Found on 2026-11-15 with `dfu_application_1.6.6.zip`, on the simulator with the corrected
 nRF5340 TIMER model (shared `tools/simulator` from 2026-11-15 13:14; before that, ESB never retransmitted in the
@@ -35,14 +36,21 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
   established yet: it needs the app's Dart code, which could not be read at the time.
 - **Status:** open.
 
+## 3. The countdown bell and its clear race
+
+- **Test:** `countdown`, seed 955390103 (on this image; earlier runs of other builds showed it at 31337 and 271828).
+- **Fails at:** after the countdown is cancelled both lenses must settle blank; the bell and the clear race, and
+  the bell stays up to the end of the run on one or both lenses. At seed 955390103 the slave settles to the blank
+  picture (63a497994321) while the master does not. ESB is healthy throughout: a race in the bell's removal, not
+  the radio.
+- **Status:** open. The test used to mark these seeds as a known failure; since every test must pass on every
+  seed, the mark is gone and the test fails on them until this is fixed.
+
 ## Already marked in the tests
 
-These fail as their `known_failure` marks in `tests/reg/ref` on branch `testing` say, and were reproduced as
-marked on 2026-11-15:
+These fail on every seed, as their `known_failure` marks in `tests/reg/ref` on branch `testing` say, and were
+reproduced as marked on 2026-11-15:
 
-- **`countdown`** (seeds 1, 31337, 271828, 955390103): the countdown bell stays up after the cancel on some runs.
-  At seed 955390103 the slave settles to the blank picture (63a497994321) while ESB is healthy: a race in the bell's
-  removal, not the radio.
 - **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`:** `component_init()` gives up before `aw93203_init()`
   when the PMIC does not answer (`src/main.c`).
 - **`hw_fault_pmic_nak_master_mid`:** `component_init()` gives up before the panel init when the PMIC does not
