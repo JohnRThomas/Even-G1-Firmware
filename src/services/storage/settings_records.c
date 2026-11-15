@@ -238,13 +238,13 @@ int clear_user_settings(struct GlassesState *gs)
 	memset(&gs->bonded_addr_raw, 0xff, sizeof(gs->bonded_addr_raw));
 	gs->imu.level = 0x14;
 	gs->imu.wear = 1;
-	gs->message_mode = 0;
+	gs->message_mode = 1;
 	gs->charge_limit_upper = 0;
 	gs->charge_limit_lower = 0;
 	set_test_mode(0);
 	gs->panel.canvas_distance_gear = 3;
 	gs->imu.base = 0;
-	gs->message_stay_time = 15;
+	gs->message_stay_time = 10;
 	gs->double_tap_customize = 0;
 	gs->dashboard_ts->date_format = 0;
 	gs->panel.brightness_percent = 100;
@@ -280,10 +280,10 @@ int load_usr_setting(struct GlassesState *gs)
 	gs->panel.raster_height_offset = s.raster_height_gear;
 	gs->bonded_addr_raw = s.bonded_addr;
 	gs->imu.wear = s.imu_wear;
-	gs->message_mode = s.message_mode > 1 ? 0 : s.message_mode;
-	gs->message_stay_time = (s.message_stay_time == 0 || s.message_stay_time == 0xff)
-					? 15
-					: s.message_stay_time;
+	/* the notification settings are not kept: a G2 starts with them on, 10 s
+	 * (notification.c) */
+	gs->message_mode = 1;
+	gs->message_stay_time = 10;
 	gs->charge_limit_upper = s.charge_limit_upper;
 	gs->charge_limit_lower = s.charge_limit_lower;
 	test_mode = s.test_mode;

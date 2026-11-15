@@ -293,6 +293,17 @@ int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n);
  */
 int hub_append(uint8_t owner, const struct hub_container_def *c, uint8_t n);
 int hub_trim(uint8_t owner, uint8_t n);
+/*
+ * The system overlay: containers put over whatever page is open, of no owner of its own (the
+ * glasses' menu over an app). While it is there its callback gets the touch input (its
+ * capturing container is the one that captures), and the page's owner sees it as something
+ * that covers the page: FOREGROUND_EXIT when it comes, FOREGROUND_ENTER when it goes. A new
+ * page, or the page rebuilt or closed, takes it away; its callback then gets SYSTEM_EXIT.
+ * hub_overlay_open(): 0, -ENOENT (no page), -EBUSY (an overlay is up), or hub_open()'s errors.
+ */
+int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb);
+int hub_overlay_close(void);
+bool hub_overlay_up(void);
 /* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */
 int hub_close(uint8_t owner);
 /* Owner of the open page, HUB_OWNER_NONE without one. */

@@ -53,8 +53,9 @@ bool notification_enabled(void);
  * The phone app's notification settings (NOTIFICATION_CTRL): enable switches the ANCS
  * client and the Android notifications, auto_display opens the notification screen as a
  * message arrives (message_mode), stay_s is how long it stays up (message_stay_time).
- * Persisted with the user settings. avoid_disturb (not persisted: the app sends it in every
- * session) keeps a new notification from coming up over a running app.
+ * avoid_disturb keeps a new notification from coming up over a running app. Kept in RAM
+ * only, as on a G2: the app sends them in every session; a start begins with all on, 10 s,
+ * avoid_disturb off.
  */
 void notification_set_control(bool enable, bool auto_display, uint8_t stay_s, bool avoid_disturb);
 /* NOTIFICATION_CTRL avoidDisturbEnable */
@@ -64,6 +65,10 @@ uint8_t pull_message(struct notif_msg **msg);
 uint8_t get_cur_show_msg_idx(void);
 void set_cur_message_state(void);
 void mark_cur_message_read(void);
+/* How many notifications have come since the start (a new one changes it). Any thread. */
+uint32_t notification_arrivals(void);
+/* The notification shown starts its display time again. */
+void notification_restart_shown(void);
 uint8_t get_msg_show_state(void);
 void expire_cur_message(void);
 void set_msg_show_state(uint8_t val);

@@ -38,6 +38,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
@@ -195,6 +196,7 @@ static const struct speech_svc svcs[] = {
 	{SID_CONVERSATE, 6, 8, 1, 0, 2, 9, 10, 60, 0, 1, ARRAY_SIZE(cv_limits), cv_limits,
 	 "Conversate", "Conversation saved"},
 };
+#define SVC_TRANSLATE  (&svcs[0])
 #define SVC_CONVERSATE (&svcs[2])
 
 /* the G2's texts (English) */
@@ -564,19 +566,32 @@ static bool lines_put(struct lines *l, const uint8_t *s, uint32_t n, bool final)
 	return dropped;
 }
 
+/* the bytes of the lines shown: a finished last line has no empty line under it (its "\n"
+ * comes with the next line) */
+static uint16_t lines_shown(const struct lines *l)
+{
+	return l->len > 0 && l->buf[l->len - 1] == '\n' ? l->len - 1 : l->len;
+}
+
 /* the same in a container that shows the lines: only what changed, from character `from` */
 static void lines_show(uint8_t id, const struct lines *l, uint16_t from, bool all)
 {
+	uint16_t len = lines_shown(l);
 	uint16_t chars = 0;
 
 	if (all) {
-		set_text(id, l->buf, l->len);
+		set_text(id, l->buf, len);
 		return;
 	}
+	/* the "\n" the last line was shown without, and what follows it */
+	if (from > 0 && l->buf[from - 1] == '\n') {
+		from--;
+	}
+	from = MIN(from, len);
 	for (uint16_t i = 0; i < from; i++) {
 		chars += (l->buf[i] & 0xc0) != 0x80;
 	}
-	hub_put_text(sp.svc->sid, id, chars, l->buf + from, l->len - from);
+	hub_put_text(sp.svc->sid, id, chars, l->buf + from, len - from);
 }
 
 /* ---- pages ---- */
@@ -1013,6 +1028,14 @@ static void display_start(void)
 	sp.svc = d;
 	sp.mode = 0;
 	arm(T_BEAT, d->timeout_s * 1000);
+	if (d == SVC_TRANSLATE && !state_of(d)->session) {
+		/* started from the glasses' menu (translate_ui_action_display_loading_page
+		 * 0x60fca4): the app is asked to start it, TRANSLATE_NOTIFY {cmd OPEN}, and
+		 * opens it as it would by itself */
+		uint32_t open = CTRL_OPEN;
+
+		push(d, CMD_NOTIFY, d->notify_field, &open, 1);
+	}
 	if (d == SVC_CONVERSATE && !state_of(d)->session) {
 		sp.ui = UI_MENU;
 		push(d, CV_LIST_REQUEST, CV_F_LIST_REQ, NULL, 0);
@@ -1073,7 +1096,7 @@ static void lines_result(const struct speech_svc *d, const uint8_t *m, uint32_t 
 	if (d->sid == SID_TRANSLATE) {
 		lines_put(&src, s, n, final);
 		if (sp.mode != 0) {
-			set_text(C_AUX, src.buf, src.len);
+			set_text(C_AUX, src.buf, lines_shown(&src));
 		}
 	} else if (s != NULL) {
 		set_text(C_AUX, s, n);
@@ -1525,7 +1548,7 @@ static void input(const struct hub_event *e)
 		cv_input(e);
 	} else if (sp.svc->sid == SID_TRANSLATE && sp.ui == UI_MAIN && e->type == HUB_EVT_CLICK) {
 		mode = sp.mode ^= 1;
-		set_text(C_AUX, src.buf, mode ? src.len : 0);
+		set_text(C_AUX, src.buf, mode ? lines_shown(&src) : 0);
 		push(sp.svc, TR_MODE_SWITCH, TR_F_MODE, &mode, 1);
 	}
 }
@@ -1622,6 +1645,18 @@ static void speech_tick(struct ble_context *ctx)
 	}
 }
 
-G2_SERVICE_DEFINE(translate, .sid = SID_TRANSLATE, .handle = handle_speech, .tick = speech_tick);
+/* The Translate entry of the glasses' menu (ui/sys_pages.c; menu_inject_event 0x460698:
+ * AsyncRequestDisplayStartUp(5, 500), "Translate is already running" when it is): the page
+ * comes up without a session, and asks the app for one. Without the phone nothing starts. */
+static void speech_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+{
+	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TRANSLATE) && link_active() &&
+	    ui_of(SVC_TRANSLATE) == UI_CLOSED && sp.start == NULL) {
+		start_request(SVC_TRANSLATE);
+	}
+}
+
+G2_SERVICE_DEFINE(translate, .sid = SID_TRANSLATE, .handle = handle_speech, .event = speech_event,
+		  .tick = speech_tick);
 G2_SERVICE_DEFINE(transcribe, .sid = SID_TRANSCRIBE, .handle = handle_speech);
 G2_SERVICE_DEFINE(conversate, .sid = SID_CONVERSATE, .handle = handle_speech);

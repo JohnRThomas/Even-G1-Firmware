@@ -23,6 +23,13 @@ static struct {
 	bool seen;        /* the open page has been on the panel */
 } hub;
 
+/* the system overlay over the page (hub_overlay_open()): its containers are the page's last
+ * n, and its callback takes the input while it is there */
+static struct {
+	hub_event_cb cb;
+	uint8_t n;
+} ovl;
+
 #define LOCK()   k_mutex_lock(&hub_lock, K_FOREVER)
 #define UNLOCK() k_mutex_unlock(&hub_lock)
 
@@ -280,6 +287,12 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 	if (owner == HUB_OWNER_NONE) {
 		return -EINVAL;
 	}
+	if (op != HUB_OP_APPEND && ovl.n != 0) {
+		/* a new page, or the page rebuilt: the overlay has gone with the old one */
+		post_page(ovl.cb, owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
+		ovl.cb = NULL;
+		ovl.n = 0;
+	}
 	err = make_recs(c, n, recs);
 	if (err == 0) {
 		err = hub_emit(&h, recs, n * sizeof(recs[0]));
@@ -400,8 +413,61 @@ static void close_page(void)
 {
 	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
 
+	if (ovl.n != 0) {
+		post_page(ovl.cb, hub_page.owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
+		ovl.cb = NULL;
+		ovl.n = 0;
+	}
 	hub_emit(&h, NULL, 0);
 	hub.cb = NULL;
+}
+
+int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb)
+{
+	uint8_t owner;
+	int err;
+
+	LOCK();
+	owner = hub_page.owner;
+	if (owner == HUB_OWNER_NONE || ovl.n != 0) {
+		UNLOCK();
+		return owner == HUB_OWNER_NONE ? -ENOENT : -EBUSY;
+	}
+	err = open_page(owner, c, n, hub_page.flags, HUB_OP_APPEND);
+	if (err == 0) {
+		ovl.cb = cb;
+		ovl.n = n;
+		/* the page is covered */
+		post_page(hub.cb, owner, HUB_EVT_FOREGROUND_EXIT, 0);
+	}
+	UNLOCK();
+	return err;
+}
+
+int hub_overlay_close(void)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TRIM};
+	uint8_t owner;
+
+	LOCK();
+	owner = hub_page.owner;
+	if (ovl.n == 0) {
+		UNLOCK();
+		return -ENOENT;
+	}
+	h.a = ovl.n;
+	ovl.cb = NULL;
+	ovl.n = 0;
+	hub_emit(&h, NULL, 0);
+	/* the page is in front again */
+	post_page(hub.cb, owner, HUB_EVT_FOREGROUND_ENTER, 0);
+	UNLOCK();
+	return 0;
+}
+
+bool hub_overlay_up(void)
+{
+	return ovl.n != 0;
 }
 
 int hub_close(uint8_t owner)
@@ -811,7 +877,8 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		}
 	}
 	e.owner = hub_page.owner;
-	cb = hub.cb;
+	/* the overlay's input, while it is there */
+	cb = ovl.n != 0 ? ovl.cb : hub.cb;
 	UNLOCK();
 	if (type >= 0) {
 		post_event(cb, type, &e);
