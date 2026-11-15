@@ -15,7 +15,7 @@ static int shown_y = -1;
 /* panel rows a height level moves the picture by: the levels span the whole panel */
 #define HEIGHT_LEVEL_ROWS  16
 
-BUILD_ASSERT(HEIGHT_LEVEL_ROWS * PANEL_HEIGHT_LEVEL_MAX == PANEL_WINDOW_ROW_MAX);
+BUILD_ASSERT(PANEL_WINDOW_ROW_MAX == HEIGHT_LEVEL_ROWS * PANEL_HEIGHT_LEVEL_MAX);
 
 /*
  * The window is a G2's (official firmware 2.3.0.24: the level tables at 0x7c13ec and

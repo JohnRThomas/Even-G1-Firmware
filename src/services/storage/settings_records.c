@@ -181,7 +181,7 @@ static uint8_t distance_level_from_gear(uint8_t gear)
 	static const uint8_t level[] = {0, 0, 1, 1, 2, 2, 2, 2, 2};
 
 	return gear >= 1 && gear <= ARRAY_SIZE(level) ? level[gear - 1]
-						       : PANEL_DISTANCE_LEVEL_DEFAULT;
+						      : PANEL_DISTANCE_LEVEL_DEFAULT;
 }
 
 BUILD_ASSERT(PANEL_HEIGHT_LEVEL_DEFAULT == 4 && PANEL_DISTANCE_LEVEL_DEFAULT == 1,

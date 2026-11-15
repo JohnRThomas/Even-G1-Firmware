@@ -92,6 +92,7 @@ static void get_demo_image_source(uint32_t idx)
 	uint8_t *buf;
 	uint32_t addr;
 	int off, width, height, bytes, stride, ret;
+	uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
 	int top = demo_picture_top();
 
 	buf = malloc(BMP_READ_BUF_LEN);
@@ -156,9 +157,7 @@ static void get_demo_image_source(uint32_t idx)
 					if (line_buf) {
 						line_idx = 0;
 						if (top + y >= 0 && top + y < PANEL_FB_ROWS) {
-							memcpy(get_dashboard_state()
-								       ->panel.panel_buffer[top + y],
-							       line_buf, LINE_BYTES);
+							memcpy(fb[top + y], line_buf, LINE_BYTES);
 						}
 					}
 				}

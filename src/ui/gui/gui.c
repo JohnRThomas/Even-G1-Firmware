@@ -1071,7 +1071,8 @@ void gui_fade_rows(unsigned int level)
 
 		for (int col = 0; col < PANEL_FB_STRIDE; col++) {
 			if (line[col] != 0) {
-				line[col] &= gui_fade_mask_at(row % GUI_FADE_PATTERN_ROWS, level, col);
+				line[col] &=
+					gui_fade_mask_at(row % GUI_FADE_PATTERN_ROWS, level, col);
 			}
 		}
 	}
