@@ -81,13 +81,18 @@ static void goal_row(const char *name, enum health_type type, uint32_t dflt_goal
 void dashboard_health_draw(int x0, int y0, int x1, int y1)
 {
 	const struct health_metric *score = health_metric(HEALTH_PRODUCTIVITY);
+	int arrow = BMP_FLAT;
 	char buf[16];
 	int y = y0;
 
 	/* nothing to clear: every text clears its own box and the bars are drawn whole */
 	ARG_UNUSED(y1);
-	gui_bmp_bitmap_draw(score->trend == 1 ? BMP_UP : score->trend == 3 ? BMP_DOWN : BMP_FLAT,
-			    x0, y + 2, 0, 0, 0);
+	if (score->trend == 1) {
+		arrow = BMP_UP;
+	} else if (score->trend == 3) {
+		arrow = BMP_DOWN;
+	}
+	gui_bmp_bitmap_draw(arrow, x0, y + 2, 0, 0, 0);
 	text("Productivity score", x0 + ICON_W, y, x1 - 48);
 	gui_utf_draw_align_right(0, number(buf, sizeof(buf), shown(HEALTH_PRODUCTIVITY), ""), 0,
 				 x1 - 48, y, x1, y + ROW_H, 1, 0, 0, NULL, 0);

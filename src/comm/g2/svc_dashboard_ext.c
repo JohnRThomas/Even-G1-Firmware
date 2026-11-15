@@ -599,5 +599,5 @@ static void ext_init(void)
 	load_file();
 }
 
-G2_SERVICE_DEFINE(dashboard_ext, .sid = SID_DASHBOARD_EXT, .handle = handle_ext,
-		  .tick = ext_tick, .init = ext_init);
+G2_SERVICE_DEFINE(dashboard_ext, .sid = SID_DASHBOARD_EXT, .handle = handle_ext, .tick = ext_tick,
+		  .init = ext_init);
