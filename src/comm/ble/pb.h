@@ -43,6 +43,8 @@ static inline void pb_reader_init(struct pb_reader *r, const uint8_t *data, size
 /* Reads the next field; false at the end of the message or on malformed data. */
 bool pb_next(struct pb_reader *r, struct pb_field *f);
 
+/* True if the message's fields can be read to its end (nested messages are not looked into). */
+bool pb_valid(const uint8_t *msg, size_t len);
 /* Reads field `num` of a message (first occurrence); false if absent. */
 bool pb_find(const uint8_t *msg, size_t len, uint32_t num, struct pb_field *f);
 /* Convenience: varint field or `dflt` if absent. */

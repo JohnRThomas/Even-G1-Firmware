@@ -52,24 +52,30 @@ struct frame_msg {
 };
 
 /*
- * Reassembly of one fragmented message at a time, keyed on the link it comes from
- * (`tag`), direction, sequence byte and service id. The fragments' data is
- * appended in the order it arrives; the CRC of the whole tells a message put
- * together wrongly.
+ * Reassembly of fragmented messages, up to FRAME_RX_CONTEXTS at a time as on a G2, each keyed
+ * on the link it comes from (`tag`), direction, sequence byte and service id. The fragments'
+ * data is appended in the order it arrives; the CRC of the whole tells a message put together
+ * wrongly. A message's buffer comes from the heap when its first fragment arrives.
  */
-struct frame_rx {
+#define FRAME_RX_CONTEXTS 4
+
+struct frame_rx_ctx {
 	uint8_t active;
 	uint8_t tag;
 	uint8_t dir;
 	uint8_t seq;
 	uint8_t sid;
-	uint8_t flags;
 	uint8_t total;
 	uint8_t seen[32];      /* bitmap of the fragment numbers received */
 	uint16_t len;
-	int64_t last_ms;
-	uint8_t *buf;          /* reassembly buffer, FRAME_PAYLOAD_MAX + FRAME_CRC_LEN bytes */
 	uint16_t cap;
+	int64_t last_ms;
+	uint8_t *buf;          /* reassembly buffer of `cap` bytes */
+};
+
+struct frame_rx {
+	struct frame_rx_ctx ctx[FRAME_RX_CONTEXTS];
+	uint8_t *done;         /* the buffer of the message returned last */
 };
 
 enum frame_rx_result {
@@ -84,15 +90,16 @@ enum frame_rx_result {
 /* CRC-16/CCITT-FALSE: polynomial 0x1021, initial value 0xffff, no final xor. */
 uint16_t frame_crc16(const uint8_t *data, size_t len);
 
-void frame_rx_init(struct frame_rx *rx, uint8_t *buf, uint16_t cap);
+/* Gives up every message being put together (a zeroed frame_rx is a reset one). */
 void frame_rx_reset(struct frame_rx *rx);
 /*
- * Feeds one packet received on the link `tag`; `now_ms` drives the reassembly
- * timeout. The payload of a complete message is valid as long as `pkt` is and until
- * the next call.
+ * Feeds one packet received on the link `tag`, whose fragments carry at most `frag_max`
+ * bytes; `now_ms` drives the reassembly timeout. The payload of a complete message is valid
+ * as long as `pkt` is and until the next call.
  */
 enum frame_rx_result frame_rx_feed(struct frame_rx *rx, uint8_t tag, const uint8_t *pkt,
-				   uint16_t len, int64_t now_ms, struct frame_msg *msg);
+				   uint16_t len, uint16_t frag_max, int64_t now_ms,
+				   struct frame_msg *msg);
 
 typedef int (*frame_write_fn)(const uint8_t *data, uint16_t len);
 

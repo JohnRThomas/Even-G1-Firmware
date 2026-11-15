@@ -223,6 +223,13 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 		}
 	}
 	if (report) {
+		/*
+		 * Each change is its own event, and one pass (about a second) reports every
+		 * one it finds: the phone link bound, the wear or case state, the battery
+		 * level and the charging state used to take a pass each, which put the
+		 * charging state three seconds behind the case. A G2 tells the app at the
+		 * battery event itself (SVC_Settings_BatteryCallback 0x46f4f4).
+		 */
 		if (last_bind_state == 0xff ||
 		    get_dashboard_state()->ble_context.tx_sem.count == 2) {
 			if (get_dashboard_state()->ble_context.tx_sem.count == 2) {
@@ -231,7 +238,6 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 			G1_LOG_ERR("EVENT_GLASS_HAS_FINISH_BIND\n");
 			report_event_to_phone(0x11);
 			last_bind_state = 0xfe;
-			return;
 		}
 
 		if (in_box) {
@@ -258,7 +264,6 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 		if (wear_state_event != evt) {
 			report_event_to_phone(evt);
 			wear_state_event = evt;
-			return;
 		}
 
 		val = get_dashboard_state()->battery_info[0];
@@ -266,7 +271,6 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 			last_battery = val;
 			G1_LOG_ERR("EVENT_STATE_BATTERY_PERCENT %d\n", val);
 			report_event_to_phone(10);
-			return;
 		}
 
 		if (in_box) {

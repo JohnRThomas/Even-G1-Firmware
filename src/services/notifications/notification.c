@@ -473,10 +473,18 @@ bool notification_enabled(void)
 	return get_dashboard_state()->bonded == 1;
 }
 
-void notification_set_control(bool enable, bool auto_display, uint8_t stay_s)
+static bool avoid_disturb_on;
+
+bool notification_avoid_disturb(void)
+{
+	return avoid_disturb_on;
+}
+
+void notification_set_control(bool enable, bool auto_display, uint8_t stay_s, bool avoid_disturb)
 {
 	struct GlassesState *gs = get_dashboard_state();
 
+	avoid_disturb_on = avoid_disturb;
 	set_ancs_enable(enable);
 	gs->message_mode = auto_display;
 	gs->message_stay_time = stay_s;

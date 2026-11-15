@@ -76,6 +76,12 @@ bool whitelist_disabled(void)
 	return whitelist_off;
 }
 
+void whitelist_clear(void)
+{
+	memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
+	store_whitelist();
+}
+
 bool whitelist_file_crc(uint32_t *crc)
 {
 	*crc = g_appWhiteListInfo.file_crc;

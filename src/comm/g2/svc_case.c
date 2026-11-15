@@ -17,7 +17,7 @@
 
 /* GlassesCaseInfo fields 1..4 packed: soc in the low byte, then one bit each */
 #define CASE_CHARGING BIT(8)
-#define CASE_LID_OPEN BIT(9)
+#define CASE_LID_SHUT BIT(9) /* lidStatus: 1 closed, 0 open (G2 DEV_BoxDetectMsgProcess 0x4c03ac) */
 #define CASE_IN       BIT(10)
 
 /* the state last pushed */
@@ -35,7 +35,7 @@ static uint32_t case_state(void)
 	if (is_in_box()) {
 		st |= CASE_IN;
 		st |= get_pt_level_flag() ? CASE_CHARGING : 0;
-		st |= is_box_lid_closed() ? 0 : CASE_LID_OPEN;
+		st |= is_box_lid_closed() ? CASE_LID_SHUT : 0;
 	}
 	return st;
 }
@@ -43,7 +43,7 @@ static uint32_t case_state(void)
 /* {1 CASE_INFO, 2 magic, 3 GlassesCaseInfo}; errorCode SUCCESS left out */
 static void put_case_info(struct pb_writer *w, uint32_t magic, uint32_t st)
 {
-	const uint32_t val[] = {st & 0xff, !!(st & CASE_CHARGING), !!(st & CASE_LID_OPEN),
+	const uint32_t val[] = {st & 0xff, !!(st & CASE_CHARGING), !!(st & CASE_LID_SHUT),
 				!!(st & CASE_IN)};
 	size_t mark;
 

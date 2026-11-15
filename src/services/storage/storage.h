@@ -73,7 +73,7 @@ struct usr_settings {
 	 * above, which keep their bytes and their meaning for such a firmware.
 	 */
 	uint8_t position_level[2];
-	uint8_t reserved[2];
+	uint16_t dashboard_auto_close; /* the phone's value + 1; 0 or 0xffff: never set */
 };
 
 /* the record keeps its size and the place of every byte across updates */

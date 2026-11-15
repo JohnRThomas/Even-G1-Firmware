@@ -36,6 +36,8 @@ struct app_whitelist {
  * Returns 0; -EINVAL when the file is no whitelist (not JSON, or a key missing: the record
  * is left as it was); -EIO when the new record could not be written to flash. */
 int whitelist_import(const char *json, size_t len, uint32_t crc);
+/* Forgets the whitelist (factory reset): an empty record, no file CRC. */
+void whitelist_clear(void);
 /* CRC-32C of the whitelist file the record came from; false when there is none */
 bool whitelist_file_crc(uint32_t *crc);
 /* NOTIFICATION_WHITELIST_CTRL whitelistDisable: while set, every app passes */

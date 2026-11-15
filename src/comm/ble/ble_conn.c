@@ -39,6 +39,8 @@ static uint8_t bt_start_busy;
 static struct ble_context *link_ctx;
 
 static int security_fail_count;
+/* the app unpaired the glasses: the bond goes when this link closes */
+static bool forget_phone;
 
 static struct bt_le_conn_param conn_param = BT_LE_CONN_PARAM_INIT(12, 12, 0, 800);
 
@@ -161,6 +163,7 @@ static void ble_connected(struct bt_conn *conn, uint8_t err)
 	get_dashboard_state()->ble_context.connected_time = k_uptime_get_32();
 	link_ctx->connected = 1;
 	link_ctx->security_pending = 1;
+	forget_phone = false;
 	current_conn = conn;
 	link_on_connected(conn);
 }
@@ -205,6 +208,10 @@ static void ble_disconnected(struct bt_conn *conn, uint8_t reason)
 	link_ctx->connected = 0;
 	current_conn = NULL;
 	link_on_disconnected();
+	if (forget_phone) {
+		forget_phone = false;
+		bt_unpair(BT_ID_DEFAULT, bt_conn_get_dst(conn));
+	}
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 	G1_LOG_ERR("from %s (reason 0x%02x)\n", addr, reason);
 	link_ctx->security_pending = 0;
@@ -354,6 +361,11 @@ fail:
 	k_msleep(500);
 	system_reboot_delayed();
 	return err;
+}
+
+void ble_forget_phone_at_disconnect(void)
+{
+	forget_phone = true;
 }
 
 struct bt_conn *get_current_conn(void)

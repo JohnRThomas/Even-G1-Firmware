@@ -32,6 +32,8 @@ void ble_context_init(struct ble_context *ctx);
 
 /* ble_conn.c */
 struct bt_conn;
+/* The bond with the phone now connected is deleted when its link closes. */
+void ble_forget_phone_at_disconnect(void);
 struct bt_conn *get_current_conn(void);
 /* enables the stack, registers the pairing callbacks, initialises the ANCS
  * client and starts advertising */

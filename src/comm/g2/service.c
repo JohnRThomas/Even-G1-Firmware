@@ -5,7 +5,7 @@
  * each: dashboard (0x01), menu (0x03), notification (0x04), file service
  * (0xC4/0xC5), translate (0x05), teleprompter (0x06), Even AI (0x07), navigation
  * (0x08), quicklist (0x0C), app sync (0x0D), dashboard extension (0x1F) and EvenHub
- * pages (0xE0). Every other service id is acknowledged by svc_stub.c.
+ * pages (0xE0). A service id nobody registered for gets no answer at all, as on a G2.
  * The glasses' report packets (report.h) are routed here to the services that translate
  * them into phone pushes; microphone audio goes to the audio pipe as it is.
  */
@@ -61,7 +61,9 @@ void apps_handle(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, ui
 	const struct g2_service *svc = find_service(msg->sid);
 
 	if (svc == NULL) {
-		handle_stub(ctx, msg, cmd, magic);
+		/* G2 firmware 2.3.0.24, find_ui_DataHandler_by_id (0x44407c): "No callback found
+		 * for applicationID", no reply and no control frame */
+		G1_LOG_WRN("phone sid 0x%02x cmd %u: no service\n", msg->sid, cmd);
 		return;
 	}
 	svc->handle(ctx, msg, cmd, magic);

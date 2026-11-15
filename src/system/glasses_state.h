@@ -336,6 +336,16 @@ struct triple {
 /* ------------------------------------------------------------------ feature blocks */
 
 /* GlassesState->dashboard_ts (persisted as the "dashboard_ts" setting) */
+/* dashboard_ts_context.dashboard_hold: the phone had the dashboard opened (a settings write
+ * made while nothing was displayed). Unlike 1 it leaves the taps alone (ui/input.c), and it
+ * ends with the dashboard (ui/screen_task.c). */
+#define DASHBOARD_HOLD_PHONE 2
+
+/* GlassesState.dashboard_auto_close: what a G2 has before the app sets one, and its value
+ * for "never" */
+#define DASHBOARD_AUTO_CLOSE_DEFAULT 10
+#define DASHBOARD_AUTO_CLOSE_NEVER   0xff55
+
 struct dashboard_ts_context {
 	uint32_t ts;
 	uint8_t weather_icon;
@@ -549,6 +559,9 @@ struct GlassesState {
 	uint8_t check_mode;
 	uint8_t message_mode;
 	uint8_t message_stay_time;
+	/* how long the dashboard stays up, as the phone set it (module configure, 0x20): s,
+	 * DASHBOARD_AUTO_CLOSE_NEVER for no limit */
+	uint32_t dashboard_auto_close;
 	uint8_t charge_limit_upper;
 	uint8_t charge_limit_lower;
 

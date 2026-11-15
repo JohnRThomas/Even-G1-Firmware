@@ -139,6 +139,9 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 				} else if (state->sync_data[1] == 2) {
 					state->double_tap_dashboard_on = 0;
 					state->dashboard_ts->dashboard_hold = 0;
+				} else if (state->sync_data[1] == 3) {
+					/* the phone had the master open its dashboard */
+					state->dashboard_ts->dashboard_hold = DASHBOARD_HOLD_PHONE;
 				}
 				break;
 			case 2: {

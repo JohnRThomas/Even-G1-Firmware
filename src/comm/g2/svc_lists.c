@@ -33,8 +33,11 @@
 /* ---- commands and values (the app's names) ---- */
 
 enum menu_cmd {
+	MENU_SEND = 0,     /* APP_SEND_MENU_INFO */
 	MENU_RESPONSE = 1, /* OS_RESPONSE_MENU_INFO */
 };
+
+#define MENU_ITEMS_MAX 20
 
 enum quicklist_cmd {
 	QL_ITEM = 1,
@@ -390,14 +393,49 @@ static void on_event(const struct hub_event *e)
 
 /* ---- menu (0x03) ---- */
 
+/* MenuInfoSend.item {1 type, 2 icon, 3 name, 4 appId}: a built-in item (type 0) counts when
+ * its app is one the menu has (the G2's table 0x6cbb64: notifications 4, conversate 11,
+ * teleprompt 6, translate 5, navigate 8, Even AI 7, dashboard 1, silent mode 266, terminal
+ * 48); an item of another type is the app's own */
+static void menu_item(const uint8_t *m, uint32_t len, void *arg)
+{
+	static const uint16_t builtin[] = {4, 11, 6, 5, 8, 7, 1, 266, 48};
+	uint16_t *n = arg; /* items, valid items */
+	uint32_t app = pb_get_varint(m, len, 4, 0);
+	bool valid = pb_get_varint(m, len, 1, 0) != 0;
+
+	for (size_t i = 0; i < ARRAY_SIZE(builtin); i++) {
+		valid |= builtin[i] == app;
+	}
+	n[0]++;
+	n[1] += valid;
+}
+
 /*
- * meun_main_msg_ctx {1 Cmd, 2 MagicRandom, 3 MenuInfoSend}: the app list is answered with
- * OS_RESPONSE_MENU_INFO and an empty ResponseMenuInfo (field 4; which respValue means
- * "accepted" is in no source).
+ * meun_main_msg_ctx {1 Cmd, 2 MagicRandom, 3 MenuInfoSend {1 count, 2 items}}: the app list
+ * (command 0) is answered with OS_RESPONSE_MENU_INFO {4 {1 respValue}}, 0 (left out) for a
+ * list taken and 1 for one refused: without the list, with a count that is not the number of
+ * items, with no item or with none that counts (the G2's menu data handler 0x45f9f4). More
+ * than its 20 items fail the G2's decode, and so does a magic over 8 bits: no answer, as to
+ * any other command.
  */
 static void handle_menu(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic)
 {
-	respond(msg, MENU_RESPONSE, magic, 4, 0, 0);
+	uint16_t n[2] = {0, 0};
+	uint32_t len;
+	const uint8_t *m = pb_get_bytes(msg->payload, msg->len, 3, &len);
+
+	if (cmd != MENU_SEND || !g2_header_fits(cmd, magic)) {
+		return;
+	}
+	if (m != NULL) {
+		each(m, len, 2, menu_item, n);
+	}
+	if (n[0] > MENU_ITEMS_MAX) {
+		return;
+	}
+	respond(msg, MENU_RESPONSE, magic, 4,
+		m == NULL || n[1] == 0 || pb_get_varint(m, len, 1, 0) != n[0], 0);
 }
 
 /* ---- quicklist (0x0C) ---- */

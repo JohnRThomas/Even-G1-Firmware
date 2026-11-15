@@ -217,6 +217,7 @@ int save_usr_settings(struct GlassesState *gs, int unused)
 	s.brightness_calibration = gs->panel.brightness_calibration;
 	s.position_level[0] = gs->panel.height_level + 1;
 	s.position_level[1] = gs->panel.distance_level + 1;
+	s.dashboard_auto_close = (uint16_t)(MIN(gs->dashboard_auto_close, 0xfffd) + 1);
 	flash_settings_write_and_verify(USR_SETTINGS_ADDR, &s, sizeof(s));
 	return 0;
 }
@@ -248,6 +249,7 @@ int clear_user_settings(struct GlassesState *gs)
 	gs->panel.brightness_percent = 100;
 	gs->panel.app_brightness = 0;
 	gs->panel.brightness_calibration = 0;
+	gs->dashboard_auto_close = DASHBOARD_AUTO_CLOSE_DEFAULT;
 	gs->f_1246_pair.a = 0;
 	gs->f_1246_pair.b = 0;
 	save_usr_settings(gs, 0);
@@ -260,6 +262,7 @@ int load_usr_setting(struct GlassesState *gs)
 	uint8_t test_mode;
 
 	memset(&s, 0, sizeof(s));
+	gs->dashboard_auto_close = DASHBOARD_AUTO_CLOSE_DEFAULT;
 	if (flash_settings_read(USR_SETTINGS_ADDR, &s, sizeof(s))) {
 		G1_LOG_WRN("usr_flash_settings_read error!\n");
 		return -1;
@@ -302,6 +305,9 @@ int load_usr_setting(struct GlassesState *gs)
 	} else {
 		gs->panel.distance_level = distance_level_from_gear(s.canvas_distance_gear);
 	}
+	gs->dashboard_auto_close = s.dashboard_auto_close == 0 || s.dashboard_auto_close == 0xffff
+					   ? DASHBOARD_AUTO_CLOSE_DEFAULT
+					   : s.dashboard_auto_close - 1u;
 	if (gs->display_mode == 0xff && gs->imu.dof3_enable == 0xff) {
 		clear_user_settings(gs);
 	}

@@ -6,12 +6,18 @@
  * protos.md, g2_setting). A write carries one member of DeviceReceiveInfoFromAPP and is
  * answered with itself; a read is answered with the full status, which the glasses also push
  * on their own when it changes (battery, charging, brightness, the dashboard opening or
- * closing). The app writes to the right lens; the lens bus runs every write on the left lens
- * too, so both hold the same settings and show the same screen. The phone hears the right
- * lens only: reports and notices go out from there.
+ * closing). The app writes to the right lens; the lens bus runs every message on the left
+ * lens too, so both hold the same settings and show the same screen. The phone hears the
+ * right lens only: reports and notices go out from there.
+ *
+ * As on a G2 (firmware 2.3.0.24, setting.c and pb_service_setting.c), the member present tells
+ * a write (3) from a read (4), whatever the command id, and a message whose magic is that of
+ * the message before it is ignored.
  */
 #include <zephyr/kernel.h>
 #include "main.h"
+#include "system/logging.h"
+#include "system/monitor.h"
 #include "comm/g2/service.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
@@ -19,6 +25,7 @@
 #include "services/storage/setting_store.h"
 #include "services/tasks/tasks.h"
 #include "system/retained_mem.h"
+#include "ui/screen_ids.h"
 #include "ui/screens/ui_bitmap.h"
 
 /* Firmware version string reported to the phone app for both lenses. It is the value the G2 layer
@@ -47,7 +54,7 @@ enum setting_field {
 	SET_UNITS = 9,
 	SET_GESTURES = 10,
 	SET_HAND = 11,
-	SET_CONTROL = 12,
+	SET_CONTROL = 12, /* the last member a G2 2.3.0.24 knows (13, the app's shortcut, is not) */
 };
 
 /* DeviceReceiveRequestFromAPP: the status */
@@ -98,13 +105,34 @@ enum notice_field {
 #define STARTUP_DOUBLE_TAP     2
 /* the setting display closes this long after the last write that showed it */
 #define SETTING_DISPLAY_S      10
+/* what the app set going is looked at this often: the silent-mode notice, given up when it
+ * has not come up after a while, and the dashboard asked for, likewise */
+#define POLL_MS                200
+#define SILENT_NOTICE_MAX_MS   6000
+#define DASHBOARD_ASK_MAX_MS   3000
 
 static struct {
 	uint8_t read_type; /* settingInfoType of the last read, copied into the status (4.1) */
 	bool recalibrated; /* headUpRecalibrationSuccess (4.17) */
+	/* the magic of the message before; a G2 keeps it for as long as it runs */
+	uint32_t last_magic;
+	/* the app switched silent mode: its notice is to be followed (SILENT_*) */
+	uint8_t silent_notice;
+	bool silent_notice_seen;
+	int64_t silent_notice_ms;
+	/* when the dashboard was asked for (show_dashboard()), 0: not, or it has come */
+	int64_t dashboard_asked_ms;
 } st;
 
+/* st.silent_notice */
+enum {
+	SILENT_NONE = 0,
+	SILENT_TURNED_ON,  /* the "silent mode on" notice is up or about to be */
+	SILENT_TURNED_OFF, /* the "silent mode off" notice */
+};
+
 static struct k_timer setting_display_timer;
+static struct k_timer poll_timer;
 /* pushes are built here: a write's answer is being built in the shared reply buffer meanwhile */
 static uint8_t push_buf[96];
 
@@ -264,6 +292,25 @@ static void show_setting_display(struct GlassesState *gs)
 	k_timer_start(&setting_display_timer, K_SECONDS(SETTING_DISPLAY_S), K_NO_WAIT);
 }
 
+/*
+ * A G2 starts its dashboard to show the result of a write made while nothing is displayed
+ * (RequestDisplayStartUp(1), 0x46bd10; refused in silent mode, SVC_Settings_AppLaunchCheck
+ * 0x46f402). The master opens it from idle and has the slave follow (ui/screen_task.c); it
+ * stays up until its auto-close time or a double tap, as a G2's does.
+ */
+static void show_dashboard(struct GlassesState *gs)
+{
+	/* not while the glasses are off the head: a G2 runs its dashboard then with the
+	 * graphics off, here there is nothing to run */
+	if (is_master() != 1 || gs->display_mode == DISPLAY_SILENT || is_task_running(gs) ||
+	    !get_wearing_state()) {
+		return;
+	}
+	gs->dashboard_ts->dashboard_hold = DASHBOARD_HOLD_PHONE;
+	st.dashboard_asked_ms = k_uptime_get();
+	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
+}
+
 /* leftCalibration / rightCalibration: a G2 keeps one side, the other goes back to 0; the lens
  * of that side is dimmed with the G1's brightness coefficient */
 static void set_calibration(struct GlassesState *gs, bool left, uint32_t level)
@@ -277,7 +324,8 @@ static void set_calibration(struct GlassesState *gs, bool left, uint32_t level)
 }
 
 /* DeviceReceive_Brightness {1 autoAdjust, 2 brightnessLevel, 3 leftCalibration, 4
- * rightCalibration}, a oneof */
+ * rightCalibration}, a oneof. A level or a calibration written while nothing is displayed
+ * brings the dashboard up to show it (G2 0x4701c0). */
 static void set_brightness(struct GlassesState *gs, const uint8_t *v, uint32_t len)
 {
 	struct pb_reader r;
@@ -298,11 +346,13 @@ static void set_brightness(struct GlassesState *gs, const uint8_t *v, uint32_t l
 
 			gs->panel.app_brightness = (uint8_t)level;
 			gs->panel.set_brightness_cb(&gs->panel, panel_level(level));
+			show_dashboard(gs);
 			break;
 		}
 		case 3:
 		case 4:
 			set_calibration(gs, f.num == 3, (uint32_t)f.varint);
+			show_dashboard(gs);
 			break;
 		default:
 			break;
@@ -372,9 +422,12 @@ static void set_head_up(struct GlassesState *gs, const uint8_t *v, uint32_t len)
 	}
 }
 
-/* silentModeSwitch: on ends what runs and turns the display off (the master shows the
- * do-not-disturb notice first); off shows the notice of its end. Neither is pushed back: the
- * app switched it. */
+/*
+ * silentModeSwitch: on ends what runs and turns the display off (the master shows the
+ * do-not-disturb notice first); off shows the notice of its end. The app is told as a G2 tells
+ * it (silent mode's data handler 0x46e9a4 and page 0x46eabc): on, at once and again when the
+ * notice has closed; off, when the notice has closed, and then the dashboard comes up.
+ */
 static void set_silent(struct GlassesState *gs, bool on)
 {
 	uint8_t mode = on ? DISPLAY_SILENT : DISPLAY_NORMAL;
@@ -388,11 +441,66 @@ static void set_silent(struct GlassesState *gs, bool on)
 		if (is_master() == 1) {
 			request_not_disturb_bitmap(0);
 		}
+		push_notice(NOTICE_SILENT, 1);
 	} else {
 		gs->display_mode = mode;
 		show_not_disturb_bitmap(1);
 	}
 	storage_commit_request(0, 0);
+	st.silent_notice = on ? SILENT_TURNED_ON : SILENT_TURNED_OFF;
+	st.silent_notice_seen = false;
+	st.silent_notice_ms = k_uptime_get();
+	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
+}
+
+/* the notice of a silent-mode switch by the app has closed (or never came up) */
+static void silent_notice_follow(struct GlassesState *gs)
+{
+	bool shown = gs->dashboard_mode == SCREEN_DO_NOT_DISTURB;
+
+	if (shown) {
+		st.silent_notice_seen = true;
+	}
+	if (shown || (!st.silent_notice_seen &&
+		      k_uptime_get() - st.silent_notice_ms < SILENT_NOTICE_MAX_MS)) {
+		return;
+	}
+	if (st.silent_notice == SILENT_TURNED_ON) {
+		if (gs->display_mode == DISPLAY_SILENT) {
+			push_notice(NOTICE_SILENT, 1);
+		}
+	} else if (gs->display_mode != DISPLAY_SILENT) {
+		push_notice(NOTICE_SILENT, 0);
+		show_dashboard(gs);
+	}
+	st.silent_notice = SILENT_NONE;
+}
+
+static void settings_tick(struct ble_context *ctx)
+{
+	struct GlassesState *gs = get_dashboard_state();
+
+	if (st.silent_notice != SILENT_NONE) {
+		silent_notice_follow(gs);
+	}
+	if (st.dashboard_asked_ms != 0) {
+		/* a dashboard that cannot come up now (the case, an update) is not owed */
+		if (gs->dashboard_mode == SCREEN_DASHBOARD ||
+		    gs->dashboard_ts->dashboard_hold != DASHBOARD_HOLD_PHONE) {
+			st.dashboard_asked_ms = 0;
+		} else if (k_uptime_get() - st.dashboard_asked_ms > DASHBOARD_ASK_MAX_MS) {
+			gs->dashboard_ts->dashboard_hold = 0;
+			st.dashboard_asked_ms = 0;
+		}
+	}
+	if (st.silent_notice == SILENT_NONE && st.dashboard_asked_ms == 0) {
+		k_timer_stop(&poll_timer);
+	}
+}
+
+static void poll_kick(struct k_timer *timer)
+{
+	link_kick();
 }
 
 /* APP_Send_Universe_Setting {1 unitFormat, 2 distanceUnit, 3 timeFormat (0 24 h, 1 12 h), 4
@@ -466,60 +574,86 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_units(ctx, gs, v, len);
 		break;
 	case SET_CONTROL:
-		/* {1 turnOnDevice}: the display, unless something runs already */
-		if (val == 1 && !is_task_running(gs)) {
-			show_setting_display(gs);
+		/* {1 turnOnDevice}: the dashboard, unless something runs already
+		 * (setting_handle_app_control_device 0x46d0a4) */
+		if (val == 1) {
+			show_dashboard(gs);
 		}
 		break;
 	default:
-		/* the app's page (7), gestures (10), ring hand (11), shortcuts (13): nothing on the
-		 * G1 acts on them; acknowledged as a G2 does */
+		/* the app's page (7), gestures (10), ring hand (11): nothing on the G1 acts on
+		 * them; acknowledged as a G2 does */
 		break;
 	}
+}
+
+/* The member of a oneof that counts: the last one on the wire among first..last. */
+static bool last_member(const uint8_t *buf, uint32_t len, uint32_t first, uint32_t last,
+			struct pb_field *out)
+{
+	struct pb_reader r;
+	struct pb_field f;
+	bool found = false;
+
+	pb_reader_init(&r, buf, len);
+	while (buf != NULL && pb_next(&r, &f)) {
+		if (f.wire == PB_WIRE_BYTES && f.num >= first && f.num <= last) {
+			*out = f;
+			found = true;
+		}
+	}
+	return found;
 }
 
 static void handle_settings(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			    uint32_t magic)
 {
 	struct pb_writer w;
-	const uint8_t *sub;
-	uint32_t sub_len;
+	struct pb_field body, member;
+	size_t mark;
 
-	switch (cmd) {
-	case SETTING_SET: {
-		/* the answer is the write itself (G2 setting_response_encode) */
-		struct pb_reader r;
-		struct pb_field f;
-		size_t mark;
-
-		sub = pb_get_bytes(msg->payload, msg->len, 3, &sub_len);
-		reply_begin(&w, cmd, magic);
+	/* the G2's own message keeps the command in 8 bits (descriptor 0x7adb98): a larger
+	 * one fails its decode, and nothing more happens */
+	if (cmd > UINT8_MAX) {
+		return;
+	}
+	/* setting_is_duplicate_message (0x4a9f0c): the magic of the message before, whatever
+	 * that was and however long ago: ignored, no reply */
+	if (magic == st.last_magic) {
+		G1_LOG_WRN("phone settings: magic %u again, ignored\n", magic);
+		return;
+	}
+	st.last_magic = magic;
+	/* setting_data_recv_handler (0x46bde8): the package's member decides */
+	if (!last_member(msg->payload, msg->len, 3, 7, &body)) {
+		return;
+	}
+	switch (body.num) {
+	case 3:
+		/* a write: the one member of DeviceReceiveInfoFromAPP is applied and the write
+		 * comes back as command 1 (setting_respond_to_app 0x4aa148); a member the G2
+		 * does not know leaves an empty one ("Unknown setting type: 0") */
+		reply_begin(&w, SETTING_SET, magic);
 		mark = pb_sub_begin(&w, 3);
-		pb_reader_init(&r, sub, sub_len);
-		while (sub != NULL && pb_next(&r, &f)) {
-			if (f.wire == PB_WIRE_BYTES) {
-				apply_setting(ctx, f.num, f.data, f.len);
-				pb_put_bytes(&w, f.num, f.data, f.len);
-			}
+		if (last_member(body.data, body.len, SET_BRIGHTNESS, SET_CONTROL, &member)) {
+			apply_setting(ctx, member.num, member.data, member.len);
+			pb_put_bytes(&w, member.num, member.data, member.len);
 		}
 		pb_sub_end(&w, mark);
-		reply_send(msg, &w);
 		break;
-	}
-	case SETTING_READ:
+	case 4:
 		/* {4: {1 settingInfoType}}: every type is answered with the full status */
-		sub = pb_get_bytes(msg->payload, msg->len, 4, &sub_len);
-		st.read_type = (uint8_t)pb_get_varint(sub, sub_len, 1, 0);
-		reply_begin(&w, cmd, magic);
+		st.read_type = (uint8_t)pb_get_varint(body.data, body.len, 1, 0);
+		reply_begin(&w, SETTING_READ, magic);
 		put_status(&w);
-		reply_send(msg, &w);
-		break;
-	case SETTING_APP_ACK:
 		break;
 	default:
-		reply_begin(&w, SETTING_DEVICE_ACK, magic);
+		/* a notice or an acknowledgement, which only the glasses send */
+		return;
+	}
+	/* command 0: done, but not answered ("invalid command_id (0)", 0x4aa674) */
+	if (cmd != 0) {
 		reply_send(msg, &w);
-		break;
 	}
 }
 
@@ -548,7 +682,8 @@ static void settings_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t
 static void settings_init(void)
 {
 	k_timer_init(&setting_display_timer, setting_display_expired, NULL);
+	k_timer_init(&poll_timer, poll_kick, NULL);
 }
 
 G2_SERVICE_DEFINE(settings, .sid = SID_SETTINGS, .handle = handle_settings, .event = settings_event,
-		  .init = settings_init);
+		  .tick = settings_tick, .init = settings_init);

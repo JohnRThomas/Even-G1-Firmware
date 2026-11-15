@@ -363,6 +363,14 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 							    1) {
 								continue;
 							}
+							/* the phone had it opened: the slave
+							 * holds its own too */
+							if (state->dashboard_ts->dashboard_hold ==
+							    DASHBOARD_HOLD_PHONE) {
+								uint8_t hold[2] = {0x0a, 3};
+
+								sync_to_slave(state, 6, hold, 2);
+							}
 						}
 						get_dashboard_state()->dashboard_ts->dashboard_on =
 							1;
@@ -546,17 +554,7 @@ static int dashboard_goto_persist_task(struct GlassesState *state)
 	return SCREEN_CHANGED;
 }
 
-/* how long the dashboard stays up once shown (s), 0 = until the head goes down; set by the
- * phone (comm/g2/svc_module.c) */
-static uint16_t dashboard_auto_close_s;
-
-void set_dashboard_auto_close(uint16_t s)
-{
-	dashboard_auto_close_s = s;
-}
-
-static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx,
-				      const char **reason)
+static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const char **reason)
 {
 	int64_t shown = k_uptime_get();
 	bool held = false;
@@ -581,10 +579,21 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 		} else {
 			do_close = !state->dashboard_ts->dashboard_hold;
 		}
-		/* the auto-close time is over: the master closes it as on a head down */
-		auto_close = !do_close && !held && state->is_master == 1 &&
-			     dashboard_auto_close_s != 0 &&
-			     k_uptime_get() - shown >= dashboard_auto_close_s * MSEC_PER_SEC;
+		/* the auto-close time (GlassesState.dashboard_auto_close, set by the phone) is
+		 * over: the master closes it as on a head down; a dashboard the phone had
+		 * opened is let go of on both lenses first, as a double tap does (ui/input.c) */
+		auto_close = !do_close && state->is_master == 1 &&
+			     (!held ||
+			      state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) &&
+			     state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
+			     k_uptime_get() - shown >=
+				     (int64_t)state->dashboard_auto_close * MSEC_PER_SEC;
+		if (auto_close && held) {
+			d[0] = 0x0a;
+			d[1] = 2;
+			sync_to_slave(state, 6, d, 2);
+			state->dashboard_ts->dashboard_hold = 0;
+		}
 		if (do_close || auto_close) {
 			clear_dashboard_flag();
 			if (is_persist_task_active(state, state->dashboard_mode) == 1 &&
@@ -667,6 +676,20 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 	}
 }
 
+/* screen 6: the dashboard, until it closes or gives way */
+static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx,
+				      const char **reason)
+{
+	int ret = dashboard_show(state, ctx, reason);
+
+	/* the phone's request for the dashboard (comm/g2/svc_settings.c) ends with it (0: the
+	 * dashboard goes on) */
+	if (ret != 0 && state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) {
+		state->dashboard_ts->dashboard_hold = 0;
+	}
+	return ret;
+}
+
 static int process_for_not_disturb(struct GlassesState *state, const char **reason)
 {
 	state->bitmap_info->sync_pending = 0;
@@ -728,7 +751,8 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
 
 /*
  * The hub's page (ui/hub/hub.h), until it closes or silent mode, the case or a DFU hides it;
- * a new notification covers it. A hidden page that stays open comes back from idle.
+ * a new notification covers it, unless the app asked for running apps to be left alone
+ * (avoidDisturbEnable). A hidden page that stays open comes back from idle.
  */
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
@@ -746,7 +770,8 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 			hub_screen_leave();
 			return SCREEN_CHANGED;
 		}
-		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible()) {
+		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible() &&
+		    !notification_avoid_disturb()) {
 			hub_screen_leave();
 			sync_message_signal_to_slave(0);
 			update_temp_task_status(state, SCREEN_NEW_MESSAGE, 2);
