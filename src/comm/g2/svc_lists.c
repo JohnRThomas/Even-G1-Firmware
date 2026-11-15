@@ -46,6 +46,7 @@ enum quicklist_cmd {
 
 enum quicklist_data_type {
 	QL_FULL_UPDATE = 1,
+	QL_MODIFY = 3,
 	QL_DELETE = 4,
 };
 
@@ -484,6 +485,50 @@ static size_t put_task(char *out, uint8_t i)
 uint8_t quicklist_count(void)
 {
 	return quicklist.n;
+}
+
+uint32_t quicklist_uid(uint8_t i)
+{
+	return i < quicklist.n ? quicklist.it[i].key : 0;
+}
+
+bool quicklist_done(uint8_t i)
+{
+	return i < quicklist.n && quicklist.it[i].flag != 0;
+}
+
+void quicklist_set_done(uint8_t i, bool done)
+{
+	if (i < quicklist.n) {
+		quicklist.it[i].flag = done;
+	}
+}
+
+/* QuicklistDataPackage {1 MULT_ITEMS, 2 magic, 4 {1 MODIFY, 2 totalCount, 3 items [{1 uid,
+ * 3 isCompleted}]}}: the tasks the user ticked on the glasses (the quicklist page's exit,
+ * 0x5130a0) */
+void quicklist_push_changes(const uint8_t *idx, uint8_t n)
+{
+	uint8_t buf[16 + QL_MAX * 12];
+	struct pb_writer w;
+	size_t m4, mi;
+
+	pb_writer_init(&w, buf, sizeof(buf));
+	pb_put_varint(&w, 1, QL_MULT_ITEMS);
+	pb_put_varint(&w, 2, link_next_seq());
+	m4 = pb_sub_begin(&w, 4);
+	pb_put_varint(&w, 1, QL_MODIFY);
+	pb_put_varint(&w, 2, n);
+	for (uint8_t k = 0; k < n; k++) {
+		mi = pb_sub_begin(&w, 3);
+		pb_put_varint(&w, 1, quicklist_uid(idx[k]));
+		put_nonzero(&w, 3, quicklist_done(idx[k]));
+		pb_sub_end(&w, mi);
+	}
+	pb_sub_end(&w, m4);
+	if (!w.err) {
+		link_notify(SID_QUICKLIST, w.buf, w.len);
+	}
 }
 
 const char *quicklist_line(uint8_t i)

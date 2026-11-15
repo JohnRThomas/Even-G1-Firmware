@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "ui/hub/hub.h"
 
 /* "Click, then long press": opens the menu, or closes it when it is what is shown. Input
  * thread. */
@@ -18,6 +19,14 @@ void sys_page_legal(void);
 void sys_page_dashboard_long_press(void);
 /* A gesture went to the hub page in front: one of these pages stays up for its time again. */
 void sys_pages_touched(void);
+/*
+ * A page of the dashboard's own over it (a widget's page): the dashboard makes way without a
+ * report and comes back, again without one, after sys_page_closed_back() (the owner closed
+ * the page). 0, -EBUSY (no dashboard up, or a page is), or hub_open()'s errors.
+ */
+int sys_page_open_over_dashboard(uint8_t owner, const struct hub_container_def *c, uint8_t n,
+				 hub_event_cb cb);
+void sys_page_closed_back(void);
 /* Closes whichever of these pages is up; nothing comes back after it. */
 void sys_pages_close(void);
 /* Nothing is displayed: starts what a closed page left to start (the entry picked in the
@@ -31,5 +40,9 @@ bool sys_page_over_dashboard(void);
  * way for a page that lies over it, or comes back from under it. Display thread.
  */
 bool sys_page_dashboard_event(uint8_t event);
+/* Nothing may start now (a layout upload's DispStartBlocking): what a closed page left to
+ * start is forgotten, and a dashboard that was to come back from under a page has closed.
+ * Screen task. */
+void sys_pages_drop_starts(void);
 
 #endif /* G1_UI_SYS_PAGES_H_ */

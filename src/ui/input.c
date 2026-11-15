@@ -69,7 +69,8 @@ struct input_msg {
 K_MSGQ_DEFINE(input_q, sizeof(struct input_msg), 16, 4);
 
 static K_THREAD_STACK_DEFINE(touch_stack, 0x400);
-static K_THREAD_STACK_DEFINE(input_stack, 0x800);
+/* the menu and the system pages open from here: a hub page's records take most of 1 KB */
+static K_THREAD_STACK_DEFINE(input_stack, 0xc00);
 static struct k_thread touch_thread_data;
 static struct k_thread input_thread_data;
 static int sw0_low_count;

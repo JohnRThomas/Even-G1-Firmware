@@ -30,13 +30,17 @@
 #include "main.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_dashboard.h"
+#include "comm/g2/svc_health.h"
+#include "comm/g2/svc_lists.h"
 #include "services/notifications/notify.h"
 #include "services/tasks/tasks.h"
 #include "system/monitor.h"
 #include "system/retained_mem.h"
 #include "ui/display_thread.h"
 #include "ui/screen_ids.h"
+#include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
+#include "ui/sys_pages.h"
 
 /* eDashboardCommandId */
 enum dash_cmd {
@@ -643,6 +647,429 @@ void dashboard_push_status(void)
 	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
 }
 
+
+/* ---- the widgets' pages ---- */
+
+/*
+ * A click on the main page opens the widget of the tile in front as a page of its own
+ * (Dashboard_InputEventWarp 0x500bf8 -> 0x500338): a hub page of the dashboard's that lies
+ * over it (ui/sys_pages.h), and the app is told which page is shown (sPageStateSync, as the
+ * main page's). Stocks, calendar and health go back on a click or a double click
+ * (stock_ext_event_handler 0x503580, calendar_extWidget_ReflashEvent_handler 0x506cb8,
+ * health_ext_event_handler 0x5144c4). The news list (0x50b528) opens an article on a click
+ * and goes back on a double click; the article (0x50c758) goes back to the list on a double
+ * click; each step is a DEV_NOTIFY_NEWS_EVENT (the news pages have no page state). The
+ * quicklist (0x5130a0) ticks the task in focus on a click, and on a double click goes back
+ * and tells the app of the ticks (MULT_ITEMS MODIFY on 0x0C). The left bar's tap moves the
+ * focus of a list (the G2's slide).
+ */
+enum wp_page { WP_NONE, WP_NEWS_LIST, WP_NEWS_TEXT, WP_STOCK, WP_CALENDAR, WP_QUICKLIST, WP_HEALTH };
+
+/* PageType of each page, 0: none is sent */
+static const uint8_t wp_type[] = {0, 0, 0, 3, 4, 5, 6};
+
+#define DASH_NOTIFY_NEWS_EVENT 12 /* eDashboardCommandId DEV_NOTIFY_NEWS_EVENT */
+#define NEWS_MAGIC             1  /* the news notices' magic (0x516344) */
+/* NewsNotifyEvent */
+enum { NEWS_EXPAND_LIST, NEWS_BACK_WIDGET, NEWS_LIST_SCROLL, NEWS_EXPAND_TEXT, NEWS_BACK_LIST };
+
+/* what a page leaves for the BLE work thread */
+#define WP_PUSH_PAGE  BIT(0)
+#define WP_PUSH_MAIN  BIT(1)
+#define WP_PUSH_NEWS  BIT(2)
+#define WP_PUSH_TICKS BIT(3)
+
+enum { WP_TITLE = 1, WP_BODY = 2, WP_LIST = 3 };
+
+#define WP_ROWS 20
+
+static struct {
+	uint8_t page;
+	uint8_t index; /* the row in focus, the page's number */
+	uint8_t rows;
+	uint8_t news_event[2]; /* the news notice owed: eventID, value */
+	uint8_t changed[WP_ROWS]; /* the quicklist's tasks ticked */
+	uint8_t n_changed;
+	atomic_t push;
+} wp;
+
+static void wp_post(const struct hub_event *e);
+
+static void wp_kick(atomic_val_t what)
+{
+	atomic_or(&wp.push, what);
+	link_kick();
+}
+
+static void wp_news(uint8_t event, uint8_t value)
+{
+	wp.news_event[0] = event;
+	wp.news_event[1] = value;
+	wp_kick(WP_PUSH_NEWS);
+}
+
+/* the title over a text, or over a list of `rows` items */
+static int wp_layout(bool list, const char *title, const char *body)
+{
+	struct hub_container_def c[2] = {
+		{.kind = HUB_KIND_TEXT,
+		 .id = WP_TITLE,
+		 .flags = HUB_CF_CENTER | HUB_CF_DOTS,
+		 .font = HUB_FONT_FG29,
+		 .y = 8,
+		 .w = HUB_CANVAS_W,
+		 .h = 32,
+		 .text = {title, 0}},
+		{.kind = list ? HUB_KIND_LIST : HUB_KIND_TEXT,
+		 .id = list ? WP_LIST : WP_BODY,
+		 .flags = list ? HUB_CF_SEL_BORDER : 0,
+		 .x = 24,
+		 .y = 48,
+		 .w = HUB_CANVAS_W - 48,
+		 .h = HUB_CANVAS_H - 56,
+		 .cap = list ? WP_ROWS * (HUB_ITEM_MAX + 1) : 1024},
+	};
+
+	if (!list) {
+		c[1].text = (struct hub_str){body, 0};
+	}
+	if (hub_owner() == SID_DASHBOARD) {
+		return hub_rebuild(SID_DASHBOARD, c, 2);
+	}
+	return sys_page_open_over_dashboard(SID_DASHBOARD, c, 2, wp_post);
+}
+
+/* the title of article i: its text up to the line it ends at */
+static struct hub_str news_title(int i)
+{
+	const char *nl = strchr(news_items[i].text, '\n');
+
+	return (struct hub_str){news_items[i].text,
+				nl ? (uint16_t)(nl - news_items[i].text) : 0};
+}
+
+static void wp_news_list(void)
+{
+	struct hub_str items[ARRAY_SIZE(news_items)];
+
+	wp.rows = 0;
+	for (int i = 0; i < ARRAY_SIZE(news_items); i++) {
+		if (news_items[i].valid) {
+			items[wp.rows++] = news_title(i);
+		}
+	}
+	if (wp_layout(true, "News", NULL) == 0) {
+		hub_set_list(SID_DASHBOARD, WP_LIST, items, wp.rows, wp.index);
+		wp.page = WP_NEWS_LIST;
+	}
+}
+
+static void wp_news_text(void)
+{
+	const struct news_item *it = &news_items[wp.index];
+	char body[sizeof(it->text) + sizeof(it->source) + 2];
+	const char *nl = strchr(it->text, '\n');
+
+	/* the source, then the article (past the title and the pane's dim marker) */
+	snprintf(body, sizeof(body), "%s\n%s", it->source, nl ? nl + 4 : "");
+	if (wp_layout(false, "", body) == 0) {
+		hub_set_text(SID_DASHBOARD, WP_TITLE, news_title(wp.index).s,
+			     news_title(wp.index).len);
+		wp.page = WP_NEWS_TEXT;
+	}
+}
+
+static void wp_quicklist(void)
+{
+	/* quicklist_line() keeps one line: each one copied out of it */
+	static char lines[WP_ROWS][HUB_ITEM_MAX + 1];
+	struct hub_str items[WP_ROWS];
+
+	wp.rows = MIN(quicklist_count(), WP_ROWS);
+	for (uint8_t i = 0; i < wp.rows; i++) {
+		snprintf(lines[i], sizeof(lines[i]), "%s", quicklist_line(i));
+		items[i] = (struct hub_str){lines[i], 0};
+	}
+	if (wp.page == WP_QUICKLIST || wp_layout(true, "Quicklist", NULL) == 0) {
+		hub_set_list(SID_DASHBOARD, WP_LIST, items, wp.rows, wp.index);
+		wp.page = WP_QUICKLIST;
+	}
+}
+
+static void wp_text_page(uint8_t page, const char *title, const char *body)
+{
+	if (wp_layout(false, title, body) == 0) {
+		wp.page = page;
+	}
+}
+
+/* the stock in front, its numbers */
+static void wp_stock(void)
+{
+	const struct stock_item *it = &stock_items[0];
+	char body[sizeof(stock_items[0].company) + 3 * sizeof(stock_items[0].price) + 8];
+
+	snprintf(body, sizeof(body), "%s\n%s  %s  %s", it->company, it->price, it->price_change,
+		 it->change_rate);
+	wp_text_page(WP_STOCK, it->code, body);
+}
+
+static void wp_calendar(void)
+{
+	char body[512];
+	size_t n = 0;
+
+	body[0] = '\0';
+	for (int i = 0; i < ARRAY_SIZE(schedule_items) && n < sizeof(body); i++) {
+		if (schedule_items[i].valid) {
+			n += snprintf(&body[n], sizeof(body) - n, "%s  %s\n%s\n",
+				      schedule_items[i].time, schedule_items[i].title,
+				      schedule_items[i].location);
+		}
+	}
+	wp_text_page(WP_CALENDAR, "Calendar", n ? body : "No events");
+}
+
+static void wp_health(void)
+{
+	static const struct {
+		uint8_t type;
+		const char *name;
+		const char *unit;
+	} rows[] = {
+		{HEALTH_STEPS, "Steps", ""},       {HEALTH_CALORIES, "Calories", " kcal"},
+		{HEALTH_SLEEP, "Sleep", ""},       {HEALTH_HEART_RATE, "Heart rate", " bpm"},
+		{HEALTH_BLOOD_OXYGEN, "SpO2", "%"},
+	};
+	char body[192];
+	size_t n = 0;
+
+	for (int i = 0; i < ARRAY_SIZE(rows) && n < sizeof(body); i++) {
+		int v = (int)health_metric(rows[i].type)->value;
+
+		n += v > 0 ? snprintf(&body[n], sizeof(body) - n, "%s  %d%s\n", rows[i].name, v,
+				      rows[i].unit)
+			   : snprintf(&body[n], sizeof(body) - n, "%s  -\n", rows[i].name);
+	}
+	wp_text_page(WP_HEALTH, "Health", body);
+}
+
+/* back to the main page: the dashboard comes back (unreported) and the app is told */
+static void wp_back(void)
+{
+	wp.page = WP_NONE;
+	hub_close(SID_DASHBOARD);
+	sys_page_closed_back();
+	wp_kick(WP_PUSH_MAIN);
+}
+
+/* the page's events wait here for the BLE work thread, which builds the pages (their texts
+ * and the hub's records want more stack than the input and work-queue threads have) */
+K_MSGQ_DEFINE(wp_evq, sizeof(struct hub_event), 4, 2);
+#define WP_OPEN BIT(4) /* wp.push: a click on the main page asks for the widget's page */
+
+static void wp_post(const struct hub_event *e)
+{
+	k_msgq_put(&wp_evq, e, K_NO_WAIT);
+	link_kick();
+}
+
+static void wp_handle(const struct hub_event *e)
+{
+	bool click = e->type == HUB_EVT_CLICK && e->lens != HUB_LENS_LEFT;
+	bool slide = e->type == HUB_EVT_CLICK && e->lens == HUB_LENS_LEFT;
+	bool twice = e->type == HUB_EVT_DOUBLE_CLICK;
+
+	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
+		wp.page = WP_NONE;
+		return;
+	}
+	if (slide && (wp.page == WP_NEWS_LIST || wp.page == WP_QUICKLIST) && wp.rows > 0) {
+		wp.index = (wp.index + 1) % wp.rows;
+		hub_select(SID_DASHBOARD, WP_LIST, wp.index);
+		if (wp.page == WP_NEWS_LIST) {
+			wp_news(NEWS_LIST_SCROLL, wp.index);
+		} else {
+			wp_kick(WP_PUSH_PAGE);
+		}
+		return;
+	}
+	switch (wp.page) {
+	case WP_STOCK:
+	case WP_CALENDAR:
+	case WP_HEALTH:
+		if (click || slide || twice) {
+			wp_back();
+		}
+		break;
+	case WP_NEWS_LIST:
+		if (click && wp.rows > 0) {
+			wp_news(NEWS_EXPAND_TEXT, wp.index);
+			wp_news_text();
+		} else if (twice) {
+			wp_news(NEWS_BACK_WIDGET, 0);
+			wp_back();
+		}
+		break;
+	case WP_NEWS_TEXT:
+		if (twice) {
+			wp_news(NEWS_BACK_LIST, wp.index);
+			wp_news_list();
+		}
+		break;
+	case WP_QUICKLIST:
+		if (click && wp.index < wp.rows) {
+			bool seen = false;
+
+			quicklist_set_done(wp.index, !quicklist_done(wp.index));
+			for (uint8_t k = 0; k < wp.n_changed; k++) {
+				seen |= wp.changed[k] == wp.index;
+			}
+			if (!seen && wp.n_changed < WP_ROWS) {
+				wp.changed[wp.n_changed++] = wp.index;
+			}
+			wp_quicklist();
+		} else if (twice) {
+			wp_kick(WP_PUSH_TICKS);
+			wp_back();
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+/* main page, master, any thread: a click opens the widget of the tile in front */
+void dashboard_widget_open(void)
+{
+	if (is_master() == 1) {
+		wp_kick(WP_OPEN);
+	}
+}
+
+static void wp_open(void)
+{
+	uint8_t widget = dash.count != 0 ? dash.seq[dash.tile] : 0;
+
+	if (wp.page != WP_NONE || get_dashboard_state()->dashboard_mode != SCREEN_DASHBOARD) {
+		return;
+	}
+	wp.index = 0;
+	wp.n_changed = 0;
+	switch (widget) {
+	case 0:
+		if (dash_ts()->news_mode != PANE_LIST) {
+			return;
+		}
+		wp_news_list();
+		if (wp.page != WP_NONE) {
+			wp_news(NEWS_EXPAND_LIST, 0);
+		}
+		return;
+	case 1:
+		wp_stock();
+		wp.index = 1;
+		break;
+	case 2:
+		wp_calendar();
+		break;
+	case 3:
+		wp_health();
+		wp.index = 1;
+		break;
+	case 4:
+		wp_quicklist();
+		break;
+	default:
+		return;
+	}
+	if (wp.page != WP_NONE) {
+		wp_kick(WP_PUSH_PAGE);
+	}
+}
+
+/* the page state of the widget's page: {1 type, <member type + 1>: {...}} */
+static void push_widget_state(void)
+{
+	struct pb_writer w;
+	size_t m6, m5, mp;
+	uint8_t page = wp.page;
+
+	if (page == WP_NONE || wp_type[page] == 0) {
+		return;
+	}
+	push_begin(&w, dash.page_package++, &m6);
+	m5 = pb_sub_begin(&w, 5);
+	pb_put_varint(&w, 1, wp_type[page]);
+	mp = pb_sub_begin(&w, wp_type[page] + 1);
+	if (page == WP_QUICKLIST) {
+		/* QuicklistExpandedPageState {1 count, 2 uids (packed, up to 10), 4 focused,
+		 * 5 focusedCompleted} */
+		uint8_t n = MIN(wp.rows, 10);
+		uint8_t packed[10 * 5];
+		size_t len = 0;
+
+		for (uint8_t i = 0; i < n; i++) {
+			uint32_t v = quicklist_uid(i);
+
+			for (; v >= 0x80; v >>= 7) {
+				packed[len++] = (uint8_t)(v | 0x80);
+			}
+			packed[len++] = (uint8_t)v;
+		}
+		put_nonzero(&w, 1, n);
+		pb_put_bytes(&w, 2, packed, len);
+		put_nonzero(&w, 4, wp.index);
+		put_nonzero(&w, 5, quicklist_done(wp.index));
+	} else {
+		put_nonzero(&w, 1, wp.index);
+	}
+	pb_sub_end(&w, mp);
+	pb_sub_end(&w, m5);
+	push_end(&w, m6);
+}
+
+static void push_news_event(void)
+{
+	struct pb_writer w;
+	size_t m;
+
+	reply_begin(&w, DASH_NOTIFY_NEWS_EVENT, NEWS_MAGIC);
+	m = pb_sub_begin(&w, 14);
+	put_nonzero(&w, 1, wp.news_event[0]);
+	put_nonzero(&w, 2, wp.news_event[1]);
+	pb_sub_end(&w, m);
+	link_notify(SID_DASHBOARD, w.buf, w.len);
+}
+
+static void widget_tick(void)
+{
+	struct hub_event e;
+	atomic_val_t p;
+
+	if (atomic_test_and_clear_bit(&wp.push, 4)) {
+		wp_open();
+	}
+	while (k_msgq_get(&wp_evq, &e, K_NO_WAIT) == 0) {
+		wp_handle(&e);
+	}
+	p = atomic_clear(&wp.push);
+
+	if (p & WP_PUSH_NEWS) {
+		push_news_event();
+	}
+	if (p & WP_PUSH_TICKS && wp.n_changed > 0) {
+		quicklist_push_changes(wp.changed, wp.n_changed);
+		wp.n_changed = 0;
+	}
+	if (p & WP_PUSH_PAGE) {
+		push_widget_state();
+	}
+	if (p & WP_PUSH_MAIN) {
+		push_page_state();
+	}
+}
+
 static void dashboard_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	if (len >= 2 && pkt[1] == EVT_DASHBOARD_SHOWN && is_master() == 1) {
@@ -660,6 +1087,7 @@ static void dashboard_tick(struct ble_context *ctx)
 	struct GlassesState *gs = get_dashboard_state();
 	bool up = gs->dashboard_mode == SCREEN_DASHBOARD;
 
+	widget_tick();
 	if (dash.shown) {
 		if (!up) {
 			dash.shown = false;
