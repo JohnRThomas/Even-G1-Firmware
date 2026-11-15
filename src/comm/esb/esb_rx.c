@@ -143,12 +143,13 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 	case 12:
 		if (new_data_pkg->arg[0] == 11) {
 			dist = new_data_pkg->arg[1];
-			G1_LOG(1, "slave rcv canvas_distance_gear:%d,raster_height_gear:%d\n", dist,
+			G1_LOG(1, "slave rcv distance_level:%d,height_level:%d\n", dist,
 			       new_data_pkg->arg[2]);
-			if (dist < 10 && new_data_pkg->arg[2] < 9) {
+			if (dist <= PANEL_DISTANCE_LEVEL_MAX &&
+			    new_data_pkg->arg[2] <= PANEL_HEIGHT_LEVEL_MAX) {
 				g = GLOBAL_STATE;
-				g->panel.canvas_distance_gear = dist;
-				g->panel.raster_height_offset = new_data_pkg->arg[2];
+				g->panel.distance_level = dist;
+				g->panel.height_level = new_data_pkg->arg[2];
 				panel_window_update(g);
 			}
 			if (GLOBAL_STATE->dashboard_ts->exit_pending) {

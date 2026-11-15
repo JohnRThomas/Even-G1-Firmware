@@ -156,6 +156,37 @@ int load_sys_setting(struct GlassesState *gs)
 	return 0;
 }
 
+/*
+ * The G2 position level nearest to a G1 gear, for a record written before the levels existed.
+ *
+ * Height: a gear put the top of the 136-row screens at panel row 35 * (8 - gear) + canvas_y; a
+ * level puts it at 192 - 16 * level + (canvas_y - 32) + 76 (panel_window_update(), the screens
+ * in the middle of the 288-row window). The nearest level is within 9 rows of the gear's row
+ * for gears 1 to 7; the window cannot go as far as gears 0 and 8 did (44 rows short).
+ *
+ * Distance: a gear shifted the picture by 22, 8, 0, -4, -8, -10, -12, -14, -16 columns (gears
+ * 1..9, left lens; the right lens the other way), a level shifts it by 8, 0, -8.
+ *
+ * A gear out of range counts as the default gear, 3.
+ */
+static uint8_t height_level_from_gear(uint8_t gear)
+{
+	static const uint8_t level[] = {0, 0, 2, 4, 6, 8, 10, 12, 12};
+
+	return gear < ARRAY_SIZE(level) ? level[gear] : PANEL_HEIGHT_LEVEL_DEFAULT;
+}
+
+static uint8_t distance_level_from_gear(uint8_t gear)
+{
+	static const uint8_t level[] = {0, 0, 1, 1, 2, 2, 2, 2, 2};
+
+	return gear >= 1 && gear <= ARRAY_SIZE(level) ? level[gear - 1]
+						       : PANEL_DISTANCE_LEVEL_DEFAULT;
+}
+
+BUILD_ASSERT(PANEL_HEIGHT_LEVEL_DEFAULT == 4 && PANEL_DISTANCE_LEVEL_DEFAULT == 1,
+	     "the defaults are the levels of the default gears (3, 3) in the tables above");
+
 int save_usr_settings(struct GlassesState *gs, int unused)
 {
 	struct usr_settings s = {0};
@@ -184,6 +215,8 @@ int save_usr_settings(struct GlassesState *gs, int unused)
 	s.longpress_head_up_mic = gs->f_1246_pair;
 	s.app_brightness = gs->panel.app_brightness;
 	s.brightness_calibration = gs->panel.brightness_calibration;
+	s.position_level[0] = gs->panel.height_level + 1;
+	s.position_level[1] = gs->panel.distance_level + 1;
 	flash_settings_write_and_verify(USR_SETTINGS_ADDR, &s, sizeof(s));
 	return 0;
 }
@@ -198,6 +231,8 @@ int clear_user_settings(struct GlassesState *gs)
 	gs->check_mode = 1;
 	gs->bonded = 0;
 	gs->panel.raster_height_offset = 3;
+	gs->panel.height_level = PANEL_HEIGHT_LEVEL_DEFAULT;
+	gs->panel.distance_level = PANEL_DISTANCE_LEVEL_DEFAULT;
 	memset(&gs->bonded_addr_raw, 0xff, sizeof(gs->bonded_addr_raw));
 	gs->imu.level = 0x14;
 	gs->imu.wear = 1;
@@ -256,14 +291,19 @@ int load_usr_setting(struct GlassesState *gs)
 	gs->f_1246_pair = s.longpress_head_up_mic;
 	gs->panel.app_brightness = s.app_brightness;
 	gs->panel.brightness_calibration = s.brightness_calibration;
+	/* the position: the levels if the record has them, else the nearest to its gears */
+	if (s.position_level[0] >= 1 && s.position_level[0] <= PANEL_HEIGHT_LEVEL_MAX + 1) {
+		gs->panel.height_level = s.position_level[0] - 1;
+	} else {
+		gs->panel.height_level = height_level_from_gear(s.raster_height_gear);
+	}
+	if (s.position_level[1] >= 1 && s.position_level[1] <= PANEL_DISTANCE_LEVEL_MAX + 1) {
+		gs->panel.distance_level = s.position_level[1] - 1;
+	} else {
+		gs->panel.distance_level = distance_level_from_gear(s.canvas_distance_gear);
+	}
 	if (gs->display_mode == 0xff && gs->imu.dof3_enable == 0xff) {
 		clear_user_settings(gs);
-	}
-	if (gs->panel.raster_height_offset > 8) {
-		gs->panel.raster_height_offset = 3;
-	}
-	if (gs->panel.canvas_distance_gear == 0 || gs->panel.canvas_distance_gear > 9) {
-		gs->panel.canvas_distance_gear = 3;
 	}
 	if (gs->display_mode == 11) {
 		gs->display_mode = 10;
@@ -277,8 +317,8 @@ int load_usr_setting(struct GlassesState *gs)
 		gs->opt3007_context.auto_brightness = 0;
 		gs->display_mode = 11;
 		gs->panel.panel_brightness_level = 0x15;
-		gs->panel.raster_height_offset = 3;
-		gs->panel.canvas_distance_gear = 3;
+		gs->panel.height_level = PANEL_HEIGHT_LEVEL_DEFAULT;
+		gs->panel.distance_level = PANEL_DISTANCE_LEVEL_DEFAULT;
 	} else {
 		gs->display_mode = 10;
 	}

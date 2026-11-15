@@ -211,6 +211,13 @@ struct flash_ops {
  */
 #define PANEL_FB_ROWS 288
 
+/* display position levels (struct jbd_panel_context) */
+#define PANEL_HEIGHT_LEVEL_MAX       12
+#define PANEL_DISTANCE_LEVEL_MAX     2
+/* the levels nearest to the G1's default gears (height 3, distance 3) */
+#define PANEL_HEIGHT_LEVEL_DEFAULT   4
+#define PANEL_DISTANCE_LEVEL_DEFAULT 1
+
 struct jbd_panel_context;
 typedef int (*panel_cb_t)(struct jbd_panel_context *c);
 
@@ -237,6 +244,19 @@ struct jbd_panel_context {
 	int16_t origin_x;                        /* gui_screen_x_offset() */
 	int16_t origin_y;                        /* gui_screen_y_offset() */
 	uint32_t current_buffer_size;
+	/*
+	 * The display position the app sets, as a G2 counts it (g2_setting yCoordinateLevel,
+	 * xCoordinateLevel): the height, 0 (lowest) .. PANEL_HEIGHT_LEVEL_MAX, 16 panel rows a
+	 * level, and the distance, 0 .. PANEL_DISTANCE_LEVEL_MAX, 8 panel columns a level in
+	 * opposite directions on the two lenses.
+	 */
+	uint8_t height_level;
+	uint8_t distance_level;
+	/*
+	 * The G1's position gears (height 0..8, distance 1..9) as the settings record holds
+	 * them. Nothing applies them any more: the levels above are derived from them once
+	 * (settings_records.c) and they are stored back as they were read.
+	 */
 	uint8_t raster_height_offset;
 	uint8_t canvas_distance_gear;
 	uint32_t init_done;
