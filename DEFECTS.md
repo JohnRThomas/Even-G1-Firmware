@@ -93,8 +93,9 @@ At seed 955390103 the slave settles to frame `63a497994321` instead of `a1d54ca8
 timer runs out at once, and the bell and the clear race. The ESB link is healthy in the
 failing run.
 
-**Repro.** G1 suite `countdown`: seed 955390103 on `dfu_application_1.6.6.zip`. The test
-file's mark also names seeds 1, 31337 and 271828 from earlier images.
+**Repro.** G1 suite `countdown`: seed 955390103 on `dfu_application_1.6.6.zip`. Earlier
+images also failed at seeds 1, 31337 and 271828. The test carries no known-failure mark any
+more, so it fails at those seeds until the race is fixed.
 
 **Lines.** 1.6.x only; 2.0.0 has no countdown.
 
