@@ -277,7 +277,10 @@ static inline int hub_append_text(uint8_t owner, uint8_t id, const char *text, s
 int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars);
 /* Draws the first `chars` characters dimmed (a teleprompter's part already read). */
 int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars);
-/* First wrapped line shown (0 = the top, HUB_SCROLL_END = the last page). */
+/*
+ * First wrapped line shown: 0 = the top, any line up to the last (the rows below the text's end
+ * stay empty; a line beyond it counts as the last), HUB_SCROLL_END = the last page.
+ */
 #define HUB_SCROLL_END (-1)
 int hub_scroll(uint8_t owner, uint8_t id, int line);
 /* Wrapped lines of the text and how many the container shows at once (pages = ceil). */

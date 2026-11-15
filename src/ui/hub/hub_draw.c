@@ -227,8 +227,8 @@ static void draw_text(const struct hub_cont *c, const struct hub_rect *in)
 	} else {
 		top = c->scroll;
 		total = hub_wrap(c->buf, c->len, width, top, lines, rows);
-		if (top > MAX(0, total - rows)) { /* scrolled past the end: the last page */
-			top = MAX(0, total - rows);
+		if (top > MAX(0, total - 1)) { /* scrolled past the end: the last line */
+			top = MAX(0, total - 1);
 			hub_wrap(c->buf, c->len, width, top, lines, rows);
 		}
 	}
