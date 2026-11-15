@@ -20,8 +20,6 @@
 #define MAX_ROWS    (HUB_SCREEN_H / HUB_LINE_H + 1)
 #define ITEM_INDENT 6 /* text of a list item inside its selection outline */
 #define ITEM_RADIUS 4
-#define FB_LAST_X   (GUI_SCREEN_WIDTH - 1)
-#define FB_LAST_Y   (GUI_FB_ROWS - 1)
 
 static struct {
 	bool entered; /* the page was drawn since the screen opened */
@@ -52,8 +50,8 @@ void hub_geometry(const struct hub_cont *c, struct hub_rect *o, struct hub_rect 
 	sh = MIN(sh, HUB_SCREEN_H - sy);
 	o->x0 = MIN(x0 + x, GUI_SCREEN_WIDTH);
 	o->x1 = MIN(x0 + x + w, GUI_SCREEN_WIDTH);
-	o->y0 = MIN(y0 + sy, GUI_FB_ROWS);
-	o->y1 = MIN(y0 + sy + sh, GUI_FB_ROWS);
+	o->y0 = MIN(y0 + sy, PANEL_FB_ROWS);
+	o->y1 = MIN(y0 + sy + sh, PANEL_FB_ROWS);
 	in->x0 = o->x0 + c->bw + c->pad;
 	in->x1 = MAX(o->x1 - c->bw - c->pad, in->x0);
 	in->y0 = o->y0 + vpad;
@@ -326,7 +324,7 @@ static void flush(const struct hub_rect *r)
 
 static void hub_draw(bool full)
 {
-	static const struct hub_rect screen = {0, 0, GUI_SCREEN_WIDTH, GUI_FB_ROWS};
+	static const struct hub_rect screen = {0, 0, GUI_SCREEN_WIDTH, PANEL_FB_ROWS};
 	struct hub_rect o[HUB_MAX_CONTAINERS], in[HUB_MAX_CONTAINERS];
 	bool immediate = gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING;
 	uint32_t dirty, redraw = 0;

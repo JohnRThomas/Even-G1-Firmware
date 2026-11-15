@@ -29,31 +29,8 @@ void onboarding_request_redraw(void)
 	last_action = get_dashboard_state()->onboarding->action;
 }
 
-/* fade the whole frame buffer in (one step per call, see fade_step) */
-#define ONB_FADE_FRAME(gs)                                                                         \
-	do {                                                                                       \
-		for (int row = 0; row < 199; row++) {                                              \
-			for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {                         \
-				const uint8_t steps[8] = {1, 3, 5, 7, 7, 7, 7, 7};                 \
-				uint8_t *line = (gs)->panel.panel_buffer[row];                     \
-                                                                                                   \
-				if (line[col] != 0) {                                              \
-					line[col] &=                                               \
-						gui_fade_mask_at(row % 26, steps[fade_step], col); \
-				}                                                                  \
-			}                                                                          \
-		}                                                                                  \
-	} while (0)
-
-#define ONB_REFLASH_FULL()                                                                         \
-	reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,                           \
-			       get_dashboard_state()->panel.current_column, 0, 0,                  \
-			       GUI_SCREEN_WIDTH, 199)
-
 void onboarding_draw_static_page(int event)
 {
-	struct GlassesState *gs = get_dashboard_state();
-
 	if (!page_redraw) {
 		return;
 	}
@@ -61,6 +38,8 @@ void onboarding_draw_static_page(int event)
 	gui_screen_clear();
 
 	if (get_dashboard_state()->onboarding->action == 0) {
+		static const uint8_t fade_levels[8] = {1, 3, 5, 7, 7, 7, 7, 7};
+
 		clear_showing_notification_on_gui();
 		for (fade_step = 0; fade_step < 8; fade_step++) {
 			gui_bmp_bitmap_draw(0x16, X0, Y0 + 0x38, 0, 0, 0);
@@ -69,8 +48,8 @@ void onboarding_draw_static_page(int event)
 				get_string_in_language(
 					onboarding_languages[onboarding_shown_sub_step], 1),
 				0, X0 + 0x24, Y0 + 0x37, X0 + 0x21c, Y0 + 0x88, 4, 0, 0, NULL, 0);
-			ONB_FADE_FRAME(gs);
-			ONB_REFLASH_FULL();
+			gui_fade_rows(fade_levels[fade_step]);
+			gui_fade_flush();
 		}
 		set_showing_notification_on_gui();
 	}

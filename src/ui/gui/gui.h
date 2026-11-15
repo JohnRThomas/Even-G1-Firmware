@@ -12,11 +12,17 @@
 #include "system/logging.h"
 #include "util/date.h"
 #include "system/glasses_state.h"
+#include "drivers/display/panel.h"
 
-#define GUI_SCREEN_WIDTH  640
-#define GUI_SCREEN_HEIGHT 200
-#define GUI_FB_ROWS       200          /* 4 bpp, 320 bytes per row */
-#define GUI_FB_ROW_BYTES  320
+/* the frame buffer is PANEL_WIDTH x PANEL_FB_ROWS, PANEL_FB_STRIDE bytes a row (panel.h) */
+#define GUI_SCREEN_WIDTH PANEL_WIDTH
+
+/*
+ * Frame-buffer rows the fades of the screens mask and send (gui_fade_rows(),
+ * gui_fade_flush()): all of them.
+ */
+#define GUI_FADE_Y0   0
+#define GUI_FADE_ROWS PANEL_FB_ROWS
 
 typedef int (*gui_effect_cb_t)(int arg, const char *str, int font, int x, int y);
 
@@ -36,7 +42,7 @@ extern atomic_t gui_flags;               /* GUI_FLAG_* */
 #define GUI_FADE_PATTERN_ROWS 26
 #define GUI_FADE_STEPS        8
 #define GUI_FADE_STORED_STEPS (GUI_FADE_STEPS - 2)
-#define GUI_FADE_ROW_BYTES    (GUI_FB_ROW_BYTES / 4)
+#define GUI_FADE_ROW_BYTES    (PANEL_FB_STRIDE / 4)
 extern const uint8_t gui_fade_mask_bits[GUI_FADE_PATTERN_ROWS][GUI_FADE_STORED_STEPS]
 				       [GUI_FADE_ROW_BYTES];
 
@@ -93,6 +99,13 @@ int gui_utf_adv_draw_reset(void);
 int gui_screen_x_offset(void);
 int gui_screen_y_offset(void);
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h);
+/*
+ * One step of a fade: ANDs the rows GUI_FADE_Y0 .. GUI_FADE_Y0 + GUI_FADE_ROWS - 1 of the frame
+ * buffer with the mask of fade level `level` (0 clears, GUI_FADE_STEPS - 1 keeps everything).
+ */
+void gui_fade_rows(unsigned int level);
+/* Sends the same rows to the panel, full width. */
+void gui_fade_flush(void);
 int gui_screen_fade_out(void);
 int hide_icon_notification_on_gui(void);
 int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color);

@@ -357,19 +357,12 @@ static void draw_particle_effects(uint8_t **fb, uint8_t unread, struct notif_msg
 	}
 	clear_showing_notification_on_gui();
 	for (int step = 0; step < 8; step++) {
-		draw_message(unread, msg);
-		for (int y = 0; y < 199; y++) {
-			for (int x = 0; x < 320; x++) {
-				uint8_t level[8] = {1, 3, 5, 7, 7, 7, 7, 7};
+		static const uint8_t level[8] = {1, 3, 5, 7, 7, 7, 7, 7};
 
-				if (fb[y][x]) {
-					fb[y][x] &= gui_fade_mask_at(y % 26, level[step], x);
-				}
-			}
-		}
+		draw_message(unread, msg);
+		gui_fade_rows(level[step]);
 		k_sleep(K_MSEC(5));
-		reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
-				       get_dashboard_state()->panel.current_column, 0, 0, 640, 199);
+		gui_fade_flush();
 	}
 	set_showing_notification_on_gui();
 }

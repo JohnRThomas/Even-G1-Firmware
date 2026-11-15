@@ -20,7 +20,7 @@
 #define DEMO_IMAGE_FLASH_ADDR 0x180000
 #define DEMO_IMAGE_SIZE       0x3ebe
 #define DEMO_IMAGE_NUM        5
-#define LINE_BYTES            320
+#define LINE_BYTES            PANEL_FB_STRIDE
 #define BMP_READ_BUF_LEN      0x50   /* BMP headers, or one 1 bpp row of a 640 px image */
 
 /* picture table of get_demo_picture */
@@ -145,8 +145,11 @@ static void get_demo_image_source(uint32_t idx)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						memcpy(get_dashboard_state()->panel.panel_buffer[y],
-						       line_buf, LINE_BYTES);
+						if (y < PANEL_FB_ROWS) {
+							memcpy(get_dashboard_state()
+								       ->panel.panel_buffer[y],
+							       line_buf, LINE_BYTES);
+						}
 					}
 				}
 			}
