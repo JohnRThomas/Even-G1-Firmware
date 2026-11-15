@@ -21,6 +21,7 @@
  */
 #include <string.h>
 #include <zephyr/kernel.h>
+#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/gui/gui.h"
