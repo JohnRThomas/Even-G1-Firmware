@@ -17,9 +17,18 @@ const char *quicklist_line(uint8_t i);
 const char *quicklist_after(uint8_t i);
 
 /*
- * The right touch bar held (down) and let go, outside a hub page (ui/input.c): the note
- * app's voice draft (service 0x12). Any thread.
+ * The key of the note app's voice draft (service 0x12) pressed (down) and let go. Any
+ * thread. (No gesture calls it: on a G2 a long press does nothing.)
  */
 void note_draft_key(bool down);
+
+/*
+ * The menu (service 0x03): the built-in apps of the list the app sent last, as their app ids
+ * (4 notifications, 11 conversate, 6 teleprompt, 5 translate, 8 navigate, 7 Even AI,
+ * 1 dashboard, 266 silent mode, 48 terminal) in the app's order. Returns how many: 0 when no
+ * list was sent (the glasses' menu then shows its own).
+ */
+#define MENU_ITEMS_MAX 20
+uint8_t menu_app_list(const uint16_t **apps);
 
 #endif /* SVC_LISTS_H_ */

@@ -24,6 +24,7 @@ enum lens_bus_type {
 	LENS_BUS_WATCHFACE = 4,
 	/* master -> slave: the microphone stream's owner, one byte (drivers/mic/dmic.c) */
 	LENS_BUS_MIC = 5,
+	LENS_BUS_INPUT = 6,     /* slave -> master: an event of its touch bar (ui/input.c) */
 };
 
 /*

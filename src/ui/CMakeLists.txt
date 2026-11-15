@@ -3,6 +3,7 @@ target_sources(app PRIVATE
   input.c
   screen_dispatch.c
   screen_task.c
+  sys_pages.c
 )
 
 add_subdirectory(gui)

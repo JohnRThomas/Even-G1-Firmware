@@ -25,9 +25,14 @@
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/ui_notification.h"
 #include "services/storage/setting_store.h"
+#include "comm/g2/svc_onboarding.h"
 #include "ui/hub/hub.h"
+#include "ui/input.h"
 #include "ui/screen_ids.h"
 #include "comm/g2/svc_dashboard.h"
+#include "ui/sys_pages.h"
+#include "ui/screens/dashboard.h"
+#include "ui/screens/ui_bitmap.h"
 
 uint8_t msg_busy;
 uint8_t new_msg_signal_received;
@@ -37,6 +42,20 @@ atomic_t close_app_flags;
 static K_THREAD_STACK_DEFINE(screen_task_stack, 0x800);
 static struct k_thread screen_task_thread_data;
 static uint8_t msg_timeout_flag;
+
+/* the dashboard (master): when it was last opened, clicked or slid on (its auto-close time
+ * counts from there), a double click asks for its end, a notification lies over it */
+static int64_t dashboard_used_ms;
+static bool dashboard_close_asked;
+static bool dashboard_under;
+static bool dashboard_running;
+/* the dashboard that follows the "Silent Mode off" page is due then (0: none) */
+static int64_t dashboard_due_ms;
+/* the head is up and that was taken (or dropped) already: only a new raising counts */
+static bool head_up_taken;
+/* the bar whose long press went to the page in front */
+#define BAR_NONE 0xff
+static uint8_t long_bar = BAR_NONE;
 
 void set_msg_timeout_flag(void)
 {
@@ -54,6 +73,26 @@ uint8_t take_msg_timeout_flag(void)
 		msg_timeout_flag = 0;
 	}
 	return ret;
+}
+
+/*
+ * The message shown is closed without having been read: it counts as unread again, so that
+ * it stays among the kept ones and does not come up again by itself. On both lenses (the
+ * slave: MSG_SIGNAL_KEEP).
+ */
+void notification_keep_shown(void)
+{
+	uint8_t idx = get_cur_show_msg_idx();
+	struct notif_msg *m;
+
+	if (idx < count_messages()) {
+		m = get_message_by_index(idx);
+		if (m->read) {
+			m->read = 0;
+			m->start_show_time = 0;
+		}
+	}
+	get_dashboard_state()->unread_msg_num = count_unread_messages();
 }
 
 int sync_message_signal_to_slave(uint8_t signal)
@@ -90,45 +129,6 @@ static void check_showing_message(void)
 			return;
 		}
 	}
-}
-
-int send_msg_key_to_master(void)
-{
-	uint16_t retry = 1000;
-	int i;
-	int ret;
-	struct notif_msg *msg;
-
-	msg_busy = 1;
-	do {
-		msg = get_message_by_index(10);
-		if (!msg->app_identifier[0] || !msg->pos) {
-			break;
-		}
-		k_sleep(K_MSEC(1));
-	} while (--retry);
-
-	if (sync_to_master(get_dashboard_state(), 10, NULL, 0) < 2000 &&
-	    get_dashboard_state()->sync_ack == 2) {
-		for (i = 0; i < 10; i++) {
-			if (new_msg_signal_received) {
-				break;
-			}
-			k_sleep(K_MSEC(100));
-		}
-		if (new_msg_signal_received) {
-			new_msg_signal_received = 0;
-			get_dashboard_state()->unread_msg_num = count_unread_messages();
-			ret = 0;
-		} else {
-			ret = -1;
-		}
-	} else {
-		G1_LOG_ERR("#########timeout,should retry !");
-		ret = -1;
-	}
-	msg_busy = 0;
-	return ret;
 }
 
 static uint32_t get_msg_stay_time(int type, uint32_t def)
@@ -208,13 +208,49 @@ static void clear_dashboard_flag(void)
 #define IS_DFU(state) ((state)->work_mode == 1 || get_dashboard_state()->work_mode == 8)
 
 /* stop the task on both sides */
-static void task_stop(struct GlassesState *state, struct imu_ctx *ctx)
+static void task_stop(struct GlassesState *state)
 {
 	sync_to_slave(state, 8, NULL, 0);
-	if (ctx->mode == 2) {
-		update_persist_task_status_to_wait_blow_head(state);
-	} else {
-		update_persist_task_status_to_idle(state);
+	update_persist_task_status_to_idle(state);
+}
+
+/* ---- the dashboard's start and end (master) ---- */
+
+void dashboard_open(void)
+{
+	struct GlassesState *state = get_dashboard_state();
+
+	/* SVC_Settings_AppLaunchCheck (0x46f402): not in silent mode, not during an update */
+	if (state->is_master != 1 || state->display_mode == DISPLAY_MODE_SILENT || IS_DFU(state)) {
+		return;
+	}
+	/* the idle screen opens it on both lenses, and it stays until it is let go of */
+	state->dashboard_ts->dashboard_hold = DASHBOARD_HOLD_PHONE;
+}
+
+/*
+ * Master, nothing displayed: what starts the dashboard by itself. The head came up (a G2's
+ * look-up event, _SyncScheduleManagerThreadHandler 0x4678a4: "imu startup enable,start up
+ * dashboard app"): once per raising, with the head-up switch on, outside the onboarding and
+ * unless input events are blocked then (DRV_IMUSendUIEvent 0x4b8864 asks
+ * SVC_Settings_InputEventCheck: the event is dropped, the head has to come up again). And
+ * the dashboard that follows the "Silent Mode off" page.
+ */
+static void idle_dashboard_starts(struct GlassesState *state, struct imu_ctx *ctx)
+{
+	if (ctx->mode != 2) {
+		head_up_taken = false;
+	} else if (!head_up_taken && state->suspend_state != 5) {
+		head_up_taken = true;
+		/* "imu startup disable(head_up_switch off),drop lookup event", "onboarding is
+		 * running,drop lookup event" */
+		if (!get_dashboard_startup_mode() && !onboarding_running() && input_allowed()) {
+			dashboard_open();
+		}
+	}
+	if (dashboard_due_ms != 0 && k_uptime_get() >= dashboard_due_ms) {
+		dashboard_due_ms = 0;
+		dashboard_open();
 	}
 }
 
@@ -247,9 +283,10 @@ static void drop_start_requests(struct GlassesState *state, struct imu_ctx *ctx)
 
 	state->double_tap_dashboard_on = 0;
 	state->dashboard_ts->dashboard_hold = 0;
+	dashboard_due_ms = 0;
 	if (ctx->mode == 2) {
-		/* only a new head-up opens the dashboard */
-		ctx->mode = 1;
+		/* this raising of the head is used up: only a new head-up opens the dashboard */
+		head_up_taken = true;
 	}
 	if (asked) {
 		sync_to_slave(state, 6, d, 2);
@@ -263,10 +300,14 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 	int i;
 	bool next_msg;
 	bool show;
+	bool coming;
+	bool blocked;
 
 	clear_dashboard_flag();
 	if (!is_persist_task_active(state, state->dashboard_mode)) {
-		if (ctx->mode != 2) {
+		/* unless the dashboard comes next, the display goes off first */
+		coming = state->dashboard_ts->dashboard_hold != 0;
+		if (!coming) {
 			trigger_screen_state_change("goto idle1", state, 0);
 			if (get_dashboard_state()->is_master == 2 &&
 			    k_sem_count_get(&get_dashboard_state()->sem_2) == 0) {
@@ -278,7 +319,7 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 		state->task_status->status = 1;
 		msg_led_update();
 		take_msg_timeout_flag();
-		if (ctx->mode != 2) {
+		if (!coming) {
 			i = 100;
 			while (state->suspend_state != 1) {
 				k_msleep(10);
@@ -298,11 +339,22 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 			break;
 		}
 		next_msg = false;
-		if (state->is_master == 1 && display_start_blocked()) {
+		if (state->display_mode == DISPLAY_MODE_SILENT ||
+		    (state->is_master == 1 && !is_ble_device_bound())) {
+			/* nothing starts in silent mode or without a phone bound, and nothing is
+			 * owed afterwards */
+			state->dashboard_ts->dashboard_hold = 0;
+		}
+		blocked = state->is_master == 1 && display_start_blocked();
+		if (blocked) {
 			drop_start_requests(state, ctx);
-		} else if (!is_in_box() &&
-			   !(state->display_mode == 12 &&
-			     (persist->task != 7 || state->dashboard_mode != 7))) {
+		} else if (state->is_master == 1) {
+			idle_dashboard_starts(state, ctx);
+			sys_pages_idle();
+		}
+		if (!blocked && !is_in_box() &&
+		    !(state->display_mode == 12 &&
+		      (persist->task != 7 || state->dashboard_mode != 7))) {
 			if (is_persist_task_active(state, state->dashboard_mode) == 1) {
 				state->dashboard_mode = persist->task;
 				if (state->dashboard_ts->exit_pending) {
@@ -329,6 +381,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 								->bitmap_info->sync_pending);
 					}
 				} else {
+					if (state->dashboard_ts->exit_pending &&
+					    state->dashboard_ts->dashboard_hold) {
+						/* a dashboard that is asked for now is not the
+						 * one that was to make way */
+						state->dashboard_ts->exit_pending = 0;
+					}
 					if (state->dashboard_ts->exit_pending) {
 						cnt++;
 						k_msleep(50);
@@ -364,21 +422,10 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 							G1_LOG_ERR("goto message show task !\n");
 							return SCREEN_CHANGED;
 						}
-						if (state->dashboard_ts->exit_pending) {
-							show = false;
-						} else {
-							show = (ctx->mode == 2 &&
-								get_dashboard_state()
-										->suspend_state !=
-									5 &&
-								!get_dashboard_startup_mode()) ||
-							       state->double_tap_dashboard_on ||
-							       state->dashboard_ts->dashboard_hold;
-						}
-					} else {
-						show = state->double_tap_dashboard_on ||
-						       state->dashboard_ts->dashboard_hold;
 					}
+					/* the dashboard was asked for (dashboard_open(); on the
+					 * slave: by the master) */
+					show = state->dashboard_ts->dashboard_hold != 0;
 					if (show) {
 						clear_dashboard_flag();
 						if (state->is_master == 1) {
@@ -405,11 +452,8 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 						return SCREEN_CHANGED;
 					}
 					if (state->message_mode) {
-						if (((ctx->mode == 1 &&
-						      !get_dashboard_startup_mode()) ||
-						     get_dashboard_startup_mode()) &&
-						    (cur_message_show_state() == 1 ||
-						     get_msg_show_state() == 1)) {
+						if (cur_message_show_state() == 1 ||
+						    get_msg_show_state() == 1) {
 							set_particle_pending();
 							if (state->is_master == 1) {
 								sync_message_signal_to_slave(1);
@@ -453,9 +497,7 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 						}
 					}
 
-					if (state->message_mode && state->dashboard_mode == 4 &&
-					    ((ctx->mode == 1 && !get_dashboard_startup_mode()) ||
-					     get_dashboard_startup_mode())) {
+					if (state->message_mode && state->dashboard_mode == 4) {
 						trigger_screen_state_change(
 							"BLE:wakeup:next-unread_msg", state, 1);
 						break;
@@ -475,24 +517,15 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 	return 0;
 }
 
-static int process_for_wait_blow_head(struct GlassesState *state, struct imu_ctx *ctx)
-{
-	trigger_screen_state_change("WAIT_BLOW_HEAD", state, 0);
-	while (1) {
-		if (ctx->mode == 1 || get_dashboard_state()->double_tap_customize == 4) {
-			state->dashboard_mode = 0;
-			return SCREEN_CHANGED;
-		}
-		k_sleep(K_MSEC(50));
-	}
-}
-
 static int process_for_message_show(struct GlassesState *state, struct imu_ctx *ctx,
 				    const char **reason)
 {
 	uint16_t wait = 1000;
+	/* it lies over the dashboard, which comes back after it */
+	bool under = dashboard_under;
 	int cnt;
 
+	dashboard_under = false;
 	while (get_dashboard_state()->unread_msg_num &&
 	       get_msg_sync_state(get_dashboard_state()->unread_msg_num - 1) != 4) {
 		wait--;
@@ -511,11 +544,7 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
 			     ? ctx->mode == 1 || !state->stay_time_left_s
 			     : cur_message_show_state() == 2 || !state->stay_time_left_s) &&
 		    state->display_mode == 10) {
-			if (state->dashboard_mode == 6 ||
-			    (state->dashboard_mode != 6 &&
-			     ((!get_dashboard_startup_mode() && ctx->mode == 2) ||
-			      (state->double_tap_customize == 4 &&
-			       state->double_tap_dashboard_on == 1)))) {
+			if (state->dashboard_mode == 6) {
 				if (get_dashboard_state()->message_mode &&
 				    get_dashboard_state()->is_master == 1) {
 					get_dashboard_state()->last_sync_ts -= 1000;
@@ -534,6 +563,9 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
 			sync_to_slave(state, 8, NULL, 0);
 			if (state->is_master == 1) {
 				update_persist_task_status_to_idle(state);
+				if (under) {
+					dashboard_open();
+				}
 			} else if (state->dashboard_mode == 4) {
 				k_sleep(K_MSEC(50));
 				continue;
@@ -559,10 +591,8 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
 			return SCREEN_CHANGED;
 		}
 		cnt++;
-		if ((state->message_mode && state->is_master == 1 &&
-		     ((ctx->mode == 1 && !get_dashboard_startup_mode()) ||
-		      get_dashboard_startup_mode())) &&
-		    (cnt % 20 == 0 && state->stay_time_left_s < 30)) {
+		if (state->message_mode && state->is_master == 1 && cnt % 20 == 0 &&
+		    state->stay_time_left_s != 0 && state->stay_time_left_s < 30) {
 			state->stay_time_left_s--;
 		}
 
@@ -581,44 +611,46 @@ static int dashboard_goto_persist_task(struct GlassesState *state)
 
 static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const char **reason)
 {
-	int64_t shown = k_uptime_get();
-	bool held = false;
 	uint8_t d[2];
 	bool do_close;
 	bool auto_close;
 
 	state->unknown_task_count = 0;
 	clear_dashboard_flag();
+	if (!dashboard_running) {
+		/* it opens (not: it goes on after a pass with the display suspended) */
+		dashboard_running = true;
+		dashboard_used_ms = k_uptime_get();
+		dashboard_close_asked = false;
+		dashboard_under = false;
+	}
 	while (1) {
 		if (IS_DFU(state)) {
 			update_persist_task_status_to_idle(state);
 			TASK_EXIT("dashboard:imu-trigger-off-imm");
 		}
-		if (state->dashboard_ts->dashboard_hold) {
-			held = true;
+		if (state->dashboard_mode == SCREEN_IDLE) {
+			/* ended from outside (exit_running_task(): the app's "close all",
+			 * silent mode) */
+			TASK_EXIT("dashboard:ended");
 		}
-		if (!held) {
-			do_close = (ctx->mode == 1 && !get_dashboard_startup_mode()) ||
-				   (!get_dashboard_state()->double_tap_dashboard_on &&
-				    get_dashboard_state()->double_tap_customize == 4);
-		} else {
-			do_close = !state->dashboard_ts->dashboard_hold;
-		}
-		/* the auto-close time (GlassesState.dashboard_auto_close, set by the phone) is
-		 * over: the master closes it as on a head down; a dashboard the phone had
-		 * opened is let go of on both lenses first, as a double tap does (ui/input.c) */
+		/* it is up for as long as it is held (dashboard_open(); on the slave: by the
+		 * master). A lowered head does not close it (the G2's dashboard leaves the
+		 * head-down event out, 0x4ad1b4). */
+		do_close = !state->dashboard_ts->dashboard_hold;
+		/* The master lets go of it on both lenses: on a double click (page event 0x48 ->
+		 * Dashboard_Fadeout_Anim_Start 0x500ac4), or when the auto-close time
+		 * (GlassesState.dashboard_auto_close, set by the phone) has passed since it
+		 * opened or was last clicked or slid on (0x4ad7e4, 0x4ad1b4). */
 		auto_close = !do_close && state->is_master == 1 &&
-			     (!held ||
-			      state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) &&
-			     state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
-			     k_uptime_get() - shown >=
-				     (int64_t)state->dashboard_auto_close * MSEC_PER_SEC;
-		/* the upload of a watchface layout closes it the same way (a G2:
-		 * RequestDisplayExit in handle_request_upgrade_pb_file 0x519b4a) */
-		if (!do_close && state->is_master == 1 && display_start_blocked()) {
-			auto_close = true;
-		}
-		if (auto_close && held) {
+			     (dashboard_close_asked ||
+			      /* the upload of a watchface layout closes it too (a G2:
+			       * RequestDisplayExit in handle_request_upgrade_pb_file 0x519b4a) */
+			      display_start_blocked() ||
+			      (state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
+			       k_uptime_get() - dashboard_used_ms >=
+				       (int64_t)state->dashboard_auto_close * MSEC_PER_SEC));
+		if (auto_close) {
 			d[0] = 0x0a;
 			d[1] = 2;
 			sync_to_slave(state, 6, d, 2);
@@ -633,10 +665,6 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 			dmic_stream_stop();
 			sync_to_slave(state, 8, NULL, 0);
 			update_persist_task_status_to_idle(state);
-			if (auto_close) {
-				/* the head is still up: only a new head-up opens it again */
-				ctx->mode = 1;
-			}
 			TASK_EXIT("dashboard:imu-trigger-off-imm");
 		}
 		if (!state->dashboard_ts->exit_pending) {
@@ -682,6 +710,7 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 		}
 		if (state->dashboard_mode == 4) {
 			dmic_stream_stop();
+			dashboard_under = true;
 			if (state->is_master == 2) {
 				k_msleep(150);
 			}
@@ -697,6 +726,7 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 			dmic_stream_stop();
 			set_particle_pending();
 			set_msg_show_state(6);
+			dashboard_under = true;
 			update_temp_task_status(state, 4, 2);
 			trigger_screen_state_change("display msg by touch", state, 1);
 			return SCREEN_CHANGED;
@@ -712,20 +742,31 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 {
 	int ret = dashboard_show(state, ctx, reason);
 
-	/* the phone's request for the dashboard (comm/g2/svc_settings.c) ends with it (0: the
+	/* what asked for the dashboard, and what asked it to make way, end with it (0: the
 	 * dashboard goes on) */
-	if (ret != 0 && state->dashboard_ts->dashboard_hold == DASHBOARD_HOLD_PHONE) {
+	if (ret != 0) {
+		dashboard_running = false;
 		state->dashboard_ts->dashboard_hold = 0;
+		state->dashboard_ts->exit_pending = 0;
 	}
 	return ret;
 }
+
+/*
+ * Screen 7: the page of a silent-mode switch ("Silent Mode activated" / "Silent Mode off" on a
+ * G2, silent_mode_ui_event_handler 0x46eabc): closed after SILENT_PAGE_MS; after the "off"
+ * page the master starts the dashboard SILENT_DASHBOARD_MS later.
+ */
+#define SILENT_PAGE_MS      3000 /* 180 display ticks */
+#define SILENT_DASHBOARD_MS 500
+#define SILENT_PAGE_OFF     1    /* bitmap_info->mode of the "off" page */
 
 static int process_for_not_disturb(struct GlassesState *state, const char **reason)
 {
 	state->bitmap_info->sync_pending = 0;
 	while (1) {
 		if (state->bitmap_info->enable &&
-		    k_uptime_get() - state->bitmap_info->deadline > 1500) {
+		    k_uptime_get() - state->bitmap_info->deadline > SILENT_PAGE_MS) {
 			state->bitmap_info->enable = 0;
 		}
 		if (IS_DFU(state)) {
@@ -734,6 +775,10 @@ static int process_for_not_disturb(struct GlassesState *state, const char **reas
 		}
 		if (!state->bitmap_info->enable) {
 			update_persist_task_status_to_idle(state);
+			if (state->is_master == 1 && state->bitmap_info->mode == SILENT_PAGE_OFF &&
+			    state->display_mode != DISPLAY_MODE_SILENT) {
+				dashboard_due_ms = k_uptime_get() + SILENT_DASHBOARD_MS;
+			}
 			TASK_EXIT("not_disturb:self exit");
 		}
 		if (state->dashboard_mode == 1) {
@@ -780,9 +825,10 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
 }
 
 /*
- * The hub's page (ui/hub/hub.h), until it closes or silent mode, the case or a DFU hides it;
- * a new notification covers it, unless the app asked for running apps to be left alone
- * (avoidDisturbEnable). A hidden page that stays open comes back from idle.
+ * The hub's page (ui/hub/hub.h), until it closes or silent mode or a DFU hides it; a new
+ * notification covers it, unless the app asked for running apps to be left alone
+ * (avoidDisturbEnable). A hidden page that stays open comes back from idle. In the case and
+ * off the head the page stays as it is: only the panels are off (system/monitor.c).
  */
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
@@ -790,8 +836,7 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 
 	hub_screen_enter();
 	while (1) {
-		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12 ||
-		    is_in_box()) {
+		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12) {
 			hub_screen_leave();
 			update_persist_task_status_to_idle(state);
 			TASK_EXIT("hub:closed");
@@ -870,7 +915,7 @@ static int process_for_new_message_come_on(struct GlassesState *state, struct im
 			}
 		}
 		if (!state->stay_time_left_s) {
-			task_stop(state, ctx);
+			task_stop(state);
 			set_msg_show_state(6);
 			TASK_EXIT("new-msg-timeout-goto-idle");
 		}
@@ -880,10 +925,207 @@ static int process_for_new_message_come_on(struct GlassesState *state, struct im
 			state->stay_time_left_s--;
 		}
 		if (!state->stay_time_left_s) {
-			task_stop(state, ctx);
+			task_stop(state);
 			set_msg_show_state(6);
 			TASK_EXIT("new-msg-timeout-goto-idle");
 		}
+	}
+}
+
+/* ---- silent mode and the gestures (master, input thread: ui/input.c) ---- */
+
+/*
+ * Silent mode switched on the glasses, by the both-bars hold or the menu's entry
+ * (SilentMode_ToggleByLocalLongPress 0x46e892): not while its page is showing. Both lenses
+ * switch and show the page; the phone is told by the settings service (events 0x04 on,
+ * 0x05 off).
+ */
+void silent_mode_toggle(void)
+{
+	struct GlassesState *state = get_dashboard_state();
+
+	if (state->is_master != 1 || IS_DFU(state) ||
+	    state->dashboard_mode == SCREEN_DO_NOT_DISTURB || state->bitmap_info->sync_pending) {
+		return;
+	}
+	if (state->display_mode == DISPLAY_MODE_SILENT) {
+		report_event_to_phone(5);
+		if (sync_to_slave(state, 5, NULL, 0) < 3000) {
+			show_not_disturb_bitmap(SILENT_PAGE_OFF);
+		}
+		state->display_mode = DISPLAY_MODE_NORMAL;
+	} else {
+		report_event_to_phone(4);
+		sys_pages_close();
+		sync_to_slave(state, 4, NULL, 0);
+		exit_running_task(state, 0);
+		state->display_mode = DISPLAY_MODE_SILENT;
+		exit_running_task(state, 1);
+		request_not_disturb_bitmap(0);
+	}
+	/* stored */
+	state->dashboard_cmd = 3;
+	k_sem_give(&state->dashboard_position_sem);
+}
+
+/* a gesture on a hub page: the hub maps the bars itself (ui/hub/hub.h) */
+static void hub_gesture(uint8_t event, uint8_t bar)
+{
+	enum hub_lens lens = bar == INPUT_BAR_LEFT ? HUB_LENS_LEFT : HUB_LENS_RIGHT;
+
+	sys_pages_touched();
+	switch (event) {
+	case INPUT_SINGLE_CLICK:
+		hub_input(HUB_KEY_TAP, lens);
+		break;
+	case INPUT_DOUBLE_CLICK:
+		hub_input(HUB_KEY_DOUBLE_TAP, lens);
+		break;
+	case INPUT_LONG_PRESS:
+		long_bar = bar;
+		hub_input(HUB_KEY_LONG_PRESS, lens);
+		break;
+	case INPUT_RELEASE:
+		/* the end of a long press the page was given */
+		hub_input(HUB_KEY_LONG_RELEASE, lens);
+		break;
+	default:
+		break;
+	}
+}
+
+/*
+ * The dashboard's slide: on a G2 the next tile (virtual_scroll_tileview 0x4ffd20), here the
+ * next entry of the pane that is up (notes, stocks, news, calendar), on both lenses in step:
+ * the slave is given the master's entry and moves on from it.
+ */
+static void dashboard_next(struct GlassesState *state)
+{
+	uint8_t mode = get_pane_mode();
+	uint8_t data[2] = {2, 1};
+
+	if (mode == 0) {
+		data[1] |= getNotesIndex() << 4;
+	} else if (mode == 1) {
+		data[1] = 3 | getStocksIndex() << 4;
+	} else if (mode == 2) {
+		data[1] = 5 | getNewsIndex() << 4;
+	} else if (mode == 3) {
+		data[1] = 7 | getCalenadrIndex() << 4;
+	}
+	if (sync_to_slave(state, 6, data, 2) < 5000) {
+		display_inputEvent(0, 1);
+		k_yield();
+	}
+}
+
+/*
+ * A gesture on a shown notification (the G2's notification page, MessageNotify_Reflash
+ * EventHandler 0x4f8e88): a click removes the message shown and goes to the next kept one,
+ * or closes the display after the last; a double click closes the display and keeps the
+ * message. (A G2's slide goes through the kept ones; this screen shows one message at a
+ * time and has nothing to slide: either bar's tap is the click.)
+ */
+static void notification_gesture(struct GlassesState *state, enum page_gesture g)
+{
+	if (g == PAGE_CLICK) {
+		/* the message sync thread drops it on both lenses and shows the next
+		 * (comm/esb/esb_tx.c, handle_msg_touch_key()) */
+		slave_msg_key_pending = 1;
+	} else if (g == PAGE_BACK) {
+		/* kept on both lenses, and its display time is over */
+		sync_message_signal_to_slave(MSG_SIGNAL_KEEP);
+		notification_keep_shown();
+		state->stay_time_left_s = 0;
+	}
+}
+
+/*
+ * Master: an input event that passed the input manager (ui/input.c), for the screen that is
+ * up. With nothing displayed (_SyncScheduleManagerThreadHandler 0x4678a4): a double click
+ * starts the dashboard, click then long press the menu, ten clicks the legal page, anything
+ * else is dropped ("idle only support touch bar double click event"). With a page displayed
+ * (inputEventDataHandler 0x44480a) the page is given the event as its gesture
+ * (input_page_gesture(), ui/input.h); click then long press is the menu's, ten clicks the
+ * legal page's.
+ */
+void screen_gesture(uint8_t event, uint8_t bar)
+{
+	struct GlassesState *state = get_dashboard_state();
+	uint8_t screen = state->dashboard_mode;
+	/* what slides: the dashboard */
+	enum page_gesture g = input_page_gesture(event, bar, screen == SCREEN_DASHBOARD);
+
+	if (state->is_master != 1) {
+		return;
+	}
+	/* a release goes on only as the end of a long press that a hub page was given */
+	if (event == INPUT_RELEASE) {
+		if (long_bar == bar) {
+			long_bar = BAR_NONE;
+			if (screen == SCREEN_HUB) {
+				hub_gesture(event, bar);
+			}
+		}
+		return;
+	}
+	long_bar = BAR_NONE;
+	if (event == INPUT_DECA_CLICK) {
+		sys_page_legal();
+		return;
+	}
+	if (event == INPUT_CLICK_THEN_LONG_PRESS) {
+		sys_page_menu_gesture();
+		return;
+	}
+	switch (screen) {
+	case SCREEN_IDLE:
+	case SCREEN_WAIT_HEAD_DOWN:
+		/* not under a hub page that waits for its screen */
+		if (event == INPUT_DOUBLE_CLICK && hub_owner() == HUB_OWNER_NONE) {
+			dashboard_open();
+		}
+		break;
+	case SCREEN_HUB:
+		hub_gesture(event, bar);
+		break;
+	case SCREEN_DASHBOARD:
+		if (g == PAGE_BACK) {
+			dashboard_close_asked = true;
+		} else if (g == PAGE_CLICK || g == PAGE_NEXT) {
+			/* its auto-close time starts again (0x4ad1b4). A click opens the widget
+			 * in front as a page of its own on a G2 (0x500338): this dashboard has
+			 * no such pages. */
+			dashboard_used_ms = k_uptime_get();
+			if (g == PAGE_NEXT) {
+				dashboard_next(state);
+			}
+		} else if (g == PAGE_LONG_PRESS) {
+			sys_page_dashboard_long_press();
+		}
+		break;
+	case SCREEN_RASTER_HEIGHT:
+		/* the dashboard shown for a position setting: closed as the dashboard is */
+		if (g == PAGE_BACK) {
+			state->raster_height_cfg[0] = 0;
+		}
+		break;
+	case SCREEN_NOTIFICATION:
+	case SCREEN_NEW_MESSAGE:
+		notification_gesture(state, g);
+		break;
+	case SCREEN_SET_IMU_PITCH:
+		/* the head-up calibration page (a G2's 0x46d1d8): a click takes the head's
+		 * pitch as the zero position, a double click closes the page; both are the
+		 * settings service's, which tells the app */
+		if (g == PAGE_CLICK) {
+			report_event_to_phone(REPORT_EVENT_CALIBRATION_CLICK);
+		} else if (g == PAGE_BACK) {
+			report_event_to_phone(REPORT_EVENT_CALIBRATION_CLOSE);
+		}
+		break;
+	default:
+		break;
 	}
 }
 
@@ -893,6 +1135,7 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 {
 	int ret = 0;
 	const char *reason = NULL;
+	uint8_t screen;
 
 	do {
 		memset(state->ui.buf, 0, sizeof(state->ui.buf));
@@ -906,7 +1149,8 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 		if (!state->screen_on && is_task_running(state) == 1) {
 			trigger_screen_state_change("BLE:wakeup:running_task", state, 1);
 		}
-		switch (state->dashboard_mode) {
+		screen = state->dashboard_mode;
+		switch (screen) {
 		case 5:
 			ret = process_for_new_message_come_on(state, ctx, &reason);
 			break;
@@ -934,12 +1178,19 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 		case 0:
 			ret = process_for_IDLE(state, ctx);
 			break;
-		case 1:
-			ret = process_for_wait_blow_head(state, ctx);
+		case SCREEN_WAIT_HEAD_DOWN:
+			/* not used: a head that stays up starts nothing by itself */
+			state->dashboard_mode = 0;
+			ret = SCREEN_CHANGED;
 			break;
 		default:
 			k_sleep(K_MSEC(1000));
 			break;
+		}
+		/* a head that came up while something was displayed starts nothing afterwards
+		 * (a G2 hands that event to the onboarding page only, 0x44480a) */
+		if (screen > SCREEN_WAIT_HEAD_DOWN && ctx->mode == 2) {
+			head_up_taken = true;
 		}
 	} while (ret == SCREEN_CHANGED);
 	if (ret == TASK_EXITED) {

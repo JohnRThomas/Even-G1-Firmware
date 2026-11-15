@@ -279,6 +279,21 @@ void display_thread_handler(struct GlassesState *gs)
 					display_reflash_handler(gs, gs->sync.screen_id, ctx,
 								DISP_UI_POWER_OFF);
 					break;
+				case DISP_MSG_PANEL:
+					if (!msg.data[0]) {
+						/* cleared, and nothing more is written to it
+						 * until it has been powered up again */
+						jbd_clear_cache_sync(0);
+						gs->panel.init_done = 0;
+					} else if (disp_state.screen_id == SCREEN_HUB) {
+						/* the panel's start cleared the frame buffer
+						 * with it (panel_init()): a hub page, which
+						 * draws only what changed, draws itself whole
+						 * (the other screens do at their next refresh) */
+						display_reflash_handler(gs, SCREEN_HUB, ctx,
+									DISP_UI_POWER_ON);
+					}
+					break;
 				default:
 					break;
 				}
@@ -389,6 +404,13 @@ int display_inputEvent(uint8_t a, uint8_t b)
 		return -1;
 	}
 	return 0;
+}
+
+int display_panel_power(bool on)
+{
+	struct disp_msg msg = {.type = DISP_MSG_PANEL, .len = 1, .data = {on}};
+
+	return k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0 ? -1 : 0;
 }
 
 int display_powerEvent(int on)

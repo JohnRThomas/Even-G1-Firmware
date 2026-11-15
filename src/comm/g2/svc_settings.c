@@ -18,13 +18,16 @@
 #include "main.h"
 #include "system/logging.h"
 #include "system/monitor.h"
+#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
+#include "services/notifications/notify.h"
 #include "services/storage/file_storage.h"
 #include "services/storage/setting_store.h"
 #include "services/tasks/tasks.h"
 #include "system/retained_mem.h"
+#include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 #include "ui/screens/ui_bitmap.h"
 
@@ -198,7 +201,9 @@ static void put_status(struct pb_writer *w)
 	v[RB_RIGHT_CALIB] = gs->panel.brightness_calibration >> 4;
 	v[RB_RECALIB_OK] = st.recalibrated;
 	v[RB_AUTO_BRIGHTNESS] = gs->opt3007_context.auto_brightness != 0;
-	v[RB_UNREAD] = gs->unread_msg_num;
+	/* the notifications the glasses keep, the one shown included (a G2's
+	 * SVC_ANCC_GetNotifCount(), setting_build_full_status_package 0x4aa24e) */
+	v[RB_UNREAD] = count_messages();
 	for (uint32_t i = RB_TYPE; i < RB_COUNT; i++) {
 		if (i == RB_LEFT_VERSION || i == RB_RIGHT_VERSION) {
 			pb_put_string(w, i, FW_VERSION_STRING);
@@ -423,10 +428,26 @@ static void set_head_up(struct GlassesState *gs, const uint8_t *v, uint32_t len)
 }
 
 /*
+ * Silent mode was switched, by the app or on the glasses (the both-bars hold, the menu): the
+ * app is told as a G2 tells it (silent mode's data handler 0x46e9a4 and page 0x46eabc): on, at
+ * once (notify_silent_mode_to_app 0x4aac98) and again when the page has closed; off, when its
+ * page has closed. The dashboard that follows the "off" page is the screen task's
+ * (ui/screen_task.c).
+ */
+static void silent_notice_start(bool on)
+{
+	if (on) {
+		push_notice(NOTICE_SILENT, 1);
+	}
+	st.silent_notice = on ? SILENT_TURNED_ON : SILENT_TURNED_OFF;
+	st.silent_notice_seen = false;
+	st.silent_notice_ms = k_uptime_get();
+	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
+}
+
+/*
  * silentModeSwitch: on ends what runs and turns the display off (the master shows the
- * do-not-disturb notice first); off shows the notice of its end. The app is told as a G2 tells
- * it (silent mode's data handler 0x46e9a4 and page 0x46eabc): on, at once and again when the
- * notice has closed; off, when the notice has closed, and then the dashboard comes up.
+ * silent-mode page first); off shows the page of its end.
  */
 static void set_silent(struct GlassesState *gs, bool on)
 {
@@ -441,19 +462,15 @@ static void set_silent(struct GlassesState *gs, bool on)
 		if (is_master() == 1) {
 			request_not_disturb_bitmap(0);
 		}
-		push_notice(NOTICE_SILENT, 1);
 	} else {
 		gs->display_mode = mode;
 		show_not_disturb_bitmap(1);
 	}
 	storage_commit_request(0, 0);
-	st.silent_notice = on ? SILENT_TURNED_ON : SILENT_TURNED_OFF;
-	st.silent_notice_seen = false;
-	st.silent_notice_ms = k_uptime_get();
-	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
+	silent_notice_start(on);
 }
 
-/* the notice of a silent-mode switch by the app has closed (or never came up) */
+/* the page of a silent-mode switch has closed (or never came up) */
 static void silent_notice_follow(struct GlassesState *gs)
 {
 	bool shown = gs->dashboard_mode == SCREEN_DO_NOT_DISTURB;
@@ -471,7 +488,6 @@ static void silent_notice_follow(struct GlassesState *gs)
 		}
 	} else if (gs->display_mode != DISPLAY_SILENT) {
 		push_notice(NOTICE_SILENT, 0);
-		show_dashboard(gs);
 	}
 	st.silent_notice = SILENT_NONE;
 }
@@ -565,9 +581,13 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_silent(gs, val != 0);
 		break;
 	case SET_ADVANCED:
-		/* {1 killAllFeature}: close whatever runs */
+		/* {1 killAllFeature}: close whatever runs, a hub page too (the master's
+		 * RequestDisplayStop(0), setting_handle_advanced_setting 0x46c614) */
 		if (val == 1) {
 			exit_running_task(gs, 0);
+			if (is_master() == 1) {
+				hub_close(HUB_OWNER_NONE);
+			}
 		}
 		break;
 	case SET_UNITS:
@@ -660,18 +680,23 @@ static void handle_settings(struct ble_context *ctx, struct link_msg *msg, uint3
 /*
  * Glasses events: the status report on a change of battery (0x0a), charging (0x09), brightness
  * (0x12) or of the dashboard (0x1e shown, 0x1f closed: the running status); the silent-mode
- * notice when the glasses switch it themselves (0x04 on, 0x05 off); a tap (0x01) on the
- * calibration page.
+ * notices when the glasses switch it themselves (0x04 on, 0x05 off: ui/screen_task.c); a click
+ * and a double click on the calibration page.
  */
 static void settings_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	switch (pkt[1]) {
-	case 0x01:
+	case REPORT_EVENT_CALIBRATION_CLICK:
 		confirm_calibration(get_dashboard_state());
+		break;
+	case REPORT_EVENT_CALIBRATION_CLOSE:
+		/* RequestDisplayStop(9): the page's exit tells the app (Setting_ui_event_handler
+		 * 0x46d2d8, event 5), and the screen task closes it on both lenses */
+		set_calibration_page(get_dashboard_state(), false);
 		break;
 	case 0x04:
 	case 0x05:
-		push_notice(NOTICE_SILENT, pkt[1] == 0x04);
+		silent_notice_start(pkt[1] == 0x04);
 		break;
 	default:
 		push_status();

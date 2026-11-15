@@ -336,9 +336,9 @@ struct triple {
 /* ------------------------------------------------------------------ feature blocks */
 
 /* GlassesState->dashboard_ts (persisted as the "dashboard_ts" setting) */
-/* dashboard_ts_context.dashboard_hold: the phone had the dashboard opened (a settings write
- * made while nothing was displayed). Unlike 1 it leaves the taps alone (ui/input.c), and it
- * ends with the dashboard (ui/screen_task.c). */
+/* dashboard_ts_context.dashboard_hold: the dashboard is asked for and stays up, on both
+ * lenses (dashboard_open(), ui/screen_task.c: a head-up, a double click, the phone); it ends
+ * with the dashboard. */
 #define DASHBOARD_HOLD_PHONE 2
 
 /* GlassesState.dashboard_auto_close: what a G2 has before the app sets one, and its value

@@ -1,363 +1,148 @@
 /*
- * Touch input: the touch controller's press/release events are turned into
- * single, double and triple clicks and long presses, and those into actions on
- * the running screen (key_event_thread).
+ * Touch input, as a G2 takes it (firmware 2.3.0.24; tests/reg/ref_g2/TOUCH.md).
+ *
+ * Each lens turns its touch bar's press and release into the G2's input events (touch thread:
+ * the part of a G2's touch controller and of process_gesture_data 0x51c074) and reports them,
+ * each with the time it happened, to the master: the right lens's own go into the master's
+ * queue, the left lens's come over the lens bus. Only the master decides (input thread,
+ * INPM_EventRecvHandler 0x4df68e), in this order: the both-bars hold that switches silent
+ * mode, the arbitration between the bars, nothing while both bars are down, what blocks
+ * input, and then what the event does on the screen that is up (screen_gesture(),
+ * ui/screen_task.c).
  */
 #include <string.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/atomic.h>
-#include <zephyr/bluetooth/bluetooth.h>
+#include <zephyr/sys/byteorder.h>
 #include "ui/input.h"
 #include "system/logging.h"
 #include "system/monitor.h"
-#include "system/system_state.h"
 #include "main.h"
-#include "comm/ble/report.h"
-#include "comm/esb/esb.h"
+#include "comm/esb/lens_bus.h"
+#include "comm/g2/svc_onboarding.h"
 #include "drivers/gpio/board_gpio.h"
 #include "drivers/touch/aw9320x.h"
-#include "services/notifications/notify.h"
+#include "services/power/charger_box.h"
 #include "services/production_test/production_test.h"
-#include "services/storage/storage.h"
-#include "services/tasks/tasks.h"
-#include "ui/display_thread.h"
-#include "ui/screen_task.h"
-#include "ui/screens/dashboard.h"
-#include "ui/screens/ui.h"
-#include "ui/screens/ui_bitmap.h"
-#include "ui/screens/ui_onboarding.h"
-#include "services/storage/settings_records.h"
 #include "services/production_test/pt_touch.h"
-#include "ui/hub/hub.h"
-#include "comm/g2/svc_lists.h"
+#include "ui/screen_task.h"
 
-uint8_t long_press_active;
-static uint8_t key_event_sem_ready;
-static uint8_t lp_timeout_handled;
-static struct k_sem key_event_sem;
-static int key_event_type;
+/* a tap sequence ends this long after its last release; a touch that begins sooner after a
+ * tap belongs to it (the G2 touch controller's window, about 300 ms) */
+#define TAP_GAP_MS     300
+/* the G2's long-press threshold, written to its touch controller at every start (0x52ee58) */
+#define LONG_PRESS_MS  800
+#define DECA_TAPS      10
+/* a first touch that the sensor's signal does not bear out in this time is not one */
+#define TOUCH_PROVE_MS 450
+#define TOUCH_POLL_MS  50
+#define IDLE_POLL_MS   250
+/* a release that never came (its interrupt lost) is made up after this long */
+#define HOLD_MAX_MS    32000
+/* |signal| of a bar that is touched */
+#define TOUCH_DIFF_MIN 20000
+
+/* the both-bars hold (INPM_BothLongPressEventProcess 0x4df3a6, ..Check 0x4df2f8): the presses
+ * at most 2000 ms apart, both still down 1000 ms after the later one */
+#define BOTH_APART_MS  2000
+#define BOTH_HOLD_MS   1000
+/* the master waits this much longer before it takes the hold as kept: a release of the left
+ * bar made before the 1000 ms were over may still be on the radio (a timeslot is 50 ms) */
+#define BOTH_GRACE_MS  150
+/* a bar keeps the input for this long after its last event (0x4df68e: < 1001 ms) */
+#define ARBITRATION_MS 1001
+/* a report of the left lens later than this is taken as made when it arrived */
+#define PEER_DELAY_MAX 500
+
+#define BAR_NONE 0xff
+
+/* one report of a bar; `ms` is the master's uptime when it happened */
+struct input_msg {
+	uint8_t bar;   /* enum input_bar */
+	uint8_t event; /* enum input_event */
+	uint32_t ms;
+};
+
+/* the left lens's report on the lens bus: event, then its uptime (ms, little endian) */
+#define PEER_REPORT_LEN 5
+
+/* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
+K_MSGQ_DEFINE(input_q, sizeof(struct input_msg), 16, 4);
+
+static K_THREAD_STACK_DEFINE(touch_stack, 0x400);
+static K_THREAD_STACK_DEFINE(input_stack, 0x800);
+static struct k_thread touch_thread_data;
+static struct k_thread input_thread_data;
 static int sw0_low_count;
 
-static K_THREAD_STACK_DEFINE(touch_key_stack, 0x400);
-static K_THREAD_STACK_DEFINE(key_event_stack, 0x400);
-static struct k_thread touch_key_thread_data;
-static struct k_thread key_event_thread_data;
+/* ---- each lens: the bar's touches as input events ---- */
 
-static void init_key_event_sem(void);
-static void trigger_key_event(void);
+static struct {
+	uint32_t press_ms;   /* the touch that is down */
+	uint32_t release_ms; /* the end of the sequence's last tap */
+	uint8_t taps;        /* taps of the sequence so far */
+	bool down;
+	bool held;           /* the touch that is down was reported as a long press */
+} bar;
 
-static void key_event_thread(void *p1, void *p2, void *p3)
+static void input_post(uint8_t which, uint8_t event, uint32_t ms)
 {
-	struct GlassesState *state = p1;
-	uint8_t data[2];
-	uint8_t mode;
-	uint8_t n;
-	int i;
-	int type;
+	struct input_msg m = {.bar = which, .event = event, .ms = ms};
 
-	init_key_event_sem();
-	for (;;) {
-		if (get_dashboard_state()->work_mode == 1 ||
-		    get_dashboard_state()->work_mode == 8) {
-			k_sleep(K_MSEC(5000));
-			continue;
-		}
-		if (k_sem_take(&key_event_sem, K_FOREVER) == 0) {
-			G1_LOG_ERR("key event trigger, type %d\n\n", key_event_type);
-			type = key_event_type;
-			/* the gestures of a hub page on the panel (not triple tap) */
-			if (hub_take_key(type)) {
-				continue;
-			}
-			switch (type) {
-			case 1:
-				if (state->dashboard_ts->dashboard_hold == 1) {
-					continue;
-				}
-				if (state->onboarding->active) {
-					report_event_to_phone(1);
-					continue;
-				}
-				if (state->horiz_pitch_cfg[0]) {
-					report_event_to_phone(1);
-					continue;
-				}
-				if (state->is_master == 1) {
-					if (state->dashboard_mode == 6) {
-						mode = get_pane_mode();
-						data[0] = 2;
-						data[1] = 1;
-						if (mode == 0) {
-							data[1] |= getNotesIndex() << 4;
-						} else if (mode == 1) {
-							data[1] = 3;
-							data[1] |= getStocksIndex() << 4;
-						} else if (mode == 2) {
-							data[1] = 5;
-							data[1] |= getNewsIndex() << 4;
-						} else if (mode == 3) {
-							data[1] = 7;
-							G1_LOG_ERR(
-								"master send calendar key single click ,timestamp = %d\n",
-								state->dashboard_ts->ts);
-							data[1] |= getCalenadrIndex() << 4;
-						}
-						if (sync_to_slave(state, 6, data, 2) >= 5000) {
-							G1_LOG_WRN(
-								"SYNC TO Slave failed...,don't exec key function.\n");
-						} else {
-							display_inputEvent(0, 1);
-							k_yield();
-						}
-					}
-				} else if ((state->is_master == 2 && count_messages()) &&
-					   ((state->dashboard_mode == 6 &&
-					     get_dashboard_state()->imu.mode == 2) ||
-					    state->dashboard_mode == 4)) {
-					while (send_msg_key_to_master() < 0) {
-					}
-				}
-
-				break;
-			case 2:
-				if (state->onboarding->active) {
-					continue;
-				}
-				if (state->dashboard_mode == 7) {
-					continue;
-				}
-				if (state->task_status->task == 0 && state->dashboard_mode == 0 &&
-				    state->display_mode != 12) {
-					if (state->double_tap_customize == 4) {
-						if (state->is_master == 1) {
-							data[0] = 0x0a;
-							data[1] = 1;
-							for (i = 1; i != 4; i++) {
-								if (sync_to_slave(state, 6, data,
-										  2) >= 3000) {
-									G1_LOG_ERR(
-										"SYNC TO Slave failed %d times,don't exec double click startup dashboard function.\n",
-										i);
-								} else {
-									G1_LOG_ERR(
-										"SEND double click event to slave.\n");
-									atomic_or(&dashboard_flags,
-										  BIT(1));
-									state->double_tap_dashboard_on =
-										1;
-									break;
-								}
-							}
-						} else {
-							for (i = 1; i != 4; i++) {
-								if (sync_to_master(state, 7, NULL,
-										   0) >= 2000) {
-									G1_LOG_ERR(
-										"SYNC dashborad startup command to start Slave failed %d times\n",
-										i);
-								} else {
-									G1_LOG_ERR(
-										"sync dashborad startup command success,wait for starting\n");
-									break;
-								}
-							}
-						}
-					}
-					continue;
-				}
-				if (state->dashboard_mode == 6 &&
-				    (state->double_tap_customize == 4 ||
-				     state->dashboard_ts->dashboard_hold != 0)) {
-					report_event_to_phone(0);
-					if (state->is_master == 1) {
-						data[0] = 0x0a;
-						data[1] = 2;
-						for (i = 1; i != 4; i++) {
-							if (sync_to_slave(state, 6, data, 2) >=
-							    3000) {
-								G1_LOG_ERR(
-									"SYNC TO Slave failed %d times,don't exec double click startup dashboard function.\n",
-									i);
-							} else {
-								G1_LOG_ERR(
-									"SEND double click event to slave.\n");
-								state->double_tap_dashboard_on = 0;
-								atomic_or(&dashboard_flags, BIT(1));
-								state->dashboard_ts
-									->dashboard_hold = 0;
-								break;
-							}
-						}
-					} else {
-						for (i = 1; i != 4; i++) {
-							if (sync_to_master(state, 7, NULL, 0) >=
-							    2000) {
-								G1_LOG_ERR(
-									"SYNC dashborad startup command to close dashboard Slave failed %d times\n",
-									i);
-							} else {
-								G1_LOG_ERR(
-									"sync dashborad startup command success,close dashboard function\n");
-								break;
-							}
-						}
-					}
-					continue;
-				}
-				n = 101;
-				while (state->suspend_state > 1 && --n) {
-					k_msleep(10);
-				}
-				report_event_to_phone(0);
-				if (state->is_master == 1) {
-					if (state->dashboard_mode == 4) {
-						expire_cur_message();
-						if (get_dashboard_state()->unread_msg_num) {
-							set_msg_show_state(6);
-						} else {
-							set_msg_show_state(0);
-						}
-					}
-					data[0] = 1;
-					data[1] = 0;
-					if (state->dashboard_mode != 6) {
-						atomic_or(&close_app_flags, BIT(1));
-						for (i = 1; i != 4; i++) {
-							if (sync_to_slave(state, 8, data, 2) >=
-							    3000) {
-								G1_LOG_ERR(
-									"SYNC TO Slave failed %d times,don't exec double click close app function.\n",
-									i);
-							} else {
-								G1_LOG_ERR(
-									"SEND double click event to slave.\n");
-								exit_running_task(state, 0);
-								break;
-							}
-						}
-					} else if (state->dashboard_mode == 6) {
-						sync_to_slave(state, 8, data, 2);
-						exit_running_task(state, 0);
-						update_persist_task_status_to_idle(state);
-					}
-				} else if (state->dashboard_mode != 6) {
-					sync_to_master(state, 4, NULL, 0);
-					if (get_dashboard_state()->dashboard_mode == 4) {
-						expire_cur_message();
-						if (get_dashboard_state()->unread_msg_num) {
-							set_msg_show_state(6);
-						} else {
-							set_msg_show_state(0);
-						}
-					}
-					exit_running_task(state, 0);
-				} else if (state->dashboard_mode == 6) {
-					sync_to_master(state, 4, NULL, 0);
-					if (get_dashboard_state()->dashboard_mode == 4) {
-						expire_cur_message();
-						if (get_dashboard_state()->unread_msg_num) {
-							set_msg_show_state(6);
-						} else {
-							set_msg_show_state(0);
-						}
-					}
-					exit_running_task(state, 0);
-					update_persist_task_status_to_idle(state);
-				}
-				break;
-			case 3:
-				if (state->onboarding->active ||
-				    state->dashboard_ts->dashboard_hold == 1) {
-					continue;
-				}
-				if (state->display_mode == 12) {
-					report_event_to_phone(5);
-					if (state->is_master == 1) {
-						if (sync_to_slave(state, 5, NULL, 0) < 3000) {
-							show_not_disturb_bitmap(1);
-						}
-					} else if (sync_to_master(state, 9, NULL, 0) < 2000) {
-						show_not_disturb_bitmap(1);
-					}
-					state->display_mode = 10;
-					G1_LOG_ERR(
-						"#############################exit not disturb################################\n\n");
-				} else {
-					report_event_to_phone(4);
-					if (state->is_master == 1) {
-						sync_to_slave(state, 4, NULL, 0);
-						exit_running_task(state, 0);
-					} else {
-						sync_to_master(state, 8, NULL, 0);
-					}
-					state->display_mode = 12;
-					exit_running_task(state, 1);
-					request_not_disturb_bitmap(0);
-					G1_LOG_ERR(
-						"#############################enter not disturb################################\n\n");
-				}
-				state->dashboard_cmd = 3;
-				k_sem_give(&state->dashboard_position_sem);
-				break;
-			case 4:
-				if (state->onboarding->active ||
-				    state->dashboard_ts->dashboard_hold == 1) {
-					G1_LOG_ERR(
-						"[onboarding/set_lum_coeffic] is running, exit this time\n");
-					continue;
-				}
-				long_press_active = 1;
-				if (state->display_mode != 12 &&
-				    (is_idle() || state->dashboard_mode == 6 ||
-				     state->dashboard_mode == 1)) {
-					if (state->is_master == 2) {
-						/* Even AI: the master's phone service */
-						report_event_to_phone(0x17);
-					} else {
-						/* the right touch bar: a note by voice */
-						note_draft_key(true);
-					}
-				} else {
-					G1_LOG_WRN(
-						"longpress task cannot be started because screen_id %d, %d, %d\n",
-						state->dashboard_mode, is_idle(),
-						state->display_mode);
-				}
-				break;
-			case 6:
-				long_press_active = 0;
-				if (state->is_master != 2 && !lp_timeout_handled) {
-					lp_timeout_handled = 1;
-					note_draft_key(false);
-				}
-				break;
-			case 5:
-				long_press_active = 0;
-				if (state->is_master != 2) {
-					note_draft_key(false);
-				}
-				break;
-			default:
-				break;
-			}
-		}
-		key_event_type = 0;
+	if (k_msgq_put(&input_q, &m, K_NO_WAIT) != 0) {
+		G1_LOG_WRN("input: event %d of bar %d lost\n", event, which);
 	}
 }
 
-static void touch_key_thread(void *p1, void *p2, void *p3)
+/* INPM_EventSend (0x4df264): to the master, whose own bar is the right one */
+static void bar_report(uint8_t event, uint32_t ms)
+{
+	uint8_t rec[PEER_REPORT_LEN];
+
+	if (is_master() == 1) {
+		input_post(INPUT_BAR_RIGHT, event, ms);
+		return;
+	}
+	rec[0] = event;
+	sys_put_le32(ms, &rec[1]);
+	lens_bus_send(LENS_BUS_INPUT, NULL, 0, rec, sizeof(rec));
+}
+
+/* the bar was let go; `tap`: a touch that counts for the sequence */
+static void bar_released(uint32_t now, bool tap)
+{
+	bar_report(INPUT_RELEASE, now);
+	bar.down = false;
+	if (bar.held || !tap) {
+		bar.taps = 0;
+	} else {
+		bar.release_ms = now;
+		if (bar.taps < UINT8_MAX) {
+			bar.taps++;
+		}
+		if (bar.taps == 2) {
+			bar_report(INPUT_DOUBLE_CLICK, now);
+		}
+	}
+	bar.held = false;
+}
+
+static void touch_thread(void *p1, void *p2, void *p3)
 {
 	struct GlassesState *state = p1;
-	uint32_t now, t1;
-	int press_t = 0;
-	int release_t = 0;
-	int clicks = 0;
-	int lp_timeout = 0;
-	int long_press = 0;
-	int hold, since_release, press_dur;
+	aw9320x_WEARING touch;
+	uint32_t now;
+	int32_t wait;
 
 	for (;;) {
-		k_sem_take(&state->touch_sem, K_MSEC(250));
+		wait = IDLE_POLL_MS;
+		now = k_uptime_get_32();
+		if (bar.down && !bar.held) {
+			wait = CLAMP((int32_t)(bar.press_ms + LONG_PRESS_MS - now), 0,
+				     TOUCH_POLL_MS);
+		} else if (!bar.down && bar.taps) {
+			wait = MAX((int32_t)(bar.release_ms + TAP_GAP_MS - now), 0);
+		}
+		k_sem_take(&state->touch_sem, K_MSEC(wait));
 		if (state->work_mode == 1 || get_dashboard_state()->work_mode == 8) {
 			k_msleep(5000);
 			continue;
@@ -369,157 +154,208 @@ static void touch_key_thread(void *p1, void *p2, void *p3)
 		if (!(state->module_mask & BIT(0))) {
 			continue;
 		}
-		switch (aw9320x_wearing) {
-		case IN_EAR:
-			now = sys_clock_tick_get_32();
-			if (clicks != 0 && press_t < release_t && (int)(now - release_t) > 10000) {
-				/* classify the finished sequence on this pass, the press
-				 * on the next */
-				k_sem_give(&state->touch_sem);
-				break;
+		now = k_uptime_get_32();
+		touch = aw9320x_wearing;
+		aw9320x_wearing = UNKNOWN;
+
+		/* the sequence is over: one tap is a click, ten or more the deca click; two
+		 * were the double click at the second release, three to nine nothing more */
+		if (!bar.down && bar.taps && now - bar.release_ms >= TAP_GAP_MS) {
+			if (bar.taps == 1) {
+				bar_report(INPUT_SINGLE_CLICK, now);
+			} else if (bar.taps >= DECA_TAPS) {
+				bar_report(INPUT_DECA_CLICK, now);
 			}
+			bar.taps = 0;
+		}
+		if (touch == IN_EAR) {
+			if (bar.down) {
+				/* the release in between was not seen */
+				bar_released(now, true);
+			}
+			bar_report(INPUT_PRESS, now);
+			bar.down = true;
+			bar.press_ms = now;
+		} else if (touch == OUT_EAR && bar.down) {
+			bar_released(now, true);
+		}
+		if (!bar.down) {
+			continue;
+		}
+		if (bar.held) {
+			if (now - bar.press_ms > HOLD_MAX_MS) {
+				bar_released(now, false);
+			}
+		} else if (now - bar.press_ms >= LONG_PRESS_MS) {
+			/* the hold report of a G2's controller carries the tap count: 2, a tap
+			 * and this hold, is the click then long press (0x51c074) */
+			bar_report(bar.taps == 1 ? INPUT_CLICK_THEN_LONG_PRESS : INPUT_LONG_PRESS,
+				   now);
+			bar.held = true;
+			bar.taps = 0;
+		} else if (bar.taps == 0 && now - bar.press_ms < TOUCH_PROVE_MS) {
 			aw9320x_diff_get(&state->aw_diff);
-			if ((int)(now - press_t) > 10000) {
-				clicks = 0;
-				release_t = 0;
+			if (state->aw_diff > -TOUCH_DIFF_MIN && state->aw_diff < TOUCH_DIFF_MIN) {
+				bar_released(now, false);
 			}
-			clicks++;
-			aw9320x_wearing = UNKNOWN;
-			press_t = now;
-			break;
-		case OUT_EAR:
-			release_t = sys_clock_tick_get_32();
-			aw9320x_wearing = UNKNOWN;
-			lp_timeout_handled = 0;
-			break;
-		default:
-			break;
-		}
-		t1 = sys_clock_tick_get_32();
-		since_release = sys_clock_tick_get_32() - release_t;
-		press_dur = release_t - press_t;
-		if (clicks == 0) {
-			continue;
-		}
-		if (clicks == 1 && release_t == 0) {
-			/* first press still held: check for a long press */
-			hold = t1 - press_t;
-			if (!long_press) {
-				aw9320x_diff_get(&state->aw_diff);
-				if (state->aw_diff > -20000 && state->aw_diff < 20000) {
-					clicks = 0;
-					continue;
-				}
-				if (hold > 15000) {
-					G1_LOG_ERR(
-						"########################turn on the mic and start to speak! holdtime %d\n\n",
-						hold);
-					key_event_type = 4;
-					trigger_key_event();
-					long_press = 1;
-				}
-			}
-			if (long_press && hold > (lp_timeout ? 3 : 35) * 30000) {
-				G1_LOG_ERR(
-					"#############################Long press timeout %d################################\n\n",
-					lp_timeout);
-				key_event_type = 6;
-				lp_timeout = 0;
-				long_press = 0;
-				clicks = 0;
-				trigger_key_event();
-				continue;
-			}
-		}
-		/* act once the key was released after the press and stayed released for a while */
-		if (press_t >= release_t || since_release <= 10000) {
-			continue;
-		}
-		if (press_dur > 36000) {
-			G1_LOG_ERR(
-				"#############################Long press end################################\n\n");
-			key_event_type = 5;
-			trigger_key_event();
-			long_press = 0;
-			clicks = 0;
-		} else if (press_dur > 15000) {
-			G1_LOG_ERR(
-				"#############################Short press end################################\n\n");
-			lp_timeout = 1;
-			release_t = 0;
-		} else {
-			switch (clicks) {
-			case 1:
-				G1_LOG_ERR(
-					"#############################single click %d################################\n\n",
-					state->aw_diff);
-				key_event_type = 1;
-				trigger_key_event();
-				break;
-			case 2:
-				G1_LOG_ERR(
-					"#############################double click################################\n\n");
-				key_event_type = 2;
-				trigger_key_event();
-				break;
-			case 3:
-				G1_LOG_ERR(
-					"#############################triple click################################\n\n");
-				key_event_type = 3;
-				trigger_key_event();
-				break;
-			case 6:
-				bt_unpair(BT_ID_DEFAULT, NULL);
-				state->force_bind = 2;
-				G1_LOG_ERR(
-					"#############################%d click force bind#############################\n\n",
-					6);
-				break;
-			case 15:
-				set_band_for_ESB(10);
-				G1_LOG_ERR("%d click, use high band for ESB\n\n", 15);
-				break;
-			case 5:
-				if (state->onboarding->active) {
-					break;
-				}
-				G1_LOG_ERR("%d click, reboot now\n\n", 5);
-				reset_pmic_on();
-				G1_LOG_ERR("reset_pmic_on\n\n");
-				reset_pmic_off();
-				G1_LOG_ERR("reset_pmic_off\n\n");
-				G1_LOG_ERR(
-					"sys reboot because touch event, %d click, reboot now\n\n",
-					5);
-				k_msleep(500);
-				system_reboot_delayed();
-				break;
-			case 10:
-				reset_all_usr_data(state, 1);
-				break;
-			case 11:
-				reset_all_usr_data(state, 0);
-				break;
-			default:
-				break;
-			}
-			long_press = 0;
-			clicks = 0;
 		}
 	}
 }
 
-static void init_key_event_sem(void)
+/* ---- master: the input manager ---- */
+
+static struct {
+	uint32_t press_ms[2]; /* each bar's PRESS, 0 = up (g_left_/g_right_press_tick) */
+	uint32_t check_ms;    /* both down: when the hold has lasted BOTH_HOLD_MS; 0 = none */
+	uint32_t cur_ms;      /* the last event that passed the arbitration */
+	uint8_t cur_bar;      /* the bar that has the input */
+} inpm = {.cur_bar = BAR_NONE};
+
+/*
+ * Master, lens bus thread: a report of the left lens. It carries the left lens's uptime; the
+ * smallest difference to the master's seen so far is taken as the offset of the two clocks
+ * (a report cannot arrive before it was made), let grow by 1/8192 for what the crystals may
+ * drift apart. A report the radio held up so keeps the time it was made at, and the windows
+ * of the both-bars hold are measured between the touches, not between their arrivals.
+ */
+static void peer_report(const uint8_t *data, size_t len)
 {
-	if (k_sem_init(&key_event_sem, 0, 5) == 0) {
-		key_event_sem_ready = 1;
+	static int32_t off;
+	static uint32_t off_ms;
+	static bool off_valid;
+	uint32_t now = k_uptime_get_32();
+	int32_t d, est;
+
+	if (len != PEER_REPORT_LEN || is_master() != 1) {
+		return;
+	}
+	d = (int32_t)(now - sys_get_le32(&data[1]));
+	est = off + (int32_t)((now - off_ms) >> 13);
+	if (!off_valid || d < est || d - est > PEER_DELAY_MAX) {
+		off = d;
+		off_ms = now;
+		off_valid = true;
+		est = d;
+	}
+	input_post(INPUT_BAR_LEFT, data[0], now - (uint32_t)(d - est));
+}
+
+bool input_allowed(void)
+{
+	const struct GlassesState *gs = get_dashboard_state();
+
+	/* "OTA is going"; "wear detect input not enabled" (the switch on and the glasses not
+	 * worn); "glasses in box" (a G2 asks for both lenses in the case: here the master's
+	 * own state, the slave's is not known to it); "silent mode" */
+	return gs->work_mode != 1 && gs->work_mode != 8 &&
+	       (!gs->check_mode || get_wearing_state()) && !is_in_box() &&
+	       gs->display_mode != DISPLAY_MODE_SILENT;
+}
+
+enum page_gesture input_page_gesture(uint8_t event, uint8_t which, bool slides)
+{
+	switch (event) {
+	case INPUT_SINGLE_CLICK:
+		return which == INPUT_BAR_LEFT && slides ? PAGE_NEXT : PAGE_CLICK;
+	case INPUT_DOUBLE_CLICK:
+		return PAGE_BACK;
+	case INPUT_LONG_PRESS:
+		return PAGE_LONG_PRESS;
+	case INPUT_RELEASE:
+		return PAGE_RELEASE;
+	default:
+		return PAGE_NONE;
 	}
 }
 
-static void trigger_key_event(void)
+/* INPM_BothLongPressEventProcess (0x4df3a6): the bookkeeping of the both-bars hold */
+static void both_bars_track(const struct input_msg *m)
 {
-	if (key_event_sem_ready) {
-		k_sem_give(&key_event_sem);
+	uint32_t *p = inpm.press_ms;
+
+	if (onboarding_running()) {
+		/* "onboarding is running, not process both long press event" */
+		p[0] = 0;
+		p[1] = 0;
+		inpm.check_ms = 0;
+		return;
+	}
+	if (m->event == INPUT_PRESS) {
+		p[m->bar] = m->ms ? m->ms : 1;
+		inpm.check_ms = 0;
+		if (p[0] && p[1]) {
+			int32_t apart = (int32_t)(p[0] - p[1]);
+			uint32_t later = apart > 0 ? p[0] : p[1];
+
+			if (apart <= BOTH_APART_MS && apart >= -BOTH_APART_MS) {
+				inpm.check_ms = later + BOTH_HOLD_MS;
+				inpm.check_ms += inpm.check_ms == 0;
+			}
+		}
+	} else if (m->event == INPUT_RELEASE) {
+		/* let go after the hold was complete (the report came within the grace time):
+		 * the check's result stands; any earlier release ends the hold */
+		if (inpm.check_ms && (int32_t)(m->ms - inpm.check_ms) >= 0) {
+			silent_mode_toggle();
+		}
+		p[m->bar] = 0;
+		inpm.check_ms = 0;
+	}
+}
+
+/* INPM_EventRecvHandler (0x4df68e) */
+static void input_event(const struct input_msg *m)
+{
+	if (m->bar > INPUT_BAR_RIGHT) {
+		return;
+	}
+	G1_LOG_INF("input: bar %d event %d\n", m->bar, m->event);
+	/* a bar is not down for longer than its lens lets it be: its release was lost on the
+	 * way (the lens bus gives a message up when the link is down) */
+	for (int i = 0; i < 2; i++) {
+		if (inpm.press_ms[i] &&
+		    (int32_t)(m->ms - inpm.press_ms[i]) > HOLD_MAX_MS + 1000) {
+			inpm.press_ms[i] = 0;
+		}
+	}
+	both_bars_track(m);
+	/* the bar that delivered the last event keeps the input for a second, unless it was
+	 * a release ("other device is using, not inject to UI layer") */
+	if (inpm.cur_bar != BAR_NONE && inpm.cur_bar != m->bar &&
+	    (int32_t)(m->ms - inpm.cur_ms) < ARBITRATION_MS) {
+		return;
+	}
+	inpm.cur_ms = m->ms;
+	inpm.cur_bar = m->event == INPUT_RELEASE ? BAR_NONE : m->bar;
+	/* "both long press event, reject other event to inject to UI layer" */
+	if (inpm.press_ms[0] && inpm.press_ms[1]) {
+		return;
+	}
+	if (!input_allowed()) {
+		return;
+	}
+	screen_gesture(m->event, m->bar);
+}
+
+static void input_thread(void *p1, void *p2, void *p3)
+{
+	struct input_msg m;
+	k_timeout_t wait;
+	int32_t left;
+
+	for (;;) {
+		wait = K_FOREVER;
+		if (inpm.check_ms) {
+			left = (int32_t)(inpm.check_ms + BOTH_GRACE_MS - k_uptime_get_32());
+			wait = K_MSEC(MAX(left, 0));
+		}
+		if (k_msgq_get(&input_q, &m, wait) == 0) {
+			input_event(&m);
+		} else if (inpm.check_ms) {
+			/* INPM_BothLongPressEventCheck (0x4df2f8): both still down */
+			inpm.check_ms = 0;
+			silent_mode_toggle();
+		}
 	}
 }
 
@@ -539,16 +375,16 @@ void check_sw0_status(void)
 void input_start(struct GlassesState *state)
 {
 	if (get_pt_test_mode() == 1) {
-		k_thread_create(&touch_key_thread_data, touch_key_stack,
-				K_THREAD_STACK_SIZEOF(touch_key_stack),
+		k_thread_create(&touch_thread_data, touch_stack, K_THREAD_STACK_SIZEOF(touch_stack),
 				product_test_touch_key_thread, state, NULL, NULL, -14, 0,
 				K_NO_WAIT);
-	} else {
-		k_thread_create(&touch_key_thread_data, touch_key_stack,
-				K_THREAD_STACK_SIZEOF(touch_key_stack), touch_key_thread, state,
-				NULL, NULL, -14, 0, K_NO_WAIT);
+		return;
 	}
-	k_thread_create(&key_event_thread_data, key_event_stack,
-			K_THREAD_STACK_SIZEOF(key_event_stack), key_event_thread, state, NULL, NULL,
-			-13, 0, K_NO_WAIT);
+	k_thread_create(&touch_thread_data, touch_stack, K_THREAD_STACK_SIZEOF(touch_stack),
+			touch_thread, state, NULL, NULL, -14, 0, K_NO_WAIT);
+	if (state->is_master == 1) {
+		lens_bus_register(LENS_BUS_INPUT, peer_report);
+		k_thread_create(&input_thread_data, input_stack, K_THREAD_STACK_SIZEOF(input_stack),
+				input_thread, state, NULL, NULL, -13, 0, K_NO_WAIT);
+	}
 }

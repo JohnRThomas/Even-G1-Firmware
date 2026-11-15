@@ -16,6 +16,7 @@
 #include "comm/g2/efs_export.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
+#include "ui/sys_pages.h"
 
 #define POLL_MS 250
 
@@ -58,6 +59,10 @@ static void running_apps(uint8_t *bg, uint8_t *fg)
 		break;
 	case SCREEN_HUB:
 		*(app_is_overlay(page) ? fg : bg) = page;
+		/* the menu over the dashboard, which waits under it (ui/sys_pages.c) */
+		if (sys_page_over_dashboard()) {
+			*bg = SID_DASHBOARD;
+		}
 		break;
 	case SCREEN_NOTIFICATION:
 	case SCREEN_NEW_MESSAGE:

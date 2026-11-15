@@ -37,7 +37,6 @@ enum menu_cmd {
 	MENU_RESPONSE = 1, /* OS_RESPONSE_MENU_INFO */
 };
 
-#define MENU_ITEMS_MAX 20
 
 enum quicklist_cmd {
 	QL_ITEM = 1,
@@ -397,18 +396,35 @@ static void on_event(const struct hub_event *e)
  * its app is one the menu has (the G2's table 0x6cbb64: notifications 4, conversate 11,
  * teleprompt 6, translate 5, navigate 8, Even AI 7, dashboard 1, silent mode 266, terminal
  * 48); an item of another type is the app's own */
+/* the built-in items of the list being read, and of the list last taken (the glasses' menu,
+ * ui/sys_pages.c) */
+static uint16_t menu_new[MENU_ITEMS_MAX];
+static uint16_t menu_apps[MENU_ITEMS_MAX];
+static uint8_t menu_count;
+
 static void menu_item(const uint8_t *m, uint32_t len, void *arg)
 {
 	static const uint16_t builtin[] = {4, 11, 6, 5, 8, 7, 1, 266, 48};
-	uint16_t *n = arg; /* items, valid items */
+	uint16_t *n = arg; /* items, valid items, built-in items */
 	uint32_t app = pb_get_varint(m, len, 4, 0);
 	bool valid = pb_get_varint(m, len, 1, 0) != 0;
 
 	for (size_t i = 0; i < ARRAY_SIZE(builtin); i++) {
-		valid |= builtin[i] == app;
+		if (builtin[i] == app && !valid) {
+			valid = true;
+			if (n[2] < MENU_ITEMS_MAX) {
+				menu_new[n[2]++] = (uint16_t)app;
+			}
+		}
 	}
 	n[0]++;
 	n[1] += valid;
+}
+
+uint8_t menu_app_list(const uint16_t **apps)
+{
+	*apps = menu_apps;
+	return menu_count;
 }
 
 /*
@@ -421,9 +437,10 @@ static void menu_item(const uint8_t *m, uint32_t len, void *arg)
  */
 static void handle_menu(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic)
 {
-	uint16_t n[2] = {0, 0};
+	uint16_t n[3] = {0, 0, 0};
 	uint32_t len;
 	const uint8_t *m = pb_get_bytes(msg->payload, msg->len, 3, &len);
+	bool refused;
 
 	if (cmd != MENU_SEND || !g2_header_fits(cmd, magic)) {
 		return;
@@ -434,8 +451,13 @@ static void handle_menu(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 	if (n[0] > MENU_ITEMS_MAX) {
 		return;
 	}
-	respond(msg, MENU_RESPONSE, magic, 4,
-		m == NULL || n[1] == 0 || pb_get_varint(m, len, 1, 0) != n[0], 0);
+	refused = m == NULL || n[1] == 0 || pb_get_varint(m, len, 1, 0) != n[0];
+	if (!refused) {
+		/* the menu shows the list's built-in apps, in the app's order */
+		memcpy(menu_apps, menu_new, sizeof(menu_apps));
+		menu_count = (uint8_t)n[2];
+	}
+	respond(msg, MENU_RESPONSE, magic, 4, refused, 0);
 }
 
 /* ---- quicklist (0x0C) ---- */
