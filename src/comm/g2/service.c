@@ -98,6 +98,11 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		}
 		break;
 	case REPORT_EVENT:
+		if (pkt_in[1] >= REPORT_EVENT_MENU_START) {
+			/* an entry of the glasses' menu: the app's service starts it */
+			service_event(pkt_in[1] - REPORT_EVENT_MENU_START, ctx, pkt_in, len);
+			break;
+		}
 		switch (pkt_in[1]) {
 		case 0x00: /* running app exited: app sync */
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
@@ -119,9 +124,6 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		case 0x0e: /* the case's charging */
 		case 0x0f: /* the case's battery */
 			service_event(SID_CASE, ctx, pkt_in, len);
-			break;
-		case 0x17: /* the menu's Even AI entry: the user asks for Even AI */
-			service_event(SID_EVEN_AI, ctx, pkt_in, len);
 			break;
 		case 0x1e: /* dashboard shown: the dashboard reports its page state, then app sync */
 			service_event(SID_DASHBOARD, ctx, pkt_in, len);

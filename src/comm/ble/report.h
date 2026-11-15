@@ -18,6 +18,12 @@ struct ble_context;
 #define REPORT_AUDIO_SEND   0xcc
 /* byte 2 of an event queued without a value of its own */
 #define REPORT_EVENT_QUEUED 0xcb
+/*
+ * Event codes from this up: the user started an app from the glasses' menu (ui/sys_pages.c; a
+ * G2's menu_inject_event 0x460698 -> AsyncRequestDisplayStartUp(app, 500)). The low seven bits
+ * are the app's service id; its service gets the event (comm/g2/service.c).
+ */
+#define REPORT_EVENT_MENU_START 0x80
 
 extern uint8_t last_ble_cmd; /* pending event to the phone (0xff: none) */
 

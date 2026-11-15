@@ -59,13 +59,14 @@ static const struct {
 
 /* what idle starts next (sp.pending) */
 #define PEND_DASHBOARD BIT(0)
-#define PEND_EVEN_AI   BIT(1)
+#define PEND_APP       BIT(1) /* sp.start_app: an app's service starts it */
 #define PEND_SILENT    BIT(2)
 #define PEND_CLOSED    BIT(3) /* the dashboard's "closed" report that was held back */
 
 static struct {
 	uint16_t apps[MENU_ITEMS_MAX]; /* the open menu's entries */
 	atomic_t pending;
+	uint8_t start_app;   /* the service id of the entry picked */
 	bool over_dashboard; /* the page lies over the dashboard, which comes back after it */
 	bool covered;        /* ... and the dashboard's "closed" report was held back for it */
 	bool hint_off;       /* the menu was opened over this dashboard: no hint */
@@ -124,15 +125,14 @@ static void menu_pick(int index)
 	case SID_DASHBOARD:
 		then = PEND_DASHBOARD;
 		break;
-	case SID_EVEN_AI:
-		then = PEND_EVEN_AI;
-		break;
 	case APP_SILENT_MODE:
 		then = PEND_SILENT;
 		break;
 	default:
-		/* the other apps have no start of their own on the glasses here: their pages
-		 * are opened by the phone */
+		/* an app's start is its service's: Even AI wakes the app up; the others take
+		 * the event when they have a start of their own on the glasses */
+		sp.start_app = (uint8_t)sp.apps[index];
+		then = PEND_APP;
 		break;
 	}
 	hub_close(SID_MENU);
@@ -346,9 +346,8 @@ void sys_pages_idle(void)
 	if (p & PEND_DASHBOARD) {
 		dashboard_open();
 	}
-	if (p & PEND_EVEN_AI) {
-		/* SVC_EvenAICtrl(1): the Even AI service wakes the app up */
-		report_event_to_phone(0x17);
+	if (p & PEND_APP) {
+		report_event_to_phone(REPORT_EVENT_MENU_START | sp.start_app);
 	}
 	if (p & PEND_SILENT) {
 		silent_mode_toggle();

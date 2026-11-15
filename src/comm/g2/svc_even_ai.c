@@ -523,11 +523,11 @@ static void handle_even_ai(struct ble_context *ctx, struct link_msg *msg, uint32
 	}
 }
 
-/* glasses events routed here (service.c): 0x17, the Even AI entry of the glasses' menu
+/* glasses events routed here (service.c): the Even AI entry of the glasses' menu
  * (ui/sys_pages.c; a G2's menu_inject_event 0x460698 -> SVC_EvenAICtrl(1)) */
 static void even_ai_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
-	if (len >= 2 && pkt[1] == 0x17) {
+	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_EVEN_AI)) {
 		wake();
 	}
 }
