@@ -7,7 +7,7 @@
  * (16); COMM_RSP 0xA1 (12) answers a command the glasses do not know (app 2.4.0 protos.md,
  * even_ai; tests/reg/ref_g2/evenai_*.ref).
  *
- * A session: the left touch bar's long press opens the listening page and pushes CTRL
+ * A session: the Even AI entry of the glasses' menu opens the listening page and pushes CTRL
  * WAKE_UP; the app answers CTRL ENTER, from which on the microphone streams to the app and
  * the app's HEARTBEAT keeps the session open; the question (ASK) is shown dimmed and the
  * answer (REPLY, SKILL) below it, the newest line at the bottom; CTRL EXIT closes it. The
@@ -52,7 +52,7 @@ enum ai_status {
 };
 
 #define F_TRIGGER             3 /* EvenAIControl.triggerInfo {1 source} */
-#define TRIGGER_LONG_PRESS    2 /* eEvenAITriggerSource */
+#define TRIGGER_MENU          3 /* eEvenAITriggerSource: the glasses' menu */
 #define EV_STREAM_COMPLETE    2 /* eEvenAIEvent */
 #define EV_SUGGESTION_CONFIRM 9
 #define F_SUGGESTION          7 /* EvenAIEvent.suggestionConfirmInfo {1 suggestionId} */
@@ -145,7 +145,6 @@ static const struct hub_page_def home_page = {
 /* ---- state ---- */
 
 /* what the hub's events leave for the BLE work thread */
-#define P_WAKE BIT(0) /* CTRL WAKE_UP */
 #define P_PICK BIT(1) /* EVENT SUGGESTION_CONFIRM */
 #define P_EXIT BIT(2) /* CTRL EXIT */
 
@@ -211,23 +210,20 @@ static void push(uint32_t cmd, uint32_t field, uint32_t value, uint32_t sub, uin
 
 /*
  * The user asks for Even AI: the listening page, unless a session is open, and CTRL WAKE_UP
- * with its trigger, the long press.
+ * with its trigger, the menu.
  */
 static void wake(void)
 {
 	if (!in_session() && show(&wake_page) != 0) {
 		return;
 	}
-	push(AI_CTRL, F_CTRL, ST_WAKE_UP, F_TRIGGER, TRIGGER_LONG_PRESS);
+	push(AI_CTRL, F_CTRL, ST_WAKE_UP, F_TRIGGER, TRIGGER_MENU);
 }
 
 static void even_ai_tick(struct ble_context *ctx)
 {
 	atomic_val_t p = atomic_clear(&ai.pending);
 
-	if (p & P_WAKE) {
-		wake();
-	}
 	if (p & P_PICK) {
 		push(AI_EVENT, F_EVENT, EV_SUGGESTION_CONFIRM, F_SUGGESTION, ai.picked);
 	}
@@ -251,11 +247,6 @@ static void on_event(const struct hub_event *e)
 	case HUB_EVT_SYSTEM_EXIT: /* timed out, replaced by another page, closed by the system */
 	case HUB_EVT_ABNORMAL_EXIT:
 		p = P_EXIT;
-		break;
-	case HUB_EVT_LONG_PRESS:
-		if (e->lens == HUB_LENS_LEFT) {
-			p = P_WAKE;
-		}
 		break;
 	case HUB_EVT_CLICK:
 		if (e->kind == HUB_KIND_LIST && e->index >= 0 && e->index < ai.suggestions) {
@@ -532,8 +523,8 @@ static void handle_even_ai(struct ble_context *ctx, struct link_msg *msg, uint32
 	}
 }
 
-/* G1 events routed here (service.c): 0x17, the left touch bar's long press while no hub page
- * is on the panel */
+/* glasses events routed here (service.c): 0x17, the Even AI entry of the glasses' menu
+ * (ui/sys_pages.c; a G2's menu_inject_event 0x460698 -> SVC_EvenAICtrl(1)) */
 static void even_ai_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	if (len >= 2 && pkt[1] == 0x17) {

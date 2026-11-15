@@ -85,8 +85,10 @@ enum tp_mode { /* TelepromptMode */
 #define NO_PAGE      UINT16_MAX
 
 /* what tp_event() and the scroll timer leave for tp_tick() */
-#define EV_DOWN BIT(0) /* a tap on the right lens */
-#define EV_UP   BIT(1) /* a tap on the left lens */
+/* the G2's gestures on the G1's bars (ui/input.h): the right bar's tap is the click, the left
+ * bar's the slide forward */
+#define EV_DOWN  BIT(0) /* a slide forward: a tap on the left lens */
+#define EV_CLICK BIT(1) /* a click: a tap on the right lens */
 #define EV_EXIT BIT(2) /* the user or the system closed the page */
 #define EV_STEP BIT(3) /* the auto scroll's next row */
 
@@ -552,7 +554,7 @@ static void tp_event(const struct hub_event *e)
 
 	switch (e->type) {
 	case HUB_EVT_CLICK:
-		bit = e->lens == HUB_LENS_LEFT ? EV_UP : EV_DOWN;
+		bit = e->lens == HUB_LENS_LEFT ? EV_DOWN : EV_CLICK;
 		break;
 	case HUB_EVT_DOUBLE_CLICK:
 	case HUB_EVT_ABNORMAL_EXIT:
@@ -588,13 +590,14 @@ static void tp_tick(struct ble_context *ctx)
 		end();
 		return;
 	}
-	if ((ev & (EV_DOWN | EV_UP)) && tp.s.mode != MODE_MANUAL) {
-		/* the G2's click: pause or resume, and the app is told */
+	if (ev & EV_CLICK) {
+		/* the G2's click, in every mode (the script's input handler 0x573e66): pause
+		 * or resume, and the app is told */
 		tp.s.paused = !tp.s.paused;
 		push(TP_STATUS_NOTIFY, F_STATUS, tp.s.paused ? CTRL_PAUSE : CTRL_RESUME, 0);
-	} else if ((ev & (EV_DOWN | EV_UP)) && !tp.s.paused) {
-		/* a screen down or up, its last row staying in view */
-		move((ev & EV_DOWN ? rows : 0) - (ev & EV_UP ? rows : 0));
+	} else if ((ev & EV_DOWN) && !tp.s.paused) {
+		/* the G2's slide: a screen down, its last row staying in view */
+		move(rows);
 	}
 	if ((ev & EV_STEP) && !tp.s.paused) {
 		move(1);
