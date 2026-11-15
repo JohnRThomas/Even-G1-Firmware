@@ -8,6 +8,7 @@
 #include "system/logging.h"
 #include "main.h"
 #include "comm/ble/report.h"
+#include "system/monitor.h"
 #include "ui/gui/gui.h"
 #include "ui/screen_ids.h"
 #include "ui/hub/hub_internal.h"
@@ -767,6 +768,11 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 
 	if (!on_master() || !hub.shown || key >= ARRAY_SIZE(types)) {
 		return false;
+	}
+	/* glasses that are not on a head (wear detection on) or lie in their case: a G2 drops
+	 * the gesture before any page sees it (SVC_Settings_InputEventCheck 0x46f178) */
+	if (!get_wearing_state()) {
+		return true;
 	}
 	LOCK();
 	if (hub_page.owner == HUB_OWNER_NONE) {

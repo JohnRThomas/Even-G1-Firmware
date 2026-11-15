@@ -260,6 +260,9 @@ struct hub_page_def {
  * it shows, the owner gets SCROLL_BOTTOM / SCROLL_TOP instead (common_text_inject_event
  * 0x4f620c).
  * Events of a page without a capturing container carry id 0 and kind HUB_KIND_NONE.
+ * While the glasses are not worn (get_wearing_state() 0: wear detection on and off the head,
+ * or in the case) a gesture is dropped, as a G2 drops it (SVC_Settings_InputEventCheck
+ * 0x46f178): hub_input() returns true and nothing happens.
  */
 
 /* ---- pages ---- */
