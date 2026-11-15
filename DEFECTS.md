@@ -15,13 +15,17 @@ after.
 Found with the G1 seed study of 2026-11-15 (`dfu_application_1.6.6.zip`, simulator with the
 corrected TIMER model; 70 tests on random seeds plus 84 runs at formerly marked seeds).
 
-| # | Defect | 1.6.x | 2.0.0 | Status |
-|---|---|---|---|---|
-| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress on 1.6.x |
-| 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open |
-| 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open |
-| 4 | A controller ping at boot that never completes reboots the master | yes | fixed (`5f6ddda5`) | open on 1.6.x |
-| 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open |
+The "Fix commits" column lists commits on any branch that fix the defect, to cherry-pick onto a
+line that still has it. "none" means no branch had a fix when the column was last checked
+(2026-11-15, all local branches).
+
+| # | Defect | 1.6.x | 2.0.0 | Status | Fix commits |
+|---|---|---|---|---|---|
+| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress on 1.6.x | none yet (branch `fix/esb-slave-sync`, not committed) |
+| 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open | none |
+| 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
+| 4 | A controller ping at boot that never completes reboots the master | yes | fixed | open on 1.6.x | `5f6ddda5`; see section 4 |
+| 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open | none |
 
 ## 1. The slave drops a display sync that arrives before the phone data
 
@@ -55,7 +59,8 @@ packets left lens first and waiting for its reply, but that is one session; the 
   `translate_master_first`): sends `0D` to the master, then 0.3 s later to the slave. It fails
   on every seed.
 
-**Fix in progress (1.6.x).** Branch `fix/esb-slave-sync`, not committed yet:
+**Fix in progress (1.6.x).** Branch `fix/esb-slave-sync`, not committed yet (no commit to
+cherry-pick until it is):
 - The slave keeps the refused content sync (256 B from the kernel heap; a sync is 251 B).
 - It replays the sync when the phone data finishes arriving (hooks in `set_esb_recv_state` /
   `set_esb_up_recv_state`) or before the next packet from the master.
@@ -120,11 +125,24 @@ the second boot comes up normally.
 answered within 2 s (`src/threads/threads.c:2897`). Whether the first ping gets an answer
 depends on boot timing.
 
-**On 2.0.0.** Fixed by `5f6ddda5` ("Fix a race condition that crashes the lens if the hci
-device is pinged before the bt adaptor is enabled"). The ping waits for `bt_is_ready()`, uses
-`bt_hci_cmd_send_sync()` and reboots only after three failures (`src/system/monitor.c:461-471`).
-Not verified: whether that also covers the case seen on 1.6.x with the `fix/esb-slave-sync`
-image, where the ping went out about 20 ms after advertising had started.
+**On 2.0.0.** The ping now waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and
+reboots only after three failures (`src/system/monitor.c:461-471`). That comes from these
+commits:
+- `5f6ddda5` ("Fix a race condition that crashes the lens if the hci device is pinged before
+  the bt adaptor is enabled"): adds `&& bt_is_ready()` to the ping condition. This is the fix
+  for this defect.
+- `cec24463` (old source layout) and `e8a8c735` (restructured layout), both "Stop android
+  devices from disconnecting after 30 seconds…": switch the ping to `bt_hci_cmd_send_sync()`
+  with three failures before the reboot, and start the network core after the app core. These
+  are larger commits with other changes.
+
+Not verified: whether `5f6ddda5` also covers the case seen on 1.6.x with the
+`fix/esb-slave-sync` image, where the ping went out about 20 ms after advertising had started.
+
+**Cherry-picking to 1.6.x.** `5f6ddda5` does not apply cleanly to `main`, `1.6.7` or
+`port/1.6.7-fixes`: `main` put the vendor's ping back afterwards (`9f662d29`, the
+`hci_cmd_send_timeout(..., 2000)` call), and the context differs. Port it by hand: add
+`&& bt_is_ready()` to the condition before the ping (`src/threads/threads.c:2896` on `main`).
 
 **Repro (1.6.x).**
 - `hw_fault_touch_nak_master`, every seed: the touch controller NAKs shift the boot timing.
