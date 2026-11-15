@@ -18,6 +18,7 @@
 #include "main.h"
 #include "system/logging.h"
 #include "system/monitor.h"
+#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
@@ -680,13 +681,18 @@ static void handle_settings(struct ble_context *ctx, struct link_msg *msg, uint3
  * Glasses events: the status report on a change of battery (0x0a), charging (0x09), brightness
  * (0x12) or of the dashboard (0x1e shown, 0x1f closed: the running status); the silent-mode
  * notices when the glasses switch it themselves (0x04 on, 0x05 off: ui/screen_task.c); a click
- * (0x01) on the calibration page.
+ * and a double click on the calibration page.
  */
 static void settings_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	switch (pkt[1]) {
-	case 0x01:
+	case REPORT_EVENT_CALIBRATION_CLICK:
 		confirm_calibration(get_dashboard_state());
+		break;
+	case REPORT_EVENT_CALIBRATION_CLOSE:
+		/* RequestDisplayStop(9): the page's exit tells the app (Setting_ui_event_handler
+		 * 0x46d2d8, event 5), and the screen task closes it on both lenses */
+		set_calibration_page(get_dashboard_state(), false);
 		break;
 	case 0x04:
 	case 0x05:

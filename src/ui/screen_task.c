@@ -1076,9 +1076,13 @@ void screen_gesture(uint8_t event, uint8_t bar)
 		notification_gesture(state, g);
 		break;
 	case SCREEN_SET_IMU_PITCH:
-		/* "Tap the Touchpad to Set the 0 Position": the settings service takes it */
+		/* the head-up calibration page (a G2's 0x46d1d8): a click takes the head's
+		 * pitch as the zero position, a double click closes the page; both are the
+		 * settings service's, which tells the app */
 		if (g == PAGE_CLICK) {
-			report_event_to_phone(1);
+			report_event_to_phone(REPORT_EVENT_CALIBRATION_CLICK);
+		} else if (g == PAGE_BACK) {
+			report_event_to_phone(REPORT_EVENT_CALIBRATION_CLOSE);
 		}
 		break;
 	default:

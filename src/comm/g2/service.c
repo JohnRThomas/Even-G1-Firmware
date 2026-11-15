@@ -107,7 +107,8 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		case 0x00: /* running app exited: app sync */
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);
 			break;
-		case 0x01: /* a click on the head-up calibration page: confirms it */
+		case REPORT_EVENT_CALIBRATION_CLICK: /* confirms the head-up calibration */
+		case REPORT_EVENT_CALIBRATION_CLOSE: /* a double click closes its page */
 		case 0x04: /* silent mode switched on the glasses: on */
 		case 0x05: /* off */
 		case 0x09: /* charging state */

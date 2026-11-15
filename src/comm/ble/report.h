@@ -18,6 +18,9 @@ struct ble_context;
 #define REPORT_AUDIO_SEND   0xcc
 /* byte 2 of an event queued without a value of its own */
 #define REPORT_EVENT_QUEUED 0xcb
+/* the head-up calibration page: a click on it, and its end by a double click */
+#define REPORT_EVENT_CALIBRATION_CLICK 0x01
+#define REPORT_EVENT_CALIBRATION_CLOSE 0x13
 /*
  * Event codes from this up: the user started an app from the glasses' menu (ui/sys_pages.c; a
  * G2's menu_inject_event 0x460698 -> AsyncRequestDisplayStartUp(app, 500)). The low seven bits
