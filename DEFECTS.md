@@ -1,0 +1,51 @@
+# Known firmware defects
+
+Defects found by the G1 regression suite on branch `testing` (`tests/reg/ref/NAME.ref`, run on the Renode
+simulator in `tools/simulator`; this branch still has the older recorded-reference suite). Each entry says what
+fails, how to reproduce it, what goes wrong, and where it stands. A defect is fixed in the firmware; the test
+that shows it stays as it is.
+
+**Reproducing.** Found on 2026-11-15 with `dfu_application_1.6.6.zip`, on the simulator with the corrected
+nRF5340 TIMER model (shared `tools/simulator` from 2026-11-15 13:14; before that, ESB never retransmitted in the
+simulator). A seed reproduces a failure for that image only: another build changes the radio timing, so the same
+defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from the root of a `testing` checkout:
+
+    python3 tests/reg/run.py --firmware dfu_application_1.6.6.zip -k =TEST --seed SEED
+
+## 1. The slave misses a page when the master's content sync arrives first
+
+- **Test:** `translate`, seed 1927899972.
+- **Fails at:** the translate page update (0x0D) at 21 s, `display(both, shows(4ce18d76e5e1))`: the master shows
+  the new page, the slave stays on the old one.
+- **What goes wrong:** the master gets the phone's 0x0D text before the slave does. Its one content sync over ESB
+  reaches the slave before the slave has its own copy of the text, so the slave's down-package id check rejects
+  it and drops it ("slave recv wrong down package", `src/main.c`, the `esb_down_id` check). Nothing resends the
+  sync, and the slave keeps the old page.
+- **Status:** fix in progress on branch `fix/esb-slave-sync`.
+
+## 2. The lenses report "worn" without any evidence
+
+- **Tests:** `notification`, seed 1529127210; `notification_display`, seed 274365013.
+- **Fails at:** `after('don', within=6): recv(both, F5 06)`: no F5 06 from the master after the glasses are put on.
+- **What goes wrong:** each lens reports F5 06 (`EVENT_ENTER_WARED`, the wear-state report in
+  `src/threads/threads.c`) about 1.2 s after its ESB bind, although wear detection is off in the simulator and
+  nothing says the glasses are worn. When the slave binds one cycle late, that report goes out before the glasses
+  are put on, and none follows the don.
+- **Expected:** "worn" is reported on evidence (the wear sensor, the don). Exactly what the app expects here is not
+  established yet: it needs the app's Dart code, which could not be read at the time.
+- **Status:** open.
+
+## Already marked in the tests
+
+These fail as their `known_failure` marks in `tests/reg/ref` on branch `testing` say, and were reproduced as
+marked on 2026-11-15:
+
+- **`countdown`** (seeds 1, 31337, 271828, 955390103): the countdown bell stays up after the cancel on some runs.
+  At seed 955390103 the slave settles to the blank picture (63a497994321) while ESB is healthy: a race in the bell's
+  removal, not the radio.
+- **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`:** `component_init()` gives up before `aw93203_init()`
+  when the PMIC does not answer (`src/main.c`).
+- **`hw_fault_pmic_nak_master_mid`:** `component_init()` gives up before the panel init when the PMIC does not
+  answer (`src/main.c`).
+- **`hw_fault_touch_nak_master`:** the master resets itself when its touch controller NAKs at boot (HCI poll
+  timeout, then `system_reboot_delayed`).
