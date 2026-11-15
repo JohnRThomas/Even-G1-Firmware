@@ -44,7 +44,6 @@
  * watchface itself (layouts 1 to 4: clock style, alignment, what is shown beside the clock,
  * world clocks), which is only checked as a G2 checks it.
  */
-#include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/byteorder.h>
@@ -105,13 +104,14 @@ static struct {
 	char version[16]; /* pbFileVersion; empty when the file does not decode */
 	char hash[32];    /* pbFileHashCode */
 	/* the upload (right lens) */
-	uint32_t magic;    /* of the upgrade request, carried by the pushes */
-	int64_t start_due; /* when the transfer notice is due; 0: none */
+	uint32_t magic;     /* of the upgrade request, carried by the pushes */
+	int64_t start_due;  /* when the transfer notice is due; 0: none */
 	int64_t owed_until; /* stored here: the update notice waits for the left lens; 0: no */
 	int64_t sync_ms;    /* when the left lens was last told */
-	bool dashboard_up; /* at the last tick */
-	volatile bool blocked;
-	uint32_t block_until; /* k_uptime_get_32() */
+	bool dashboard_up;  /* at the last tick */
+	/* no screen starts (display_start_blocked()), until block_until (k_uptime_get_32()) */
+	bool blocked;
+	uint32_t block_until;
 	/* the file being received: from the phone, or (left lens) from the right lens */
 	uint8_t *rx;
 	uint32_t session, total, compress, last_idx, got;
