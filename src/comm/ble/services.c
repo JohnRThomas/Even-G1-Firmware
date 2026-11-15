@@ -4,8 +4,8 @@
  * Every message is a protobuf whose first two fields are the command id (1)
  * and a request id (2, "magic") that the reply echoes. The services
  * themselves are comm/g2/svc_*.c; here are the reply helpers they share, the
- * dispatch to them, which messages the left lens mirrors, and the routing of
- * the glasses' own events.
+ * dispatch to them, which messages are dropped before it and which ones the left
+ * lens mirrors, and the routing of the glasses' own events.
  */
 #include <stdio.h>
 #include <string.h>
@@ -71,16 +71,44 @@ int reply_result(const struct link_msg *req, uint32_t cmd, uint32_t magic, uint3
 	return reply_send(req, &w);
 }
 
+/* the raw update and file engines (0xC0..0xC7) */
+static bool sid_is_engine(uint8_t sid)
+{
+	return sid >= SID_OTA_CMD && sid <= SID_FILE_EXPORT_DATA;
+}
+
+/*
+ * What a G2 does with a message of the phone before any service sees it (G2 firmware
+ * 2.3.0.24, TPL_ReceivePacket 0x4cf470, the receive thread 0x486dd0, find_ui_DataHandler_by_id
+ * 0x44407c): with flag bit 5 clear it stays on the lens that received it, where only device
+ * config and the update and file engines are served; with bit 5 set it goes to the service
+ * table of both lenses, which has no entry for the engines. Whatever falls through is dropped
+ * without an answer. The left lens has no way to hand a message on to the right one: of the
+ * services of the table it serves device config only.
+ */
+static bool services_dropped(const struct link_msg *msg)
+{
+	if (msg->sid == SID_DEVICE_CONFIG) {
+		return false;
+	}
+	if (sid_is_engine(msg->sid)) {
+		return (msg->flags & FRAME_FLAG_SYNC) != 0;
+	}
+	return !(msg->flags & FRAME_FLAG_SYNC) || is_master() != 1;
+}
+
 bool services_mirrored(const struct link_msg *msg)
 {
+	uint32_t cmd = (uint32_t)pb_get_varint(msg->payload, msg->len, 1, 0);
+
+	if (services_dropped(msg)) {
+		return false;
+	}
 	switch (msg->sid) {
 	case SID_DEVICE_CONFIG:
-		/* each lens has its own session with the phone; but the app sets the time on
-		 * the right lens only, and both lenses show it */
-		return pb_get_varint(msg->payload, msg->len, 1, 0) == 128; /* TIME_SYNC */
-	case SID_SETTINGS:
-		/* the writes; a read (command 2) is the right lens's to answer */
-		return pb_get_varint(msg->payload, msg->len, 1, 0) != 2;
+		/* flag bit 5 runs a command on both lenses (the time, a restart, the factory
+		 * reset); AUTH (4) and HEARTBEAT (14) are each link's own, whatever the flag */
+		return (msg->flags & FRAME_FLAG_SYNC) && cmd != 4 && cmd != 14;
 	case SID_CASE:
 	case SID_APP_SYNC:
 	/* a hub page is the master's and reaches the slave as hub operations (ui/hub) */
@@ -105,6 +133,8 @@ bool services_mirrored(const struct link_msg *msg)
 	case SID_FILE_EXPORT_DATA:
 		return false;
 	default:
+		/* settings too, reads included: each lens tells a repeated message by the
+		 * one before it (svc_settings.c) */
 		return true;
 	}
 }
@@ -121,12 +151,17 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 
 	G1_LOG_INF("phone rx sid 0x%02x cmd %u magic %u len %d flags 0x%02x origin %d\n", msg->sid,
 		   cmd, magic, msg->len, msg->flags, msg->origin);
-	/* a mirrored message passed the master's check */
-	if (msg->sid != SID_DEVICE_CONFIG && msg->origin != LINK_FROM_MASTER &&
-	    !link_authenticated()) {
-		G1_LOG_ERR("phone sid 0x%02x before authentication\n", msg->sid);
-		link_ack(msg, FRAME_STATUS_ERR);
-		return;
+	/* a mirrored message passed the master's checks */
+	if (msg->origin != LINK_FROM_MASTER) {
+		if (services_dropped(msg)) {
+			G1_LOG_WRN("phone sid 0x%02x flags 0x%02x: dropped\n", msg->sid, msg->flags);
+			return;
+		}
+		if (msg->sid != SID_DEVICE_CONFIG && !link_authenticated()) {
+			G1_LOG_ERR("phone sid 0x%02x before authentication\n", msg->sid);
+			link_ack(msg, FRAME_STATUS_ERR);
+			return;
+		}
 	}
 	apps_handle(ctx, msg, cmd, magic);
 }

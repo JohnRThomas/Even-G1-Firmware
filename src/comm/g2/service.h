@@ -5,8 +5,7 @@
  * device-level services and passes the others to apps_handle() (service.c), which
  * calls the service registered for the message's service id. Each service
  * registers itself in its own file with G2_SERVICE_DEFINE(); there is no central
- * table. A service id with no registered service is answered by handle_stub()
- * (svc_stub.c), which acknowledges it.
+ * table. A service id with no registered service is not answered.
  */
 #ifndef G2_SERVICE_H_
 #define G2_SERVICE_H_
@@ -35,6 +34,16 @@ struct g2_service {
 #define G2_SERVICE_DEFINE(name, ...)                                                               \
 	static const STRUCT_SECTION_ITERABLE(g2_service, name) = {__VA_ARGS__}
 
+/*
+ * Most of the G2's own messages keep the command and the magic in 8 bits each (its nanopb
+ * descriptors; device config has a 16-bit magic, settings a 32-bit one): a larger value
+ * fails the decode, and a message that does not decode is dropped without an answer.
+ */
+static inline bool g2_header_fits(uint32_t cmd, uint32_t magic)
+{
+	return cmd <= UINT8_MAX && magic <= UINT8_MAX;
+}
+
 /* status byte of the [sub, status] replies of the raw file and OTA engines */
 enum efs_status {
 	EFS_OK = 0,
@@ -44,8 +53,5 @@ enum efs_status {
 	EFS_NO_RESOURCES = 5,
 	EFS_CHECK_FAILED = 6,
 };
-
-/* svc_stub.c: every service id without a registered service */
-void handle_stub(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic);
 
 #endif /* G2_SERVICE_H_ */
