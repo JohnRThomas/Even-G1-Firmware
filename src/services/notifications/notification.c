@@ -468,12 +468,19 @@ void notification_from_ancs(struct notif_msg *msg)
 	push_message(msg);
 }
 
+/*
+ * The app's notification settings live in RAM only, as on a G2 (0x200044d4: notif_enable,
+ * auto_disp_enable, disp_time, avoid_disturb_enable): every start begins with notifications
+ * on, shown at once, for 10 s, over whatever is displayed; the app sends its own on every
+ * connection (NOTIFICATION_CTRL).
+ */
+static bool notif_on = true;
+static bool avoid_disturb_on;
+
 bool notification_enabled(void)
 {
-	return get_dashboard_state()->bonded == 1;
+	return notif_on;
 }
-
-static bool avoid_disturb_on;
 
 bool notification_avoid_disturb(void)
 {
@@ -484,11 +491,11 @@ void notification_set_control(bool enable, bool auto_display, uint8_t stay_s, bo
 {
 	struct GlassesState *gs = get_dashboard_state();
 
+	notif_on = enable;
 	avoid_disturb_on = avoid_disturb;
 	set_ancs_enable(enable);
 	gs->message_mode = auto_display;
 	gs->message_stay_time = stay_s;
-	storage_commit_request(0, 0);
 }
 
 uint8_t push_message(struct notif_msg *msg)

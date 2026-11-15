@@ -523,6 +523,7 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
 	uint16_t wait = 1000;
 	/* it lies over the dashboard, which comes back after it */
 	bool under = dashboard_under;
+	uint8_t unread;
 	int cnt;
 
 	dashboard_under = false;
@@ -539,7 +540,17 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
 	set_msg_show_state(4);
 	state->stay_time_left_s =
 		get_msg_stay_time(state->display_mode, get_dashboard_state()->message_stay_time);
+	unread = count_unread_messages();
 	while (1) {
+		/* a new notification while one is shown is shown in its place for the whole
+		 * display time again (MessageNotify_ui_event_handler 0x4f8f98, FUN_00571888) */
+		if (state->is_master == 1 && state->message_mode &&
+		    count_unread_messages() > unread) {
+			mark_cur_message_read();
+			state->stay_time_left_s = get_msg_stay_time(
+				state->display_mode, get_dashboard_state()->message_stay_time);
+		}
+		unread = count_unread_messages();
 		if ((!state->message_mode
 			     ? ctx->mode == 1 || !state->stay_time_left_s
 			     : cur_message_show_state() == 2 || !state->stay_time_left_s) &&

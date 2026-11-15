@@ -6,12 +6,27 @@
  * 4 OnboardingHeartbeat {1 errorCode} | 5 OnboardingEvent {1 event, 2 eventParam,
  * 3 errorCode}}; each command is answered with its id, the magic and its message, errorCode
  * SUCCESS left out. The onboarding runs from START_UP to FINISH; while it runs the glasses
- * push the wear state on their own. Its pages are the app's: the glasses draw nothing for
- * them.
+ * push the wear state on their own, and the onboarding app is on the display (a G2's app 0x10,
+ * started by a CONFIG other than FINISH and stopped by FINISH: the onboarding data handler
+ * 0x46d8f8); app sync reports it (16) as any app on the display.
  */
+#include "main.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_onboarding.h"
 #include "system/monitor.h"
+#include "ui/hub/hub.h"
+
+/* the onboarding app's page: what to do while the app leads */
+static const struct hub_container_def ob_page[] = {
+	{.kind = HUB_KIND_TEXT,
+	 .flags = HUB_CF_CENTER,
+	 .id = 1,
+	 .font = HUB_FONT_FG29,
+	 .y = 100,
+	 .w = HUB_CANVAS_W,
+	 .h = 88,
+	 .text = HUB_S("Welcome\nFollow the steps in the Even app")},
+};
 
 /* eOnboardingCommandId */
 enum onboarding_cmd {
@@ -74,6 +89,14 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 		 * (APP_PbTxEncodeOnboardingConfig 0x4bbeac) */
 		val = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
 		ob.running = val != OB_FINISH;
+		if (is_master() == 1) {
+			if (!ob.running) {
+				hub_close(SID_ONBOARDING);
+			} else if (hub_owner() != SID_ONBOARDING) {
+				hub_open_containers(SID_ONBOARDING, ob_page, ARRAY_SIZE(ob_page), 0,
+						    NULL);
+			}
+		}
 		ob.worn = get_wear_state_event();
 		if (ob.worn != WEAR_EVENT_NONE) {
 			ob.worn = ob.worn == WEAR_EVENT_WORN;
