@@ -19,7 +19,7 @@ corrected TIMER model; 70 tests on random seeds plus 84 runs at formerly marked 
 |---|---|---|---|---|
 | 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress on 1.6.x |
 | 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open |
-| 3 | The countdown bell stays up after the cancel | yes | no countdown | open |
+| 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open |
 | 4 | A controller ping at boot that never completes reboots the master | yes | fixed (`5f6ddda5`) | open on 1.6.x |
 | 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open |
 
@@ -86,12 +86,21 @@ The slave binds one loop cycle late, the "don" happens after the master has alre
 how the app handles the wear events. That needs the app's Dart code checked. How 2.0.0 maps
 this to the G2 wear status has not been checked.
 
-## 3. The countdown bell stays up after the cancel
+## 3. The countdown bell races its clear
 
-**Symptom.** After a countdown is cancelled, the bell (or the expired timer) stays on screen.
-At seed 955390103 the slave settles to frame `63a497994321` instead of `a1d54ca83354`. A 0 s
-timer runs out at once, and the bell and the clear race. The ESB link is healthy in the
-failing run.
+**Symptom.** The bell that shows when a countdown runs out and the clear that removes it race.
+The test (`countdown`) runs a 5 s timer to the end, then starts a 90 s timer and cancels it.
+When a timer runs out, the slave should keep the bell (`a1d54ca83354`) for 3.6 s; the master
+flashes it and blanks. After the cancel, both lenses should blank. Two outcomes have been seen:
+
+- **The bell stays up after the cancel**, to the end of the run: on the master alone (seed
+  31337) or on both lenses (seed 271828, where a 0 s timer runs out at once). Earlier images.
+- **The slave never shows the bell when the 5 s timer runs out** (seed 955390103,
+  `dfu_application_1.6.6.zip`): between 22.1 and 25.1 s it goes from the hourglass
+  (`ec2c62092c9f`) straight to blank (`63a497994321`). This is at the run-out, not the cancel.
+
+Both look like the show and the clear landing in the wrong order. That they share one cause
+is a guess; the firmware has not been traced. The ESB link is healthy in the failing run.
 
 **Repro.** G1 suite `countdown`: seed 955390103 on `dfu_application_1.6.6.zip`. Earlier
 images also failed at seeds 1, 31337 and 271828. The test carries no known-failure mark any
