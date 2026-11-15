@@ -5,22 +5,27 @@
  * Every message is {1 cmd, 2 magic, <field>: sub-message}. The app creates a page of text,
  * list and image containers (cmd 0) and replaces them (7), changes a text (5), sends a
  * picture in fragments (3), closes the page (9), keeps it alive with heartbeats (12) and
- * switches the microphone (15) and the IMU reports (19) on and off; the glasses send the
- * page's input and system events (cmd 2, field 13) and the IMU reports. Field numbers and
- * results: the G2 app's evenhub_main_msg_ctx (tests/reg/ref_g2/evenhub_*.ref, g2-python
- * widgets/evenhub.py); what neither says follows the G2 firmware.
+ * switches the microphone (15) and the motion reports (19) on and off; the glasses send the
+ * page's input and system events (cmd 2, field 13) and the motion reports.
+ *
+ * What the glasses do with each is the G2's, read from its firmware 2.3.0.24 (the functions
+ * are named where they are followed: evenhub_data_parser 0x4f01a4, the page's handlers
+ * evenhub_ui_reflash_event_handler 0x4a453c, evenhub_ui_event_handler 0x4f8638 and
+ * evenhub_page_event_handler 0x4f7d5e; ai_helpers/fw2/g2fw/notes/app_services.md, 1). Field
+ * numbers: the G2 app's evenhub_main_msg_ctx (tests/reg/ref_g2/evenhub_*.ref). Not here: the
+ * page's menu is checked but not shown (the glasses have no menu to put it in).
  *
  * Runs on the master (the hub's pages are the master's); the hub's events arrive on the
- * system work queue and are sent from the BLE work thread (evenhub_tick()).
+ * system work queue and are handled on the BLE work thread (evenhub_tick()).
  */
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/byteorder.h>
+#include "main.h"
 #include "comm/ble/proto.h"
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
-#include "services/imu/imu_fusion.h"
 #include "ui/hub/hub.h"
 
 enum eh_cmd {
@@ -52,8 +57,10 @@ enum eh_field {
 	F_REBUILD_REPLY = 8,
 	F_TEXT = 9,
 	F_TEXT_REPLY = 10,
+	F_SHUTDOWN = 11,
 	F_SHUTDOWN_REPLY = 12,
 	F_EVENT = 13,
+	F_HEARTBEAT = 14,
 	F_HEARTBEAT_REPLY = 15,
 	F_AUDIO = 18,
 	F_AUDIO_REPLY = 19,
@@ -73,23 +80,49 @@ enum eh_result {
 	TEXT_OK = 8,
 	TEXT_FAILED = 9,
 	SHUTDOWN_OK = 10,
-	SHUTDOWN_NO_PAGE = 11,
+	SHUTDOWN_FAILED = 11,
+	HEARTBEAT_OK = 12,
 };
 
-/* SendDeviceEvent: 1 List_ItemEvent, 3 Sys_ItemEvent {1 type, 2 source, 3 IMU, 4 exitReason} */
-#define EV_LIST 1
-#define EV_SYS  3
-#define EVT_IMU 8 /* IMU_DATA_REPORT */
+/* SendDeviceEvent: 1 List_ItemEvent, 2 Text_ItemEvent, 3 Sys_ItemEvent */
+#define EV_LIST       1
+#define EV_TEXT       2
+#define EV_SYS        3
+/* Sys_ItemEvent.EventType (OsEventTypeList) where it is not the hub's event */
+#define EVT_COVERED   4 /* FOREGROUND_ENTER_EVENT: something came up over the page */
+#define EVT_UNCOVERED 5 /* FOREGROUND_EXIT_EVENT: it has gone */
+#define EVT_IMU       8 /* IMU_DATA_REPORT */
 
-/* the G2's decoder holds 4 lists, 8 texts and 4 images, and a page at most 12 containers */
-#define MAX_LISTS  4
-#define MAX_TEXTS  8
-#define MAX_IMAGES 4
-#define MAX_TOTAL  12
-#define TEXT_MAX   2047 /* bytes of a text the G2 keeps */
-#define TIMEOUT_S  30   /* the page closes without a heartbeat (only that) for this long */
-#define IMU_MIN_MS 100  /* reportFreq: a pace code 100..1000, used as the report period */
-#define IMU_MAX_MS 1000
+/*
+ * What the G2's decoder holds (its nanopb descriptor at 0x7ad910): a message with more is not
+ * decoded and not answered. A page may have 12 containers of the 4 + 8 + 4.
+ */
+#define MAX_LISTS    4
+#define MAX_TEXTS    8
+#define MAX_IMAGES   4
+#define MAX_TOTAL    12
+#define CNAME_MAX    15   /* bytes of a container name */
+#define TEXT_MAX     999  /* of a text at the create */
+#define UPGRADE_MAX  1999 /* of a text upgrade */
+#define FRAGMENT_MAX 4096 /* of an image fragment's data */
+#define MENU_ITEMS   10
+#define MENU_SUBS    5
+#define MENU_NAME    31
+
+/* the page without a heartbeat (while nothing covers it): the time-out page, then the exit;
+ * the G2 counts 900 and 240 display ticks of 16 ms or more (0x4f8638) */
+#define TIMEOUT_MS      15000
+#define TIMEOUT_EXIT_MS 4000
+#define TICK_MS         1000
+#define IMU_MIN_MS      100 /* reportFrq: the report interval (DRV_IMUAccelConfig 0x4b914a) */
+#define IMU_MAX_MS      5000
+
+#define DISPLAY_SILENT 12 /* GlassesState.display_mode: silent mode */
+#define STR_BLUETOOTH  95 /* gui_strings: "Bluetooth disconnected" */
+
+/* a BMP file: header, a 16-colour palette at 54, the pixels (later for a longer header) */
+#define BMP_HEAD     118
+#define BMP_HEAD_MAX 256
 
 /* ---- state ---- */
 
@@ -98,49 +131,69 @@ enum eh_result {
 K_MSGQ_DEFINE(evenhub_evq, sizeof(struct hub_event), 8, 2);
 
 static struct {
-	atomic_t imu_on;
+	uint32_t widget;  /* CreateStartUpPageContainer.widgetId of the page */
+	uint32_t session; /* its sessionId */
+	bool has_session;
+	bool timed_out;      /* the time-out page is up */
+	bool covered;        /* the hub's screen is hidden, or the close question is up */
+	bool asking;         /* the close question is over the page */
+	bool mic;            /* the app's microphone is on */
+	uint8_t exit_reason; /* systemExitReasonCode: 1 once the app asked for the shutdown */
+	int64_t alive_ms;    /* the last heartbeat; time spent covered does not count */
+	int64_t covered_ms;
+	struct k_timer timer; /* wakes evenhub_tick() while the page is up */
+	bool imu_on;
 	uint16_t imu_ms;
 	int64_t imu_next_ms;
-	struct k_timer imu_timer;
-	/* the picture being received: a 4-bit palette BMP */
+	/* ContainerID of the page's containers: the hub's id of container i is i + 1 */
+	uint8_t n_ids;
+	uint32_t ids[MAX_TOTAL];
+	/* the page's image containers */
+	uint8_t n_images;
+	struct {
+		uint8_t id; /* the hub's */
+		uint16_t w, h;
+	} images[MAX_IMAGES];
+	/* the picture being received: a 4-bit palette BMP, raw, RLE or LZ4 compressed */
 	struct {
 		uint32_t session; /* MapSessionId, 0: none */
 		uint32_t total;   /* MapTotalSize */
 		uint32_t compress;
 		uint32_t index; /* last fragment */
 		uint32_t received;
-		uint8_t id; /* container */
-		bool ok;    /* header understood, hub image begun */
-		uint8_t w, h;
+		uint32_t fed;    /* bytes of the BMP file seen */
+		uint32_t pixels; /* file offset of the pixels */
+		uint8_t id;      /* container */
+		bool ok;         /* header accepted, hub image begun */
 		bool top_down;
-		uint16_t pixels; /* file offset of the pixels */
+		bool rle_value; /* RLE: a run's count is read, its value is next */
+		uint8_t rle_n;
+		uint16_t w, h;
 		uint16_t src_stride, dst_stride;
 		uint8_t grey[16]; /* palette index -> grey */
+		uint8_t head[BMP_HEAD];
+		uint8_t *lz; /* LZ4: the compressed data at the end of the buffer it unpacks into */
+		uint32_t lz_size;
 	} img;
 } eh;
 
-/* ---- events: hub (system work queue) -> phone (BLE work thread) ---- */
-
-static void stop_io(void)
+static bool page_open(void)
 {
-	mic_release(SID_EVENHUB);
-	if (atomic_cas(&eh.imu_on, 1, 0)) {
-		k_timer_stop(&eh.imu_timer);
-	}
+	return hub_owner() == SID_EVENHUB;
 }
 
-static void on_event(const struct hub_event *e)
+/* the hub's id of the first container with a ContainerID (as a G2 looks one up), 0: none */
+static uint8_t hub_id(uint64_t id)
 {
-	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
-		stop_io();
+	for (int i = 0; i < eh.n_ids; i++) {
+		if (eh.ids[i] == id) {
+			return i + 1;
+		}
 	}
-	/* the G2 reports nothing when a page it created comes up */
-	if (e->reason == HUB_ENTER_FIRST) {
-		return;
-	}
-	k_msgq_put(&evenhub_evq, e, K_NO_WAIT);
-	link_kick();
+	return 0;
 }
+
+/* ---- events to the app ---- */
 
 static void put_nonzero(struct pb_writer *w, uint32_t num, uint32_t v)
 {
@@ -149,127 +202,321 @@ static void put_nonzero(struct pb_writer *w, uint32_t num, uint32_t v)
 	}
 }
 
+/* {1: 2, 13: SendDeviceEvent {which: {...}}}, magic 0 as all of a G2's events (0x4ef958) */
+static void event_begin(struct pb_writer *w, uint32_t which, size_t mark[2])
+{
+	reply_begin(w, EH_EVENT, 0);
+	mark[0] = pb_sub_begin(w, F_EVENT);
+	mark[1] = pb_sub_begin(w, which);
+}
+
+static void event_send(struct pb_writer *w, const size_t mark[2])
+{
+	pb_sub_end(w, mark[1]);
+	pb_sub_end(w, mark[0]);
+	link_notify(SID_EVENHUB, w->buf, w->len);
+}
+
+/*
+ * Sys_ItemEvent {1 type, 2 source (touch events), 4 systemExitReasonCode, 5 widgetId,
+ * 6 sessionId}: the exit events name the page (evenhub_SendSystemExitEvent_cmd 0x4ef83e).
+ */
+static void push_sys(uint32_t type, uint32_t source)
+{
+	struct pb_writer w;
+	size_t mark[2];
+
+	event_begin(&w, EV_SYS, mark);
+	put_nonzero(&w, 1, type);
+	put_nonzero(&w, 2, source);
+	if (type == HUB_EVT_SYSTEM_EXIT) {
+		put_nonzero(&w, 4, eh.exit_reason);
+	}
+	if (type == HUB_EVT_SYSTEM_EXIT || type == HUB_EVT_ABNORMAL_EXIT) {
+		pb_put_varint(&w, 5, eh.widget);
+		if (eh.has_session) {
+			pb_put_varint(&w, 6, eh.session);
+		}
+	}
+	event_send(&w, mark);
+}
+
+/*
+ * A container's event: List_ItemEvent {1 id, 2 name, 4 index, 5 type: CLICK (0)} without the
+ * item's name (common_list_event_callback 0x4a28a8), or Text_ItemEvent {1 id, 2 name, 3 type:
+ * SCROLL_TOP / SCROLL_BOTTOM} (common_text_event_callback 0x4a2958).
+ */
+static void push_container(const struct hub_event *e)
+{
+	char name[HUB_NAME_MAX + 1] = "";
+	struct pb_writer w;
+	size_t mark[2];
+
+	hub_get_name(e->owner, e->id, name, sizeof(name));
+	event_begin(&w, e->kind == HUB_KIND_LIST ? EV_LIST : EV_TEXT, mark);
+	put_nonzero(&w, 1, eh.ids[(uint8_t)(e->id - 1) % MAX_TOTAL]);
+	if (name[0]) {
+		pb_put_string(&w, 2, name);
+	}
+	if (e->kind == HUB_KIND_LIST) {
+		put_nonzero(&w, 4, e->index);
+	} else {
+		pb_put_varint(&w, 3, e->type);
+	}
+	event_send(&w, mark);
+}
+
+/* IMU_DATA_REPORT: the accelerometer's vector in g, as a G2 reports its own (0x4ef726) */
+static void push_imu(void)
+{
+	const int *accel = get_dashboard_state()->accel; /* 0.1 m/s2 */
+	struct pb_writer w;
+	size_t mark[2], imu;
+
+	event_begin(&w, EV_SYS, mark);
+	pb_put_varint(&w, 1, EVT_IMU);
+	imu = pb_sub_begin(&w, 3);
+	for (int i = 0; i < 3; i++) {
+		pb_put_float(&w, i + 1, accel[i] / 98.0665f);
+	}
+	pb_sub_end(&w, imu);
+	event_send(&w, mark);
+}
+
+/* ---- the page ---- */
+
+/* the motion reports on or off; the timer that wakes evenhub_tick() runs either way, faster
+ * for the reports */
+static void imu_set(bool on)
+{
+	k_timeout_t period = on ? K_MSEC(IMU_MIN_MS) : K_MSEC(TICK_MS);
+
+	eh.imu_on = on;
+	eh.imu_next_ms = k_uptime_get() + eh.imu_ms;
+	k_timer_start(&eh.timer, period, period);
+}
+
+static void image_drop(void)
+{
+	k_free(eh.img.lz);
+	eh.img.lz = NULL;
+	eh.img.session = 0;
+}
+
+/*
+ * The page has gone (DISPLAY_EXIT of 0x4f8638): the microphone and the motion reports stop
+ * and the app is told, with reason 1 after its own shutdown request.
+ */
+static void page_gone(void)
+{
+	mic_release(SID_EVENHUB);
+	eh.mic = false;
+	eh.imu_on = false;
+	k_timer_stop(&eh.timer);
+	image_drop();
+	push_sys(HUB_EVT_SYSTEM_EXIT, 0);
+}
+
+static void page_end(void)
+{
+	hub_close(SID_EVENHUB);
+	page_gone();
+}
+
+static void on_event(const struct hub_event *e)
+{
+	k_msgq_put(&evenhub_evq, e, K_NO_WAIT);
+	link_kick();
+}
+
 /* EventSourceType of a touch: TOUCH_EVENT_FROM_GLASSES_R 1, _FROM_GLASSES_L 3 */
 static uint32_t touch_source(const struct hub_event *e)
 {
 	return e->lens == HUB_LENS_LEFT ? 3 : 1;
 }
 
-/* {1: 2, 2: seq, 13: {3: {1 type, 2 source (touch events), 4 exitReason}}} */
-static void push_sys(uint32_t type, uint32_t source, uint32_t exit_reason)
-{
-	struct pb_writer w;
-	size_t ev, sys;
+/*
+ * "End this feature?", No / Yes, over the page: the G2's system close popup, which a shutdown
+ * with an exitMode other than 0 starts (0x4eee94; its layout: systemClose.c, a box of 199 x
+ * 156 at (180, 66), the title at y 83, the options at y 132 and 173 in the foreground font,
+ * "No" selected, all 16 px further right on the left lens). The left touch bar moves the
+ * selection, a tap picks.
+ */
+#define ASK_LIST 255 /* the hub's ids of the question's containers */
+#define ASK_BOX  254
 
-	reply_begin(&w, EH_EVENT, link_next_seq());
-	ev = pb_sub_begin(&w, F_EVENT);
-	sys = pb_sub_begin(&w, EV_SYS);
-	put_nonzero(&w, 1, type);
-	put_nonzero(&w, 2, source);
-	put_nonzero(&w, 4, exit_reason);
-	pb_sub_end(&w, sys);
-	pb_sub_end(&w, ev);
-	link_notify(SID_EVENHUB, w.buf, w.len);
-}
-
-/* {1: 2, 13: {1: {1 id, 2 name, 3 item, 4 index, 5 type}}} */
-static void push_list(const struct hub_event *e)
-{
-	char name[HUB_NAME_MAX + 1] = "";
-	char item[HUB_ITEM_MAX + 1] = "";
-	struct pb_writer w;
-	size_t ev, list;
-
-	hub_get_name(e->owner, e->id, name, sizeof(name));
-	hub_get_item(e->owner, e->id, e->index, item, sizeof(item));
-	reply_begin(&w, EH_EVENT, link_next_seq());
-	ev = pb_sub_begin(&w, F_EVENT);
-	list = pb_sub_begin(&w, EV_LIST);
-	put_nonzero(&w, 1, e->id);
-	pb_put_string(&w, 2, name);
-	pb_put_string(&w, 3, item);
-	put_nonzero(&w, 4, e->index);
-	put_nonzero(&w, 5, e->type);
-	pb_sub_end(&w, list);
-	pb_sub_end(&w, ev);
-	link_notify(SID_EVENHUB, w.buf, w.len);
-}
+static const struct hub_str ask_items[] = {HUB_S("No"), HUB_S("Yes")};
+static const struct hub_container_def ask[] = {
+	{.kind = HUB_KIND_TEXT,
+	 .id = ASK_BOX,
+	 .flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
+	 .border_width = 1,
+	 .border_color = 15,
+	 .border_radius = 10,
+	 .padding = 16,
+	 .font = HUB_FONT_FG29,
+	 .eye_dx = 16,
+	 .x = 180,
+	 .y = 66,
+	 .w = 199,
+	 .h = 156,
+	 .text = HUB_S("End this feature?")},
+	{.kind = HUB_KIND_LIST,
+	 .id = ASK_LIST,
+	 .flags = HUB_CF_CAPTURE,
+	 .font = HUB_FONT_FG29,
+	 .item_h = 41,
+	 .eye_dx = 16,
+	 .x = 255,
+	 .y = 126,
+	 .w = 110,
+	 .h = 82,
+	 .items = ask_items,
+	 .item_count = ARRAY_SIZE(ask_items)},
+};
 
 /*
- * A click on a list is a list event; on a capturing text a system event; without a capturing
- * container none (the G2 reports clicks of a bound container only). Every other event is a
- * system event of its type; a time-out is reported as ABNORMAL_EXIT (the session is lost).
+ * The question comes up (the page is covered: FOREGROUND_ENTER, no heartbeat counted) or
+ * goes (FOREGROUND_EXIT).
  */
-static void push_event(const struct hub_event *e)
+static void ask_show(bool show)
 {
+	if (show == eh.asking || (show ? hub_append(SID_EVENHUB, ask, ARRAY_SIZE(ask))
+				       : hub_trim(SID_EVENHUB, ARRAY_SIZE(ask))) != 0) {
+		return;
+	}
+	eh.asking = show;
+	if (eh.covered != show) {
+		eh.covered = show;
+		eh.alive_ms += show ? 0 : k_uptime_get() - eh.covered_ms;
+		eh.covered_ms = k_uptime_get();
+		push_sys(show ? EVT_COVERED : EVT_UNCOVERED, 0);
+	}
+}
+
+/* one event of the hub (evenhub_page_event_handler 0x4f7d5e) */
+static void hub_event(const struct hub_event *e)
+{
+	int64_t now = k_uptime_get();
+
+	if (e->type == HUB_EVT_SYSTEM_EXIT) {
+		/* another feature took the page's place, or the system closed it */
+		if (!page_open()) {
+			page_gone();
+		}
+		return;
+	}
+	if (!page_open()) {
+		return;
+	}
+	if (eh.asking && e->type != HUB_EVT_FOREGROUND_EXIT) {
+		/* the touch bar is the question's: "No" or a double tap takes it away, "Yes"
+		 * ends the page as well (system_close_handle_click 0x4ee840, 0x4eece0) */
+		if (e->type == HUB_EVT_DOUBLE_CLICK || e->type == HUB_EVT_CLICK) {
+			ask_show(false);
+			if (e->type == HUB_EVT_CLICK && e->index == 1) {
+				page_end();
+			}
+		}
+		return;
+	}
 	switch (e->type) {
+	case HUB_EVT_FOREGROUND_EXIT:
+		/* the hub's screen is hidden. Silent mode stops what is displayed (the page
+		 * exits); anything else covers the page: FOREGROUND_ENTER, and the heartbeat
+		 * is not counted meanwhile */
+		if (get_dashboard_state()->display_mode == DISPLAY_SILENT) {
+			page_end();
+		} else if (!eh.covered) {
+			eh.covered = true;
+			eh.covered_ms = now;
+			push_sys(EVT_COVERED, 0);
+		}
+		break;
+	case HUB_EVT_FOREGROUND_ENTER:
+		/* nothing is sent when the page appears, FOREGROUND_EXIT when it is back */
+		if (eh.covered) {
+			eh.covered = false;
+			eh.alive_ms += now - eh.covered_ms;
+			push_sys(EVT_UNCOVERED, 0);
+		}
+		break;
 	case HUB_EVT_CLICK:
+		/* a list's click is its event, a capturing text's a system event; without a
+		 * capturing container a click is not reported */
 		if (e->kind == HUB_KIND_LIST) {
-			push_list(e);
+			push_container(e);
 		} else if (e->kind == HUB_KIND_TEXT) {
-			push_sys(HUB_EVT_CLICK, touch_source(e), 0);
+			push_sys(HUB_EVT_CLICK, touch_source(e));
 		}
 		break;
-	case HUB_EVT_SYSTEM_EXIT:
-		if (e->reason == HUB_EXIT_TIMEOUT) {
-			push_sys(HUB_EVT_ABNORMAL_EXIT, 0, 0);
-		} else {
-			push_sys(HUB_EVT_SYSTEM_EXIT, 0, 0);
-		}
+	case HUB_EVT_SCROLL_TOP:
+	case HUB_EVT_SCROLL_BOTTOM:
+		push_container(e);
 		break;
-	case HUB_EVT_DOUBLE_CLICK:
-	case HUB_EVT_LONG_PRESS:
-	case HUB_EVT_LONG_PRESS_RELEASE:
-		push_sys(e->type, touch_source(e), 0);
-		break;
-	default:
-		push_sys(e->type, 0, 0);
+	default: /* double click, long press and its release */
+		push_sys(e->type, touch_source(e));
 		break;
 	}
 }
 
-static void push_imu(void)
+static void drain_events(void)
 {
-	struct pb_writer w;
-	size_t ev, sys, imu;
+	struct hub_event e;
 
-	reply_begin(&w, EH_EVENT, link_next_seq());
-	ev = pb_sub_begin(&w, F_EVENT);
-	sys = pb_sub_begin(&w, EV_SYS);
-	pb_put_varint(&w, 1, EVT_IMU);
-	imu = pb_sub_begin(&w, 3);
-	/* the head's attitude in degrees: x pitch, y roll, z yaw */
-	pb_put_float(&w, 1, (int32_t)imu_pitch_x100 / 100.0f);
-	pb_put_float(&w, 2, (int32_t)imu_roll_x100 / 100.0f);
-	pb_put_float(&w, 3, (int32_t)imu_yaw_x100 / 100.0f);
-	pb_sub_end(&w, imu);
-	pb_sub_end(&w, sys);
-	pb_sub_end(&w, ev);
-	link_notify(SID_EVENHUB, w.buf, w.len);
+	while (k_msgq_get(&evenhub_evq, &e, K_NO_WAIT) == 0) {
+		hub_event(&e);
+	}
 }
+
+/* the page that replaces the app's when its heartbeat stops
+ * (evenhub_ui_create_timeout_exit_page 0x4a43e0: the text in the middle of the canvas) */
+/* NOLINTBEGIN(performance-no-int-to-ptr): HUB_SID() carries a gui_strings id */
+static const struct hub_container_def timeout_page[] = {
+	{.kind = HUB_KIND_TEXT,
+	 .id = 1,
+	 .flags = HUB_CF_CENTER,
+	 .y = (HUB_CANVAS_H - HUB_LINE_H) / 2,
+	 .w = HUB_CANVAS_W,
+	 .h = HUB_LINE_H,
+	 .text = HUB_SID(STR_BLUETOOTH)},
+};
+/* NOLINTEND(performance-no-int-to-ptr) */
 
 static void evenhub_tick(struct ble_context *ctx)
 {
-	struct hub_event e;
-	int64_t now = k_uptime_get();
+	int64_t now;
 
-	while (k_msgq_get(&evenhub_evq, &e, K_NO_WAIT) == 0) {
-		push_event(&e);
+	drain_events();
+	/* the slave has the page too, as the master's copy: it is none of its business */
+	if (!page_open() || is_master() != 1) {
+		return;
 	}
-	if (atomic_get(&eh.imu_on) && now >= eh.imu_next_ms) {
-		eh.imu_next_ms = now + eh.imu_ms;
+	now = k_uptime_get();
+	if (!eh.covered) {
+		if (!eh.timed_out && now - eh.alive_ms >= TIMEOUT_MS) {
+			/* from here on a heartbeat no longer saves the page */
+			eh.timed_out = true;
+			eh.alive_ms = now;
+			eh.n_ids = 0;
+			eh.n_images = 0;
+			image_drop();
+			hub_rebuild(SID_EVENHUB, timeout_page, ARRAY_SIZE(timeout_page));
+		} else if (eh.timed_out && now - eh.alive_ms >= TIMEOUT_EXIT_MS) {
+			page_end();
+			return;
+		}
+	}
+	/* the timer's tick may come a little early */
+	if (eh.imu_on && now + IMU_MIN_MS / 5 >= eh.imu_next_ms) {
+		eh.imu_next_ms = MAX(eh.imu_next_ms, now - eh.imu_ms) + eh.imu_ms;
 		push_imu();
 	}
 }
 
-static void imu_timer_fn(struct k_timer *t)
+static void timer_fn(struct k_timer *t)
 {
 	link_kick();
-}
-
-static bool page_open(void)
-{
-	return hub_owner() == SID_EVENHUB;
 }
 
 /* ---- create / rebuild ---- */
@@ -277,17 +524,27 @@ static bool page_open(void)
 struct eh_page {
 	struct hub_container_def c[MAX_TOTAL];
 	struct hub_str items[MAX_LISTS][HUB_LIST_MAX_ITEMS];
+	uint32_t z[MAX_TOTAL]; /* zOrderIndex, then the sort key */
+	uint32_t ids[MAX_TOTAL]; /* ContainerID */
 	uint8_t n;
 	uint8_t count[3]; /* lists, texts, images */
-	uint8_t capture;
+	bool all_z; /* every container has a zOrderIndex */
+	bool undecodable; /* beyond the G2 decoder's limits */
+	bool bad; /* a container that cannot be made */
+	bool bad_menu;
+	bool has_session;
 	uint32_t total; /* ContainerTotalNum */
-	bool bad;       /* a container the hub cannot have */
+	uint32_t widget;
+	uint32_t session;
+	uint32_t image_bytes;
 };
 
-static void pb_str(const struct pb_field *f, struct hub_str *s, size_t max)
+/* a string of a message, within the decoder's limit for it */
+static void pb_str(struct eh_page *pg, const struct pb_field *f, struct hub_str *s, size_t max)
 {
 	s->s = f->len ? (const char *)f->data : NULL;
 	s->len = MIN(f->len, max);
+	pg->undecodable |= f->len > max;
 }
 
 /* what a field of a container's message is */
@@ -323,83 +580,104 @@ static const uint8_t attrs[3][14] = {
 	[HUB_KIND_IMAGE] = {A_X, A_Y, A_W, A_H, A_ID, A_NAME, A_ZORDER},
 };
 
-static void parse_container(struct eh_page *pg, struct hub_container_def *d, uint8_t kind,
-			    struct hub_str *items, const uint8_t *m, uint32_t len)
+/*
+ * One container, with the G2's limits: position and size of a text or a list are clamped to
+ * the canvas, border, radius and padding to 5, 10 and 32 (common_text_create 0x4f4c0a,
+ * common_list_create 0x4f3284); an image must be 20..288 by 20..144 and a list have 1..20
+ * items, or the container cannot be made (common_image_create 0x4f1c52).
+ */
+static void parse_container(struct eh_page *pg, uint8_t kind, struct hub_str *items,
+			    const uint8_t *m, uint32_t len)
 {
+	struct hub_container_def *d = &pg->c[pg->n];
+	bool image = kind == HUB_KIND_IMAGE;
+	uint32_t count = 0, names = 0;
+	bool has_z = false;
 	struct pb_reader r, ri;
 	struct pb_field f, fi;
 
+	if (kind >= ARRAY_SIZE(attrs)) {
+		return;
+	}
 	d->kind = kind;
 	if (kind == HUB_KIND_LIST) {
 		d->items = items;
 	} else if (kind == HUB_KIND_TEXT) {
-		/* every text of a G2 page has the scroll bar when it overflows (0x4f4c0a) */
+		/* every text has the scroll bar when it overflows */
 		d->flags = HUB_CF_SCROLLBAR;
 	}
 	pb_reader_init(&r, m, len);
 	while (pb_next(&r, &f)) {
 		uint8_t a = f.num >= 1 && f.num <= 14 ? attrs[kind][f.num - 1] : A_NONE;
-		uint64_t v = f.varint;
+		uint32_t v = MIN(f.varint, UINT16_MAX);
 
 		if ((f.wire == PB_WIRE_BYTES) != (a == A_NAME || a == A_CONTENT || a == A_ITEMS)) {
 			continue;
 		}
 		switch (a) {
 		case A_X:
-			d->x = MIN(v, UINT16_MAX);
+			d->x = MIN(v, HUB_CANVAS_W);
 			break;
 		case A_Y:
-			d->y = MIN(v, UINT16_MAX);
+			d->y = MIN(v, HUB_CANVAS_H);
 			break;
 		case A_W:
-			d->w = MIN(v, UINT16_MAX);
+			d->w = image ? v : MIN(v, HUB_CANVAS_W);
 			break;
 		case A_H:
-			d->h = MIN(v, UINT16_MAX);
+			d->h = image ? v : MIN(v, HUB_CANVAS_H);
 			break;
 		case A_BORDER_WIDTH:
-			d->border_width = MIN(v, UINT8_MAX);
+			d->border_width = MIN(v, 5);
 			break;
 		case A_BORDER_COLOR:
+			/* 16 and anything beyond is white (get_color_from_index 0x4f2aa6) */
 			d->border_color = MIN(v, 15);
 			break;
 		case A_BORDER_RADIUS:
-			d->border_radius = MIN(v, UINT8_MAX);
+			d->border_radius = MIN(v, 10);
 			break;
 		case A_PADDING:
-			d->padding = MIN(v, UINT8_MAX);
+			d->padding = MIN(v, 32);
 			break;
 		case A_ID:
-			pg->bad |= v > UINT8_MAX;
-			d->id = v;
+			pg->ids[pg->n] = f.varint;
 			break;
 		case A_NAME:
-			pb_str(&f, &d->name, HUB_NAME_MAX);
+			pb_str(pg, &f, &d->name, CNAME_MAX);
 			break;
 		case A_CAPTURE:
-			if (v) {
+			/* only the value 1 binds the input (0x4f01a4) */
+			if (f.varint == 1) {
 				d->flags |= HUB_CF_CAPTURE;
 			}
 			break;
 		case A_CONTENT:
-			pb_str(&f, &d->text, TEXT_MAX);
+			pb_str(pg, &f, &d->text, TEXT_MAX);
 			break;
 		case A_ITEMS:
-			if (items == NULL) {
-				break;
-			}
 			pb_reader_init(&ri, f.data, f.len);
 			while (pb_next(&ri, &fi)) {
-				if (fi.num == 4 && fi.wire == PB_WIRE_BYTES &&
-				    d->item_count < HUB_LIST_MAX_ITEMS) {
-					/* one byte over: the hub cuts at a character */
-					pb_str(&fi, &items[d->item_count++], HUB_ITEM_MAX + 1);
-				} else if (fi.num == 2 && fi.wire == PB_WIRE_VARINT) {
+				if (fi.wire == PB_WIRE_BYTES && fi.num == 4) {
+					if (names == HUB_LIST_MAX_ITEMS) {
+						pg->undecodable = true;
+						break;
+					}
+					pb_str(pg, &fi, &items[names++], HUB_ITEM_MAX);
+				} else if (fi.wire != PB_WIRE_VARINT) {
+					continue;
+				} else if (fi.num == 1) {
+					count = MIN(fi.varint, UINT8_MAX);
+				} else if (fi.num == 2) {
 					d->item_w = MIN(fi.varint, UINT16_MAX);
-				} else if (fi.num == 3 && fi.wire == PB_WIRE_VARINT && fi.varint) {
+				} else if (fi.num == 3 && fi.varint) {
 					d->flags |= HUB_CF_SEL_BORDER;
 				}
 			}
+			break;
+		case A_ZORDER:
+			pg->z[pg->n] = f.varint;
+			has_z = true;
 			break;
 		case A_TEXT_COLOR:
 			/* TextColor 0..4: the greys 0x33, 0x66, 0x99, 0xcc, 0xff
@@ -410,258 +688,462 @@ static void parse_container(struct eh_page *pg, struct hub_container_def *d, uin
 			break;
 		}
 	}
-}
-
-/* CreateStartUpPageContainer / RebuildPageContainer {1 total, 2 lists, 3 texts, 4 images} */
-static void parse_page(struct eh_page *pg, const uint8_t *m, uint32_t len)
-{
-	struct pb_reader r;
-	struct pb_field f;
-
-	memset(pg, 0, sizeof(*pg));
-	pb_reader_init(&r, m, len);
-	while (pb_next(&r, &f)) {
-		/* fields 2, 3, 4: lists, texts, images */
-		static const uint8_t kinds[] = {HUB_KIND_LIST, HUB_KIND_TEXT, HUB_KIND_IMAGE};
-		static const uint8_t max[] = {MAX_LISTS, MAX_TEXTS, MAX_IMAGES};
-		struct hub_container_def *d;
-		uint8_t k = f.num - 2;
-
-		if (f.num == 1 && f.wire == PB_WIRE_VARINT) {
-			pg->total = f.varint;
-		}
-		if (f.wire != PB_WIRE_BYTES || k >= ARRAY_SIZE(kinds)) {
-			continue;
-		}
-		/* all are counted, those the G2's decoder holds are kept */
-		if (pg->count[k]++ < max[k] && pg->n < MAX_TOTAL) {
-			d = &pg->c[pg->n];
-			parse_container(pg, d, kinds[k],
-					k == 0 ? pg->items[pg->count[0] - 1] : NULL, f.data, f.len);
-			pg->capture += (d->flags & HUB_CF_CAPTURE) != 0;
-			pg->n++;
-		}
+	pg->all_z &= has_z;
+	if (kind == HUB_KIND_LIST) {
+		/* ItemCount items, named as far as names came (0x4a3e18) */
+		pg->bad |= count == 0 || count > HUB_LIST_MAX_ITEMS;
+		d->item_count = MIN(count, HUB_LIST_MAX_ITEMS);
+	} else if (image) {
+		pg->bad |=
+			d->w < 20 || d->w > HUB_IMAGE_MAX_W || d->h < 20 || d->h > HUB_IMAGE_MAX_H;
+		pg->image_bytes += (d->w + 1) / 2 * d->h;
 	}
-}
-
-/* the G2's checks of a page: 0, or the create result */
-static uint32_t check_page(const struct eh_page *pg)
-{
-	if (pg->total > MAX_TOTAL || pg->count[0] + pg->count[1] + pg->count[2] > MAX_TOTAL ||
-	    pg->count[0] > MAX_LISTS || pg->count[1] > MAX_TEXTS || pg->count[2] > MAX_IMAGES) {
-		return CREATE_OVERSIZE;
-	}
-	if (pg->capture > 1 || pg->bad) {
-		return CREATE_INVALID;
-	}
-	return 0;
 }
 
 /*
- * Room for the texts to grow by text upgrades: what the lists leave of the hub's text pool,
- * shared by the texts, at most what the G2 keeps of a text.
+ * MenuContainerProperty {1 MenuItems[] {1 ItemName, 2 ItemID, 3 Position, 4 SubItems[] {1
+ * ItemName, 2 ItemID}, 5 CheckedIndex}}, as evenhub_menu_validate (0x4f6afa) checks it: every
+ * item and sub-item has a name and an id other than 0, unique among its like; CheckedIndex
+ * is at most the number of sub-items, Position at most the number of items + 3.
  */
-static void size_texts(struct eh_page *pg)
+static void check_menu(struct eh_page *pg, const uint8_t *m, uint32_t len)
 {
-	size_t left = HUB_TEXT_POOL_MAX;
+	uint32_t ids[MENU_ITEMS + 1], sub_ids[MENU_SUBS + 1];
+	uint32_t n = 0, max_pos = 0;
+	struct pb_reader r[3];
+	struct pb_field f[3];
+	bool bad = false;
+
+	pb_reader_init(&r[0], m, len);
+	while (n <= MENU_ITEMS && pb_next(&r[0], &f[0])) {
+		uint32_t subs = 0, checked = 0;
+		bool named = false;
+
+		if (f[0].num != 1 || f[0].wire != PB_WIRE_BYTES) {
+			continue;
+		}
+		ids[n] = 0;
+		pb_reader_init(&r[1], f[0].data, f[0].len);
+		while (subs <= MENU_SUBS && pb_next(&r[1], &f[1])) {
+			bool sub_named = false;
+
+			if (f[1].wire == PB_WIRE_VARINT) {
+				if (f[1].num == 2) {
+					ids[n] = f[1].varint;
+				} else if (f[1].num == 3) {
+					max_pos = MAX(max_pos, f[1].varint);
+				} else if (f[1].num == 5) {
+					checked = f[1].varint;
+				}
+				continue;
+			}
+			if (f[1].num == 1) {
+				named = f[1].len > 0;
+				pg->undecodable |= f[1].len > MENU_NAME;
+			}
+			if (f[1].num != 4) {
+				continue;
+			}
+			sub_ids[subs] = 0;
+			pb_reader_init(&r[2], f[1].data, f[1].len);
+			while (pb_next(&r[2], &f[2])) {
+				if (f[2].num == 2) {
+					sub_ids[subs] = f[2].varint;
+				} else if (f[2].num == 1) {
+					sub_named = f[2].len > 0;
+					pg->undecodable |= f[2].len > MENU_NAME;
+				}
+			}
+			bad |= sub_ids[subs] == 0 || !sub_named;
+			for (uint32_t k = 0; k < subs; k++) {
+				bad |= sub_ids[k] == sub_ids[subs];
+			}
+			subs++;
+		}
+		bad |= ids[n] == 0 || !named || checked > subs;
+		for (uint32_t k = 0; k < n; k++) {
+			bad |= ids[k] == ids[n];
+		}
+		pg->undecodable |= subs > MENU_SUBS;
+		n++;
+	}
+	pg->undecodable |= n > MENU_ITEMS;
+	pg->bad_menu = bad || max_pos > n + 3;
+}
+
+/*
+ * Puts the containers in the order a G2 builds them in (0x4a1602), later ones being drawn
+ * over earlier ones: lists, then texts, then images; when every container has a zOrderIndex
+ * (and there are two or more), that order sorted by it.
+ */
+static void sort_page(struct eh_page *pg)
+{
+	static const uint8_t rank[] = {
+		[HUB_KIND_LIST] = 0, [HUB_KIND_TEXT] = 1, [HUB_KIND_IMAGE] = 2};
+	bool by_z = pg->all_z && pg->n >= 2;
 
 	for (int i = 0; i < pg->n; i++) {
-		if (pg->c[i].kind == HUB_KIND_LIST) {
-			for (int k = 0; k < pg->c[i].item_count; k++) {
-				left -= MIN(left, pg->c[i].items[k].len + 1u);
-			}
+		struct hub_container_def d = pg->c[i];
+		/* the sort is stable: equal keys stay in the message's order */
+		uint32_t key = (by_z ? MIN(pg->z[i], UINT32_MAX >> 2) << 2 : 0) | rank[d.kind];
+		uint32_t id = pg->ids[i];
+		int k = i;
+
+		for (; k > 0 && pg->z[k - 1] > key; k--) {
+			pg->c[k] = pg->c[k - 1];
+			pg->z[k] = pg->z[k - 1];
+			pg->ids[k] = pg->ids[k - 1];
 		}
-	}
-	for (int i = 0; i < pg->n; i++) {
-		if (pg->c[i].kind == HUB_KIND_TEXT) {
-			pg->c[i].cap = MIN(TEXT_MAX, left / pg->count[1]);
-		}
+		pg->c[k] = d;
+		pg->z[k] = key;
+		pg->ids[k] = id;
 	}
 }
 
-static int open_or_rebuild(struct eh_page *pg, bool create)
+/*
+ * CreateStartUpPageContainer {1 ContainerTotalNum, 2 ListObject[], 3 TextObject[],
+ * 4 ImageObject[], 5 widgetId, 6 MenuObject, 7 sessionId} or RebuildPageContainer {1..4, 5
+ * MenuObject}. False: the message has no such part or does not decode on a G2, and is not
+ * answered.
+ */
+static bool parse_page(struct eh_page *pg, const struct link_msg *msg, bool create)
 {
-	size_texts(pg);
-	if (create) {
-		return hub_open_containers(SID_EVENHUB, pg->c, pg->n,
-					   HUB_PF_TIMEOUT(TIMEOUT_S) | HUB_PF_WATCHDOG, on_event);
+	static const uint8_t kinds[] = {HUB_KIND_LIST, HUB_KIND_TEXT, HUB_KIND_IMAGE};
+	static const uint8_t max[] = {MAX_LISTS, MAX_TEXTS, MAX_IMAGES};
+	struct pb_reader r;
+	struct pb_field f;
+	uint32_t len;
+	const uint8_t *m =
+		pb_get_bytes(msg->payload, msg->len, create ? F_CREATE : F_REBUILD, &len);
+
+	memset(pg, 0, sizeof(*pg));
+	pg->all_z = true;
+	if (m == NULL) {
+		return false;
 	}
-	return hub_rebuild(SID_EVENHUB, pg->c, pg->n);
+	pb_reader_init(&r, m, len);
+	while (pb_next(&r, &f)) {
+		uint8_t k = f.num - 2;
+
+		if (f.wire == PB_WIRE_VARINT) {
+			if (f.num == 1) {
+				pg->total = MIN(f.varint, UINT32_MAX);
+			} else if (create && f.num == 5) {
+				pg->widget = f.varint;
+			} else if (create && f.num == 7) {
+				pg->session = f.varint;
+				pg->has_session = true;
+			}
+		} else if (f.wire != PB_WIRE_BYTES) {
+			continue;
+		} else if (f.num == (create ? 6 : 5)) {
+			check_menu(pg, f.data, f.len);
+		} else if (k < ARRAY_SIZE(kinds)) {
+			if (pg->count[k] == max[k]) {
+				return false;
+			}
+			/* all are counted, the 12 a page may have are kept */
+			if (pg->n < MAX_TOTAL) {
+				parse_container(pg, kinds[k],
+						k == 0 ? pg->items[pg->count[0]] : NULL, f.data,
+						f.len);
+				pg->n++;
+			}
+			pg->count[k]++;
+		}
+	}
+	sort_page(pg);
+	return !pg->undecodable;
+}
+
+/* the checks made before a page is built (0x4f01a4): 0, or the create result */
+static uint32_t check_page(const struct eh_page *pg)
+{
+	int capture = 0;
+
+	if (pg->total > MAX_TOTAL || pg->count[0] + pg->count[1] + pg->count[2] > MAX_TOTAL) {
+		return CREATE_OVERSIZE;
+	}
+	for (int i = 0; i < pg->n; i++) {
+		capture += (pg->c[i].flags & HUB_CF_CAPTURE) != 0;
+	}
+	return capture > 1 || pg->bad_menu ? CREATE_INVALID : 0;
+}
+
+/*
+ * Builds the page: 0, CREATE_INVALID for a container that cannot be made, CREATE_NO_MEMORY
+ * when the hub has no room for it. A text can grow by text upgrades: the texts share what
+ * the page's content leaves of the hub's text pool, up to an upgrade's size each.
+ */
+static uint32_t build_page(struct eh_page *pg, bool create)
+{
+	size_t used = 0;
+	int err;
+
+	if (pg->bad) {
+		return CREATE_INVALID;
+	}
+	for (int i = 0; i < pg->n; i++) {
+		const struct hub_container_def *d = &pg->c[i];
+
+		if (d->kind == HUB_KIND_TEXT) {
+			used += d->text.len;
+		}
+		for (int k = 0; d->kind == HUB_KIND_LIST && k < d->item_count; k++) {
+			used += d->items[k].len + 1;
+		}
+	}
+	if (used > HUB_TEXT_POOL_MAX || pg->image_bytes > HUB_IMAGE_POOL_MAX) {
+		return CREATE_NO_MEMORY;
+	}
+	eh.n_images = 0;
+	eh.n_ids = pg->n;
+	memcpy(eh.ids, pg->ids, sizeof(eh.ids));
+	for (int i = 0; i < pg->n; i++) {
+		struct hub_container_def *d = &pg->c[i];
+
+		d->id = i + 1;
+		if (d->kind == HUB_KIND_TEXT) {
+			d->cap = MIN(UPGRADE_MAX,
+				     d->text.len + (HUB_TEXT_POOL_MAX - used) / pg->count[1]);
+		} else if (d->kind == HUB_KIND_IMAGE) {
+			eh.images[eh.n_images].id = d->id;
+			eh.images[eh.n_images].w = d->w;
+			eh.images[eh.n_images++].h = d->h;
+		}
+	}
+	image_drop();
+	err = create ? hub_open_containers(SID_EVENHUB, pg->c, pg->n, 0, on_event)
+		     : hub_rebuild(SID_EVENHUB, pg->c, pg->n);
+	if (err == 0 && eh.asking) {
+		/* the question stays over the rebuilt page */
+		hub_append(SID_EVENHUB, ask, ARRAY_SIZE(ask));
+	}
+	return err == 0 ? 0 : err == -EINVAL ? CREATE_INVALID : CREATE_NO_MEMORY;
 }
 
 static void handle_create(struct link_msg *msg, uint32_t magic)
 {
+	const struct GlassesState *gs = get_dashboard_state();
 	struct eh_page pg;
-	const uint8_t *sub;
-	uint32_t sub_len;
 	uint32_t result;
-	int err;
 
-	sub = pb_get_bytes(msg->payload, msg->len, F_CREATE, &sub_len);
-	parse_page(&pg, sub, sub ? sub_len : 0);
-	result = check_page(&pg);
-	if (result == 0) {
-		err = open_or_rebuild(&pg, true);
-		result = err == 0 ? 0 : err == -EINVAL ? CREATE_INVALID : CREATE_NO_MEMORY;
+	if (!parse_page(&pg, msg, true)) {
+		return;
 	}
+	result = check_page(&pg);
+	if (result != 0) {
+		/* refused before a page is started */
+		reply_result(msg, EH_CREATE_REPLY, magic, F_CREATE_REPLY, 1, result);
+		return;
+	}
+	if (page_open()) {
+		/* the same widget again: nothing, not even an answer. Another one: the
+		 * running page exits and the new one starts */
+		if (pg.widget == eh.widget) {
+			return;
+		}
+		page_end();
+	} else if (gs->display_mode == DISPLAY_SILENT || gs->work_mode == 1 || gs->work_mode == 8) {
+		/* no app starts in silent mode or during an update, and the answer would be
+		 * the started page's (SVC_Settings_AppLaunchCheck 0x46f402) */
+		return;
+	}
+	eh.widget = pg.widget;
+	eh.session = pg.session;
+	eh.has_session = pg.has_session;
+	eh.exit_reason = 0;
+	eh.timed_out = false;
+	eh.covered = false;
+	eh.asking = false;
+	eh.alive_ms = k_uptime_get();
+	result = build_page(&pg, true);
 	reply_result(msg, EH_CREATE_REPLY, magic, F_CREATE_REPLY, 1, result);
+	if (result != 0) {
+		/* the started page could not be built: it reports that and exits (0x4f8638) */
+		push_sys(HUB_EVT_ABNORMAL_EXIT, 0);
+		push_sys(HUB_EVT_SYSTEM_EXIT, 0);
+	} else {
+		imu_set(false);
+	}
 }
 
 static void handle_rebuild(struct link_msg *msg, uint32_t magic)
 {
 	struct eh_page pg;
-	const uint8_t *sub;
-	uint32_t sub_len;
+	bool running;
 	uint32_t result = REBUILD_FAILED;
 
-	sub = pb_get_bytes(msg->payload, msg->len, F_REBUILD, &sub_len);
-	parse_page(&pg, sub, sub ? sub_len : 0);
-	if (page_open() && check_page(&pg) == 0 && open_or_rebuild(&pg, false) == 0) {
-		result = REBUILD_OK;
+	if (!parse_page(&pg, msg, false)) {
+		return;
+	}
+	running = page_open() && check_page(&pg) == 0;
+	if (running) {
+		if (eh.timed_out) {
+			return; /* the time-out page does not answer a rebuild (0x4a453c) */
+		}
+		if (build_page(&pg, false) == 0) {
+			result = REBUILD_OK;
+		}
 	}
 	reply_result(msg, EH_REBUILD_REPLY, magic, F_REBUILD_REPLY, 1, result);
+	if (running && result != REBUILD_OK) {
+		/* the old containers are gone and the new ones failed: the page exits */
+		push_sys(HUB_EVT_ABNORMAL_EXIT, 0);
+		page_end();
+	}
 }
 
-/* TextContainerUpgrade {1 id, 2 name, 3 offset, 4 length, 5 content}: the G2 replaces the
- * whole text with the content */
+/*
+ * TextContainerUpgrade {1 ContainerID, 2 ContainerName, 3 ContentOffset, 4 ContentLength,
+ * 5 Content, 6 TextColor}: the container's whole text becomes Content (offset and length are
+ * not read) and is shown from its top, in the grey of TextColor if that is there; an empty
+ * Content leaves the text (0x4a453c, common_text_inject_event 0x4f620c).
+ */
 static void handle_text(struct link_msg *msg, uint32_t magic)
 {
+	struct pb_field text = {0}, f;
 	uint32_t result = TEXT_FAILED;
 	const uint8_t *sub;
 	uint32_t sub_len;
-	struct pb_field f;
-	uint64_t id;
+	uint8_t id;
 	int err;
 
 	sub = pb_get_bytes(msg->payload, msg->len, F_TEXT, &sub_len);
-	id = sub ? pb_get_varint(sub, sub_len, 1, 0) : UINT64_MAX;
-	if (page_open() && id <= UINT8_MAX) {
-		if (!pb_find(sub, sub_len, 5, &f) || f.wire != PB_WIRE_BYTES) {
-			f.data = NULL;
-			f.len = 0;
+	if (sub != NULL && pb_find(sub, sub_len, 5, &f) && f.wire == PB_WIRE_BYTES) {
+		if (f.len > UPGRADE_MAX) {
+			return;
 		}
-		err = hub_set_text(SID_EVENHUB, id, (const char *)f.data, f.len);
+		text = f;
+	}
+	id = sub ? hub_id(pb_get_varint(sub, sub_len, 1, 0)) : 0;
+	if (page_open() && id != 0) {
+		err = text.len ? hub_set_text(SID_EVENHUB, id, (const char *)text.data, text.len)
+			       : hub_append_text(SID_EVENHUB, id, NULL, 0);
 		if (err == 0 || err == -E2BIG) {
+			if (pb_find(sub, sub_len, 6, &f) && f.wire == PB_WIRE_VARINT) {
+				hub_set_level(SID_EVENHUB, id, 3 * MIN(f.varint, 4) + 3);
+			}
 			result = TEXT_OK;
 		}
 	}
 	reply_result(msg, EH_TEXT_REPLY, magic, F_TEXT_REPLY, 1, result);
 }
 
+/*
+ * ShutDownContaniner {1 exitMode}. The answer first; then exitMode 0 ends the page, another
+ * one asks the user, and the page ends if the answer is "Yes". Either way the page's exit,
+ * whenever it comes, has reason 1 from here on (0x4a453c, 0x4f7cd6).
+ */
 static void handle_shutdown(struct link_msg *msg, uint32_t magic)
 {
-	bool open = page_open();
+	uint32_t len;
+	const uint8_t *sub = pb_get_bytes(msg->payload, msg->len, F_SHUTDOWN, &len);
+	bool ok = page_open() && sub != NULL;
 
-	/* exit mode 0 closes at once; the G2 asks the user for the others, this closes too */
 	reply_result(msg, EH_SHUTDOWN_REPLY, magic, F_SHUTDOWN_REPLY, 1,
-		     open ? SHUTDOWN_OK : SHUTDOWN_NO_PAGE);
-	if (open) {
-		hub_close(SID_EVENHUB);
-		stop_io();
-		eh.img.session = 0;
-		/* SYSTEM_EXIT, exitReason 1: the app closed it */
-		push_sys(HUB_EVT_SYSTEM_EXIT, 0, 1);
-	}
-}
-
-/* HeartBeatPacket: answered {15: {1 value, 2 12}} like the G2, and only with a page */
-static void handle_heartbeat(struct link_msg *msg, uint32_t magic)
-{
-	struct pb_writer w;
-	size_t mark;
-
-	if (hub_keepalive(SID_EVENHUB) != 0) {
+		     ok ? SHUTDOWN_OK : SHUTDOWN_FAILED);
+	if (!ok) {
 		return;
 	}
-	reply_begin(&w, EH_HEARTBEAT, magic);
-	mark = pb_sub_begin(&w, F_HEARTBEAT_REPLY);
-	pb_put_varint(&w, 2, EH_HEARTBEAT);
-	pb_sub_end(&w, mark);
-	reply_send(msg, &w);
+	eh.exit_reason = 1;
+	if (pb_get_varint(sub, len, 1, 0) != 0 && !eh.timed_out) {
+		ask_show(true);
+		if (eh.asking) {
+			return;
+		}
+	}
+	page_end();
 }
 
-/* AudioCtrCmd {1 on}: the microphone, for a running page */
-static void handle_audio(struct link_msg *msg, uint32_t magic)
+/*
+ * The commands that only serve a running page, and are not answered without one: the
+ * heartbeat HeartBeatPacket {1 Cnt}, answered with the same command number {15: {1 Cnt, 2:
+ * 12}} (0x4ef1ae); AudioCtrCmd {1 AudoFuncEn}: 1 switches the microphone on, 0 off, the
+ * answer is its state (0x4f8584); IMU_CtrlCmd {1 IMUReportEn, 2 reportFrq}: 1 starts the
+ * reports every reportFrq ms (an interval out of range leaves the one it had), anything else
+ * stops them, the answer is IMUReportEn as it came (common_imu_setting_cmd 0x4f0098).
+ */
+static void handle_running(struct link_msg *msg, uint32_t cmd, uint32_t magic)
 {
 	const uint8_t *sub;
-	uint32_t sub_len;
-	bool on;
+	struct pb_writer w;
+	uint32_t len = 0, v, freq;
+	size_t mark;
 
-	sub = pb_get_bytes(msg->payload, msg->len, F_AUDIO, &sub_len);
-	on = sub != NULL && pb_get_varint(sub, sub_len, 1, 0) != 0;
-	if (!page_open()) {
-		on = false;
-	} else if (on) {
-		mic_acquire(SID_EVENHUB);
+	sub = pb_get_bytes(msg->payload, msg->len,
+			   cmd == EH_HEARTBEAT ? F_HEARTBEAT
+			   : cmd == EH_AUDIO   ? F_AUDIO
+					       : F_IMU,
+			   &len);
+	if (!page_open() || (sub == NULL && cmd != EH_IMU)) {
+		return;
+	}
+	v = pb_get_varint(sub, sub ? len : 0, 1, 0);
+	if (cmd == EH_HEARTBEAT) {
+		if (!eh.timed_out) {
+			eh.alive_ms = k_uptime_get();
+		}
+		reply_begin(&w, EH_HEARTBEAT, magic);
+		mark = pb_sub_begin(&w, F_HEARTBEAT_REPLY);
+		put_nonzero(&w, 1, v);
+		pb_put_varint(&w, 2, HEARTBEAT_OK);
+		pb_sub_end(&w, mark);
+		reply_send(msg, &w);
+	} else if (cmd == EH_AUDIO) {
+		if (v == 1) {
+			mic_acquire(SID_EVENHUB);
+			eh.mic = true;
+		} else if (v == 0) {
+			mic_release(SID_EVENHUB);
+			eh.mic = false;
+		}
+		reply_result(msg, EH_AUDIO_REPLY, magic, F_AUDIO_REPLY, 1, eh.mic);
 	} else {
-		mic_release(SID_EVENHUB);
+		freq = pb_get_varint(sub, sub ? len : 0, 2, 0);
+		if (freq >= IMU_MIN_MS && freq <= IMU_MAX_MS) {
+			eh.imu_ms = freq;
+		}
+		imu_set(v == 1);
+		reply_result(msg, EH_IMU_REPLY, magic, F_IMU_REPLY, 1, v);
 	}
-	reply_result(msg, EH_AUDIO_REPLY, magic, F_AUDIO_REPLY, 1, on);
-}
-
-/* IMU_CtrlCmd {1 on, 2 reportFreq}: the head's attitude reported as system events */
-static void handle_imu(struct link_msg *msg, uint32_t magic)
-{
-	const uint8_t *sub;
-	uint32_t sub_len;
-	bool on;
-
-	sub = pb_get_bytes(msg->payload, msg->len, F_IMU, &sub_len);
-	on = sub != NULL && pb_get_varint(sub, sub_len, 1, 0) != 0 && page_open();
-	if (on) {
-		eh.imu_ms = CLAMP(pb_get_varint(sub, sub_len, 2, 500), IMU_MIN_MS, IMU_MAX_MS);
-		eh.imu_next_ms = k_uptime_get() + eh.imu_ms;
-		atomic_set(&eh.imu_on, 1);
-		k_timer_start(&eh.imu_timer, K_MSEC(eh.imu_ms), K_MSEC(eh.imu_ms));
-	} else if (atomic_cas(&eh.imu_on, 1, 0)) {
-		k_timer_stop(&eh.imu_timer);
-	}
-	reply_result(msg, EH_IMU_REPLY, magic, F_IMU_REPLY, 1, on);
 }
 
 /* ---- image raw data ---- */
 
-/* the BMP's header, all in fragment 0: 4 bits a pixel, no compression, a 16-colour palette */
-static bool bmp_header(const uint8_t *d, uint32_t len)
+/*
+ * The BMP's header, as common_image_set_data (0x4f2322) reads it: "BM", 4 bits a pixel, the
+ * container's width and height (a positive height: the rows bottom-up), the palette at 54,
+ * biClrUsed (0: 16) colours, a pixel beyond them being colour 0; a colour's grey is
+ * (220 R + 36 G) >> 8 (0x56320c).
+ */
+static bool bmp_header(void)
 {
-	uint32_t info, off, colors, w;
-	int32_t h;
+	const uint8_t *d = eh.img.head;
+	int32_t h = (int32_t)sys_get_le32(&d[22]);
+	uint32_t colors = sys_get_le32(&d[46]);
 
-	if (len < 54 || d[0] != 'B' || d[1] != 'M') {
+	if (d[0] != 'B' || d[1] != 'M' || sys_get_le16(&d[28]) != 4 ||
+	    sys_get_le32(&d[18]) != eh.img.w || (h < 0 ? -h : h) != eh.img.h) {
 		return false;
 	}
-	off = sys_get_le32(&d[10]);
-	info = sys_get_le32(&d[14]);
-	w = sys_get_le32(&d[18]);
-	h = (int32_t)sys_get_le32(&d[22]);
-	colors = sys_get_le32(&d[46]);
-	colors = colors ? colors : 16;
-	if (sys_get_le16(&d[28]) != 4 || sys_get_le32(&d[30]) != 0 || colors > 16 || off > len ||
-	    14 + info + 4 * colors > off || w == 0 || w > HUB_IMAGE_MAX_W || h == 0 ||
-	    h < -HUB_IMAGE_MAX_H || h > HUB_IMAGE_MAX_H) {
-		return false;
-	}
-	eh.img.w = w;
-	eh.img.h = h < 0 ? -h : h;
 	eh.img.top_down = h < 0;
-	eh.img.pixels = off;
-	eh.img.src_stride = (w * 4 + 31) / 32 * 4;
-	eh.img.dst_stride = (w + 1) / 2;
-	memset(eh.img.grey, 0, sizeof(eh.img.grey));
-	for (uint32_t i = 0; i < colors; i++) {
-		const uint8_t *bgr = &d[14 + info + 4 * i];
+	eh.img.pixels = sys_get_le32(&d[10]);
+	colors = colors ? colors : 16;
+	for (uint32_t i = 0; i < 16; i++) {
+		const uint8_t *bgr = &d[54 + 4 * (i < colors ? i : 0)];
 
-		eh.img.grey[i] = (bgr[2] * 77 + bgr[1] * 150 + bgr[0] * 29) >> 12;
+		eh.img.grey[i] = (220 * bgr[2] + 36 * bgr[1]) >> 12;
 	}
 	return hub_image_begin(SID_EVENHUB, eh.img.id, eh.img.w, eh.img.h) == 0;
 }
 
-/* pixels of a fragment that starts at file offset `at`, converted to grey, row by row */
+/* pixels in the len bytes at file offset `at`, converted to grey, row by row */
 static void bmp_pixels(const uint8_t *d, uint32_t len, uint32_t at)
 {
 	uint8_t row[HUB_IMAGE_MAX_W / 2];
 
-	for (uint32_t i = 0; i < len;) {
+	for (uint32_t i = 0; eh.img.ok && i < len;) {
 		uint32_t rel, r, col, n;
 
 		if (at + i < eh.img.pixels) {
@@ -692,11 +1174,117 @@ static void bmp_pixels(const uint8_t *d, uint32_t len, uint32_t at)
 	}
 }
 
+/* the next bytes of the BMP file: its head is collected, then the pixels pass through */
+static void bmp_feed(const uint8_t *d, uint32_t len)
+{
+	uint32_t at = eh.img.fed, n;
+
+	eh.img.fed += len;
+	if (at < BMP_HEAD) {
+		n = MIN(len, BMP_HEAD - at);
+		memcpy(&eh.img.head[at], d, n);
+		if (at + n < BMP_HEAD) {
+			return;
+		}
+		eh.img.ok = bmp_header();
+		bmp_pixels(eh.img.head, BMP_HEAD, 0);
+		d += n;
+		len -= n;
+		at = BMP_HEAD;
+	}
+	bmp_pixels(d, len, at);
+}
+
+/* CompressMode 1: {count, value} byte pairs (0x4f7aac) */
+static void rle_feed(const uint8_t *d, uint32_t len)
+{
+	uint8_t run[UINT8_MAX];
+
+	for (uint32_t i = 0; i < len; i++) {
+		if (eh.img.rle_value) {
+			memset(run, d[i], eh.img.rle_n);
+			bmp_feed(run, eh.img.rle_n);
+		} else {
+			eh.img.rle_n = d[i];
+		}
+		eh.img.rle_value = !eh.img.rle_value;
+	}
+}
+
+/* a length of an LZ4 sequence: the token's 4 bits, 15 continued by bytes while they are 255 */
+static const uint8_t *lz4_length(const uint8_t *ip, const uint8_t *end, uint32_t *len)
+{
+	uint8_t b = UINT8_MAX;
+
+	while (*len >= 15 && b == UINT8_MAX && ip < end) {
+		b = *ip++;
+		*len += b;
+	}
+	return ip;
+}
+
 /*
- * ImageRawDataUpdate {1 id, 2 name, 3 MapSessionId, 4 MapTotalSize, 5 CompressMode,
- * 6 MapFragmentIndex, 7 MapFragmentPacketSize, 8 MapRawData}: fragments of a session from
- * index 0 on, each answered with the request's fields and a result; the last one shows the
- * picture. Only uncompressed BMPs (CompressMode 0) are taken.
+ * CompressMode 2: unpacks the LZ4 block of n bytes at src, the end of the buffer buf, to
+ * buf's start (sequences of {token, literals, 16-bit offset of the match}). Returns the
+ * bytes unpacked, 0 for bad data or when they would run into the data not yet read.
+ */
+static uint32_t lz4_unpack(uint8_t *buf, const uint8_t *src, uint32_t n)
+{
+	const uint8_t *ip = src, *end = src + n;
+	uint8_t *op = buf;
+
+	while (ip < end) {
+		uint32_t token = *ip++, len = token >> 4, offset;
+
+		ip = lz4_length(ip, end, &len);
+		if (len > end - ip) {
+			return 0;
+		}
+		memmove(op, ip, len);
+		op += len;
+		ip += len;
+		if (ip == end) {
+			break; /* the last sequence is literals only */
+		}
+		if (end - ip < 2) {
+			return 0;
+		}
+		offset = sys_get_le16(ip);
+		len = token & 0x0f;
+		ip = lz4_length(ip + 2, end, &len);
+		len += 4;
+		if (offset == 0 || offset > op - buf || len > ip - op) {
+			return 0;
+		}
+		for (; len > 0; len--, op++) {
+			*op = *(op - offset);
+		}
+	}
+	return op - buf;
+}
+
+/* a fragment's data, by the transfer's CompressMode (another value than 1 or 2: raw) */
+static void image_store(const uint8_t *data, uint32_t n)
+{
+	if (eh.img.compress == 2) {
+		if (eh.img.lz != NULL) {
+			memcpy(eh.img.lz + eh.img.lz_size - eh.img.total + eh.img.received, data,
+			       n);
+		}
+	} else if (eh.img.compress == 1) {
+		rle_feed(data, n);
+	} else {
+		bmp_feed(data, n);
+	}
+}
+
+/*
+ * ImageRawDataUpdate {1 ContainerID, 2 ContainerName, 3 MapSessionId, 4 MapTotalSize,
+ * 5 CompressMode, 6 MapFragmentIndex, 7 MapFragmentPacketSize, 8 MapRawData}: fragments of a
+ * session from index 0 on (a session 0 is no session: it cannot have a second fragment), each
+ * answered; one out of turn fails and ends the transfer, an index 0 of another session
+ * starts a new one (0x4f01a4). The last fragment shows the picture if it is a BMP of the
+ * container's size, and is answered as taken either way (0x4eff54).
  */
 static uint32_t image_fragment(const uint8_t *m, uint32_t len)
 {
@@ -704,40 +1292,62 @@ static uint32_t image_fragment(const uint8_t *m, uint32_t len)
 	uint32_t total = pb_get_varint(m, len, 4, 0);
 	uint32_t compress = pb_get_varint(m, len, 5, 0);
 	uint32_t index = pb_get_varint(m, len, 6, 0);
-	uint64_t id = pb_get_varint(m, len, 1, 0);
-	uint32_t data_len;
+	uint32_t size = pb_get_varint(m, len, 7, 0);
+	uint8_t id = hub_id(pb_get_varint(m, len, 1, 0));
+	uint32_t data_len = 0, cap;
 	const uint8_t *data = pb_get_bytes(m, len, 8, &data_len);
-	char name[2];
+	int slot = -1;
 
-	if (!page_open() || id > UINT8_MAX || data == NULL ||
-	    hub_get_name(SID_EVENHUB, id, name, sizeof(name)) < 0) {
-		return IMAGE_FAILED;
+	for (int i = 0; page_open() && i < eh.n_images; i++) {
+		if (eh.images[i].id == id) {
+			slot = i;
+		}
 	}
-	if (index == 0) { /* a new transfer, replacing an unfinished one */
+	if (slot < 0) {
+		return IMAGE_FAILED; /* no such container, or not an image */
+	}
+	size = MIN(size, data ? data_len : 0);
+	if (eh.img.session == 0 || session != eh.img.session || id != eh.img.id) {
+		image_drop();
+		if (index != 0) {
+			return IMAGE_FAILED;
+		}
+		memset(&eh.img, 0, sizeof(eh.img));
 		eh.img.session = session;
 		eh.img.total = total;
 		eh.img.compress = compress;
-		eh.img.received = 0;
 		eh.img.id = id;
-		eh.img.ok = compress == 0 && data_len <= total && bmp_header(data, data_len);
-	} else if (eh.img.session == 0 || session != eh.img.session || id != eh.img.id ||
-		   index != eh.img.index + 1 || total != eh.img.total ||
-		   compress != eh.img.compress || eh.img.received + data_len > total) {
-		eh.img.session = 0;
-		return IMAGE_FAILED;
-	}
-	if (!eh.img.ok) {
-		eh.img.session = 0;
+		eh.img.w = eh.images[slot].w;
+		eh.img.h = eh.images[slot].h;
+		eh.img.dst_stride = (eh.img.w + 1) / 2;
+		eh.img.src_stride = ROUND_UP(eh.img.dst_stride, 4);
+		/* LZ4: the block is collected at the end of a buffer for the largest file the
+		 * G2 takes (the container's pixels as bytes), a BMP's size at most, and is
+		 * unpacked in place */
+		cap = MIN(eh.img.w * eh.img.h, BMP_HEAD_MAX + eh.img.src_stride * eh.img.h);
+		eh.img.lz_size = cap + (total >> 8) + 32;
+		if (compress == 2 && total <= eh.img.lz_size) {
+			eh.img.lz = k_malloc(eh.img.lz_size);
+		}
+	} else if (index != eh.img.index + 1 || total != eh.img.total ||
+		   compress != eh.img.compress || eh.img.received + size > total) {
+		image_drop();
 		return IMAGE_FAILED;
 	}
 	eh.img.index = index;
-	bmp_pixels(data, data_len, eh.img.received);
-	eh.img.received += data_len;
-	if (eh.img.received == eh.img.total) {
-		eh.img.session = 0;
-		if (hub_image_end(SID_EVENHUB, eh.img.id) != 0) {
-			return IMAGE_FAILED;
+	if (eh.img.received + size <= total) {
+		image_store(data, size);
+	}
+	eh.img.received += size;
+	if (eh.img.received == total) {
+		if (eh.img.lz != NULL) {
+			bmp_feed(eh.img.lz,
+				 lz4_unpack(eh.img.lz, eh.img.lz + eh.img.lz_size - total, total));
 		}
+		if (eh.img.ok) {
+			hub_image_end(SID_EVENHUB, eh.img.id);
+		}
+		image_drop();
 	}
 	return IMAGE_OK;
 }
@@ -753,11 +1363,15 @@ static void handle_image(struct link_msg *msg, uint32_t magic)
 	size_t mark;
 
 	sub = pb_get_bytes(msg->payload, msg->len, F_IMAGE, &sub_len);
+	if (sub != NULL && pb_find(sub, sub_len, 8, &f) && f.len > FRAGMENT_MAX) {
+		return;
+	}
+	/* a message without the image part is answered as a failed fragment */
 	result = sub ? image_fragment(sub, sub_len) : IMAGE_FAILED;
-	/* ResponseImageRawDataCmd: the request's fields 1..7 and the result */
+	/* ResponseImageRawDataCmd: the request's fields 1..7 and the result (0x4efcf4) */
 	reply_begin(&w, EH_IMAGE_REPLY, magic);
 	mark = pb_sub_begin(&w, F_IMAGE_REPLY);
-	pb_reader_init(&r, sub, sub ? sub_len : 0);
+	pb_reader_init(&r, sub, sub_len);
 	while (pb_next(&r, &f)) {
 		if (f.num >= 1 && f.num <= 7 && f.wire == PB_WIRE_VARINT) {
 			put_nonzero(&w, f.num, f.varint);
@@ -775,6 +1389,11 @@ static void handle_image(struct link_msg *msg, uint32_t magic)
 static void handle_evenhub(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			   uint32_t magic)
 {
+	/* the command and the magic are bytes of the G2's record: more does not decode */
+	if (!g2_header_fits(cmd, magic)) {
+		return;
+	}
+	drain_events();
 	switch (cmd) {
 	case EH_CREATE:
 		handle_create(msg, magic);
@@ -792,23 +1411,20 @@ static void handle_evenhub(struct ble_context *ctx, struct link_msg *msg, uint32
 		handle_shutdown(msg, magic);
 		break;
 	case EH_HEARTBEAT:
-		handle_heartbeat(msg, magic);
-		break;
 	case EH_AUDIO:
-		handle_audio(msg, magic);
-		break;
 	case EH_IMU:
-		handle_imu(msg, magic);
+		handle_running(msg, cmd, magic);
 		break;
 	default:
-		link_ack(msg, FRAME_STATUS_OK);
+		/* "receive unknown command, exit.": nothing */
 		break;
 	}
 }
 
 static void evenhub_init(void)
 {
-	k_timer_init(&eh.imu_timer, imu_timer_fn, NULL);
+	k_timer_init(&eh.timer, timer_fn, NULL);
+	eh.imu_ms = 500;
 }
 
 G2_SERVICE_DEFINE(evenhub, .sid = SID_EVENHUB, .handle = handle_evenhub, .tick = evenhub_tick,
