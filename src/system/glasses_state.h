@@ -222,12 +222,19 @@ struct jbd_panel_context {
 	int (*set_brightness_cb)(struct jbd_panel_context *c, uint8_t level);
 	uint8_t *panel_buffer[PANEL_FB_ROWS];    /* frame buffer row pointers */
 	uint8_t *current_buffer;
+	/*
+	 * Where the frame buffer is on the panel and where the screens draw in it, all set by
+	 * panel_window_update() (ui_raster_height.c). The names of the first two are swapped:
+	 * current_row is the panel column of frame-buffer column 0 (always 0), current_column
+	 * the panel row of frame-buffer row 0.
+	 */
 	uint32_t current_row;
 	uint32_t current_column;
+	int16_t origin_x;                        /* gui_screen_x_offset() */
+	int16_t origin_y;                        /* gui_screen_y_offset() */
 	uint32_t current_buffer_size;
 	uint8_t raster_height_offset;
 	uint8_t canvas_distance_gear;
-	uint32_t y_offset;
 	uint32_t init_done;
 	uint32_t f_360;
 	uint8_t voltage;

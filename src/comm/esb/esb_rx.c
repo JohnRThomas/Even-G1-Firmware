@@ -149,8 +149,7 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 				g = GLOBAL_STATE;
 				g->panel.canvas_distance_gear = dist;
 				g->panel.raster_height_offset = new_data_pkg->arg[2];
-				cal_panel_canvas_coord(&g->panel.y_offset,
-						       &g->panel.current_column);
+				panel_window_update(g);
 			}
 			if (GLOBAL_STATE->dashboard_ts->exit_pending) {
 				GLOBAL_STATE->dashboard_ts->exit_pending = 0;

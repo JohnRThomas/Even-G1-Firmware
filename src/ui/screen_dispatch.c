@@ -55,11 +55,9 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 	state->screen_on = 0;
 	G1_LOG_ERR("raster_height_gear:%d, canvas_distance_gear:%d\n",
 		   state->panel.raster_height_offset, state->panel.canvas_distance_gear);
-	state->panel.current_row = 0;
-	cal_panel_canvas_coord(&get_dashboard_state()->panel.y_offset,
-			       (int *)&get_dashboard_state()->panel.current_column);
+	panel_window_update(state);
 	state->sync_canvas_x = state->panel.current_row + state->canvas_x;
-	state->sync_canvas_y = state->panel.current_column + state->canvas_y;
+	state->sync_canvas_y = state->panel.current_column + state->panel.origin_y;
 	state->panel_on = 1;
 	state->dashboard_mode = 0;
 	if (state->display_mode == 11) {

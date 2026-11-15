@@ -5,90 +5,73 @@
 #include "ui/screens/ui_raster_height.h"
 #include "ui/screens/dashboard.h"
 
-static int CURRENT_HORIZONTAL_OFFSET = -1;
-static int CURRENT_VERTICAL_OFFSET = -1;
+/* the window the screen was last drawn at (-1: not drawn since it opened) */
+static int shown_x = -1;
+static int shown_y = -1;
 
-void cal_panel_canvas_coord(int *horizontal_offset, int *vertical_offset)
+/* horizontal shift of the picture for a distance gear, on the left lens */
+static int distance_shift(uint8_t gear)
 {
-	if (horizontal_offset != NULL) {
-		int old = *horizontal_offset;
+	static const int8_t shift[] = {22, 8, 0, -4, -8, -10, -12, -14, -16};
 
-		switch (get_dashboard_state()->panel.canvas_distance_gear) {
-		case 1:
-			*horizontal_offset = 22;
-			break;
-		case 2:
-			*horizontal_offset = 8;
-			break;
-		case 4:
-			*horizontal_offset = -4;
-			break;
-		case 5:
-			*horizontal_offset = -8;
-			break;
-		case 6:
-			*horizontal_offset = -10;
-			break;
-		case 7:
-			*horizontal_offset = -12;
-			break;
-		case 8:
-			*horizontal_offset = -14;
-			break;
-		case 9:
-			*horizontal_offset = -16;
-			break;
-		default:
-			*horizontal_offset = 0;
-			break;
-		}
-		if (get_dashboard_state()->is_master == 1) {
-			*horizontal_offset = -*horizontal_offset;
-		}
-		if (*horizontal_offset != old) {
-			G1_LOG_WRN("canvas_distance_gear:%d, pos_x:%d\n",
-				   get_dashboard_state()->panel.canvas_distance_gear,
-				   *horizontal_offset);
-		}
-	}
-	if (vertical_offset != NULL) {
-		int old = *vertical_offset;
+	return gear >= 1 && gear <= ARRAY_SIZE(shift) ? shift[gear - 1] : 0;
+}
 
-		*vertical_offset = (8 - get_dashboard_state()->panel.raster_height_offset) * 35;
-		if (*vertical_offset != old) {
-			G1_LOG_WRN("raster_height_gear:%d, pos_y:%d\n",
-				   get_dashboard_state()->panel.raster_height_offset,
-				   *vertical_offset);
-		}
+void panel_window_update(struct GlassesState *gs)
+{
+	struct jbd_panel_context *p = &gs->panel;
+	int shift = distance_shift(p->canvas_distance_gear);
+	int x, y, row;
+
+	/* the factory calibration: an unset one (both 0) or one out of range is the default */
+	if (gs->canvas_x == 0 && gs->canvas_y == 0) {
+		gs->canvas_x = 32;
+		gs->canvas_y = 32;
 	}
+	if (gs->canvas_x > 64) {
+		gs->canvas_x = 32;
+	}
+	if (gs->canvas_y > 64) {
+		gs->canvas_y = 32;
+	} else if (gs->canvas_y < 4) {
+		gs->canvas_y = 4;
+	}
+	/* the lenses shift in opposite directions */
+	x = gs->canvas_x + (gs->is_master == 1 ? -shift : shift);
+	y = gs->canvas_y;
+	row = (8 - p->raster_height_offset) * 35;
+	if (x != p->origin_x || y != p->origin_y || row != (int)p->current_column) {
+		G1_LOG_WRN("canvas_distance_gear:%d, raster_height_gear:%d: origin %d,%d row %d\n",
+			   p->canvas_distance_gear, p->raster_height_offset, x, y, row);
+	}
+	p->current_row = 0;
+	p->current_column = row;
+	p->origin_x = x;
+	p->origin_y = y;
 }
 
 int ui_raster_height_task(struct jbd_panel_context *panel, void *arg, int event)
 {
-	int horizontal_offset = -1;
-	int vertical_offset = -1;
-
 	if (event == UI_EVT_EXIT) {
 		G1_LOG_INF("ui_raster_height_task exit...\n");
 		ui_DashBoard_task(panel, arg, UI_EVT_EXIT);
-		CURRENT_HORIZONTAL_OFFSET = -1;
-		CURRENT_VERTICAL_OFFSET = -1;
+		shown_x = -1;
+		shown_y = -1;
 	} else {
-		cal_panel_canvas_coord(&horizontal_offset, &vertical_offset);
-		if (horizontal_offset != CURRENT_HORIZONTAL_OFFSET ||
-		    vertical_offset != CURRENT_VERTICAL_OFFSET) {
-			G1_LOG_INF("ui_raster_height_task reflash...\n");
-			gui_screen_clear();
-			set_screen_cleared();
-			CURRENT_HORIZONTAL_OFFSET = horizontal_offset;
-			CURRENT_VERTICAL_OFFSET = vertical_offset;
-			get_dashboard_state()->panel.y_offset = horizontal_offset;
-			get_dashboard_state()->panel.current_column = vertical_offset;
-			get_dashboard_state()->dashboard_ts->dashboard_on = 1;
-			ui_DashBoard_task(panel, arg, UI_EVT_ENTER);
-			get_dashboard_state()->dashboard_cmd = 0x26;
-			k_sem_give(&get_dashboard_state()->dashboard_position_sem);
+		panel_window_update(get_dashboard_state());
+		if (panel->origin_x == shown_x && (int)panel->current_column == shown_y) {
+			return 0;
 		}
+		/* the whole panel is cleared: the picture goes from its old place */
+		G1_LOG_INF("ui_raster_height_task reflash...\n");
+		gui_screen_clear();
+		set_screen_cleared();
+		shown_x = panel->origin_x;
+		shown_y = panel->current_column;
+		get_dashboard_state()->dashboard_ts->dashboard_on = 1;
+		ui_DashBoard_task(panel, arg, UI_EVT_ENTER);
+		get_dashboard_state()->dashboard_cmd = 0x26;
+		k_sem_give(&get_dashboard_state()->dashboard_position_sem);
 	}
 	return 0;
 }

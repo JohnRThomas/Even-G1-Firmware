@@ -959,32 +959,18 @@ int gui_utf_adv_draw_reset(void)
 	return gui_utf_adv_draw_configure(cfg);
 }
 
-/* horizontal text origin: the stored x shift plus the panel's per-eye offset */
+/*
+ * Origin of the screens in the frame buffer (panel_window_update()): the column of the
+ * canvas's left edge, and the row their 136-row layouts start at.
+ */
 int gui_screen_x_offset(void)
 {
-	/* an unset canvas (both 0) gets both defaults, so x and y may be read in either order */
-	if (get_dashboard_state()->canvas_x == 0 && get_dashboard_state()->canvas_y == 0) {
-		get_dashboard_state()->canvas_x = 32;
-		get_dashboard_state()->canvas_y = 32;
-	} else if (get_dashboard_state()->canvas_x > 64) {
-		get_dashboard_state()->canvas_x = 32;
-	}
-	return get_dashboard_state()->canvas_x + get_dashboard_state()->panel.y_offset;
+	return get_dashboard_state()->panel.origin_x;
 }
 
-/* vertical text origin (display height setting, clamped to 4..64) */
 int gui_screen_y_offset(void)
 {
-	if (get_dashboard_state()->canvas_x == 0 && get_dashboard_state()->canvas_y == 0) {
-		get_dashboard_state()->canvas_x = 32;
-		get_dashboard_state()->canvas_y = 32;
-	} else if (get_dashboard_state()->canvas_y > 64) {
-		get_dashboard_state()->canvas_y = 32;
-	}
-	if (get_dashboard_state()->canvas_y < 4) {
-		get_dashboard_state()->canvas_y = 4;
-	}
-	return get_dashboard_state()->canvas_y;
+	return get_dashboard_state()->panel.origin_y;
 }
 
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h)

@@ -232,8 +232,7 @@ static void task_stop(struct GlassesState *state, struct imu_ctx *ctx)
 		data[1] = (state)->panel.canvas_distance_gear;                                     \
 		data[2] = (state)->panel.raster_height_offset;                                     \
 		sync_to_slave((state), 0xc, data, 3);                                              \
-		cal_panel_canvas_coord(&(state)->panel.y_offset,                                   \
-				       (int *)&(state)->panel.current_column);                     \
+		panel_window_update(state);                                                        \
 	} while (0)
 
 static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)

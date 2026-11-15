@@ -111,10 +111,7 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 						state->sync_data[1];
 					get_dashboard_state()->panel.raster_height_offset =
 						state->sync_data[2];
-					cal_panel_canvas_coord(
-						&get_dashboard_state()->panel.y_offset,
-						(int *)&get_dashboard_state()
-							->panel.current_column);
+					panel_window_update(get_dashboard_state());
 				}
 			}
 			screen_switch_busy = 1;

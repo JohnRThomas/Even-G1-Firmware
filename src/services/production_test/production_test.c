@@ -19,6 +19,7 @@
 #include "main.h"
 #include "services/nfc_wlc/wlc.h"
 #include "ui/screens/demo_image.h"
+#include "ui/screens/ui_raster_height.h"
 #include "drivers/display/panel.h"
 #include "services/storage/storage.h"
 #include "system/retained_mem.h"
@@ -1889,6 +1890,7 @@ static int set_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **r
 				get_dashboard_state()->canvas_x = x - 1;
 			}
 			get_dashboard_state()->canvas_y = y;
+			panel_window_update(get_dashboard_state());
 			demo_mode = 0;
 			ret = 0;
 		}

@@ -110,7 +110,7 @@ int sync_to_slave(struct GlassesState *state, int cmd, void *data, size_t len)
 			state->sync_hdr = (struct esb_hdr){.cmd = cmd, .dir = st};
 			state->esb_hdr.dir = 1;
 			state->sync_canvas_x = state->canvas_x;
-			state->sync_canvas_y = state->panel.current_column + state->canvas_y;
+			state->sync_canvas_y = state->panel.current_column + state->panel.origin_y;
 			buf[0] = 2;
 			old_date = state->date_ts;
 			state->date_ts = date;

@@ -198,48 +198,48 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, int event)
 
 				switch (i) {
 				default:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_left;
 					break;
 				case 1:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_left;
 					break;
 				case 2:
-					demo_x = get_dashboard_state()->canvas_x + 8;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 8;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_left;
 					break;
 				case 3:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_left;
 					break;
 				case 4:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_left;
 					break;
 				case 5:
-					demo_x = get_dashboard_state()->canvas_x + 286;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 286;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_left;
 					break;
 				case 6:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 8;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 8;
 					mark = demo_mark_right;
 					break;
 				case 7:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 66;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 66;
 					mark = demo_mark_right;
 					break;
 				case 8:
-					demo_x = get_dashboard_state()->canvas_x + 562;
-					demo_y = get_dashboard_state()->canvas_y + 123;
+					demo_x = gui_screen_x_offset() + 562;
+					demo_y = gui_screen_y_offset() + 123;
 					mark = demo_mark_right;
 					break;
 				}
