@@ -566,19 +566,32 @@ static bool lines_put(struct lines *l, const uint8_t *s, uint32_t n, bool final)
 	return dropped;
 }
 
+/* the bytes of the lines shown: a finished last line has no empty line under it (its "\n"
+ * comes with the next line) */
+static uint16_t lines_shown(const struct lines *l)
+{
+	return l->len > 0 && l->buf[l->len - 1] == '\n' ? l->len - 1 : l->len;
+}
+
 /* the same in a container that shows the lines: only what changed, from character `from` */
 static void lines_show(uint8_t id, const struct lines *l, uint16_t from, bool all)
 {
+	uint16_t len = lines_shown(l);
 	uint16_t chars = 0;
 
 	if (all) {
-		set_text(id, l->buf, l->len);
+		set_text(id, l->buf, len);
 		return;
 	}
+	/* the "\n" the last line was shown without, and what follows it */
+	if (from > 0 && l->buf[from - 1] == '\n') {
+		from--;
+	}
+	from = MIN(from, len);
 	for (uint16_t i = 0; i < from; i++) {
 		chars += (l->buf[i] & 0xc0) != 0x80;
 	}
-	hub_put_text(sp.svc->sid, id, chars, l->buf + from, l->len - from);
+	hub_put_text(sp.svc->sid, id, chars, l->buf + from, len - from);
 }
 
 /* ---- pages ---- */
@@ -1083,7 +1096,7 @@ static void lines_result(const struct speech_svc *d, const uint8_t *m, uint32_t 
 	if (d->sid == SID_TRANSLATE) {
 		lines_put(&src, s, n, final);
 		if (sp.mode != 0) {
-			set_text(C_AUX, src.buf, src.len);
+			set_text(C_AUX, src.buf, lines_shown(&src));
 		}
 	} else if (s != NULL) {
 		set_text(C_AUX, s, n);
@@ -1535,7 +1548,7 @@ static void input(const struct hub_event *e)
 		cv_input(e);
 	} else if (sp.svc->sid == SID_TRANSLATE && sp.ui == UI_MAIN && e->type == HUB_EVT_CLICK) {
 		mode = sp.mode ^= 1;
-		set_text(C_AUX, src.buf, mode ? src.len : 0);
+		set_text(C_AUX, src.buf, mode ? lines_shown(&src) : 0);
 		push(sp.svc, TR_MODE_SWITCH, TR_F_MODE, &mode, 1);
 	}
 }
