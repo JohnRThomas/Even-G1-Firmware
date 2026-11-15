@@ -225,12 +225,16 @@ static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, 
 		reply_right(msg, cmd, magic);
 		break;
 	case DEVCFG_UNPAIR:
-		/* UnpairInfo {1 dev, 2 ringMac}: there is no ring to forget; for RING_GLASSES
-		 * the G2 drops an iPhone's link (not its bond) */
+		/* UnpairInfo {1 dev, 2 ringMac}: there is no ring to forget. For RING_GLASSES
+		 * the lens forgets the phone when this link closes (PB_RxUnpairInfo 0x4d5440
+		 * sets the flag, the close event 0x472590 deletes the bond), and closes an
+		 * iPhone's link itself. */
 		reply_right(msg, cmd, magic);
-		if (conn != NULL && gs->phone_is_ios &&
-		    pb_get_varint(sub, sub_len, 1, 0) == DEV_RING_GLASSES) {
-			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		if (pb_get_varint(sub, sub_len, 1, 0) == DEV_RING_GLASSES) {
+			ble_forget_phone_at_disconnect();
+			if (conn != NULL && gs->phone_is_ios) {
+				bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+			}
 		}
 		break;
 	case DEVCFG_RING_INFO: /* RingInfo: no ring on these glasses */
@@ -255,9 +259,8 @@ static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, 
 			G1_LOG_WRN("phone devcfg: time or zone out of range\n");
 			break;
 		}
-		if (!link_mirrored()) {
-			cancel_auth_notice();
-		}
+		/* on each lens that runs it, as on a G2 */
+		cancel_auth_notice();
 		if (utc != 0) {
 			set_local_time((uint32_t)utc + zone * 15 * 60);
 		}
