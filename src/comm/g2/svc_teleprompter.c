@@ -29,10 +29,10 @@
  * The page shows displayLines lines at the bottom of the canvas, one row a line (the app wraps
  * the script at displayWidth), and a title row above them.
  *
- * Not here yet: the close question a double click opens on a G2 (a system page over the
- * script; its YES is EXIT_USER of begin_exit()), the glasses' menu over the script (scroll
- * mode 168, end session 170) and the file list a script is started from on the glasses (162,
- * 163).
+ * A double click opens the G2's close question (ui/hub/hub_question.h, a system page over
+ * the script; its YES is EXIT_USER of begin_exit()). Not here yet: the glasses' menu over the
+ * script (scroll mode 168, end session 170) and the file list a script is started from on the
+ * glasses (162, 163).
  *
  * Runs on the master (the hub's pages are the master's). Requests come on the BLE work thread;
  * the page's events and the time-outs are handed to tp_tick() there, which is the only other
@@ -44,6 +44,7 @@
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
+#include "ui/hub/hub_question.h"
 
 enum tp_cmd { /* TelepromptCommandId */
 	TP_CONTROL = 1,
@@ -201,6 +202,7 @@ struct tp_slot {
 #define EV_GONE    BIT(2) /* the page was closed by someone else */
 #define EV_COVERED BIT(3) /* something else took the panel */
 #define EV_BACK    BIT(4) /* the page is on the panel (again) */
+#define EV_QUIT    BIT(5) /* the close question's YES */
 
 static struct {
 	atomic_t ev;
@@ -530,10 +532,27 @@ static void tp_event(const struct hub_event *e)
 {
 	atomic_val_t bit;
 
+	switch (hub_question_event(SID_TELEPROMPTER, e)) {
+	case HUB_Q_YES:
+		atomic_or(&tp.ev, EV_QUIT);
+		link_kick();
+		return;
+	case HUB_Q_NO:
+	case HUB_Q_TAKEN:
+		return;
+	default:
+		break;
+	}
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 		bit = e->lens == HUB_LENS_LEFT ? EV_SLIDE : EV_CLICK;
 		break;
+	case HUB_EVT_DOUBLE_CLICK:
+		/* the close question (0x573e66 -> 0x4eee94(1, 6)): nothing is sent */
+		if (tp.ui == UI_MAIN) {
+			hub_question_open(SID_TELEPROMPTER);
+		}
+		return;
 	case HUB_EVT_ABNORMAL_EXIT:
 	case HUB_EVT_SYSTEM_EXIT:
 		bit = EV_GONE;
@@ -545,8 +564,7 @@ static void tp_event(const struct hub_event *e)
 		bit = EV_BACK;
 		break;
 	default:
-		/* a double click asks whether to close on a G2 (0x573e66 -> 0x4eee94(1, 6)):
-		 * nothing is sent, and nothing closes here; a long press does nothing */
+		/* a long press does nothing */
 		return;
 	}
 	atomic_or(&tp.ev, bit);
@@ -930,6 +948,10 @@ static void tp_tick(struct ble_context *ctx)
 		if (ev & EV_BACK) {
 			tp.covered = false;
 			beat();
+		}
+		if ((ev & EV_QUIT) && tp.ui == UI_MAIN) {
+			begin_exit(EXIT_USER, 0);
+			ev = 0;
 		}
 		if ((ev & (EV_CLICK | EV_SLIDE)) && tp.ui == UI_MAIN) {
 			beat();

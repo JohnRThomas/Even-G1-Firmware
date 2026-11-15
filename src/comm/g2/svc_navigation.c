@@ -30,8 +30,7 @@
  *
  * Not here: the overview picture (576 x 188, an LZ4 block of up to 60000 bytes, more than
  * this hardware's heap takes: its fragments are acknowledged and counted, the second view
- * says "Loading map"); the close question a double click opens on a G2 (its YES is leave());
- * navigation started from the glasses' menu (pushes 1 and 4, the location and mode lists) and
+ * says "Loading map"); navigation started from the glasses' menu (pushes 1 and 4, the location and mode lists) and
  * the menu's entries over the map (pushes 18 and 20); the compass (pushes 15 to 17).
  *
  * Runs on the master (the hub's pages are the master's). The page's events and the time-outs
@@ -46,6 +45,7 @@
 #include "comm/g2/service.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
+#include "ui/hub/hub_question.h"
 
 enum nav_cmd {
 	NAV_HEARTBEAT = 0,      /* APP_SEND_HEARTBEAT_CMD */
@@ -320,6 +320,7 @@ enum nav_state { /* the G2's navigation_ui_state values in brackets */
 #define EV_INPUT   BIT(1) /* a double click: handed to the page, which asks whether to close */
 #define EV_GONE    BIT(2) /* closed by someone else (another page, the system) */
 #define EV_COVERED BIT(3) /* something else took the panel */
+#define EV_QUIT    BIT(4) /* the close question's YES */
 
 enum timer {
 	T_BEAT, /* nothing was handed to the page for BEAT_MS */
@@ -414,11 +415,24 @@ static void nav_event(const struct hub_event *e)
 {
 	atomic_val_t ev;
 
+	switch (hub_question_event(SID_NAVIGATION, e)) {
+	case HUB_Q_YES:
+		atomic_or(&nav.ev, EV_QUIT);
+		link_kick();
+		return;
+	case HUB_Q_NO:
+	case HUB_Q_TAKEN:
+		return;
+	default:
+		break;
+	}
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 		ev = EV_CLICK;
 		break;
 	case HUB_EVT_DOUBLE_CLICK:
+		/* the G2's close question (0x4eee94; ui/hub/hub_question.h): YES is leave() */
+		hub_question_open(SID_NAVIGATION);
 		ev = EV_INPUT;
 		break;
 	case HUB_EVT_SYSTEM_EXIT:
@@ -929,7 +943,7 @@ static void navigation_tick(struct ble_context *ctx)
 		}
 	}
 	was &= ~nav.armed; /* the ones that are due */
-	if ((ev & EV_GONE) || (was & BIT(T_END)) ||
+	if ((ev & (EV_GONE | EV_QUIT)) || (was & BIT(T_END)) ||
 	    ((ev & EV_COVERED) && get_dashboard_state()->display_mode == DISPLAY_SILENT)) {
 		leave();
 		return;

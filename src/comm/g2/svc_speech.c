@@ -27,9 +27,9 @@
  * list on the main page, each opened as a card by itself or by the user and reported with tag
  * tracking, 163, when the card closes) and the prepared note's page.
  *
- * Not here yet: the close question a double click opens on a G2 (a system page over the
- * app's; its YES is EXIT_USER of begin_exit()), and the glasses' menu (the start of an app
- * from it, the language and interface switches, "End session").
+ * A double click opens the G2's close question (ui/hub/hub_question.h, a system page over the
+ * app's; its YES is EXIT_USER of begin_exit()). Not here yet: the glasses' menu over the app
+ * (the start of an app from it, the language and interface switches, "End session").
  *
  * Runs on the master (services_mirrored()); the hub replicates the page to the left lens.
  * Requests come on the BLE work thread; the page's events and the time-outs are handed to
@@ -41,6 +41,7 @@
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
+#include "ui/hub/hub_question.h"
 
 /* commandId values the three share, and Conversate's own */
 enum speech_cmd {
@@ -1511,6 +1512,15 @@ static void input(const struct hub_event *e)
 {
 	uint32_t mode;
 
+	/* a double click asks whether to end the app (0x4eee94) on Translate's page and on
+	 * Conversate's main page at rest and its note list; elsewhere it is the page's */
+	if (e->type == HUB_EVT_DOUBLE_CLICK &&
+	    ((sp.svc != SVC_CONVERSATE && sp.ui == UI_MAIN) ||
+	     (sp.svc == SVC_CONVERSATE &&
+	      (sp.ui == UI_MENU || (sp.ui == UI_MAIN && !cv.selected))))) {
+		hub_question_open(sp.svc->sid);
+		return;
+	}
 	if (sp.svc == SVC_CONVERSATE) {
 		cv_input(e);
 	} else if (sp.svc->sid == SID_TRANSLATE && sp.ui == UI_MAIN && e->type == HUB_EVT_CLICK) {
@@ -1583,6 +1593,16 @@ static void speech_tick(struct ble_context *ctx)
 	while (k_msgq_get(&sp_events, &e, K_NO_WAIT) == 0) {
 		if (sp.svc == NULL || e.owner != sp.svc->sid) {
 			continue;
+		}
+		switch (hub_question_event(e.owner, &e)) {
+		case HUB_Q_YES:
+			begin_exit(EXIT_USER, 0);
+			continue;
+		case HUB_Q_NO:
+		case HUB_Q_TAKEN:
+			continue;
+		default:
+			break;
 		}
 		if (e.type == HUB_EVT_CLICK || e.type == HUB_EVT_DOUBLE_CLICK) {
 			input(&e);
