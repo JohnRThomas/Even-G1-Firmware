@@ -1,8 +1,8 @@
 /*
  * Phone protocol: device config (0x80, DevCfgDataPackage of the app's dev_config_protocol),
- * the only service the phone sends to both lenses, each on its own link, and the only one
- * accepted before the authentication (services_handle()). A command sent with flag bit 5 runs
- * on both lenses (services_mirrored()), as on a G2.
+ * the only service the phone sends to both lenses, each on its own link. Its AUTH opens the
+ * session (the pushes of the glasses wait for it; requests do not). A command sent with flag
+ * bit 5 runs on both lenses (services_mirrored()), as on a G2.
  *
  * Every request is {1 commandId, 2 magicRandom, <field> the command's message}; a reply
  * echoes command and magic with the message whose result (eErrorCode, SUCCESS = 0) is left

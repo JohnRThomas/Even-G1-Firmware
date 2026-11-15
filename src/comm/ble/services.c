@@ -155,17 +155,13 @@ void services_handle(struct ble_context *ctx, struct link_msg *msg)
 
 	G1_LOG_INF("phone rx sid 0x%02x cmd %u magic %u len %d flags 0x%02x origin %d\n", msg->sid,
 		   cmd, magic, msg->len, msg->flags, msg->origin);
-	/* a mirrored message passed the master's checks */
-	if (msg->origin != LINK_FROM_MASTER) {
-		if (services_dropped(msg)) {
-			G1_LOG_WRN("phone sid 0x%02x flags 0x%02x: dropped\n", msg->sid, msg->flags);
-			return;
-		}
-		if (msg->sid != SID_DEVICE_CONFIG && !link_authenticated()) {
-			G1_LOG_ERR("phone sid 0x%02x before authentication\n", msg->sid);
-			link_ack(msg, FRAME_STATUS_ERR);
-			return;
-		}
+	/* a mirrored message passed the master's checks. As on a G2, a request is served
+	 * whether the phone has sent its AUTH or not (APP_BleEusWriteCb 0x4d6938 hands every
+	 * write to the transport, and nothing on the way to a service reads the flag AUTH
+	 * sets); only what the glasses send on their own waits for it. */
+	if (msg->origin != LINK_FROM_MASTER && services_dropped(msg)) {
+		G1_LOG_WRN("phone sid 0x%02x flags 0x%02x: dropped\n", msg->sid, msg->flags);
+		return;
 	}
 	apps_handle(ctx, msg, cmd, magic);
 }

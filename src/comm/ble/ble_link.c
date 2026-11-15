@@ -435,7 +435,7 @@ static void mirror_to_slave(const struct link_msg *msg)
 	uint8_t hdr[MIRROR_HDR_LEN] = {msg->pipe, msg->seq, msg->sid, msg->flags};
 	int err;
 
-	if (is_master() != 1 || !link_authenticated() || !services_mirrored(msg)) {
+	if (is_master() != 1 || !services_mirrored(msg)) {
 		return;
 	}
 	err = lens_bus_send(LENS_BUS_PHONE_MSG, hdr, sizeof(hdr), msg->payload, msg->len);
