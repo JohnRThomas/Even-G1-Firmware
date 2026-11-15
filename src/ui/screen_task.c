@@ -291,8 +291,10 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 			break;
 		}
 		next_msg = false;
-		if (state->display_mode == DISPLAY_MODE_SILENT) {
-			/* nothing starts in silent mode, and nothing is owed after it */
+		if (state->display_mode == DISPLAY_MODE_SILENT ||
+		    (state->is_master == 1 && !is_ble_device_bound())) {
+			/* nothing starts in silent mode or without a phone bound, and nothing is
+			 * owed afterwards */
 			state->dashboard_ts->dashboard_hold = 0;
 		}
 		if (state->is_master == 1) {
@@ -564,6 +566,11 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 		if (IS_DFU(state)) {
 			update_persist_task_status_to_idle(state);
 			TASK_EXIT("dashboard:imu-trigger-off-imm");
+		}
+		if (state->dashboard_mode == SCREEN_IDLE) {
+			/* ended from outside (exit_running_task(): the app's "close all",
+			 * silent mode) */
+			TASK_EXIT("dashboard:ended");
 		}
 		/* it is up for as long as it is held (dashboard_open(); on the slave: by the
 		 * master). A lowered head does not close it (the G2's dashboard leaves the
