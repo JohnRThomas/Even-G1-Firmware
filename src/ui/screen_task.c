@@ -18,6 +18,7 @@
 #include "system/monitor.h"
 #include "system/system_state.h"
 #include "comm/esb/esb.h"
+#include "comm/ble/ble_link.h"
 #include "comm/ble/report.h"
 #include "services/tasks/tasks.h"
 #include "drivers/mic/dmic.h"
@@ -30,6 +31,8 @@
 #include "ui/input.h"
 #include "ui/screen_ids.h"
 #include "comm/g2/svc_dashboard.h"
+#include "comm/g2/svc_lists.h"
+#include "comm/g2/svc_settings.h"
 #include "ui/sys_pages.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui_bitmap.h"
@@ -1062,6 +1065,42 @@ static void notification_gesture(struct GlassesState *state, enum page_gesture g
  * (input_page_gesture(), ui/input.h); click then long press is the menu's, ten clicks the
  * legal page's.
  */
+/* the pad whose long press started QuickNote: its release ends the recording */
+static uint8_t quicknote_bar = BAR_NONE;
+
+/*
+ * The long press of the pad the app gave a shortcut (firmware 2.3.2.14: the idle start
+ * 0x467134, shortcut_decide 0x46bab4 over the dashboard): its app starts as from the menu.
+ * Pages this firmware has no start of its own for (the notification list, the quicklist,
+ * the notes, teleprompter and navigation from the glasses) do nothing. True if it started.
+ */
+static bool shortcut_start(uint8_t bar)
+{
+	static const uint8_t service[] = {
+		[SHORTCUT_EVEN_AI] = SID_EVEN_AI,
+		[SHORTCUT_CONVERSATE] = SID_CONVERSATE,
+		[SHORTCUT_TRANSLATE] = SID_TRANSLATE,
+		[SHORTCUT_TERMINAL] = SID_TERMINAL,
+	};
+	uint8_t app = shortcut_app(bar);
+
+	if (app == SHORTCUT_MENU) {
+		sys_page_menu_gesture();
+		return true;
+	}
+	if (app == SHORTCUT_QUICK_NOTE) {
+		/* the draft records while the pad is held (note_foreground.c) */
+		quicknote_bar = bar;
+		note_draft_key(true);
+		return true;
+	}
+	if (app < ARRAY_SIZE(service) && service[app] != 0) {
+		report_event_to_phone(REPORT_EVENT_MENU_START | service[app]);
+		return true;
+	}
+	return false;
+}
+
 void screen_gesture(uint8_t event, uint8_t bar)
 {
 	struct GlassesState *state = get_dashboard_state();
@@ -1070,6 +1109,11 @@ void screen_gesture(uint8_t event, uint8_t bar)
 	enum page_gesture g = input_page_gesture(event, bar, screen == SCREEN_DASHBOARD);
 
 	if (state->is_master != 1) {
+		return;
+	}
+	if (event == INPUT_RELEASE && quicknote_bar == bar) {
+		quicknote_bar = BAR_NONE;
+		note_draft_key(false);
 		return;
 	}
 	/* a release goes on only as the end of a long press that a hub page was given */
@@ -1089,6 +1133,14 @@ void screen_gesture(uint8_t event, uint8_t bar)
 	}
 	if (event == INPUT_CLICK_THEN_LONG_PRESS) {
 		sys_page_menu_gesture();
+		return;
+	}
+	/* nothing displayed, or the dashboard: the pad with a shortcut starts its app; without
+	 * one the long press is dropped, or the dashboard's (its hint) */
+	if (event == INPUT_LONG_PRESS && hub_owner() == HUB_OWNER_NONE && !onboarding_running() &&
+	    (screen == SCREEN_IDLE || screen == SCREEN_WAIT_HEAD_DOWN ||
+	     screen == SCREEN_DASHBOARD) &&
+	    shortcut_start(bar)) {
 		return;
 	}
 	switch (screen) {

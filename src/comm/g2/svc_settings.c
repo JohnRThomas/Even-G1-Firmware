@@ -14,16 +14,19 @@
  * a write (3) from a read (4), whatever the command id, and a message whose magic is that of
  * the message before it is ignored.
  */
+#include <string.h>
 #include <zephyr/kernel.h>
 #include "main.h"
 #include "system/logging.h"
 #include "system/monitor.h"
 #include "comm/ble/report.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_settings.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
 #include "services/notifications/notify.h"
 #include "services/storage/file_storage.h"
+#include "services/storage/flash_settings.h"
 #include "services/storage/setting_store.h"
 #include "services/tasks/tasks.h"
 #include "system/retained_mem.h"
@@ -57,7 +60,8 @@ enum setting_field {
 	SET_UNITS = 9,
 	SET_GESTURES = 10,
 	SET_HAND = 11,
-	SET_CONTROL = 12, /* the last member a G2 2.3.0.24 knows (13, the app's shortcut, is not) */
+	SET_CONTROL = 12,
+	SET_SHORTCUT = 13, /* APP_Send_Shortcut_Setting: firmware 2.3.2.14 and later */
 };
 
 /* DeviceReceiveRequestFromAPP: the status */
@@ -607,6 +611,68 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 	}
 }
 
+/*
+ * The long-press shortcut (2.3.2.14 setting_handle_shortcut 0x46c520): {1 glasses {1 target
+ * (1 left pad, 2 right), 2 application}, 2 ring {1 application, 2 displayOffEnable}}. A
+ * message with neither, a target over 2, an application over 11, or a target without an
+ * application (or the other way round) is refused; a part that is absent keeps what is held.
+ * Kept in the external flash beside the other settings, on each lens; none by default.
+ */
+#define SHORTCUT_ADDR  0x13d000
+#define SHORTCUT_MAGIC 0x5c
+#define SHORTCUT_APPS  11
+
+static struct shortcut {
+	uint8_t magic;
+	uint8_t target;
+	uint8_t app;
+	uint8_t ring_app;
+	uint8_t ring_display_off;
+} shortcut;
+
+static bool shortcut_set(const uint8_t *m, uint32_t len)
+{
+	uint32_t gl_len, ring_len;
+	const uint8_t *gl = pb_get_bytes(m, len, 1, &gl_len);
+	const uint8_t *ring = pb_get_bytes(m, len, 2, &ring_len);
+	struct shortcut next = shortcut;
+
+	if (gl == NULL && ring == NULL) {
+		return false;
+	}
+	if (gl != NULL) {
+		uint32_t target = (uint32_t)pb_get_varint(gl, gl_len, 1, 0);
+		uint32_t app = (uint32_t)pb_get_varint(gl, gl_len, 2, 0);
+
+		if (target > 2 || app > SHORTCUT_APPS || (target == 0) != (app == 0)) {
+			return false;
+		}
+		next.target = target;
+		next.app = app;
+	}
+	if (ring != NULL) {
+		uint32_t app = (uint32_t)pb_get_varint(ring, ring_len, 1, 0);
+
+		if (app > SHORTCUT_APPS) {
+			return false;
+		}
+		next.ring_app = app;
+		next.ring_display_off = app != 0 && pb_get_varint(ring, ring_len, 2, 0) != 0;
+	}
+	next.magic = SHORTCUT_MAGIC;
+	if (memcmp(&next, &shortcut, sizeof(next)) != 0) {
+		shortcut = next;
+		flash_settings_write_and_verify(SHORTCUT_ADDR, &shortcut, sizeof(shortcut));
+	}
+	return true;
+}
+
+uint8_t shortcut_app(uint8_t bar)
+{
+	/* Shortcut_Glasses_Target: 1 the left pad, 2 the right one */
+	return shortcut.magic == SHORTCUT_MAGIC && shortcut.target == bar + 1 ? shortcut.app : 0;
+}
+
 /* The member of a oneof that counts: the last one on the wire among first..last. */
 static bool last_member(const uint8_t *buf, uint32_t len, uint32_t first, uint32_t last,
 			struct pb_field *out)
@@ -650,6 +716,22 @@ static void handle_settings(struct ble_context *ctx, struct link_msg *msg, uint3
 	}
 	switch (body.num) {
 	case 3:
+		if (cmd == SETTING_SET &&
+		    last_member(body.data, body.len, SET_BRIGHTNESS, SET_SHORTCUT, &member) &&
+		    member.num == SET_SHORTCUT) {
+			/* the shortcut is answered with DeviceRespondToAPP {1 packageId: the magic,
+			 * 2 receiveFlag} (2.3.2.14 setting_respond_to_app 0x4a4c40) */
+			size_t m6;
+
+			reply_begin(&w, SETTING_DEVICE_ACK, magic);
+			m6 = pb_sub_begin(&w, 6);
+			pb_put_varint(&w, 1, magic);
+			if (!shortcut_set(member.data, member.len)) {
+				pb_put_varint(&w, 2, 1);
+			}
+			pb_sub_end(&w, m6);
+			break;
+		}
 		/* a write: the one member of DeviceReceiveInfoFromAPP is applied and the write
 		 * comes back as command 1 (setting_respond_to_app 0x4aa148); a member the G2
 		 * does not know leaves an empty one ("Unknown setting type: 0") */
@@ -706,6 +788,10 @@ static void settings_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t
 
 static void settings_init(void)
 {
+	if (flash_settings_read(SHORTCUT_ADDR, &shortcut, sizeof(shortcut)) != 0 ||
+	    shortcut.magic != SHORTCUT_MAGIC) {
+		memset(&shortcut, 0, sizeof(shortcut));
+	}
 	k_timer_init(&setting_display_timer, setting_display_expired, NULL);
 	k_timer_init(&poll_timer, poll_kick, NULL);
 }

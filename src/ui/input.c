@@ -36,8 +36,9 @@
 #define TOUCH_PROVE_MS 450
 #define TOUCH_POLL_MS  50
 #define IDLE_POLL_MS   250
-/* a release that never came (its interrupt lost) is made up after this long */
-#define HOLD_MAX_MS    32000
+/* a release that never came (its interrupt lost) is made up after this long: past the 60 s
+ * a dictation may last (Terminal's VOICE_STOP_TIMEOUT) */
+#define HOLD_MAX_MS    65000
 /* |signal| of a bar that is touched */
 #define TOUCH_DIFF_MIN 20000
 

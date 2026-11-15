@@ -262,30 +262,66 @@ enum speech_container {
 #define CV_ITEMS   HUB_LIST_MAX_ITEMS
 #define CUE_POOL   2400 /* bytes of cues kept */
 
-/* Translate, Transcribe: the name, a second text (Translate's source text, Transcribe's
- * speaker; dimmed) and the lines, newest at the bottom */
+/*
+ * Translate, Transcribe: the status (the name and the languages), a second text (Translate's
+ * source text, Transcribe's speaker; dimmed) and the lines, newest at the bottom, each box
+ * growing upward from its bottom edge with its text (translate_ui 0x60f43c; rendering_spec.md
+ * part (c)). Mode 0, the translation alone: the status row above three lines at the bottom;
+ * mode 1 (Translate's tap): the status at the top, the source in four lines, the translation
+ * in four lines below it. Lines are 28 px apart (line space 1).
+ */
 static const struct hub_container_def lines_page[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_TITLE,
-	 .flags = HUB_CF_CENTER,
-	 .w = HUB_CANVAS_W,
+	 .flags = HUB_CF_NOWRAP,
+	 .x = 36,
+	 .y = 167,
+	 .w = 400,
 	 .h = ROW_H,
 	 .cap = 64},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_AUX,
-	 .flags = HUB_CF_TAIL | HUB_CF_DIM,
-	 .y = ROW_H,
+	 .flags = HUB_CF_TAIL | HUB_CF_DIM | HUB_CF_NOWRAP,
+	 .y = 132,
 	 .w = HUB_CANVAS_W,
-	 .h = ROW_H,
+	 .h = 28,
 	 .cap = SRC_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
-	 .flags = HUB_CF_TAIL,
-	 .y = 2 * ROW_H,
+	 .flags = HUB_CF_TAIL | HUB_CF_BOTTOM,
+	 .line_space = 1,
+	 .y = 204,
 	 .w = HUB_CANVAS_W,
-	 .h = (HUB_CANVAS_H / ROW_H - 2) * ROW_H,
+	 .h = 84,
 	 .cap = TEXT_CAP},
 };
+static const struct hub_container_def lines_page_src[] = {
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_TITLE,
+	 .flags = HUB_CF_NOWRAP,
+	 .x = 36,
+	 .y = 1,
+	 .w = 400,
+	 .h = ROW_H,
+	 .cap = 64},
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_AUX,
+	 .flags = HUB_CF_TAIL | HUB_CF_DIM | HUB_CF_BOTTOM,
+	 .line_space = 1,
+	 .y = 52,
+	 .w = HUB_CANVAS_W,
+	 .h = 112,
+	 .cap = SRC_CAP},
+	{.kind = HUB_KIND_TEXT,
+	 .id = C_BODY,
+	 .flags = HUB_CF_TAIL | HUB_CF_BOTTOM,
+	 .line_space = 1,
+	 .y = 176,
+	 .w = HUB_CANVAS_W,
+	 .h = 112,
+	 .cap = TEXT_CAP},
+};
+BUILD_ASSERT(ARRAY_SIZE(lines_page) == ARRAY_SIZE(lines_page_src));
 
 /* a notice, Conversate's loading text: centred */
 static const struct hub_container_def notice_page[] = {
@@ -302,43 +338,49 @@ static const struct hub_container_def notice_page[] = {
  * Conversate: a title row; below it the list (the prep notes to choose from; on the main
  * page, while something is selected, "Prep notes" and the cues, newest first) or a card (a
  * cue's text, the prepared note), which are never up together; the transcript's last three
- * lines at the bottom. The row under the title has the hint that there is a note while
- * nothing is selected, and an auto-popped cue's countdown.
+ * lines at the bottom, growing upward. Right of the title, dimmed, the hint that there is a
+ * note while nothing is selected, and an auto-popped cue's countdown (the G2's clock place;
+ * rendering_spec.md part (c)).
  */
 #define CV_CARD_AT 3 /* index of C_CARD: its capacity follows the note */
 static const struct hub_container_def cv_page[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_TITLE,
-	 .flags = HUB_CF_CENTER,
-	 .w = HUB_CANVAS_W,
+	 .flags = HUB_CF_NOWRAP | HUB_CF_DOTS,
+	 .y = 8,
+	 .w = 392,
 	 .h = ROW_H,
 	 .cap = TITLE_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_AUX,
-	 .flags = HUB_CF_DIM,
-	 .y = ROW_H,
-	 .w = HUB_CANVAS_W,
+	 .flags = HUB_CF_DIM | HUB_CF_RIGHT | HUB_CF_NOWRAP,
+	 .x = 400,
+	 .y = 8,
+	 .w = 164,
 	 .h = ROW_H,
 	 .cap = 32},
 	{.kind = HUB_KIND_LIST,
 	 .id = C_LIST,
-	 .flags = HUB_CF_CAPTURE,
-	 .y = 2 * ROW_H,
+	 .flags = HUB_CF_CAPTURE | HUB_CF_SEL_BORDER,
+	 .y = 40,
 	 .w = HUB_CANVAS_W,
-	 .h = 4 * ROW_H,
+	 .h = 160,
 	 .cap = CV_ITEMS * (HUB_ITEM_MAX + 1)},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_CARD,
-	 .y = 2 * ROW_H,
+	 .flags = HUB_CF_SCROLLBAR,
+	 .padding = 8,
+	 .y = 40,
 	 .w = HUB_CANVAS_W,
-	 .h = 5 * ROW_H,
+	 .h = 160,
 	 .cap = CARD_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_BODY,
-	 .flags = HUB_CF_TAIL,
-	 .y = 7 * ROW_H,
+	 .flags = HUB_CF_TAIL | HUB_CF_BOTTOM,
+	 .line_space = 1,
+	 .y = 204,
 	 .w = HUB_CANVAS_W,
-	 .h = 3 * ROW_H,
+	 .h = 84,
 	 .cap = TEXT_CAP},
 };
 
@@ -720,19 +762,29 @@ static void start_request(const struct speech_svc *d)
 	arm(T_START, START_MS);
 }
 
-/* Translate, Transcribe: the lines' page, empty */
-static int lines_page_show(const struct speech_svc *d)
+/* Translate, Transcribe: the lines' page in the layout of the mode, with what it holds */
+static int lines_layout(const struct speech_svc *d)
 {
 	char title[40];
 	int n = snprintf(title, sizeof(title), "%s%s%s", d->name, sp.pair[0] ? "  " : "", sp.pair);
-	int err = page_show(d, lines_page, ARRAY_SIZE(lines_page));
+	int err = page_show(d, sp.mode ? lines_page_src : lines_page, ARRAY_SIZE(lines_page));
 
-	text.len = text.keep = 0;
-	src.len = src.keep = 0;
 	if (err == 0) {
 		hub_set_text(d->sid, C_TITLE, title, MIN(n, (int)sizeof(title) - 1));
+		hub_set_text(d->sid, C_BODY, text.buf, lines_shown(&text));
+		if (d->sid == SID_TRANSLATE) {
+			hub_set_text(d->sid, C_AUX, src.buf, sp.mode ? lines_shown(&src) : 0);
+		}
 	}
 	return err;
+}
+
+/* Translate, Transcribe: the lines' page, empty */
+static int lines_page_show(const struct speech_svc *d)
+{
+	text.len = text.keep = 0;
+	src.len = src.keep = 0;
+	return lines_layout(d);
 }
 
 static void lines_clear(void)
@@ -1548,7 +1600,7 @@ static void input(const struct hub_event *e)
 		cv_input(e);
 	} else if (sp.svc->sid == SID_TRANSLATE && sp.ui == UI_MAIN && e->type == HUB_EVT_CLICK) {
 		mode = sp.mode ^= 1;
-		set_text(C_AUX, src.buf, mode ? lines_shown(&src) : 0);
+		lines_layout(sp.svc);
 		push(sp.svc, TR_MODE_SWITCH, TR_F_MODE, &mode, 1);
 	}
 }
@@ -1645,18 +1697,27 @@ static void speech_tick(struct ble_context *ctx)
 	}
 }
 
-/* The Translate entry of the glasses' menu (ui/sys_pages.c; menu_inject_event 0x460698:
- * AsyncRequestDisplayStartUp(5, 500), "Translate is already running" when it is): the page
- * comes up without a session, and asks the app for one. Without the phone nothing starts. */
+/* The Translate or Conversate entry of the glasses' menu, or a long-press shortcut
+ * (ui/sys_pages.c, ui/screen_task.c; menu_inject_event 0x460698: AsyncRequestDisplayStartUp
+ * (5, 500), "Translate is already running" when it is): the page comes up without a session,
+ * and asks the app for one. Without the phone nothing starts. */
 static void speech_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
-	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TRANSLATE) && link_active() &&
-	    ui_of(SVC_TRANSLATE) == UI_CLOSED && sp.start == NULL) {
-		start_request(SVC_TRANSLATE);
+	const struct speech_svc *d = NULL;
+
+	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TRANSLATE)) {
+		d = SVC_TRANSLATE;
+	} else if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_CONVERSATE)) {
+		/* Conversate's menu page, the app asked for its prep notes (0x5e3378) */
+		d = SVC_CONVERSATE;
+	}
+	if (d != NULL && link_active() && ui_of(d) == UI_CLOSED && sp.start == NULL) {
+		start_request(d);
 	}
 }
 
 G2_SERVICE_DEFINE(translate, .sid = SID_TRANSLATE, .handle = handle_speech, .event = speech_event,
 		  .tick = speech_tick);
 G2_SERVICE_DEFINE(transcribe, .sid = SID_TRANSCRIBE, .handle = handle_speech);
-G2_SERVICE_DEFINE(conversate, .sid = SID_CONVERSATE, .handle = handle_speech);
+G2_SERVICE_DEFINE(conversate, .sid = SID_CONVERSATE, .handle = handle_speech,
+		  .event = speech_event);
