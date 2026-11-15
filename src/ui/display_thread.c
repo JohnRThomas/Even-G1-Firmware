@@ -287,7 +287,11 @@ void display_thread_handler(struct GlassesState *gs)
 								       0, PANEL_WIDTH - 1,
 								       PANEL_FB_ROWS - 1);
 					} else {
+						/* cleared, and nothing more is written to it
+						 * until it has been powered up again (the
+						 * screen goes on drawing into the frame buffer) */
 						jbd_clear_cache_sync(0);
+						gs->panel.init_done = 0;
 					}
 					break;
 				default:
