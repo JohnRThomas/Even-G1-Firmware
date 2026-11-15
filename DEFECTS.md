@@ -66,5 +66,4 @@ reproduced as marked on 2026-11-15:
   timeout, then `system_reboot_delayed`). Fix commits: `e8a8c735`, already in this branch's history: the
   ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
   (`src/threads/threads.c:2880`). The reproduction was on the 1.6.6 image (built from `main`), which lacks
-  it; recheck on a 1.6.7 build. For `main`, the minimal fix is `5f6ddda5` (the `bt_is_ready()` gate), ported
-  by hand because `9f662d29` changed that code.
+  it; 1.6.6 is released and gets no fixes. Recheck on a 1.6.7 build.
