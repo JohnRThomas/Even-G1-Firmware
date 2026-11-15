@@ -65,6 +65,10 @@ uint8_t pull_message(struct notif_msg **msg);
 uint8_t get_cur_show_msg_idx(void);
 void set_cur_message_state(void);
 void mark_cur_message_read(void);
+/* How many notifications have come since the start (a new one changes it). Any thread. */
+uint32_t notification_arrivals(void);
+/* The notification shown starts its display time again. */
+void notification_restart_shown(void);
 uint8_t get_msg_show_state(void);
 void expire_cur_message(void);
 void set_msg_show_state(uint8_t val);

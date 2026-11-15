@@ -442,6 +442,9 @@ void notification_show_signalled(void)
 	show_waiting_ms = g_arrMsgContent[g_curShowMsgIdx].read ? 0 : k_uptime_get();
 }
 
+/* notifications that came, ever (notification_arrivals()) */
+static atomic_t arrivals;
+
 void notification_store(struct notif_msg *msg)
 {
 	msg_array_busy = 1;
@@ -450,6 +453,9 @@ void notification_store(struct notif_msg *msg)
 	} else {
 		/* nothing to confirm with the other lens (process_for_message_show waits for 4) */
 		msg->sync_state = 4;
+		if (msg->action == 0) {
+			atomic_inc(&arrivals);
+		}
 		file_message(msg);
 		message_filed(msg->action);
 		if (msg->action == 0 && show_waiting_ms != 0 &&
@@ -498,6 +504,19 @@ void notification_set_control(bool enable, bool auto_display, uint8_t stay_s, bo
 	gs->message_stay_time = stay_s;
 }
 
+
+uint32_t notification_arrivals(void)
+{
+	return (uint32_t)atomic_get(&arrivals);
+}
+
+void notification_restart_shown(void)
+{
+	if (g_arrMsgContent[g_curShowMsgIdx].recv_time != 0) {
+		g_arrMsgContent[g_curShowMsgIdx].start_show_time = get_date();
+	}
+}
+
 uint8_t push_message(struct notif_msg *msg)
 {
 	uint8_t pos;
@@ -518,6 +537,9 @@ uint8_t push_message(struct notif_msg *msg)
 		}
 	}
 	msg->read = 0;
+	if (msg->action == 0) {
+		atomic_inc(&arrivals);
+	}
 	pos = g_msg_num_push;
 	if (pos < MSG_TOTAL_NUM) {
 		msg->busy = 0;
