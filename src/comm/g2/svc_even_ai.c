@@ -691,6 +691,10 @@ static bool skill(const uint8_t *m, uint32_t len)
 	}
 	ai.handover = id == SKILL_TRANSLATE || id == SKILL_TELEPROMPT;
 	cat_field(&t, "", m, len, 4);
+	if (t.n == 0) {
+		/* app 2.4.0 puts the result in a skill UI, which a 2.3.0.24 message never has */
+		skill_ui_text(&t, m, len);
+	}
 	switch (id) {
 	case SKILL_BRIGHTNESS:
 	case SKILL_AUTO_BRIGHTNESS:
@@ -710,10 +714,9 @@ static bool skill(const uint8_t *m, uint32_t len)
 	case SKILL_TELEPROMPT:
 		return false;
 	default:
-		/* app 2.4.0's skill UIs, which a 2.3.0.24 message never carries */
-		t.n = 0;
-		skill_ui_text(&t, m, len);
-		return t.n > 0 && answer(t.s, t.n) && end;
+		/* a G2 2.3.0.24 shows nothing; app 2.4.0's skill UIs are shown */
+		return pb_get_bytes(m, len, 4, &(uint32_t){0}) == NULL && t.n > 0 &&
+		       answer(t.s, t.n) && end;
 	}
 }
 
