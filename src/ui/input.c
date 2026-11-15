@@ -310,6 +310,14 @@ static void input_event(const struct input_msg *m)
 		return;
 	}
 	G1_LOG_INF("input: bar %d event %d\n", m->bar, m->event);
+	/* a bar is not down for longer than its lens lets it be: its release was lost on the
+	 * way (the lens bus gives a message up when the link is down) */
+	for (int i = 0; i < 2; i++) {
+		if (inpm.press_ms[i] &&
+		    (int32_t)(m->ms - inpm.press_ms[i]) > HOLD_MAX_MS + 1000) {
+			inpm.press_ms[i] = 0;
+		}
+	}
 	both_bars_track(m);
 	/* the bar that delivered the last event keeps the input for a second, unless it was
 	 * a release ("other device is using, not inject to UI layer") */

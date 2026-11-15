@@ -53,10 +53,10 @@ enum input_bar {
  *   close)
  *   long press (8) and its         a bar held 800 ms, let go      PAGE_LONG_PRESS,
  *   release (0x4a)                                                PAGE_RELEASE
- *   click then long press (0x11:   tap, then hold, either bar     handled before the page
+ *   click then long press (0x11:   tap, then hold, either bar     taken before the page
  *   the menu)                                                     (screen_gesture())
- *   both bars held (silent mode)   both bars held 1 s             handled in input.c
- *   ten clicks (legal page)        ten taps, either bar           handled in input.c
+ *   ten clicks (legal page)        ten taps, either bar           taken before the page
+ *   both bars held (silent mode)   both bars held 1 s             taken by the input manager
  *
  * A hub page applies the same rule itself (ui/hub/hub.h, hub_input()): the left bar's tap
  * moves on in the container that takes the input when that has something to move through (a
