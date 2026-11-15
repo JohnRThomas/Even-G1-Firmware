@@ -149,22 +149,27 @@ enum nav_container {
 
 /* three lines and two below them at the top of the canvas, the map in the bottom right
  * corner as on a G2 (456, 168) */
+/* the G2's turn page (0x564500; rendering_spec.md part (c)): the trip at the top right, the
+ * manoeuvre and the road at the bottom left (growing upward), the mini map at the bottom
+ * right; lines 28 px apart */
 static const struct hub_container_def nav_containers[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_ROUTE,
-	 .flags = HUB_CF_CENTER,
+	 .flags = HUB_CF_BOTTOM,
+	 .line_space = 1,
 	 .x = 0,
-	 .y = 0,
-	 .w = HUB_CANVAS_W,
-	 .h = 3 * HUB_LINE_H,
+	 .y = HUB_CANVAS_H - 3 * (HUB_LINE_H + 1),
+	 .w = HUB_CANVAS_W - MINI_W - 8,
+	 .h = 3 * (HUB_LINE_H + 1),
 	 .cap = ROUTE_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = C_TRIP,
-	 .flags = HUB_CF_CENTER,
+	 .flags = HUB_CF_RIGHT,
+	 .line_space = 1,
 	 .x = 0,
-	 .y = 3 * HUB_LINE_H,
+	 .y = 0,
 	 .w = HUB_CANVAS_W,
-	 .h = 2 * HUB_LINE_H,
+	 .h = 2 * (HUB_LINE_H + 1),
 	 .cap = TRIP_CAP},
 	{.kind = HUB_KIND_IMAGE,
 	 .id = C_MAP,
