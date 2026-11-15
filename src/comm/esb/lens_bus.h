@@ -20,6 +20,8 @@ enum lens_bus_type {
 	LENS_BUS_PHONE_MSG = 1, /* master -> slave: a phone message to mirror */
 	LENS_BUS_EVENT = 2,     /* slave -> master: a glasses event for the phone */
 	LENS_BUS_HUB = 3,       /* both ways: hub page operations (ui/hub/hub_sync.c) */
+	/* both ways: the watchface layout file's copy (comm/g2/svc_dashboard_ext.c) */
+	LENS_BUS_WATCHFACE = 4,
 };
 
 /*

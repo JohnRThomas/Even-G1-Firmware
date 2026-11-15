@@ -23,6 +23,7 @@
 #include "system/system_state.h"
 #include "services/storage/flash_settings.h"
 #include "services/storage/setting_store.h"
+#include "services/storage/watchface_store.h"
 
 char SERIAL_NUMBER[32] = "S100demodevice";
 char glasses_name[32] = "S100demoglasses";
@@ -393,6 +394,7 @@ void reset_all_usr_data(struct GlassesState *gs, int reboot)
 	cleanNewsIndex();
 	cleanCalenadrIndex();
 	erase_legacy_quicknote(gs);
+	watchface_store_erase();
 	cleanAppLanguageInfo();
 	k_msleep(200);
 	cleanDashBoardStartUpModeInfo();

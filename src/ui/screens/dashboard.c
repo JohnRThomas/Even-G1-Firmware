@@ -1095,6 +1095,9 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 				}
 				return;
 			}
+			case DB_PANE_HEALTH:
+				dashboard_health_draw(DB_X(0xba), DB_Y(0), DB_X(0x23a), DB_Y(0x87));
+				return;
 			default:
 				return;
 			}

@@ -1,5 +1,6 @@
 target_sources(app PRIVATE
   dashboard.c
+  dashboard_health.c
   demo_image.c
   template_pages.c
   ui_bitmap.c

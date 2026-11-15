@@ -27,6 +27,7 @@
 #include "services/storage/setting_store.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
+#include "comm/g2/svc_dashboard.h"
 
 uint8_t msg_busy;
 uint8_t new_msg_signal_received;
@@ -234,6 +235,27 @@ static void task_stop(struct GlassesState *state, struct imu_ctx *ctx)
 		panel_window_update(state);                                                        \
 	} while (0)
 
+/*
+ * While a watchface layout is uploaded nothing starts from the idle display, as on a G2
+ * (DispStartBlockingEn 0x4674f0: every start request is dropped): what asked for the
+ * dashboard meanwhile (a double tap, the phone, a raised head) is forgotten on both lenses.
+ */
+static void drop_start_requests(struct GlassesState *state, struct imu_ctx *ctx)
+{
+	bool asked = state->double_tap_dashboard_on || state->dashboard_ts->dashboard_hold;
+	uint8_t d[2] = {0x0a, 2};
+
+	state->double_tap_dashboard_on = 0;
+	state->dashboard_ts->dashboard_hold = 0;
+	if (ctx->mode == 2) {
+		/* only a new head-up opens the dashboard */
+		ctx->mode = 1;
+	}
+	if (asked) {
+		sync_to_slave(state, 6, d, 2);
+	}
+}
+
 static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 {
 	struct msg_status *persist = state->task_status;
@@ -276,8 +298,11 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 			break;
 		}
 		next_msg = false;
-		if (!is_in_box() && !(state->display_mode == 12 &&
-				      (persist->task != 7 || state->dashboard_mode != 7))) {
+		if (state->is_master == 1 && display_start_blocked()) {
+			drop_start_requests(state, ctx);
+		} else if (!is_in_box() &&
+			   !(state->display_mode == 12 &&
+			     (persist->task != 7 || state->dashboard_mode != 7))) {
 			if (is_persist_task_active(state, state->dashboard_mode) == 1) {
 				state->dashboard_mode = persist->task;
 				if (state->dashboard_ts->exit_pending) {
@@ -588,6 +613,11 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 			     state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
 			     k_uptime_get() - shown >=
 				     (int64_t)state->dashboard_auto_close * MSEC_PER_SEC;
+		/* the upload of a watchface layout closes it the same way (a G2:
+		 * RequestDisplayExit in handle_request_upgrade_pb_file 0x519b4a) */
+		if (!do_close && state->is_master == 1 && display_start_blocked()) {
+			auto_close = true;
+		}
 		if (auto_close && held) {
 			d[0] = 0x0a;
 			d[1] = 2;

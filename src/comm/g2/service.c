@@ -14,6 +14,7 @@
 #include <string.h>
 #include "comm/ble/report.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_dashboard.h"
 #include "comm/esb/lens_bus.h"
 #include "ui/hub/hub.h"
 
@@ -127,9 +128,15 @@ void apps_event(struct ble_context *ctx, const uint8_t *pkt_in, uint16_t len)
 		case 0x17: /* long press: the user asks for Even AI */
 			service_event(SID_EVEN_AI, ctx, pkt_in, len);
 			break;
-		case 0x1e: /* dashboard shown: the dashboard reports its page state, then app sync */
+		case 0x1e:
+			/* dashboard shown: its page state, the device status and its status
+			 * components, in the order of a G2's dashboard start (0x4ad7e4); then
+			 * app sync */
 			service_event(SID_DASHBOARD, ctx, pkt_in, len);
-			__fallthrough;
+			service_event(SID_SETTINGS, ctx, pkt_in, len);
+			dashboard_push_status();
+			service_event(SID_APP_SYNC, ctx, pkt_in, len);
+			break;
 		case 0x1f: /* dashboard closed */
 			service_event(SID_SETTINGS, ctx, pkt_in, len);
 			service_event(SID_APP_SYNC, ctx, pkt_in, len);

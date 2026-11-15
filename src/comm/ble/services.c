@@ -117,6 +117,9 @@ bool services_mirrored(const struct link_msg *msg)
 		return (msg->flags & FRAME_FLAG_SYNC) && cmd != 4 && cmd != 14;
 	case SID_CASE:
 	case SID_APP_SYNC:
+	/* the watchface layout file is the master's to take; it copies the file to the slave
+	 * itself (comm/g2/svc_dashboard_ext.c) */
+	case SID_DASHBOARD_EXT:
 	/* a hub page is the master's and reaches the slave as hub operations (ui/hub) */
 	case SID_EVENHUB:
 	case SID_TRANSLATE:

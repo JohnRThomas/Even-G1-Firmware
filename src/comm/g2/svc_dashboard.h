@@ -1,16 +1,36 @@
 /*
- * Phone protocol: what the dashboard extension service (0x1F, the watchface layout
- * file) tells the dashboard service (0x01).
+ * Phone protocol: what the dashboard service (0x01, svc_dashboard.c) offers the services
+ * around it: the watchface layout of the dashboard extension service (0x1F,
+ * svc_dashboard_ext.c) and the pushes of the dashboard's opening (service.c).
  */
 #ifndef SVC_DASHBOARD_H_
 #define SVC_DASHBOARD_H_
 
 #include <stdbool.h>
+#include <stdint.h>
+
+/* widget_component_seq, the entries of a layout's widgetSeq: 0 news, 1 stock, 2 schedule,
+ * 3 health, 4 quicklist */
+#define DASH_WIDGET_KINDS 5
+/* the tiles of a layout (dashboard_layout_set 0x576d9e clamps to 5) */
+#define DASH_WIDGETS_MAX  5
 
 /*
- * svc_dashboard.c: the watchface is the clock alone (a layout file with the clock
- * centred and no widget), which the dashboard draws with its minimal layout.
+ * The layout in use: the widgets of its tiles (`count` valid entries of widgetSeq, at most
+ * DASH_WIDGETS_MAX; 0: the clock alone). The dashboard shows the first one in its pane.
  */
-void dashboard_set_clock_only(bool on);
+void dashboard_set_layout(const uint8_t *seq, uint8_t count);
+/* Has the dashboard come up from the idle display, as RequestDisplayStartUp(1) of a G2;
+ * the right lens only, and only where a start request is taken. */
+void dashboard_request_show(void);
+/* The status components push of the dashboard's opening; the right lens only. */
+void dashboard_push_status(void);
+
+/*
+ * svc_dashboard_ext.c: no screen may come up from the idle display, and a dashboard that
+ * is up closes (the G2's DispStartBlocking, on while a layout file is uploaded). Asked by
+ * the screen task of the right lens.
+ */
+bool display_start_blocked(void);
 
 #endif /* SVC_DASHBOARD_H_ */

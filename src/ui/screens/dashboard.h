@@ -88,6 +88,11 @@ extern uint8_t news_index;
 extern uint8_t calendar_index;
 void dashboard_draw_add_note_hint(void);
 void dashboard_draw_add_note_hint_wide(void);
+/* dashboard_health.c: the health widget's tile in the box x0, y0 .. x1, y1 (frame buffer
+ * pixels) */
+void dashboard_health_draw(int x0, int y0, int x1, int y1);
+/* db_info.pane_mode / dashboard_ts.area: the health widget in the pane */
+#define DB_PANE_HEALTH 5
 void init_dashboard_info(void);
 uint8_t getNotesIndex(void);
 int setNotesIndex(int idx);
