@@ -52,6 +52,7 @@ enum efs_status {
 	EFS_IO = 3,
 	EFS_NO_RESOURCES = 5,
 	EFS_CHECK_FAILED = 6,
+	EFS_CANCEL = 8, /* the glasses ended an export themselves */
 };
 
 #endif /* G2_SERVICE_H_ */

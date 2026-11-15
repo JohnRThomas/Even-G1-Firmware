@@ -90,7 +90,9 @@ static bool sid_is_engine(uint8_t sid)
 static bool services_dropped(const struct link_msg *msg)
 {
 	if (sid_is_engine(msg->sid)) {
-		return (msg->flags & FRAME_FLAG_SYNC) != 0;
+		/* the file engine is not listened to during an update (link_updating()) */
+		return (msg->flags & FRAME_FLAG_SYNC) != 0 ||
+		       (link_updating() && msg->sid >= SID_FILE_CMD);
 	}
 	if (!pb_valid(msg->payload, msg->len)) {
 		return true;

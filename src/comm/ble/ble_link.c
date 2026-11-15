@@ -78,6 +78,9 @@ static struct frame_rx rx;
 static struct k_timer rx_wait_timer;
 static uint8_t rx_wait[3];
 static bool authenticated;
+/* uptime until which a firmware update counts as under way, 0: none (link_updating()) */
+#define LINK_UPDATE_IDLE_MS 90000
+static int64_t update_until;
 static uint8_t tx_seq;
 static K_MUTEX_DEFINE(tx_mutex);
 static K_FIFO_DEFINE(rx_fifo);
@@ -177,6 +180,26 @@ void link_set_authenticated(bool v)
 	authenticated = v;
 }
 
+/*
+ * A firmware update is under way from the update engine's START until LINK_UPDATE_IDLE_MS
+ * after the last of its traffic, or until the phone's link closes. As on a G2 (2.3.0.24: "OTA
+ * is going, efs write cb failed" 0x4d6f4a, "... pb tx failed" 0x47ef04, "... pb notify failed"
+ * 0x47f024, "... efs tx failed" 0x47f1fe; the end: _otaWatchdogCheck 0x44ab4a after 90 s
+ * without update traffic, the connection's close 0x4d6594) the glasses then send nothing but
+ * the update engine's answers, and what the phone writes to the file engine is dropped.
+ */
+void link_update_traffic(bool start)
+{
+	if (start || link_updating()) {
+		update_until = k_uptime_get() + LINK_UPDATE_IDLE_MS;
+	}
+}
+
+bool link_updating(void)
+{
+	return update_until != 0 && k_uptime_get() < update_until;
+}
+
 /* a new link starts with nothing received and nothing to answer */
 static void rx_clear(void)
 {
@@ -220,6 +243,7 @@ void link_on_disconnected(void)
 {
 	link_conn = NULL;
 	authenticated = false;
+	update_until = 0;
 	for (int i = 0; i < PIPE_COUNT; i++) {
 		pipes[i].notify_enabled = false;
 	}
@@ -629,6 +653,9 @@ int link_send_on(enum link_pipe pipe, uint8_t seq, uint8_t sid, uint8_t flags,
 	int err;
 
 	if (link_quiet()) {
+		return 0;
+	}
+	if (link_updating() && (sid < SID_OTA_CMD || sid > SID_OTA_EXPORT_DATA)) {
 		return 0;
 	}
 	if (link_conn == NULL || !pipes[pipe].notify_enabled) {

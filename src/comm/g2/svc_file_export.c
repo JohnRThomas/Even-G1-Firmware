@@ -4,7 +4,8 @@
  * raw, [subcommand, ...] (eEvenFileExportServiceCID):
  *   00 + {u32 type, path[80]}  EXPORT_START -> 0xC6 {0, 0, size LE32, CRC-32C LE32}
  *                              and the first block (up to 4 KiB) on 0xC7, or
- *                              {0, 2} when there is no such file
+ *                              {0, 2} when there is no such file, {0, 1} for a
+ *                              path its type does not allow
  *   01 + answer                EXPORT_DATA: the app took the block (answer 0): next
  *                              block; any other answer ends the export
  *   02 + answer                EXPORT_RESULT_CHECK: the app checked size and CRC;
@@ -156,13 +157,51 @@ static void export_reply(const struct link_msg *msg, uint8_t cid, uint8_t status
 	link_reply(msg, rsp, sizeof(rsp));
 }
 
-/* START: the file of {u32 type, path[80]}; type 0 is the whitelist whatever the path */
-static const struct efs_file *export_find(const struct link_msg *msg)
+/* `path` is `prefix`, a decimal number that is not 0, then ".bin" */
+static bool numbered_path(const char *path, const char *prefix)
+{
+	size_t n = strlen(prefix);
+	uint32_t num = 0;
+
+	if (strncmp(path, prefix, n) != 0) {
+		return false;
+	}
+	for (path += n; *path >= '0' && *path <= '9'; path++) {
+		num = num * 10 + (*path - '0');
+	}
+	return num != 0 && strcmp(path, ".bin") == 0;
+}
+
+/*
+ * The paths a G2 takes for a file type (_efsExportFileParse 0x45ace4: "invalid tracepoint
+ * export path", FUN_004591a4; "invalid logger export path", FUN_0045922a): a tracepoint file is
+ * /log/tp/tp_<n>.bin, a log file /log/compress_log_<n>.bin or /log/hardfault.txt. The log this
+ * firmware keeps is compress_log_0.bin, the name a G2's app asks for.
+ */
+static bool export_path_allowed(uint32_t type, const char *path)
+{
+	switch (type) {
+	case TYPE_TRACEPOINT:
+		return numbered_path(path, "/log/tp/tp_");
+	case TYPE_LOGGER:
+		return strcmp(path, LOGGER_FILE_PATH) == 0 ||
+		       numbered_path(path, "/log/compress_log_") ||
+		       strcmp(path, "/log/hardfault.txt") == 0;
+	default:
+		return true;
+	}
+}
+
+/* START: the file of {u32 type, path[80]}; type 0 is the whitelist whatever the path. *status
+ * is the answer when there is none: START_ERR for a path the type does not allow, else the
+ * G2's "cannot compute its CRC". */
+static const struct efs_file *export_find(const struct link_msg *msg, uint8_t *status)
 {
 	char path[EFS_PATH_LEN + 1];
 	uint32_t type;
 	size_t n;
 
+	*status = EFS_REJECTED;
 	if (msg->len < 1 + sizeof(type)) {
 		return NULL;
 	}
@@ -170,6 +209,11 @@ static const struct efs_file *export_find(const struct link_msg *msg)
 	n = MIN(msg->len - 1 - sizeof(type), EFS_PATH_LEN);
 	memcpy(path, &msg->payload[1 + sizeof(type)], n);
 	path[n] = '\0';
+	if (!export_path_allowed(type, path)) {
+		G1_LOG_INF("phone export: path %s not of type %u\n", path, type);
+		return NULL;
+	}
+	*status = EFS_CRC;
 	for (size_t i = 0; i < ARRAY_SIZE(files); i++) {
 		if ((type == files[i].type || type == TYPE_ANY) &&
 		    (type == TYPE_WHITELIST || strcmp(path, files[i].path) == 0)) {
@@ -224,17 +268,35 @@ out:
 	k_free(o.dst);
 }
 
+/*
+ * An application started on the glasses: an export still running is given up and the app
+ * told so, unasked, with CANCEL / RSP_CANCEL (G2 EFS_CancelExport 0x45b882: "device local
+ * startup, cancel export and notify APP"), sent like an answer. BLE work thread.
+ */
+void efs_export_local_cancel(void)
+{
+	const uint8_t rsp[2] = {EXPORT_CANCEL, EFS_CANCEL};
+
+	if (exp.file == NULL) {
+		return;
+	}
+	exp.file = NULL;
+	link_send_on(exp.pipe, link_next_seq(), SID_FILE_EXPORT_CMD, 0, rsp, sizeof(rsp));
+}
+
 static void handle_file_export(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			       uint32_t magic)
 {
+	uint8_t status;
+
 	if (msg->len < 1) {
 		return;
 	}
 	switch (msg->payload[0]) {
 	case EXPORT_START:
-		exp.file = export_find(msg);
+		exp.file = export_find(msg, &status);
 		if (exp.file == NULL) {
-			export_reply(msg, EXPORT_START, EFS_CRC);
+			export_reply(msg, EXPORT_START, status);
 			break;
 		}
 		exp.sent = 0;

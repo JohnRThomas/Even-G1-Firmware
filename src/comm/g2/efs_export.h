@@ -34,4 +34,9 @@ void efs_out_put(struct efs_out *o, const void *data, size_t len);
 #define LOGGER_FILE_PATH "/log/compress_log_0.bin"
 void logger_file_write(struct efs_out *o);
 
+/* An application started on the glasses (svc_app_sync.c, BLE work thread): a running export
+ * (svc_file_export.c) and the live log (svc_logger.c) end, as on a G2. */
+void efs_export_local_cancel(void);
+void logger_live_cancel(void);
+
 #endif /* G2_EFS_EXPORT_H_ */

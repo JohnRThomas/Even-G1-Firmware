@@ -24,6 +24,12 @@ static void handle_tracepoint(struct ble_context *ctx, struct link_msg *msg, uin
 		reply_sub(msg, cmd, magic, 3, NULL, 0);
 		break;
 	case TP_DELETE:
+		/* without its delMsg: "tracepoint delete file missing del_msg", nothing sent
+		 * (G2 0x60d1f8) */
+		if (pb_get_bytes(msg->payload, msg->len, 4, &(uint32_t){0}) == NULL) {
+			break;
+		}
+		__fallthrough;
 	case TP_DELETE_ALL:
 		/* tracepoint_common_rsp_msg {1 failed}: 1 when a named file is not there */
 		reply_result(msg, cmd, magic, 5, 1, cmd == TP_DELETE);

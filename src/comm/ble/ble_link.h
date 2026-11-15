@@ -89,6 +89,10 @@ bool link_mirrored(void);
 /* Application-level authentication (service 0x80) succeeded on this connection. */
 bool link_authenticated(void);
 void link_set_authenticated(bool v);
+/* The update engine (0xC0..0xC3) saw traffic; `start`: its START, which begins an update.
+ * While one is under way (link_updating()) nothing but the engine's answers is sent. */
+void link_update_traffic(bool start);
+bool link_updating(void);
 void link_on_connected(struct bt_conn *conn);
 void link_on_disconnected(void);
 /* Wakes the BLE work thread so pending link work (timed pushes) runs. */

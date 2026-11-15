@@ -105,6 +105,9 @@ static void handle_ota_cmd(struct ble_context *ctx, struct link_msg *msg, uint32
 		return;
 	}
 	cid = msg->payload[0];
+	/* from the START on the glasses count as updating (ble_link.c); a failed result check
+	 * does not end that, as on a G2 */
+	link_update_traffic(cid == OTA_START);
 	switch (cid) {
 	case OTA_START:
 		memset(&ota, 0, sizeof(ota));
@@ -130,6 +133,7 @@ static void handle_ota_cmd(struct ble_context *ctx, struct link_msg *msg, uint32
 static void handle_ota_data(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd,
 			    uint32_t magic)
 {
+	link_update_traffic(false);
 	if (!ota.file) {
 		return;
 	}

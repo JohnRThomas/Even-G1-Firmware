@@ -13,6 +13,7 @@
 #include <zephyr/kernel.h>
 #include "main.h"
 #include "comm/g2/service.h"
+#include "comm/g2/efs_export.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 
@@ -47,6 +48,9 @@ static void running_apps(uint8_t *bg, uint8_t *fg)
 	*fg = 0;
 	switch (get_dashboard_state()->dashboard_mode) {
 	case SCREEN_DASHBOARD:
+	/* the dashboard as it is shown while the app moves the picture (svc_settings.c): on a
+	 * G2 that is its dashboard */
+	case SCREEN_RASTER_HEIGHT:
 		*bg = SID_DASHBOARD;
 		break;
 	case SCREEN_ONBOARDING:
@@ -127,6 +131,12 @@ static void app_sync_tick(struct ble_context *ctx)
 	}
 	if (bg == si.bg && fg == si.fg) {
 		return;
+	}
+	/* an application started here (G2 ui_display_thread_handler 0x445410, "startup
+	 * applicationID"): a file pull and the live log end */
+	if ((bg != 0 && bg != si.bg) || (fg != 0 && fg != si.fg)) {
+		efs_export_local_cancel();
+		logger_live_cancel();
 	}
 	pb_writer_init(&w, buf, sizeof(buf));
 	pb_put_varint(&w, 1, SYNC_NOTIFY);

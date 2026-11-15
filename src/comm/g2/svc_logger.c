@@ -92,6 +92,13 @@ static void live_switch(bool on)
 	live = on;
 }
 
+/* An application started on the glasses: the live log ends without a word to the app (G2
+ * loggerSetting_cancel_ble_transmit 0x45ba6c); the app switches it on again. */
+void logger_live_cancel(void)
+{
+	live_switch(false);
+}
+
 /* pushes the lines printed since the last pass; a line still being printed waits */
 static void logger_tick(struct ble_context *ctx)
 {
@@ -164,9 +171,16 @@ static void reply_delete(const struct link_msg *msg, uint32_t magic)
 	struct pb_writer w;
 
 	sub = pb_get_bytes(msg->payload, msg->len, 7, &sub_len);
+	if (sub == NULL) {
+		return;
+	}
 	pb_get_string(sub, sub_len, 1, name, sizeof(name));
-	if (name[0] == (is_master() == 1 ? 'R' : 'L') && name[1] == ':' &&
-	    strcmp(&name[2], LOGGER_FILE_PATH) == 0) {
+	/* a name of the other lens, or of no log directory: "not master file path", no answer
+	 * (G2 loggerSetting_common_data_handler 0x45bf00) */
+	if (name[0] != (is_master() == 1 ? 'R' : 'L') || strncmp(&name[1], ":/log/", 6) != 0) {
+		return;
+	}
+	if (strcmp(&name[2], LOGGER_FILE_PATH) == 0) {
 		file_delete();
 	}
 	reply_begin(&w, LOGGER_DELETE, magic);
@@ -178,12 +192,17 @@ static void handle_logger(struct ble_context *ctx, struct link_msg *msg, uint32_
 			  uint32_t magic)
 {
 	struct pb_writer w;
+	struct pb_field f;
 	const uint8_t *sub;
 	uint32_t sub_len;
 
 	switch (cmd) {
+	/* a command without the member it needs is not answered, as on a G2 (0x45bf00) */
 	case LOGGER_SWITCH:
-		live_switch(pb_get_varint(msg->payload, msg->len, 3, 0) == 1);
+		if (!pb_find(msg->payload, msg->len, 3, &f)) {
+			break;
+		}
+		live_switch(f.varint == 1);
 		/* a G2 answers {3: 0} */
 		reply_begin(&w, cmd, magic);
 		pb_put_varint(&w, 3, 0);
@@ -193,10 +212,11 @@ static void handle_logger(struct ble_context *ctx, struct link_msg *msg, uint32_
 		/* the app's levels are the G2's log filter levels (0 assert ... 4 debug, 5
 		 * verbose), which LOG_LEVEL follows: 2 prints errors and warnings */
 		sub = pb_get_bytes(msg->payload, msg->len, 4, &sub_len);
-		if (sub != NULL) {
-			LOG_LEVEL = MIN(pb_get_varint(sub, sub_len, 1, 0), LOG_LEVEL_MAX);
-			G1_LOG_INF("phone logger: log level %d\n", LOG_LEVEL);
+		if (sub == NULL) {
+			break;
 		}
+		LOG_LEVEL = MIN(pb_get_varint(sub, sub_len, 1, 0), LOG_LEVEL_MAX);
+		G1_LOG_INF("phone logger: log level %d\n", LOG_LEVEL);
 		reply_begin(&w, cmd, magic);
 		pb_put_bytes(&w, 4, NULL, 0);
 		reply_send(msg, &w);

@@ -11,9 +11,9 @@
  * firmware does (openCFW app/a-05-efs-service/efs_service.c): a too large notification is
  * refused at START with 1, a block outside a transfer is ignored, a wrong length or CRC
  * answers RESULT_CHECK with 6. A whitelist that is no whitelist (not JSON, a key missing)
- * answers RESULT_CHECK with 6 too, the G2's only failure at RESULT_CHECK (a G2 stores the
- * file and parses it later), and one that cannot be written to flash with 3
- * (FLASH_WRITE_ERR). A notification is answered 0 whatever becomes of it (not readable,
+ * is answered 0 like any file that arrived whole, and leaves the glasses without a whitelist
+ * (the whitelist check then says FILE_INEXIST); one that cannot be written to flash is
+ * answered 3 (FLASH_WRITE_ERR). A notification is answered 0 whatever becomes of it (not readable,
  * switched off, its app not on the whitelist), as on a G2.
  */
 #include <errno.h>
@@ -99,8 +99,13 @@ static uint8_t efs_deliver(void)
 	}
 	err = whitelist_import(efs.buf, efs.length, efs.crc);
 	if (err == -EINVAL) {
-		G1_LOG_ERR("phone efs: whitelist of %u bytes refused\n", efs.length);
-		return EFS_CHECK_FAILED;
+		/* a file that arrived whole is answered 0 whatever it holds: a G2 stores it and
+		 * reads it afterwards, and one it cannot read leaves it with no whitelist, the
+		 * one of before included (_efsFileCmdParse 0x459830 deletes the old file at
+		 * START; SVC_WhitelistManagerInit 0x4eb788, _parseJsonWhitelistToStruct 0x4ea6a6) */
+		G1_LOG_ERR("phone efs: whitelist of %u bytes is none\n", efs.length);
+		whitelist_clear();
+		return EFS_OK;
 	}
 	return err ? EFS_IO : EFS_OK;
 }
