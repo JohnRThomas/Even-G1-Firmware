@@ -737,9 +737,11 @@ static void on_event(const struct hub_event *e)
 		}
 		break;
 	default:
-		break;
+		/* a long press is not the page's (0x4f8e06 takes clicks and slides only) */
+		return;
 	}
-	/* every event on the page starts its closing time again (0x4f8f98) */
+	/* the closing time starts when the page comes up, and again with every click and
+	 * slide on it (0x4f8f98: UI_EVENT_TYPE_INIT and every refresh) */
 	rearm();
 }
 
