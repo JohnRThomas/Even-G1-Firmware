@@ -1191,6 +1191,8 @@ void DashBoard_Reflash(struct db_info *db, struct GlassesState *gs, int refresh,
 						schedule_items[ctx->calendar_index * 2].location, 0,
 						0x162, 0x36, 0x234, 0x51, 1);
 					if (schedule_items[ctx->calendar_index * 2 + 1].valid != 1) {
+						/* no second event on this page: its lines are cleared */
+						gui_area_clear(DB_X(0xba), DB_Y(0x51), DB_X(0x236), DB_Y(0x87));
 						return;
 					}
 					DB_TEXT(gui_utf_draw,
