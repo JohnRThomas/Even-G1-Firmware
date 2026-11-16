@@ -66,7 +66,7 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 | 30 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
 | 31 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
 | 32 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
-| 33 | Feature menu: an option picked | The menu stays on the option with a spinner until the app answers (time-out 6 s) | The same, with "..." for the spinner, for the apps that register entries; today no app registers entries of its own (teleprompter, navigation, translate, conversate, terminal and EvenHub show the fixed rows only) | The apps' entries (`sys_menu_set_app_items()`) |
+| 33 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's scroll mode; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
 | 34 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
 | 35 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
 | 36 | Close question | An 18 x 18 arrow icon left of the option in focus | The font's ">" | The icon |
