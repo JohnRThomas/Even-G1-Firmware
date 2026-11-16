@@ -13,8 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* largest message: one reassembled phone message and its header */
-#define LENS_BUS_MSG_MAX 4400
+/* largest message: one reassembled phone message (FRAME_PAYLOAD_MAX) and its header */
+#define LENS_BUS_MSG_MAX 7600
 
 /* message types, 1..15 */
 enum lens_bus_type {

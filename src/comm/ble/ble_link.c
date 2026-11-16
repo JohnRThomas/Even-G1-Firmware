@@ -62,20 +62,27 @@
 /* largest frame written to a notify characteristic (8-byte header + 232 bytes) */
 #define FRAG_CAP_MAX (FRAME_HDR_LEN + 232)
 
+/* What the queues are laid out for: a block of the file service (4 KiB and its header), the
+ * largest message that comes in numbers. The one longer message of the app, a news article,
+ * is cut when it is queued (services_trim()); any other one up to FRAME_PAYLOAD_MAX fits
+ * each queue once. */
+#define QUEUE_MSG_SIZE (4200 + sizeof(struct link_msg))
+BUILD_ASSERT(FRAME_PAYLOAD_MAX <= 2 * 4200);
+
 /* queued messages waiting for the work thread, and the memory they may take */
-#define RX_QUEUE_BYTES_MAX (3 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
+#define RX_QUEUE_BYTES_MAX (3 * QUEUE_MSG_SIZE)
 
 /* messages from the other lens waiting for the work thread: the memory they may take, and
  * how long the lens bus thread waits for room before it drops one */
-#define PEER_QUEUE_BYTES_MAX (2 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
+#define PEER_QUEUE_BYTES_MAX (2 * QUEUE_MSG_SIZE)
 #define PEER_QUEUE_WAIT_MS   2000
 
 /* a mirrored phone message: {pipe, seq, sid, flags} and the payload */
 #define MIRROR_HDR_LEN 4
-/* master: the memory the phone messages waiting for the lens bus may take. Two of the largest
+/* master: the memory the phone messages waiting for the lens bus may take. Two file blocks
  * fit the bus's own queue, so this is a burst of six of them with the bus at a standstill,
- * or some hundred of the usual size (a stock quote is about 150 bytes). */
-#define MIRROR_HOLD_BYTES_MAX (4 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
+ * or some hundred messages of the usual size (a stock quote is about 150 bytes). */
+#define MIRROR_HOLD_BYTES_MAX (4 * QUEUE_MSG_SIZE)
 /* every phone message fits a lens bus message */
 BUILD_ASSERT(FRAME_PAYLOAD_MAX + MIRROR_HDR_LEN <= LENS_BUS_MSG_MAX);
 /* largest event packet the slave hands over */
@@ -377,7 +384,9 @@ uint8_t *link_manufacturer_buf(size_t *len)
 static void queue_msg(enum link_pipe pipe, const struct frame_msg *m)
 {
 	struct link_msg *msg;
-	size_t size = sizeof(*msg) + m->len;
+	/* without what no handler reads of it */
+	size_t len = services_trim(m->sid, m->payload, m->len, NULL);
+	size_t size = sizeof(*msg) + len;
 	k_spinlock_key_t key;
 
 	key = k_spin_lock(&rx_lock);
@@ -401,9 +410,20 @@ static void queue_msg(enum link_pipe pipe, const struct frame_msg *m)
 	msg->seq = m->seq;
 	msg->sid = m->sid;
 	msg->flags = m->flags;
-	msg->len = m->len;
 	msg->origin = LINK_FROM_PHONE;
-	memcpy(msg->payload, m->payload, m->len);
+	msg->len = (uint16_t)services_trim(m->sid, m->payload, m->len, msg->payload);
+	key = k_spin_lock(&rx_lock);
+	/* the queue counts what the work thread will take off it */
+	rx_queued_bytes -= len - msg->len;
+	k_spin_unlock(&rx_lock, key);
+	if (msg->len == 0 && m->len != 0) {
+		key = k_spin_lock(&rx_lock);
+		rx_queued_bytes -= sizeof(*msg);
+		k_spin_unlock(&rx_lock, key);
+		k_free(msg);
+		G1_LOG_ERR("phone rx sid 0x%02x seq %d: not cut to size, dropped\n", m->sid, m->seq);
+		return;
+	}
 	k_fifo_put(&rx_fifo, msg);
 	if (link_ctx != NULL) {
 		link_ctx->last_rx_time = k_uptime_get();

@@ -71,7 +71,8 @@
 #define LB_NET_SLOTS     4 /* LENS_LINK_SLOTS */
 #define LB_WINDOW        8
 #define LB_TXQ_MAX       8
-#define LB_TXQ_BYTES     (2 * LENS_BUS_MSG_MAX + 512)
+/* the largest message and 2 KB: two blocks of the file service (4.2 KB) fit as well */
+#define LB_TXQ_BYTES     (LENS_BUS_MSG_MAX + 2048)
 /* what LENS_BUS_PHONE_MSG leaves free of the queue */
 #define LB_TXQ_SPARE       2
 #define LB_TXQ_SPARE_BYTES 512

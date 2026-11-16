@@ -36,9 +36,11 @@
 #define FRAME_STATUS_ERR     1 /* CRC: the message was not received, send it again */
 #define FRAME_STATUS_TIMEOUT 3 /* a fragment did not come in time */
 
-/* largest reassembled payload accepted from the phone (bitmaps for the display are
- * sent through the file service in 4 KiB chunks, everything else is far smaller) */
-#define FRAME_PAYLOAD_MAX   4200
+/* largest reassembled payload accepted from the phone: a news article as a G2 takes it
+ * (7049 bytes of content, 127 each of title and source: about 7350). Bitmaps for the
+ * display are sent through the file service in 4 KiB chunks, everything else is far
+ * smaller. */
+#define FRAME_PAYLOAD_MAX   7400
 /* a partially received message is given up this long after its last fragment */
 #define FRAME_RX_TIMEOUT_MS 1500
 

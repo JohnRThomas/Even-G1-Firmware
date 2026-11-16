@@ -21,6 +21,7 @@
 #include "system/system_state.h"
 #include "services/production_test/production_test.h"
 #include "services/storage/settings_records.h"
+#include "ui/screens/dashboard.h"
 
 static uint8_t tx_payload[TX_PAYLOAD_MAX];
 
@@ -146,6 +147,83 @@ bool services_mirrored(const struct link_msg *msg)
 		 * one before it (svc_settings.c) */
 		return true;
 	}
+}
+
+/*
+ * The one message of the app that is larger than a block of the file service is a news
+ * article: its content comes with up to 7000 bytes (a G2 takes 7049), of which the news
+ * widget keeps the first NEWS_BODY_MAX - 1. Such a field is cut to what is kept when the
+ * message is queued (services_trim()), so that neither the queues of this lens nor the way
+ * to the left one have to carry the rest: the handlers of both lenses see the cut message,
+ * and store what they would have stored of the whole one.
+ */
+static const struct {
+	uint8_t sid;
+	uint8_t cmd;     /* the message's field 1 */
+	uint8_t path[2]; /* the member of the message, and the field in it */
+	uint16_t keep;   /* bytes of that field a handler reads */
+} trims[] = {
+	/* dashboard, APP_SEND_NEWS_DATA: AppSendNewsData.content (svc_dashboard.c
+	 * store_news()) */
+	{SID_DASHBOARD, 9, {11, 9}, NEWS_BODY_MAX - 1},
+};
+
+/* Copies a message with its first bytes field path[0] cut to `keep` bytes, or with depth 2
+ * the field path[1] of the sub-message path[0]. */
+static void put_cut(struct pb_writer *w, const uint8_t *msg, size_t len, const uint8_t *path,
+		    int depth, size_t keep)
+{
+	struct pb_reader r;
+	struct pb_field f;
+	const uint8_t *at;
+	bool done = false;
+	size_t mark;
+
+	pb_reader_init(&r, msg, len);
+	for (at = r.p; pb_next(&r, &f); at = r.p) {
+		if (done || f.num != path[0] || f.wire != PB_WIRE_BYTES) {
+			pb_put_raw(w, at, r.p - at);
+			continue;
+		}
+		done = true;
+		if (depth == 1) {
+			pb_put_bytes(w, f.num, f.data, MIN(f.len, keep));
+		} else {
+			mark = pb_sub_begin(w, f.num);
+			put_cut(w, f.data, f.len, path + 1, depth - 1, keep);
+			pb_sub_end(w, mark);
+		}
+	}
+}
+
+size_t services_trim(uint8_t sid, const uint8_t *payload, size_t len, uint8_t *out)
+{
+	struct pb_writer w;
+	struct pb_field f;
+	size_t room;
+
+	for (size_t i = 0; i < ARRAY_SIZE(trims); i++) {
+		if (trims[i].sid != sid || !pb_valid(payload, len) ||
+		    pb_get_varint(payload, len, 1, 0) != trims[i].cmd ||
+		    !pb_find(payload, len, trims[i].path[0], &f) || f.wire != PB_WIRE_BYTES ||
+		    !pb_valid(f.data, f.len) || !pb_find(f.data, f.len, trims[i].path[1], &f) ||
+		    f.wire != PB_WIRE_BYTES || f.len <= trims[i].keep) {
+			continue;
+		}
+		/* the length fields may get shorter too; one byte more for the writer, which
+		 * reserves two for a sub-message's length before it knows it */
+		room = len - (f.len - trims[i].keep) + 1;
+		if (out == NULL) {
+			return room;
+		}
+		pb_writer_init(&w, out, room);
+		put_cut(&w, payload, len, trims[i].path, 2, trims[i].keep);
+		return w.err ? 0 : w.len;
+	}
+	if (out != NULL) {
+		memcpy(out, payload, len);
+	}
+	return len;
 }
 
 void services_init(void)

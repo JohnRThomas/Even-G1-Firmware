@@ -131,6 +131,12 @@ void services_init(void);
 void services_handle(struct ble_context *ctx, struct link_msg *msg);
 /* master: whether the slave handles this phone message as well */
 bool services_mirrored(const struct link_msg *msg);
+/*
+ * A phone message as it is queued: what no handler reads of it is left out (a news article's
+ * content beyond what the widget keeps). With out NULL: the room it needs, at most len;
+ * otherwise writes it there and returns its length, 0 if it did not fit that room.
+ */
+size_t services_trim(uint8_t sid, const uint8_t *payload, size_t len, uint8_t *out);
 /* translation of the glasses' report packets (events, audio; report.h) into phone messages */
 void services_event(const uint8_t *pkt, uint16_t len);
 /* master: the same for a packet the slave raised */
