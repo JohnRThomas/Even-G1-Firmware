@@ -100,63 +100,77 @@ enum {
 /* ---- the app's icon ---- */
 
 /* the G1's notification icons (resource type 4), 20 x 20 */
-#define ICON_PHONE    "\x36"
-#define ICON_MISSED   "\x37"
+#define ICON_PHONE    0x36
+#define ICON_MISSED   0x37
 #define ICON_MESSAGE  0x38
-#define ICON_CALENDAR "\x39"
-#define ICON_MAIL     "\x3a"
+#define ICON_CALENDAR 0x39
+#define ICON_MAIL     0x3a
 
 /*
  * The apps of the G2's icon table (ROM 0x6aa4d4, looked up by strcmp of the app identifier,
- * 0x5a6d6c) whose icon the G1 has a counterpart of: each entry the icon's id, then the
- * identifier. Every other app, the G2's 24 brand icons included, gets the message icon,
- * which is also the G2's icon of an unknown app.
+ * 0x5a6d6c) whose icon the G1 has a counterpart of. Every other app, the G2's 24 brand icons
+ * included, gets the message icon, which is also the G2's icon of an unknown app.
  */
-static const char icon_apps[] =
-	ICON_PHONE "com.apple.mobilephone\0"
-	ICON_PHONE "com.android.even_phone\0"
-	ICON_PHONE "com.android.dialer\0"
-	ICON_PHONE "com.android.phone_incall\0"
-	ICON_MISSED "com.android.phone_missed\0"
-	ICON_MISSED "com.apple.mobilephone_missed\0"
-	ICON_CALENDAR "com.apple.mobilecal\0"
-	ICON_CALENDAR "com.android.even_calendar\0"
-	ICON_CALENDAR "com.google.calendar\0"
-	ICON_CALENDAR "com.google.android.calendar\0"
-	ICON_CALENDAR "com.samsung.android.calendar\0"
-	ICON_CALENDAR "com.cron.app\0"
-	ICON_CALENDAR "com.cron.calendar\0"
-	ICON_MAIL "com.apple.mobilemail\0"
-	ICON_MAIL "com.apple.mail\0"
-	ICON_MAIL "com.google.Gmail\0"
-	ICON_MAIL "com.google.android.gm\0"
-	ICON_MAIL "com.microsoft.Office.Outlook\0"
-	ICON_MAIL "com.microsoft.office.outlook\0"
-	ICON_MAIL "com.yahoo.Aerogram\0"
-	ICON_MAIL "com.yahoo.mobile.client.mail\0"
-	ICON_MAIL "com.yahoo.mobile.client.android.mail\0"
-	ICON_MAIL "ch.protonmail.protonmail\0"
-	ICON_MAIL "ch.protonmail.android\0"
-	ICON_MAIL "com.tencent.foxmail\0"
-	ICON_MAIL "com.tencent.android.foxmail\0"
-	ICON_MAIL "com.samsung.android.email\0"
-	ICON_MAIL "com.samsung.android.email.provider\0"
-	ICON_MAIL "com.easilydo.mail\0"
-	ICON_MAIL "com.edisonmail.ios\0"
-	ICON_MAIL "com.edisonmail.android\0"
-	ICON_MAIL "Mailroom.Canary-iOS\0"
-	ICON_MAIL "io.canarymail.android\0"
-	ICON_MAIL "com.fastmail.FastMail\0"
-	ICON_MAIL "com.fastmail.app\0";
+static const char *const apps_phone[] = {
+	"com.apple.mobilephone",
+	"com.android.even_phone",
+	"com.android.dialer",
+	"com.android.phone_incall",
+};
+static const char *const apps_missed[] = {
+	"com.android.phone_missed",
+	"com.apple.mobilephone_missed",
+};
+static const char *const apps_calendar[] = {
+	"com.apple.mobilecal",         "com.android.even_calendar",    "com.google.calendar",
+	"com.google.android.calendar", "com.samsung.android.calendar", "com.cron.app",
+	"com.cron.calendar",
+};
+static const char *const apps_mail[] = {
+	"com.apple.mobilemail",
+	"com.apple.mail",
+	"com.google.Gmail",
+	"com.google.android.gm",
+	"com.microsoft.Office.Outlook",
+	"com.microsoft.office.outlook",
+	"com.yahoo.Aerogram",
+	"com.yahoo.mobile.client.mail",
+	"com.yahoo.mobile.client.android.mail",
+	"ch.protonmail.protonmail",
+	"ch.protonmail.android",
+	"com.tencent.foxmail",
+	"com.tencent.android.foxmail",
+	"com.samsung.android.email",
+	"com.samsung.android.email.provider",
+	"com.easilydo.mail",
+	"com.edisonmail.ios",
+	"com.edisonmail.android",
+	"Mailroom.Canary-iOS",
+	"io.canarymail.android",
+	"com.fastmail.FastMail",
+	"com.fastmail.app",
+};
+static const struct {
+	uint8_t icon;
+	uint8_t count;
+	const char *const *apps;
+} icon_apps[] = {
+	{ICON_PHONE, ARRAY_SIZE(apps_phone), apps_phone},
+	{ICON_MISSED, ARRAY_SIZE(apps_missed), apps_missed},
+	{ICON_CALENDAR, ARRAY_SIZE(apps_calendar), apps_calendar},
+	{ICON_MAIL, ARRAY_SIZE(apps_mail), apps_mail},
+};
 
 static int icon_of(const char *app)
 {
 	/* a kept identifier is cut to the record's field: the same many bytes are compared */
 	const size_t field = sizeof(((struct notif_msg *)0)->app_identifier) - 1;
 
-	for (const char *e = icon_apps; *e; e += strlen(e) + 1) {
-		if (strncmp(app, e + 1, field) == 0) {
-			return e[0];
+	for (int g = 0; g < ARRAY_SIZE(icon_apps); g++) {
+		for (int i = 0; i < icon_apps[g].count; i++) {
+			if (strncmp(app, icon_apps[g].apps[i], field) == 0) {
+				return icon_apps[g].icon;
+			}
 		}
 	}
 	return ICON_MESSAGE;
@@ -223,7 +237,7 @@ static void when_text(const char *stamp, char *out, size_t size)
 	h = two(stamp + 9);
 	mi = two(stamp + 11);
 	diff = (int32_t)(now - (uint32_t)(days_of(y, mo, d) * 86400 + h * 3600 + mi * 60 +
-					   two(stamp + 13)));
+					  two(stamp + 13)));
 	timestamp_to_date(now, &today);
 	if (diff > -60 && diff < 60) {
 		snprintf(out, size, "%s", w->now);
@@ -304,7 +318,7 @@ static int text_lines(const char *s, int width)
 	return hub_wrap(&c, s, strlen(s), width, 0, NULL, 0);
 }
 
-/* a text of the card at (x, y) in it; card_y: the card's top */
+/* a text of the card: x from the card's left edge, y a canvas row */
 #define LABEL(id_, x_, y_, w_, h_, flags_, text_)                                                  \
 	(struct hub_container_def)                                                                 \
 	{                                                                                          \
@@ -329,10 +343,10 @@ static struct hub_container_def frame(int y, int h)
  * apart, three of them in the window, the one of the card shown white, the others dim. */
 static void dots(uint8_t *px, uint8_t count, uint8_t index)
 {
-	int first = count <= DOTS_SHOWN ? 0
-		    : index == 0 ? 0
+	int first = count <= DOTS_SHOWN  ? 0
+		    : index == 0         ? 0
 		    : index == count - 1 ? count - DOTS_SHOWN
-		    : index - 1;
+					 : index - 1;
 	/* one dot stands in the middle, two around it */
 	int y = count == 1 ? DOT_PITCH : count == 2 ? DOT_PITCH / 2 : 0;
 
@@ -385,9 +399,16 @@ static void build(struct hub_container_def *c, char *when, size_t when_size, uin
 	if (resource_manger_get(4, icon_of(m->app_identifier), &iw, &ih, &icon, NULL) == 0) {
 		/* centred in the G2's icon box */
 		SLOT(c, C_ICON) = (struct hub_container_def){
-			.kind = HUB_KIND_IMAGE, .id = C_ICON, .eye_dx = EYE_DX,
-			.x = CARD_X + PAD + (ICON_BOX - iw) / 2, .y = y + PAD + (ICON_BOX - ih) / 2,
-			.w = iw, .h = ih, .img_w = iw, .img_h = ih, .pixels = icon,
+			.kind = HUB_KIND_IMAGE,
+			.id = C_ICON,
+			.eye_dx = EYE_DX,
+			.x = CARD_X + PAD + (ICON_BOX - iw) / 2,
+			.y = y + PAD + (ICON_BOX - ih) / 2,
+			.w = iw,
+			.h = ih,
+			.img_w = iw,
+			.img_h = ih,
+			.pixels = icon,
 		};
 	}
 	SLOT(c, C_NAME) =
@@ -411,9 +432,16 @@ static void build(struct hub_container_def *c, char *when, size_t when_size, uin
 		SLOT(c, C_TITLE) =
 			LABEL(C_TITLE, COL_X, y + ROW_Y, tw, LABEL_H, HUB_CF_DOTS, m->title);
 		SLOT(c, C_SEP) = (struct hub_container_def){
-			.kind = HUB_KIND_IMAGE, .id = C_SEP, .eye_dx = EYE_DX,
-			.x = CARD_X + COL_X + tw + SEP_X, .y = y + ROW_Y + SEP_Y,
-			.w = 1, .h = SEP_H, .img_w = 1, .img_h = SEP_H, .pixels = sep_px,
+			.kind = HUB_KIND_IMAGE,
+			.id = C_SEP,
+			.eye_dx = EYE_DX,
+			.x = CARD_X + COL_X + tw + SEP_X,
+			.y = y + ROW_Y + SEP_Y,
+			.w = 1,
+			.h = SEP_H,
+			.img_w = 1,
+			.img_h = SEP_H,
+			.pixels = sep_px,
 		};
 		SLOT(c, C_SUB) = LABEL(C_SUB, COL_X + tw + SEP_W, y + ROW_Y, sw, LABEL_H,
 				       HUB_CF_DOTS, m->subtitle);
@@ -424,8 +452,15 @@ static void build(struct hub_container_def *c, char *when, size_t when_size, uin
 	SLOT(c, C_BODY) = LABEL(C_BODY, COL_X, y + body_y, COL_W, body_h, HUB_CF_DOTS, m->message);
 	dots(dot_px, count, np.index);
 	SLOT(c, C_DOTS) = (struct hub_container_def){
-		.kind = HUB_KIND_IMAGE, .id = C_DOTS, .eye_dx = EYE_DX, .y = DOTS_Y,
-		.w = DOT, .h = DOTS_H, .img_w = DOT, .img_h = DOTS_H, .pixels = dot_px,
+		.kind = HUB_KIND_IMAGE,
+		.id = C_DOTS,
+		.eye_dx = EYE_DX,
+		.y = DOTS_Y,
+		.w = DOT,
+		.h = DOTS_H,
+		.img_w = DOT,
+		.img_h = DOTS_H,
+		.pixels = dot_px,
 	};
 }
 
