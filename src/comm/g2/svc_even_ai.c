@@ -652,8 +652,8 @@ static void stream_run(uint8_t kind)
 
 /* ---- the dialogs ---- */
 
-/* characters and bytes a dialog takes of the text shown, its codes included */
-static uint16_t span(const struct dialog *d, uint16_t *bytes)
+/* characters a dialog takes of the text shown, its codes included */
+static uint16_t span(const struct dialog *d)
 {
 	uint16_t codes = 0;
 
@@ -665,9 +665,6 @@ static uint16_t span(const struct dialog *d, uint16_t *bytes)
 	}
 	if (d->parts & D_NEXT) {
 		codes += 2;
-	}
-	if (bytes != NULL) {
-		*bytes = codes + d->q_bytes + d->a_bytes;
 	}
 	return codes + d->q_chars + d->a_chars;
 }
@@ -714,7 +711,7 @@ static void relayout(void)
 /* the oldest dialog goes (0x4fdc70) */
 static void drop_oldest(void)
 {
-	int bytes = hub_drop_text(SID_EVEN_AI, ID_DIALOG, span(&ai.d[0], NULL));
+	int bytes = hub_drop_text(SID_EVEN_AI, ID_DIALOG, span(&ai.d[0]));
 
 	ai.text_bytes -= MIN(MAX(bytes, 0), ai.text_bytes);
 	ai.dialogs--;
@@ -781,6 +778,9 @@ static void put(bool answer, bool replace, const char *s, uint32_t n)
 	char head[3];
 	int h = 0;
 
+	if (ai.dialogs == 0) {
+		return;
+	}
 	while (ai.text_bytes + n + sizeof(head) > DIALOG_CAP) {
 		if (ai.dialogs > 1) {
 			drop_oldest();
@@ -806,7 +806,7 @@ static void put(bool answer, bool replace, const char *s, uint32_t n)
 	if (replace) {
 		/* the part is the text's end: from its first character on */
 		for (int i = 0; i < ai.dialogs; i++) {
-			at += span(&ai.d[i], NULL);
+			at += span(&ai.d[i]);
 		}
 		at -= *chars;
 		/* (from character 0 the window would go to the top: relayout() sees to it) */
