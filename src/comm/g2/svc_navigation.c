@@ -445,9 +445,10 @@ static int page_put(const struct hub_container_def *c, uint8_t n)
 
 enum msg_align {
 	MSG_LEFT,   /* a label as wide as its longest line, the lines starting at its left */
-	MSG_CENTRE, /* every line in the middle */
-	MSG_WRAP,   /* the same in a label of 570 px, which wraps */
+	MSG_CENTRE, /* ... every line in its middle */
+	MSG_WRAP,   /* the same in a label of MSG_WRAP_W px, which wraps */
 };
+#define MSG_WRAP_W 570
 
 /*
  * A text alone in the middle of the canvas, as the G2's pages of one label
@@ -478,16 +479,16 @@ static int message(const char *text, size_t len, enum msg_align align)
 		}
 		lines++;
 	}
-	if (align == MSG_LEFT && width < HUB_CANVAS_W) {
-		c.x = (HUB_CANVAS_W - width) / 2;
-		c.w = HUB_CANVAS_W - c.x;
-	} else if (align == MSG_WRAP) {
-		c.x = 3;
-		c.w = HUB_CANVAS_W - 6;
+	/* the label is as wide as its longest line; LVGL puts its middle on the canvas's:
+	 * half the canvas less half the label, each rounded down */
+	width = align == MSG_WRAP ? MSG_WRAP_W : width;
+	if (width < HUB_CANVAS_W) {
+		c.x = HUB_CANVAS_W / 2 - width / 2;
+		c.w = width;
 	}
 	for (int pass = 0;; pass++) {
 		c.h = lines * HUB_LINE_H;
-		c.y = (HUB_CANVAS_H - c.h) / 2;
+		c.y = HUB_CANVAS_H / 2 - c.h / 2;
 		err = page_put(&c, 1);
 		/* a label that wraps is as high as the lines it came to */
 		if (err != 0 || align != MSG_WRAP || pass != 0 ||
@@ -1060,26 +1061,53 @@ static void handle_map(struct link_msg *msg, uint32_t cmd, uint32_t magic)
 
 /* ---- the location list and the travel modes ---- */
 
-/* a place's name as its row shows it: what fits NAME_W, ending in "..." when it is cut (the
- * label's LV_LABEL_LONG_DOT); a control character is a blank (a line break would be a row).
- * Returns its bytes, *width its px. */
+/*
+ * A place's name as its row shows it; a control character is a blank (a line break would be
+ * a row). A name wider than NAME_W is the label's LV_LABEL_LONG_DOT: the first line of the
+ * name wrapped at NAME_W (after a break character, or where it is full), and "..." from the
+ * letter on that line that the dots' room at the label's end starts in, or in the place of
+ * the line's last letter when it ends before that. Returns its bytes, *width its px.
+ */
 static size_t name_put(char *out, const char *name, size_t n, int *width)
 {
+	size_t line = 0, full = 0, cut = 0, next;
+	int room;
+
 	for (size_t i = 0; i < n; i++) {
 		out[i] = (uint8_t)name[i] < 0x20 ? ' ' : name[i];
 	}
 	*width = hub_text_width(HUB_FONT_BG27, out, n);
-	while (*width > NAME_W && n > 0) {
-		do {
-			n--;
-		} while (n > 0 && (out[n] & 0xc0) == 0x80);
-		memcpy(&out[n], "...", 3);
-		*width = hub_text_width(HUB_FONT_BG27, out, n + 3);
-		if (*width <= NAME_W) {
-			n += 3;
+	if (*width <= NAME_W) {
+		return n;
+	}
+	room = NAME_W - hub_text_width(HUB_FONT_BG27, "...", 3);
+	for (size_t i = 0; i < n; i = next) {
+		for (next = i + 1; next < n && (out[next] & 0xc0) == 0x80; next++) {
+		}
+		if (hub_text_width(HUB_FONT_BG27, out, next) > NAME_W) {
+			break;
+		}
+		full = next;
+		/* LVGL's break characters (lv_text_is_break_char, 0x492ca4) */
+		if (strchr(" ,.;:-_)]}", out[i]) != NULL) {
+			line = next;
+		}
+		/* the last letter that begins before the dots' room, a blank at the line's
+		 * end apart */
+		if (out[i] != ' ' && hub_text_width(HUB_FONT_BG27, out, i) <= room) {
+			cut = i;
 		}
 	}
-	return n;
+	line = line != 0 ? line : full;
+	while (cut >= line && cut > 0) {
+		/* a letter of the next line: back to this line's last */
+		do {
+			cut--;
+		} while (cut > 0 && ((out[cut] & 0xc0) == 0x80 || out[cut] == ' '));
+	}
+	memcpy(&out[cut], "...", 3);
+	*width = hub_text_width(HUB_FONT_BG27, out, cut + 3);
+	return cut + 3;
 }
 
 /* the icon of a place by its locationIconIndex (0x56b43c: 1, 2, any other) */
