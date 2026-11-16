@@ -419,6 +419,10 @@ static void plot_chart(struct stock_item *it, const uint8_t *pts, uint32_t len, 
  */
 static void apply_stock(const uint8_t *m, uint32_t len)
 {
+	/* the quotes of the list that is coming in: shown with its last one, as a G2's page
+	 * shows them at its refresh ("Stock data accumulated, waiting for more", 0x4abdf4).
+	 * Until then a redraw for anything else finds the list as it was. */
+	static struct stock_item stage[ARRAY_SIZE(stock_items)];
 	uint32_t total = (uint32_t)pb_get_varint(m, len, 1, 0);
 	uint32_t num = (uint32_t)pb_get_varint(m, len, 2, 0);
 	const uint8_t *s, *pts;
@@ -426,7 +430,7 @@ static void apply_stock(const uint8_t *m, uint32_t len)
 
 	s = pb_get_bytes(m, len, 3, &s_len);
 	if (s != NULL && total != 0 && num < ARRAY_SIZE(stock_items)) {
-		struct stock_item *it = &stock_items[num];
+		struct stock_item *it = &stage[num];
 		float price = get_float(s, s_len, 5);
 		float pct = get_float(s, s_len, 4);
 		uint32_t trend = (uint32_t)pb_get_varint(s, s_len, 13, 0);
@@ -450,9 +454,10 @@ static void apply_stock(const uint8_t *m, uint32_t len)
 	if (num + 1 < total) {
 		return;
 	}
-	for (uint32_t i = total != 0 ? num + 1 : 0; i < ARRAY_SIZE(stock_items); i++) {
-		stock_items[i].valid = 0;
+	for (uint32_t i = total != 0 ? num + 1 : 0; i < ARRAY_SIZE(stage); i++) {
+		stage[i].valid = 0;
 	}
+	memcpy(stock_items, stage, sizeof(stock_items));
 	dash_ts()->stocks_mode = total != 0 ? PANE_LIST : PANE_NO_DATA;
 	redraw();
 }
