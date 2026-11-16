@@ -11,7 +11,7 @@
  *     static struct sys_menu_item my_items[] = {
  *         {.name = "Scroll mode", .id = 1, .options = mode_names, .option_count = 3,
  *          .checked = 1, .pending = SYS_MENU_NONE},
- *         {.name = "End session", .id = 2},
+ *         {.name = "End session", .id = 2, .pos = 4},
  *     };
  *     static void my_pick(uint8_t id, int option)   (system work queue: note it, link_kick())
  *     {
@@ -51,6 +51,10 @@ struct sys_menu_item {
 	uint8_t id;                 /* the callback's id */
 	uint8_t checked;            /* the option that is in force: it carries the mark */
 	uint8_t pending;            /* the option asked for and not yet answered: "..." */
+	/* the row of the top level the entry stands in, from 1; 0: where its order puts it
+	 * (after "Display off", before "Brightness"). "End session" of a G2 is row 4, after
+	 * "Brightness" (a G2's menu item +0x1d) */
+	uint8_t pos;
 };
 
 /* The user picked entry `id` (option -1) or its option `option`; system work queue. */

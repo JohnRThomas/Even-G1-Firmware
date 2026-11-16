@@ -270,6 +270,7 @@ int sys_menu_view_sel(void)
 /* ---- the feature menu ---- */
 
 enum {
+	ROW_FREE = 0xf0,       /* while the top level is laid out: no row yet */
 	ROW_BACK = 0xf1,       /* the sub level's first row (action 0xff1) */
 	ROW_DISPLAY_OFF = 0xf2,
 	ROW_CLOSE = 0xf3,
@@ -324,6 +325,66 @@ static struct sys_menu_item *item_of(uint8_t row)
 	return row < fm.n ? &fm.items[row] : NULL;
 }
 
+/* the next row of the top level that nothing stands in yet becomes `row` */
+static void put_row(uint8_t row)
+{
+	int k = 0;
+
+	while (fm.row[k] != ROW_FREE) {
+		k++;
+	}
+	fm.row[k] = row;
+}
+
+/*
+ * The top level's rows (menu_fill_custom_top_level 0x45f1e0; firmware 2.3.2.14 0x45e6fc): an
+ * entry that names its row stands there; "Display off", the other entries in their order,
+ * "Brightness" and "Close" take the rows that are left, in that order. Entries that name the
+ * same row or one beyond the menu: all in their order ("fallback to default order").
+ */
+static void fill_top(void)
+{
+	bool off = !(fm.flags & SYS_MENU_NO_DISPLAY_OFF);
+	int n = MIN(fm.n, SYS_MENU_ROWS_MAX - 2 - off);
+	int rows = n + 2 + off;
+	bool placed = true;
+
+	memset(fm.row, ROW_FREE, rows);
+	for (int i = 0; i < n && placed; i++) {
+		uint8_t pos = fm.items[i].pos;
+
+		if (pos != 0 && (pos > rows || fm.row[pos - 1] != ROW_FREE)) {
+			placed = false;
+			memset(fm.row, ROW_FREE, rows);
+		} else if (pos != 0) {
+			fm.row[pos - 1] = i;
+		}
+	}
+	if (off) {
+		put_row(ROW_DISPLAY_OFF);
+	}
+	for (int i = 0; i < n; i++) {
+		if (!placed || fm.items[i].pos == 0) {
+			put_row(i);
+		}
+	}
+	put_row(ROW_BRIGHTNESS);
+	put_row(ROW_CLOSE);
+	for (int k = 0; k < rows; k++) {
+		const struct sys_menu_item *it = item_of(fm.row[k]);
+		/* "Brightness" carries the chevron too (0x4636d0: action 0xff4) */
+		bool sub = it != NULL ? it->options != NULL && it->option_count != 0
+				      : fm.row[k] == ROW_BRIGHTNESS;
+
+		fm.names[k] = it != NULL                         ? it->name
+			      : fm.row[k] == ROW_DISPLAY_OFF ? "Display off"
+			      : fm.row[k] == ROW_BRIGHTNESS  ? "Brightness"
+							     : "Close";
+		fm.marks[k] = sub ? SYS_MENU_MARK_SUB : SYS_MENU_MARK_NONE;
+	}
+	fm.rows = rows;
+}
+
 /* the rows of the level that is up, and the marks of its entries as they are now */
 static void fill_rows(void)
 {
@@ -331,39 +392,21 @@ static void fill_rows(void)
 	int k = 0;
 
 	if (fm.level == 0) {
-		if (!(fm.flags & SYS_MENU_NO_DISPLAY_OFF)) {
-			fm.names[k] = "Display off";
-			fm.marks[k] = SYS_MENU_MARK_NONE;
-			fm.row[k++] = ROW_DISPLAY_OFF;
-		}
-		for (int i = 0; i < fm.n && k < SYS_MENU_ROWS_MAX - 2; i++) {
-			fm.names[k] = fm.items[i].name;
-			fm.marks[k] = fm.items[i].options != NULL && fm.items[i].option_count
-					      ? SYS_MENU_MARK_SUB
-					      : SYS_MENU_MARK_NONE;
-			fm.row[k++] = i;
-		}
-		/* "Brightness" carries the chevron too (0x4636d0: action 0xff4) */
-		fm.names[k] = "Brightness";
-		fm.marks[k] = SYS_MENU_MARK_SUB;
-		fm.row[k++] = ROW_BRIGHTNESS;
-		fm.names[k] = "Close";
-		fm.marks[k] = SYS_MENU_MARK_NONE;
-		fm.row[k++] = ROW_CLOSE;
-	} else {
-		it = &fm.items[fm.item];
-		/* menu_fill_items_from_nodes (0x45f070): the row that leads back, then the
-		 * options. A G2 draws an arrow icon in it. */
-		fm.names[k] = "<";
-		fm.marks[k] = SYS_MENU_MARK_NONE;
-		fm.row[k++] = ROW_BACK;
-		for (int i = 0; i < MIN(it->option_count, SUB_ROWS); i++) {
-			fm.names[k] = it->options[i];
-			fm.marks[k] = i == it->pending   ? SYS_MENU_MARK_BUSY
-				      : i == it->checked ? SYS_MENU_MARK_CHECK
-							 : SYS_MENU_MARK_NONE;
-			fm.row[k++] = i;
-		}
+		fill_top();
+		return;
+	}
+	it = &fm.items[fm.item];
+	/* menu_fill_items_from_nodes (0x45f070): the row that leads back, then the options. A
+	 * G2 draws an arrow icon in it. */
+	fm.names[k] = "<";
+	fm.marks[k] = SYS_MENU_MARK_NONE;
+	fm.row[k++] = ROW_BACK;
+	for (int i = 0; i < MIN(it->option_count, SUB_ROWS); i++) {
+		fm.names[k] = it->options[i];
+		fm.marks[k] = i == it->pending   ? SYS_MENU_MARK_BUSY
+			      : i == it->checked ? SYS_MENU_MARK_CHECK
+						 : SYS_MENU_MARK_NONE;
+		fm.row[k++] = i;
 	}
 	fm.rows = k;
 }
