@@ -134,12 +134,14 @@ struct notif_msg *get_push_message(void)
 
 void set_msg_sync_state(int idx, uint8_t val)
 {
-	g_arrMsgContent[idx].sync_state = val;
+	if (idx >= 0 && idx < MSG_TOTAL_NUM) {
+		g_arrMsgContent[idx].sync_state = val;
+	}
 }
 
 uint8_t get_msg_sync_state(int idx)
 {
-	return g_arrMsgContent[idx].sync_state;
+	return get_message_by_index(idx)->sync_state;
 }
 
 struct notif_msg *find_push_message_by_uid(uint32_t uid)
@@ -153,9 +155,23 @@ struct notif_msg *find_push_message_by_uid(uint32_t uid)
 	return NULL;
 }
 
+/* A slot of the array; idx out of range (0xff: no message shown) gives an empty message
+ * instead of memory past the array. */
 struct notif_msg *get_message_by_index(int idx)
 {
+	static struct notif_msg none;
+
+	if (idx < 0 || idx >= MSG_TOTAL_NUM) {
+		memset(&none, 0, sizeof(none));
+		return &none;
+	}
 	return &g_arrMsgContent[idx];
+}
+
+/* The message shown, NULL when none is: g_curShowMsgIdx is 0xff while the list is empty */
+static struct notif_msg *shown_message(void)
+{
+	return g_curShowMsgIdx < MSG_NORMAL_NUM ? &g_arrMsgContent[g_curShowMsgIdx] : NULL;
 }
 
 void clear_all_messages(void)
@@ -439,7 +455,9 @@ static int64_t show_waiting_ms;
 
 void notification_show_signalled(void)
 {
-	show_waiting_ms = g_arrMsgContent[g_curShowMsgIdx].read ? 0 : k_uptime_get();
+	struct notif_msg *m = shown_message();
+
+	show_waiting_ms = m && m->read ? 0 : k_uptime_get();
 }
 
 /* notifications that came, ever (notification_arrivals()) */
@@ -512,8 +530,10 @@ uint32_t notification_arrivals(void)
 
 void notification_restart_shown(void)
 {
-	if (g_arrMsgContent[g_curShowMsgIdx].recv_time != 0) {
-		g_arrMsgContent[g_curShowMsgIdx].start_show_time = get_date();
+	struct notif_msg *m = shown_message();
+
+	if (m && m->recv_time != 0) {
+		m->start_show_time = get_date();
 	}
 }
 
@@ -575,7 +595,7 @@ uint8_t g_arrMsgContent_count(void)
 {
 	uint8_t num = get_dashboard_state()->unread_msg_num;
 
-	if (num != 0) {
+	if (num != 0 && num <= MSG_NORMAL_NUM) {
 		int idx = num - 1;
 
 		if (g_arrMsgContent[idx].start_show_time != 0) {
@@ -604,6 +624,9 @@ uint8_t pull_message(struct notif_msg **msg)
 			get_dashboard_state()->unread_msg_num);
 		return MSG_NORMAL_NUM;
 	}
+	if (g_curShowMsgIdx >= MSG_NORMAL_NUM) {
+		return MSG_NORMAL_NUM;
+	}
 	*msg = &g_arrMsgContent[g_curShowMsgIdx];
 	G1_LOG_INF("[csh_debug_msg]g_curShowMsgIdx is %d \n", g_curShowMsgIdx);
 	return g_curShowMsgIdx;
@@ -616,14 +639,18 @@ uint8_t get_cur_show_msg_idx(void)
 
 void set_cur_message_state(void)
 {
-	g_arrMsgContent[g_curShowMsgIdx].state = 1;
+	struct notif_msg *m = shown_message();
+
+	if (m) {
+		m->state = 1;
+	}
 }
 
 void mark_cur_message_read(void)
 {
-	struct notif_msg *m = &g_arrMsgContent[g_curShowMsgIdx];
+	struct notif_msg *m = shown_message();
 
-	if (m->recv_time != 0 && !m->read) {
+	if (m && m->recv_time != 0 && !m->read) {
 		uint8_t idx;
 
 		get_dashboard_state()->unread_msg_num = count_unread_messages();
@@ -646,9 +673,10 @@ uint8_t get_msg_show_state(void)
 
 void expire_cur_message(void)
 {
-	if (g_arrMsgContent[g_curShowMsgIdx].start_show_time != 0) {
-		g_arrMsgContent[g_curShowMsgIdx].start_show_time -=
-			get_dashboard_state()->message_stay_time;
+	struct notif_msg *m = shown_message();
+
+	if (m && m->start_show_time != 0) {
+		m->start_show_time -= get_dashboard_state()->message_stay_time;
 	}
 }
 
@@ -662,16 +690,21 @@ void set_msg_show_state(uint8_t val)
 
 uint8_t cur_message_show_state(void)
 {
+	struct notif_msg *m;
 	uint8_t ret;
 
 	if (get_dashboard_state()->message_mode && get_dashboard_state()->is_master == 1) {
 		set_date(get_dashboard_state()->dashboard_ts->ts);
 	}
-	ret = g_arrMsgContent[g_curShowMsgIdx].read;
+	m = shown_message();
+	if (!m) {
+		return 0;
+	}
+	ret = m->read;
 	if (ret) {
 		ret = 0;
-		if (g_arrMsgContent[g_curShowMsgIdx].start_show_time != 0) {
-			if (get_date() > g_arrMsgContent[g_curShowMsgIdx].start_show_time +
+		if (m->start_show_time != 0) {
+			if (get_date() > m->start_show_time +
 						 get_dashboard_state()->message_stay_time) {
 				ret = 2;
 			} else {
@@ -679,7 +712,7 @@ uint8_t cur_message_show_state(void)
 			}
 		}
 	}
-	if (g_arrMsgContent[g_curShowMsgIdx].start_show_time > get_date()) {
+	if (m->start_show_time > get_date()) {
 		ret = 3;
 	}
 	return ret;
@@ -717,7 +750,7 @@ bool is_message_showing(void)
 
 uint8_t parse_message_type(int idx)
 {
-	const char *id = g_arrMsgContent[idx].app_identifier;
+	const char *id = get_message_by_index(idx)->app_identifier;
 	char (*list)[32];
 	uint8_t len;
 

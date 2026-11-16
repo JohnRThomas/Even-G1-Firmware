@@ -38,25 +38,21 @@ static int store_whitelist(void)
 	return ret;
 }
 
+/* read straight into the record (a copy on the stack would take 5.6 KB of the main thread's,
+ * at start-up, when it is deepest); one that does not hold is no whitelist */
 static int load_whitelist(void)
 {
-	struct app_whitelist tmp;
-	int ret;
+	int ret = flash_settings_read(WHITELIST_FLASH_ADDR, &g_appWhiteListInfo,
+				      sizeof(g_appWhiteListInfo));
 
-	memset(&tmp, 0, sizeof(tmp));
-	ret = flash_settings_read(WHITELIST_FLASH_ADDR, &tmp, sizeof(tmp));
+	if (ret == 0 && g_appWhiteListInfo.app_count > MAX_WHITE_LIST_APP_NUM) {
+		G1_LOG_ERR("whitelist: %d apps in the record\n", g_appWhiteListInfo.app_count);
+		ret = -1;
+	}
 	if (ret) {
-		G1_LOG_ERR("[%s-%d] flash_settings_read error,ret is %d \n", __func__, __LINE__,
-			   ret);
+		memset(&g_appWhiteListInfo, 0, sizeof(g_appWhiteListInfo));
 		return -1;
 	}
-
-	/* the app list must fit */
-	if (tmp.app_count > MAX_WHITE_LIST_APP_NUM) {
-		G1_LOG_ERR("[%s-%d] error,appCounts is %d \n", __func__, __LINE__, tmp.app_count);
-		return -1;
-	}
-	memcpy(&g_appWhiteListInfo, &tmp, sizeof(tmp));
 	return 0;
 }
 
