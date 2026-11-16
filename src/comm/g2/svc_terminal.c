@@ -91,8 +91,8 @@ static uint8_t cmd_field(uint32_t cmd)
 /* the field of the message of each of the glasses' commands, 161..174 */
 static const uint8_t push_field[] = {20, 22, 23, 24, 25, 26, 28, 27, 30, 31, 21, 29, 32, 33};
 
-#define ERR_FAIL 1 /* TerminalErrorCode */
-#define ERR_NO_HOST 3
+#define ERR_FAIL         1 /* TerminalErrorCode */
+#define ERR_NO_HOST      3
 #define ERR_HOST_OFFLINE 4
 
 /* TerminalSessionState */
@@ -104,18 +104,40 @@ static const uint8_t push_field[] = {20, 22, 23, 24, 25, 26, 28, 27, 30, 31, 21,
 #define ST_WORKING(s) ((s) >= ST_THINKING && (s) <= ST_RESPONDING)
 
 /* TerminalDisplayStateNotify, TerminalOverlayKind */
-enum { DS_LIST = 2, DS_ACTIVE = 3, DS_PENDING = 4 };
-enum { OV_NONE = 0, OV_INTERRUPT = 1, OV_VOICE = 2, OV_QUERY = 3 };
+enum {
+	DS_LIST = 2,
+	DS_ACTIVE = 3,
+	DS_PENDING = 4
+};
+enum {
+	OV_NONE = 0,
+	OV_INTERRUPT = 1,
+	OV_VOICE = 2,
+	OV_QUERY = 3
+};
 
 #define RESULT_SUCCESS 1 /* TerminalOperationResultCode */
 #define PHASE_BEGIN    1 /* TerminalContentSyncPhase */
 #define PHASE_END      2
 
 /* TerminalContentKind */
-enum { KIND_NONE, KIND_USER, KIND_AGENT, KIND_TOOL, KIND_QUERY, KIND_ANSWER };
+enum {
+	KIND_NONE,
+	KIND_USER,
+	KIND_AGENT,
+	KIND_TOOL,
+	KIND_QUERY,
+	KIND_ANSWER
+};
 
 /* TerminalVoiceCmd */
-enum { V_START = 1, V_STOP_MANUAL = 2, V_STOP_TIMEOUT = 3, V_CONFIRM = 4, V_CANCEL = 5 };
+enum {
+	V_START = 1,
+	V_STOP_MANUAL = 2,
+	V_STOP_TIMEOUT = 3,
+	V_CONFIRM = 4,
+	V_CANCEL = 5
+};
 
 /* the G2's limits (descriptor 0x7b35b0); a session title deeper than a path reaches is
  * checked by valid_list() */
@@ -125,10 +147,10 @@ enum { V_START = 1, V_STOP_MANUAL = 2, V_STOP_TIMEOUT = 3, V_CONFIRM = 4, V_CANC
 #define OPTIONS_MAX  8
 #define CONTENT_MAX  512
 static const struct pb_limit term_limits[] = {
-	{{3, 1}, PB_LIM_COUNT, AGENTS_MAX}, {{3, 1, 2}, PB_LIM_BYTES, 64},
-	{{5, 1}, PB_LIM_BYTES, 512},        {{7, 4}, PB_LIM_BYTES, CONTENT_MAX},
-	{{8, 2}, PB_LIM_BYTES, 1024},       {{8, 3}, PB_LIM_COUNT, OPTIONS_MAX},
-	{{8, 3, 2}, PB_LIM_BYTES, 128},     {{10, 2}, PB_LIM_COUNT, SESSIONS_MAX},
+	{{3, 1}, PB_LIM_COUNT, AGENTS_MAX},    {{3, 1, 2}, PB_LIM_BYTES, 64},
+	{{5, 1}, PB_LIM_BYTES, 512},           {{7, 4}, PB_LIM_BYTES, CONTENT_MAX},
+	{{8, 2}, PB_LIM_BYTES, 1024},          {{8, 3}, PB_LIM_COUNT, OPTIONS_MAX},
+	{{8, 3, 2}, PB_LIM_BYTES, 128},        {{10, 2}, PB_LIM_COUNT, SESSIONS_MAX},
 	{{10, 2, 2}, PB_LIM_BYTES, TITLE_MAX},
 };
 
@@ -148,7 +170,7 @@ static const struct pb_limit term_limits[] = {
 #define TICK_MS     500 /* the working mark's step; the time since the prompt is looked at */
 
 #define DISPLAY_SILENT 12   /* GlassesState.display_mode: silent mode */
-#define NEW_ID 0xffffffffu  /* the session a pending new session is until the app names it */
+#define NEW_ID         0xffffffffu /* the session a pending new session is until the app names it */
 
 /* the G2's texts (its English table) */
 #define TXT_CONNECTING "Connecting to host"
@@ -207,10 +229,10 @@ enum {
 	C_ARROW,
 };
 
-#define GREY_OFF  3  /* 0x333333: hints, tool activity, an option out of focus */
+#define GREY_OFF  3 /* 0x333333: hints, tool activity, an option out of focus */
 #define GREY_ICON 13 /* the G2's icons are 0xd8 */
 #define LV(l)     ((char)(0x10 + (l))) /* in a HUB_CF_LEVELS text: the grey of what follows */
-#define PITCH     (HUB_LINE_H + 1)     /* a console line */
+#define PITCH     (HUB_LINE_H + 1) /* a console line */
 
 /*
  * The console (0x620994; pages_part_term.md 2): a frame around the canvas; the entries in
@@ -223,7 +245,7 @@ enum {
 #define CON_ROWS  8
 #define CON_W     538
 #define VIEW_CAP  1024 /* bytes of the lines shown */
-#define BAR_TRACK 212  /* the scroll area less LVGL's 6 px at either end */
+#define BAR_TRACK 212 /* the scroll area less LVGL's 6 px at either end */
 #define BAR_MIN   8
 #define SICON     16
 #define STATUS_Y  254
@@ -290,7 +312,8 @@ static const struct hub_container_def con_c[] = {
 		     .y = 247,
 		     .w = 540,
 		     .h = 1},
-	[AT_SICON] = {.kind = HUB_KIND_IMAGE, .id = C_SICON, .x = 6, .y = 259, .w = SICON, .h = SICON},
+	[AT_SICON] =
+		{.kind = HUB_KIND_IMAGE, .id = C_SICON, .x = 6, .y = 259, .w = SICON, .h = SICON},
 	[AT_STATUS] = {.kind = HUB_KIND_TEXT,
 		       .id = C_STATUS,
 		       .flags = HUB_CF_NOWRAP,
@@ -325,15 +348,15 @@ static const struct hub_container_def con_c[] = {
  * as wide as its text, the others at 0x444444 with their mark at a fifth; "[All sessions]"
  * or the agent shown at the right of the first row (to x 564) when there are several.
  */
-#define LIST_ROWS  5
-#define ROW_H      40
-#define LABEL_Y    6 /* a row's label, 27 px high, in the middle of it */
-#define ROW_PAD    12
-#define MARK_X     (1 + ROW_PAD)
-#define NAME_X     (MARK_X + 16 + 8)
-#define NAME_W     500
-#define MARK_DIM   2 /* a mark out of focus (opacity 0x33) */
-#define FILTER_R   564
+#define LIST_ROWS 5
+#define ROW_H     40
+#define LABEL_Y   6 /* a row's label, 27 px high, in the middle of it */
+#define ROW_PAD   12
+#define MARK_X    (1 + ROW_PAD)
+#define NAME_X    (MARK_X + 16 + 8)
+#define NAME_W    500
+#define MARK_DIM  2 /* a mark out of focus (opacity 0x33) */
+#define FILTER_R  564
 
 /*
  * What lies over the console (0x61af86: the box; the panels 0x622cb6, 0x622fd8, 0x623438,
@@ -351,7 +374,7 @@ static const struct hub_container_def con_c[] = {
 #define FG_H       29
 #define OPT_PITCH  31 /* "Send" and "Cancel", "Yes" and "Cancel" */
 #define OPTS_H     76 /* the two of them under their line */
-#define VOICE_ROWS 5  /* lines of a dictation in view (the G2's panel: 216 px at most) */
+#define VOICE_ROWS 5 /* lines of a dictation in view (the G2's panel: 216 px at most) */
 #define QUERY_MAX  266
 
 /* ---- state ---- */
@@ -363,8 +386,8 @@ enum ui {
 	U_IDLE,
 	U_CLOSING,
 	U_CAPTURING, /* the dictation records */
-	U_ASR,       /* its text is awaited */
-	U_FINAL,     /* Send / Cancel */
+	U_ASR, /* its text is awaited */
+	U_FINAL, /* Send / Cancel */
 	U_PROCESSING,
 	U_INTERRUPT,
 	U_QUERY,
@@ -372,12 +395,27 @@ enum ui {
 	U_LIST,
 	U_PENDING, /* a new session waits for its first prompt */
 };
-#define IN(...) ((BIT_MASK_OF(__VA_ARGS__) & BIT(t.ui)) != 0)
+#define IN(...)          ((BIT_MASK_OF(__VA_ARGS__) & BIT(t.ui)) != 0)
 #define BIT_MASK_OF(...) (FOR_EACH(BIT, (|), __VA_ARGS__))
 
-enum page { P_NONE, P_TEXT, P_LIST, P_CONSOLE };
-enum sicon { I_NONE, I_SLASH, I_VOICE, I_SPIN };
-enum op { OP_NONE, OP_SWITCH, OP_CHANGE, OP_NEW }; /* what D_WAIT waits for */
+enum page {
+	P_NONE,
+	P_TEXT,
+	P_LIST,
+	P_CONSOLE
+};
+enum sicon {
+	I_NONE,
+	I_SLASH,
+	I_VOICE,
+	I_SPIN
+};
+enum op {
+	OP_NONE,
+	OP_SWITCH,
+	OP_CHANGE,
+	OP_NEW
+}; /* what D_WAIT waits for */
 
 #define TITLE_KEEP 96 /* bytes kept of a session's title: a row shows 500 px */
 #define AGENT_KEEP 32 /* of an agent's name: the menu shows 31 */
@@ -423,55 +461,55 @@ static uint8_t menu_want;
 
 static struct term {
 	/* the app's (terminal_data.c) */
-	bool run;       /* opened by the phone, not closed by it */
-	bool pending;   /* a new session is pending */
+	bool run; /* opened by the phone, not closed by it */
+	bool pending; /* a new session is pending */
 	bool submitted; /* ... and its first prompt was confirmed */
-	bool syncing;   /* a content sync bracket is open */
-	bool loaded;    /* the bound session's content is here */
+	bool syncing; /* a content sync bracket is open */
+	bool loaded; /* the bound session's content is here */
 	uint8_t n_agents;
 	uint8_t n_sessions;
 	uint8_t n_options;
 	uint32_t current; /* currentSessionId; NEW_ID while a new session is pending */
-	uint32_t bound;   /* the session the content is of */
-	uint32_t synced;  /* the session of the open sync */
-	uint32_t filter;  /* the agent the list shows, 0: all */
-	uint32_t query;   /* queryId */
+	uint32_t bound; /* the session the content is of */
+	uint32_t synced; /* the session of the open sync */
+	uint32_t filter; /* the agent the list shows, 0: all */
+	uint32_t query; /* queryId */
 	uint32_t pend_since;
-	uint16_t asr_len;  /* the dictation recognised so far */
+	uint16_t asr_len; /* the dictation recognised so far */
 	uint16_t asr_done; /* ... of it, the sentences that are final */
 	/* the page's (terminal_ui.c) */
 	uint8_t ui;
-	uint8_t page;       /* enum page: what the hub page holds */
-	uint8_t over;       /* containers over the console */
-	uint8_t over_kind;  /* OV_* of the box at the bottom, for the app */
-	uint8_t over_rows;  /* lines of its text */
-	uint8_t over_mode;  /* the voice input's box: VB_* */
-	uint8_t sel;        /* the option in focus over the console */
-	uint8_t top;        /* list: the first row in view */
-	uint8_t ret;        /* the state a notice came over */
-	uint8_t sicon;      /* enum sicon shown */
-	uint8_t spin;       /* the working mark's step */
+	uint8_t page; /* enum page: what the hub page holds */
+	uint8_t over; /* containers over the console */
+	uint8_t over_kind; /* OV_* of the box at the bottom, for the app */
+	uint8_t over_rows; /* lines of its text */
+	uint8_t over_mode; /* the voice input's box: VB_* */
+	uint8_t sel; /* the option in focus over the console */
+	uint8_t top; /* list: the first row in view */
+	uint8_t ret; /* the state a notice came over */
+	uint8_t sicon; /* enum sicon shown */
+	uint8_t spin; /* the working mark's step */
 	uint8_t word_i;
-	uint8_t op;         /* enum op */
+	uint8_t op; /* enum op */
 	uint8_t close_code;
-	int8_t focus;       /* list: -1 "New session", else the row of the sessions shown */
-	bool blocked;       /* a session's content is being synced: no input */
-	bool loading;       /* list: a row was picked, the console waits for the app */
-	bool hidden;        /* ... its entries are not shown meanwhile */
-	bool first_list;    /* the list after a start is not reported as a display state */
-	bool follow;        /* the console stays at its end */
-	bool word;          /* a thinking word is up */
-	bool timed;         /* the time since the prompt is up */
-	bool activated;     /* notice: the switch to its session was asked */
-	bool deferred;      /* a query came under the stop question */
-	bool close_wait;    /* connecting: the app's close waits for the minimum time */
-	uint16_t line;      /* console: the first line in view */
-	uint16_t bar_y;     /* the scroll bar drawn, BAR_NONE: none */
+	int8_t focus; /* list: -1 "New session", else the row of the sessions shown */
+	bool blocked; /* a session's content is being synced: no input */
+	bool loading; /* list: a row was picked, the console waits for the app */
+	bool hidden; /* ... its entries are not shown meanwhile */
+	bool first_list; /* the list after a start is not reported as a display state */
+	bool follow; /* the console stays at its end */
+	bool word; /* a thinking word is up */
+	bool timed; /* the time since the prompt is up */
+	bool activated; /* notice: the switch to its session was asked */
+	bool deferred; /* a query came under the stop question */
+	bool close_wait; /* connecting: the app's close waits for the minimum time */
+	uint16_t line; /* console: the first line in view */
+	uint16_t bar_y; /* the scroll bar drawn, BAR_NONE: none */
 	uint16_t bar_len;
-	uint32_t note;      /* the session whose wait is shown */
-	uint32_t target;    /* the session the stop question is about */
+	uint32_t note; /* the session whose wait is shown */
+	uint32_t target; /* the session the stop question is about */
 	uint32_t word_ms;
-	uint32_t secs;      /* the time shown */
+	uint32_t secs; /* the time shown */
 	/* the link's */
 	uint8_t magic; /* of the last decoded message */
 	int64_t magic_ms; /* 0: none */
@@ -1089,8 +1127,9 @@ static int console(void)
 	memcpy(c, con_c, sizeof(c));
 	/* the time's right edge is 8 px before the hint, which is the widest there is while
 	 * a time shows */
-	c[AT_TIME].w = HINT_R - 8 - hub_text_width(HUB_FONT_BG27, TXT_HOLD_STOP,
-						   sizeof(TXT_HOLD_STOP) - 1) - c[AT_TIME].x;
+	c[AT_TIME].w = HINT_R - 8 -
+		       hub_text_width(HUB_FONT_BG27, TXT_HOLD_STOP, sizeof(TXT_HOLD_STOP) - 1) -
+		       c[AT_TIME].x;
 	return page_put(P_CONSOLE, c, ARRAY_SIZE(c));
 }
 
@@ -1209,7 +1248,8 @@ static void over_box(uint8_t kind, const char *text, uint8_t rows, const char *h
 	/* the stop question keeps its title 6 px from the options and 8 px from the box's foot */
 	bool ask = kind == OV_INTERRUPT;
 	uint16_t text_h = rows * FG_H, under = hint != NULL ? 40 : OPTS_H;
-	uint16_t h = MAX(1 + 8 + text_h + (ask ? 10 : 4) + under + (ask ? 8 : 0) + 1, ask ? 120 : 80);
+	uint16_t h =
+		MAX(1 + 8 + text_h + (ask ? 10 : 4) + under + (ask ? 8 : 0) + 1, ask ? 120 : 80);
 	uint16_t y = BOX_BOTTOM - h, line_y = y + 9 + text_h + (ask ? 10 : 4);
 	uint16_t x = BOX_X + BOX_IN;
 	uint8_t px[SICON / 2 * SICON];
@@ -1225,8 +1265,8 @@ static void over_box(uint8_t kind, const char *text, uint8_t rows, const char *h
 	c[2].border_color = 15;
 	if (hint != NULL) {
 		snprintf(opts, sizeof(opts), "%c%s", LV(GREY_OFF), hint);
-		box_text(&c[3], C_OPTS, HUB_CF_NOWRAP | HUB_CF_LEVELS, x, line_y + 6, BOX_TEXT_W, FG_H,
-			 opts);
+		box_text(&c[3], C_OPTS, HUB_CF_NOWRAP | HUB_CF_LEVELS, x, line_y + 6, BOX_TEXT_W,
+			 FG_H, opts);
 		icon_draw(px, mark ? I_VOICE : I_NONE, 0);
 		c[4] = (struct hub_container_def){
 			.kind = HUB_KIND_IMAGE,
@@ -1272,7 +1312,11 @@ static void over_select(uint8_t sel, const char *first)
 
 /* the voice input's box: what was recognised, "Listening..." before there is any, over the
  * hint of the recording or of the wait for its text, or over Send and Cancel */
-enum { VB_RECORD, VB_WAIT, VB_ASK };
+enum {
+	VB_RECORD,
+	VB_WAIT,
+	VB_ASK
+};
 
 static void voice_box(uint8_t mode)
 {
@@ -1286,8 +1330,10 @@ static void voice_box(uint8_t mode)
 	}
 	t.sel = 0;
 	over_box(OV_VOICE, text, rows,
-		 mode == VB_RECORD ? TXT_RELEASE : mode == VB_WAIT ? TXT_PROCESSING : NULL, "Send",
-		 mode == VB_RECORD);
+		 mode == VB_RECORD ? TXT_RELEASE
+		 : mode == VB_WAIT ? TXT_PROCESSING
+				   : NULL,
+		 "Send", mode == VB_RECORD);
 	t.over_mode = mode;
 }
 
@@ -1550,7 +1596,10 @@ static void list_draw(void)
 		/* the row's mark (0x621b0a): "+", the working mark's dash, "?" for a session
 		 * that awaits the user, else the prompt's stroke */
 		marks[mlen++] = LV(sel ? GREY_ICON : MARK_DIM);
-		marks[mlen++] = i == 0 ? '+' : ST_WORKING(st) ? '-' : st == ST_AWAIT_USER ? '?' : '/';
+		marks[mlen++] = i == 0                ? '+'
+				: ST_WORKING(st)      ? '-'
+				: st == ST_AWAIT_USER ? '?'
+						      : '/';
 		if (sel) {
 			c[2].y = k * ROW_H;
 			c[2].w = NAME_X + width + ROW_PAD + 1;
@@ -2418,7 +2467,9 @@ static void menu_start(void)
 /* the menu's "View options" (terminal_menu_agent_select 0x6190e4): the agent, the app told */
 static void menu_filter(void)
 {
-	uint32_t agent = menu_want == 0 ? 0 : menu_want <= t.n_agents ? td->agents[menu_want - 1].id : 0;
+	uint32_t agent = menu_want == 0            ? 0
+			 : menu_want <= t.n_agents ? td->agents[menu_want - 1].id
+						   : 0;
 
 	if (t.ui != U_LIST || menu_want > t.n_agents) {
 		return;
@@ -2804,7 +2855,8 @@ static int content(const uint8_t *m, uint32_t len)
 	    (t.syncing && id != t.synced)) {
 		return ERR_FAIL;
 	}
-	store_put((uint32_t)pb_get_varint(m, len, 2, 0), (uint8_t)pb_get_varint(m, len, 3, 0), s, n);
+	store_put((uint32_t)pb_get_varint(m, len, 2, 0), (uint8_t)pb_get_varint(m, len, 3, 0), s,
+		  n);
 	if (t.syncing) {
 		set_due(D_SYNC, SYNC_MS);
 	} else {
