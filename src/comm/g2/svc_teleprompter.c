@@ -1387,11 +1387,14 @@ static void control(const uint8_t *m, uint32_t len)
 		break;
 	default: /* CTRL_CLOSE */
 		/* the session is the app's no more: no STATUS_NOTIFY at the exit (0x5ac32e); the
-		 * script and the file list both leave through the notice */
+		 * script and the file list both leave through the notice; the settings and the
+		 * global mode are forgotten in every state */
 		tp.session = false;
 		if (tp.ui == UI_MAIN || tp.ui == UI_MENU) {
 			begin_exit(EXIT_APP, pb_get_varint(m, len, 3, 0));
 		}
+		memset(&tp.set, 0, sizeof(tp.set));
+		tp.has_gmode = false;
 		break;
 	}
 }
