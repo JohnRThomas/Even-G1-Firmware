@@ -170,6 +170,35 @@ were placed by the layout code alone.
 | T21 | NOTE_CONTROL START / CLOSE | Acknowledged, then reported back with NOTE_STATUS_NOTIFY (161) {1 cmd, 2 entry} (0x57e3d6) | Acknowledged only (when the app sends them is not known) | Send the notice |
 | T22 | QuickNote page | Its own layout (app 0x112, `note_foreground.c`), not read | The G1's QuickNote texts on a plain hub page | Read and build the G2's page |
 
+## Navigation (`src/comm/g2/svc_navigation.c`, `nav_art.c`)
+
+Navigation's pages are pages of the hub at the places of the G2's layout code, firmware
+2.3.2.14: the pages of one text (`navigation_ui_startup_page_create` 0x568994 and the exit pages
+0x56a484 to 0x56a840), the map page with its two views (`navigation_ui_create_map_page`
+0x56960c, its texts 0x569158), the location list and the travel modes (0x56b43c, 0x56ba10); what
+each page takes and sends is `navigation_ui_reflash_page_handler` 0x56d340 (notes
+`ai_helpers/fw2/g2fw/notes/pages_nav_translate_conversate.md`, written from 2.3.0.24). Checked
+in the simulator, on both lenses, against frames of the G2 firmware in the emulator
+(`ai_helpers/fw2/g2emu`, the compass taken as calibrated). The emulator draws no images, so the
+arrows, the icons and the maps were placed by the layout code alone.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| V1 | Texts | Its background font (line 27, baseline 22) | The G1's 26-px glyphs on the G2 font's advances and kerning: a line is as wide as on a G2, the letters differ | The G2 font |
+| V2 | The manoeuvre | One of 35 pictures of 60 x 60 by `directionSignIndex` (0x5abf8c), strokes of 4 px | Drawn here from strokes of 4 px in the same box (`nav_art.c`): eight shapes and their mirror images, and a ring with the way out in one of eight directions for the roundabouts; the clockwise and counter-clockwise roundabouts look alike | The G2's pictures, or more shapes |
+| V3 | Travel mode and place icons | 24 x 24 pictures: a walker, a bicycle; for a place its `locationIconIndex` 1, 2 or any other | Drawn here in the same boxes: walker, bicycle; house (1), case (2), pin (other). Which G2 picture stands for which index was not seen | The G2's pictures |
+| V4 | Mini map: heading | Turned by the glasses' compass so that the way ahead is up, redrawn at every compass event; the heading goes to the app (15) | North up: this hardware is not known to have a compass. No OS_NOTIFY_COMPASS_CHANGED | A heading from the IMU |
+| V5 | Compass calibration | A start without a calibrated compass shows "To calibrate look left to right, then up and down." with a spinner and tells the app (16, then 17); BASIC_INFO waits until it is done | Never: the page waits for the route at once | With V4 |
+| V6 | Mini map: the wearer's arrow and the frame's corners | Pictures of 20 x 18 and 6 x 6 over the map | Drawn into the map's picture: an arrowhead of the same size at the same place; the corners as on a G2 (2 px at grey 7 round a 2-px bend) | Nothing but the arrow's exact shape |
+| V7 | Overview (second view) | The app's picture of 576 x 188 at (0, 32) | Not drawn: its fragments are acknowledged as a G2 does, the view keeps "Loading map". The picture is 54 KB unpacked (an LZ4 block of up to 60000 bytes): more than the hub's largest image (288 x 144, 24 KB a page) and than the heap has beside the phone link | A hub image of that size (in strips), unpacked in pieces |
+| V8 | Switching the view | The first view fades out and the second in, 100 ms each; a tap in between is kept and replayed | At once | Animations (cosmetic) |
+| V9 | The page appears and goes | Fades in over 250 ms and out over 250 ms | At once | Animations (cosmetic) |
+| V11 | A travel mode picked in the glasses' menu | The menu stays up, the row loading and then ticked, while the page behind it becomes "Switching travel mode" | The menu goes when the page changes (a page's new containers take the overlay away); the request, the page and what follows are the G2's | An overlay that stays over a rebuilt page |
+| V12 | Rerouting while the close question or the menu is up | They stay over "You have gone off route" | They go with the page's containers | As V11 |
+| V13 | Location list and travel modes: moving the focus | The focus fades from row to row over 200 ms, the list scrolls animated and bounces at its ends; the previous row is a slide back | Instant, nothing moves at the ends; the triple tap goes back (entry 50) | Animations (cosmetic); a swipe |
+| V14 | Time-outs | Counted in display ticks of 16 ms or more: 1220 ticks without a message, 240 ticks of an end page | 20 s and 4 s | Nothing known (the tick's real length on a G2) |
+| V15 | A mini map that completes while the list or an end page is up | Kept (its flag is the data handler's) and drawn from whatever the decode buffer holds when a map page is built | Dropped; one that comes while the page waits for the route or shows the map is kept and drawn, as on a G2 | Nothing |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -193,6 +222,11 @@ gave the places of the images.
   (darkened: the same grey levels), under the system hint (as it is); an app's page at half its
   levels around the close question, beside the feature menu and below a card (the G2's frames of
   the navigation and teleprompter pages).
+- Navigation: the page that waits for the route, the map page's first and second view (walking
+  and cycling, a road name longer than its box, the covers of the maps), the rerouting text,
+  the arrival, the start on the glasses with the location list and the travel modes, the
+  notices, and the menu's rows over the waiting page and over the map page (entries V1 to V15
+  say what differs).
 
 ## Not compared yet
 
@@ -205,8 +239,9 @@ gave the places of the images.
   phone link), watch faces 2 to 4 and the 12-hour clock (the layout file and the setting did
   not take), the stocks page with more than three quotes (its page dots), a scrolled
   calendar or article (its slide carries no distance), the news list's end item, the
-  Even AI dialog, a slide on a teleprompter script, navigation, translate, conversate,
-  terminal and QuickNote pages, the onboarding.
+  Even AI dialog, a slide on a teleprompter script, navigation's compass calibration page and
+  its maps (the frames have no images), translate, conversate, terminal and QuickNote pages,
+  the onboarding.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
