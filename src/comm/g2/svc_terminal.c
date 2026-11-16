@@ -494,14 +494,9 @@ static struct term_data {
 } *td;
 
 static void on_event(const struct hub_event *e);
-static void list_draw(void);
-static void enter_session(bool to_idle_word, uint32_t tick);
+static void enter_session(bool pick, uint32_t tick);
 static void ev_list_show(void);
-static void ev_session_id_changed(uint32_t id);
 static void ev_query_show(bool refresh);
-static void ev_agent_done(void);
-static void ev_state(uint8_t st, bool fresh);
-static void ev_note_dismiss(bool silent);
 
 static bool page_up(void)
 {
@@ -1032,7 +1027,12 @@ static void view(void)
 			while (to > from && (r.text[to - 1] == '\n' || r.text[to - 1] == '\r')) {
 				to--;
 			}
-			to = from + MIN(to - from, sizeof(td->view) - len - 2 * (CON_ROWS - rows));
+			/* (room is left for the other rows; a line never needs that much) */
+			while (to - from > sizeof(td->view) - len - 2 * (CON_ROWS - rows)) {
+				do {
+					to--;
+				} while (to > from && (r.text[to] & 0xc0) == 0x80);
+			}
 			if (rows != 0) {
 				td->view[len++] = '\n';
 				icons[ilen++] = '\n';
@@ -1251,10 +1251,13 @@ static void voice_box(uint8_t mode)
 	t.over_mode = mode;
 }
 
-/* a query's options, the one in focus white, and the arrow's column beside them */
-static size_t query_options(char *arrow, uint16_t *rows)
+/* a query's options, the one in focus white, and the arrow's column beside them: their lines,
+ * and `top`, the first one in view when they are more than `fit` (the option in focus and the
+ * line after it stay in view, 0x621134) */
+static size_t query_options(char *arrow, uint16_t *rows, uint16_t fit, uint16_t *top)
 {
 	size_t len = 0, alen = 0;
+	uint16_t end = 0;
 
 	*rows = 0;
 	for (int i = 0; i < t.n_options; i++) {
@@ -1262,6 +1265,7 @@ static size_t query_options(char *arrow, uint16_t *rows)
 
 		if (i == t.sel) {
 			arrow[alen++] = '>';
+			end = *rows + lines + (i + 1 < t.n_options);
 		}
 		for (int k = 0; k < lines && i < t.sel; k++) {
 			arrow[alen++] = '\n';
@@ -1271,51 +1275,70 @@ static size_t query_options(char *arrow, uint16_t *rows)
 				LV(i == t.sel ? 15 : GREY_OFF), td->option[i]);
 	}
 	arrow[alen] = '\0';
+	*top = end > fit ? MIN(end, *rows) - fit : 0;
 	return len;
 }
 
 /*
  * A query's panel (0x6213c2): the question from 9 px inside the box, 540 px wide, and its
- * options 20 px further in, 2 px apart, the one in focus white behind the arrow; at most
- * 266 px high (a longer question shows its end).
+ * options 20 px further in, 2 px apart, the one in focus white behind the arrow. At most
+ * 266 px high: a G2 scrolls what is more; here the question gives way to the options, of
+ * which those around the one in focus show.
  */
+#define QUERY_FIT ((QUERY_MAX - 2 - 16 + 2) / (FG_H + 2))
+
+/* the options' first line in view (a text that was set shows from its top) */
+static void query_scroll(uint16_t top)
+{
+	if (top != 0) {
+		hub_scroll(SID_TERMINAL, C_OPTS, top);
+		hub_scroll(SID_TERMINAL, C_ARROW, top);
+	}
+}
+
 static void query_box(void)
 {
 	char arrow[OPTIONS_MAX * 4 + 2];
-	uint16_t opt_rows, opt_h, ask_rows, h, y;
-	size_t len = query_options(arrow, &opt_rows);
+	uint16_t opt_rows, opt_h, top, ask_rows, h, y;
+	size_t len = query_options(arrow, &opt_rows, QUERY_FIT, &top);
 	struct hub_container_def c[4];
+	uint8_t n = 0;
 
-	opt_h = opt_rows * (FG_H + 2) - 2;
+	opt_h = MIN(opt_rows, QUERY_FIT) * (FG_H + 2) - 2;
 	ask_rows = MIN(fg_lines(td->question, BOX_TEXT_W + 20),
-		       MAX((QUERY_MAX - 2 - 16 - 10 - opt_h) / FG_H, 1));
-	h = MAX(1 + 8 + ask_rows * FG_H + 10 + opt_h + 8 + 1, 120);
+		       MAX(QUERY_MAX - 2 - 16 - 10 - (int)opt_h, 0) / FG_H);
+	h = MAX(1 + 8 + (ask_rows ? ask_rows * FG_H + 10 : 0) + opt_h + 8 + 1, 120);
 	y = BOX_BOTTOM - h;
-	box_frame(&c[0], BOX_X, y, BOX_W, h);
-	box_text(&c[1], C_OTEXT, HUB_CF_TAIL, BOX_X + 9, y + 9, BOX_TEXT_W + 20, ask_rows * FG_H,
-		 td->question);
-	y += 9 + ask_rows * FG_H + 10;
-	box_text(&c[2], C_OPTS, HUB_CF_LEVELS, BOX_X + BOX_IN, y, BOX_TEXT_W, opt_h, "");
-	c[2].text = (struct hub_str){td->view, len};
-	c[2].cap = OPTIONS_MAX * (OPT_KEEP + 2);
-	box_text(&c[3], C_ARROW, HUB_CF_NOWRAP, BOX_X + 9, y, 20, opt_h, arrow);
-	c[3].cap = sizeof(arrow);
-	c[2].line_space = 2;
-	c[3].line_space = 2;
-	over_put(OV_QUERY, c, ARRAY_SIZE(c));
+	box_frame(&c[n++], BOX_X, y, BOX_W, h);
+	y += 9;
+	if (ask_rows != 0) {
+		box_text(&c[n++], C_OTEXT, HUB_CF_TAIL, BOX_X + 9, y, BOX_TEXT_W + 20,
+			 ask_rows * FG_H, td->question);
+		y += ask_rows * FG_H + 10;
+	}
+	box_text(&c[n], C_OPTS, HUB_CF_LEVELS, BOX_X + BOX_IN, y, BOX_TEXT_W, opt_h, "");
+	c[n].text = (struct hub_str){td->view, len};
+	c[n].cap = OPTIONS_MAX * (OPT_KEEP + 2);
+	c[n++].line_space = 2;
+	box_text(&c[n], C_ARROW, HUB_CF_NOWRAP, BOX_X + 9, y, 20, opt_h, arrow);
+	c[n].cap = sizeof(arrow);
+	c[n++].line_space = 2;
+	over_put(OV_QUERY, c, n);
+	query_scroll(top);
 }
 
 /* the focus moves to another option of the query: the app is told (0x62168a) */
 static void query_select(uint8_t sel)
 {
 	char arrow[OPTIONS_MAX * 4 + 2];
-	uint16_t rows;
+	uint16_t rows, top;
 	size_t len;
 
 	t.sel = sel;
-	len = query_options(arrow, &rows);
+	len = query_options(arrow, &rows, QUERY_FIT, &top);
 	hub_set_text(SID_TERMINAL, C_OPTS, td->view, len);
 	set_text(C_ARROW, arrow);
+	query_scroll(top);
 	push3(T_OVERLAY_FOCUS, OV_QUERY, sel, 0);
 }
 
@@ -2122,12 +2145,12 @@ static void ev_switch_result(bool ok)
 
 /* ---- the user (BLE work thread) ---- */
 
-/* the console moves by half its lines for a slide (0x61ab80: by the slide's length on a G2,
- * to whole lines), and follows its end again once it is there */
+/* the console moves by a screen less a line for a slide (0x61ab80: by the slide's length on a
+ * G2, to whole lines; the G1's bars sense none), and follows its end again once it is there */
 static void console_slide(int step)
 {
 	uint16_t max = store.lines > CON_ROWS ? store.lines - CON_ROWS : 0;
-	int line = CLAMP((int)t.line + step * (CON_ROWS / 2), 0, max);
+	int line = CLAMP((int)t.line + step * (CON_ROWS - 1), 0, max);
 
 	t.follow = line == max;
 	if (line != t.line) {
