@@ -285,7 +285,8 @@ static void draw_health(const struct dash_view *v)
 			int lines = dg_para(s, 0, 0, HP_W, 4, ROW_H, false, 0);
 			const char *next;
 
-			y = HP_Y + (256 - lines * ROW_H) / 2;
+			/* LVGL's middle of the page's 256 rows */
+			y = HP_Y + 256 / 2 - lines * ROW_H / 2;
 			for (; *s; s = next, y += ROW_H) {
 				size_t len = dg_wrap(s, HP_W, &next);
 
@@ -437,6 +438,12 @@ static void draw_news_list(const struct dash_view *v)
 		dg_icon(DG_SHAPE + SH_REFRESH, (W - w) / 2, y + 2, DG_WHITE);
 	}
 	dg_put(end, strlen(end), (W - w) / 2 + (state <= DASH_NEWS_END ? 32 : 0), y, DG_WHITE);
+	/* the list's scroll bar (LVGL's own: 1 px, white at half opacity): 6 px from the right
+	 * edge and from either end, as long as the display's share of the list, which counts
+	 * the 288 rows of padding that let the end item reach the top */
+	w = (H - 12) * H / (top[n] + END_H + H);
+	y = 6 + (H - 12 - w) * scroll / (top[n] + END_H);
+	dg_fill(W - 7, y, W - 7, y + w - 1, 7);
 }
 
 /* the article (widget_news_detail_load_content 0x509ba0): in the window (0, 16) 572 x 252 of
@@ -453,7 +460,8 @@ static int article_height(const struct news_item *it, int *title_lines)
 	int b = dg_para(it->body, 0, 0, ART_W, 999, PITCH, false, 0);
 
 	*title_lines = t;
-	return 2 + PITCH + PITCH + t * PITCH + (b ? PITCH + b * PITCH : 0);
+	/* a label of n lines is 28 n - 1 high, 28 between the column's labels */
+	return 2 + PITCH + PITCH + t * PITCH - 1 + (b ? PITCH + b * PITCH - 1 : 0);
 }
 
 static void draw_news_text(const struct dash_view *v)
@@ -474,7 +482,7 @@ static void draw_news_text(const struct dash_view *v)
 	dg_label(it->source, ART_X + 32, y + 2, ART_W - 44 - dg_text_w(time), DG_WHITE);
 	y += 2 + 2 * PITCH;
 	dg_para(it->title, ART_X, y, 400, 99, PITCH, true, DG_WHITE);
-	y += (tl + 1) * PITCH;
+	y += (tl + 1) * PITCH - 1;
 	dg_para(it->body, ART_X, y, ART_W, 999, PITCH, true, DG_WHITE);
 	if (height > ART_H) {
 		/* 2 px wide, max(16, 236 * 236 / height) long */
@@ -491,7 +499,7 @@ static void draw_news_text(const struct dash_view *v)
 #define QL_X    12  /* a row: 546 wide */
 #define QL_W    546
 #define QL_GAP  4
-#define QL_DONE 3   /* a ticked row: the whole row at opacity 0x30 */
+#define QL_DONE 2   /* a ticked row: the whole row at opacity 0x30, which a G2 shows as level 2 */
 
 /* task i's row: its height, and the lines of its title */
 static int ql_row(int i, int *lines, char *due, size_t size)

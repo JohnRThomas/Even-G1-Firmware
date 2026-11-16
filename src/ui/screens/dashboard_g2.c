@@ -540,7 +540,8 @@ void dg_placeholder(int icon, const char *l1, const char *l2, int gap, int x, in
 	int w2 = over > 0 && over <= slack ? w + over + 1 : w;
 	int n2 = l2 ? dg_para(l2, 0, 0, w2, 3, ROW_H, false, 0) : 0;
 	int bh = ROW_H + (n2 ? gap + n2 * ROW_H : 0);
-	int top = y + (h - bh) / 2;
+	/* LVGL's middle: half the box less half the block, each rounded down */
+	int top = y + h / 2 - bh / 2;
 	int ix = x + (w - (24 + 8 + w1)) / 2;
 
 	dg_icon(icon, ix, top + (ROW_H - 24) / 2, DG_WHITE);
@@ -1092,11 +1093,8 @@ static void tile_quicklist(const struct tile_data *t)
 	int y = 0;
 
 	if (t->state != TILE_LIST) {
-		/* its first row is 28 high with the text 1 px down: the block stands 1 px lower
-		 * than the other widgets' */
-		dg_placeholder(BMP_NOTE, "No tasks",
-			       "You can ask Even AI to remind\nyou of any tasks", 4, box_x,
-			       BOX_Y + 1, BOX_W, BOX_H);
+		placeholder(BMP_NOTE, "No tasks", "You can ask Even AI to remind\nyou of any tasks",
+			    4);
 		return;
 	}
 	for (int i = 0; i < t->n; i++) {
