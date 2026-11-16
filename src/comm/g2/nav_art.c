@@ -134,15 +134,16 @@ static const uint8_t s_straight[] = {P(7, 13), P(7, 1), S_HEAD, S_END};
 static const uint8_t s_turn[] = {P(4, 13), P(4, 5), P(12, 5), S_HEAD, S_END};
 static const uint8_t s_slight[] = {P(5, 13), P(5, 8), P(11, 2), S_HEAD, S_END};
 static const uint8_t s_sharp[] = {P(4, 13), P(4, 3), P(11, 10), S_HEAD, S_END};
-static const uint8_t s_uturn[] = {P(3, 13), P(3, 4), P(5, 2), P(8, 2), P(10, 4),
-				  P(10, 11), S_HEAD, S_END};
+static const uint8_t s_uturn[] = {P(3, 13), P(3, 4),   P(5, 2), P(8, 2),
+				  P(10, 4), P(10, 11), S_HEAD,  S_END};
 /* a road from the left joins the one ahead */
 static const uint8_t s_merge[] = {P(3, 13), P(3, 10), P(8, 5), S_UP,
-				  P(8, 13), P(8, 1), S_HEAD, S_END};
+				  P(8, 13), P(8, 1),  S_HEAD,  S_END};
 /* the road parts: the arrow's branch and the other */
-static const uint8_t s_fork[] = {P(7, 8), P(3, 3), S_UP, P(7, 13), P(7, 8), P(11, 2), S_HEAD, S_END};
+static const uint8_t s_fork[] = {P(7, 8), P(3, 3),  S_UP,   P(7, 13),
+				 P(7, 8), P(11, 2), S_HEAD, S_END};
 
-static const uint8_t *const turn_shapes[] = {s_depart, s_straight, s_turn, s_slight,
+static const uint8_t *const turn_shapes[] = {s_depart, s_straight, s_turn,  s_slight,
 					     s_sharp,  s_uturn,    s_merge, s_fork};
 
 enum turn_kind {
@@ -227,20 +228,20 @@ void nav_art_turn(uint8_t *px, uint32_t code)
 
 /* ---- the icons ---- */
 
-static const uint8_t s_walk[] = {S_RING, P(6, 1), 2, P(6, 3), P(6, 7), P(4, 11), S_UP,
-				 P(6, 7),  P(8, 11), S_UP, P(3, 6), P(6, 4), P(9, 6), S_END};
-static const uint8_t s_bike[] = {S_RING, P(2, 8), 4, S_RING, P(9, 8), 4, P(2, 8), P(5, 4),
-				 P(8, 4), P(6, 8), P(5, 4), S_UP, P(9, 8), P(8, 2), P(10, 2),
-				 S_UP, P(4, 3), P(6, 3), S_END};
-static const uint8_t s_home[] = {P(0, 6), P(6, 0), P(11, 5), S_UP, P(2, 5), P(2, 11),
-				 P(9, 11), P(9, 4), S_END};
-static const uint8_t s_work[] = {P(0, 3), P(11, 3), P(11, 10), P(0, 10), P(0, 3), S_UP,
-				 P(4, 3), P(4, 1), P(7, 1), P(7, 3), S_UP, P(0, 6), P(11, 6), S_END};
+static const uint8_t s_walk[] = {S_RING,  P(6, 1),  2,    P(6, 3), P(6, 7), P(4, 11), S_UP,
+				 P(6, 7), P(8, 11), S_UP, P(3, 6), P(6, 4), P(9, 6),  S_END};
+static const uint8_t s_bike[] = {S_RING,   P(2, 8), 4,       S_RING,  P(9, 8), 4,       P(2, 8),
+				 P(5, 4),  P(8, 4), P(6, 8), P(5, 4), S_UP,    P(9, 8), P(8, 2),
+				 P(10, 2), S_UP,    P(4, 3), P(6, 3), S_END};
+static const uint8_t s_home[] = {P(0, 6),  P(6, 0),  P(11, 5), S_UP, P(2, 5),
+				 P(2, 11), P(9, 11), P(9, 4),  S_END};
+static const uint8_t s_work[] = {P(0, 3), P(11, 3), P(11, 10), P(0, 10), P(0, 3), S_UP,     P(4, 3),
+				 P(4, 1), P(7, 1),  P(7, 3),   S_UP,     P(0, 6), P(11, 6), S_END};
 static const uint8_t s_place[] = {S_RING, P(5, 4), 8, P(2, 7), P(5, 11), P(6, 11), P(9, 7), S_END};
 
 static const uint8_t *const icon_shapes[] = {
-	[NAV_ICON_WALK] = s_walk,   [NAV_ICON_BIKE] = s_bike, [NAV_ICON_HOME] = s_home,
-	[NAV_ICON_WORK] = s_work,   [NAV_ICON_PLACE] = s_place,
+	[NAV_ICON_WALK] = s_walk, [NAV_ICON_BIKE] = s_bike,   [NAV_ICON_HOME] = s_home,
+	[NAV_ICON_WORK] = s_work, [NAV_ICON_PLACE] = s_place,
 };
 
 void nav_art_icon(uint8_t *px, enum nav_icon icon, uint8_t level)

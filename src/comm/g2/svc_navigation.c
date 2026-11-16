@@ -133,11 +133,8 @@ static const struct pb_limit nav_limits[] = {
 
 /* the G2's texts (English) */
 #define TXT_START     "Starting Navigate"
-#define TXT_LOST      "Connection lost. To continue please\nreconnect your glasses to the app."
 #define TXT_SELECT    "Select destination:"
 #define TXT_HOW       "How are you getting there?"
-#define TXT_NONE                                                                                   \
-	"Add destinations to your favorites in the app\nfor direct access on your glasses"
 #define TXT_ROUTE_TO  "Loading %s route to\n"
 #define TXT_SWITCHING "Switching travel mode"
 #define TXT_SWITCH    "Switch failed, Navigate closed."
@@ -148,14 +145,20 @@ static const struct pb_limit nav_limits[] = {
 #define TXT_LOADING_2 "Loading\nmap"
 #define TXT_FAILED    "Failed to start Navigate\n"
 #define TXT_UNLOCK    "Unlock your phone to continue navigation."
+#define TXT_LOST      "Connection lost. To continue please\nreconnect your glasses to the app."
+
+static const char txt_none[] = "Add destinations to your favorites in the app\n"
+			       "for direct access on your glasses";
 
 /* the start's failure by extend_info.errorIndex (navigation_ui_startup_failed_exit_page
- * 0x56a6d8): 2, 3, 5, any other; 4 is TXT_UNLOCK alone */
+ * 0x56a6d8): 0 to 5, and any other as 1; 4 is TXT_UNLOCK alone */
 static const char *const fail_reason[] = {
+	"Location is too far away",
+	"Location is too far away",
 	"Something went wrong",
 	"Please enable full location access to use this feature",
+	NULL,
 	"Location is too close",
-	"Location is too far away",
 };
 
 static const char *const nav_modes[] = {"Walking", "Cycling"};
@@ -347,7 +350,10 @@ enum info_text {
  * and "End session", which a G2 puts in the fourth row, after "Brightness" (the entry's
  * byte +0x1d). navigation_state_cb (0x56cb90) hears the picks.
  */
-enum { ITEM_MODE = 1, ITEM_END = 2 };
+enum {
+	ITEM_MODE = 1,
+	ITEM_END = 2
+};
 static struct sys_menu_item nav_menu[] = {
 	{.name = "Travel mode",
 	 .options = nav_modes,
@@ -797,9 +803,8 @@ static int map_open(void)
 	clock_draw();
 	map_texts();
 	mini_draw();
-	nav_menu[0].checked = nav.info.method == 1 || nav.info.method == 2
-				      ? nav.info.method - 1
-				      : SYS_MENU_NONE;
+	nav_menu[0].checked =
+		nav.info.method == 1 || nav.info.method == 2 ? nav.info.method - 1 : SYS_MENU_NONE;
 	nav_menu[0].pending = SYS_MENU_NONE;
 	sys_menu_set_app_items(SID_NAVIGATION, nav_menu, ARRAY_SIZE(nav_menu), 0, nav_menu_pick);
 	return 0;
@@ -1242,8 +1247,7 @@ static void rows_move(int step)
 		if (rel < 2) {
 			nav.place_top = MIN(nav.place_top, MAX(to - 1, 0));
 		} else if (rel >= LIST_ROWS - 2) {
-			nav.place_top =
-				MAX(nav.place_top, MIN(to + 1, n - 1) - (LIST_ROWS - 1));
+			nav.place_top = MAX(nav.place_top, MIN(to + 1, n - 1) - (LIST_ROWS - 1));
 		}
 	}
 	rows_show(modes);
@@ -1490,7 +1494,7 @@ static void start_failed(uint32_t index)
 		return;
 	}
 	snprintf(text, sizeof(text), TXT_FAILED "%s",
-		 fail_reason[index == 2 ? 0 : index == 3 ? 1 : index == 5 ? 2 : 3]);
+		 fail_reason[index < ARRAY_SIZE(fail_reason) ? index : 1]);
 	end_page(text, MSG_CENTRE);
 }
 
@@ -1590,7 +1594,7 @@ static void handle_navigation(struct ble_context *ctx, struct link_msg *msg, uin
 	case NAV_LOCATION_NONE:
 		/* "receive none location list": its notice, no answer */
 		if (nav.state == NAV_MENU) {
-			end_page(TXT_NONE, MSG_CENTRE);
+			end_page(txt_none, MSG_CENTRE);
 		}
 		return;
 	case NAV_ERROR_INFO:
@@ -1790,10 +1794,10 @@ static void navigation_tick(struct ble_context *ctx)
 	if ((ev & EV_BACK) && nav.state == NAV_MODE) {
 		/* "double click, back to location list": the place stays in focus, in the
 		 * third row where the list has two places before and after it */
-		nav.place_top = nav.place_sel < 2 ? 0
-				: nav.place_sel < nav.place_n - 2
-					  ? nav.place_sel - 2
-					  : MAX(nav.place_n - LIST_ROWS, 0);
+		nav.place_top = MAX(nav.place_n - LIST_ROWS, 0);
+		if (nav.place_sel < nav.place_n - 2) {
+			nav.place_top = MAX(nav.place_sel - 2, 0);
+		}
 		if (rows_show(false) == 0) {
 			nav.state = NAV_LIST;
 		}
