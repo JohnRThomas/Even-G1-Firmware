@@ -31,6 +31,13 @@
  * gets what static data leaves of the RAM, and the firmware needs nearly all of it): at
  * most LB_TXQ_MAX messages and LB_TXQ_BYTES bytes queued, the message being put together,
  * LB_RXQ_LEN received frames waiting for the thread.
+ *
+ * The queue is short, and a sender it refuses (-EAGAIN) keeps its message and sends it
+ * later: the hub's replication on its own timer, the phone link's mirror (ble_link.c) when
+ * the room callback tells that a message has left the queue. A burst of mirrored phone
+ * messages waits there, in order; so that it cannot keep the others out of the queue in
+ * the meantime, a mirrored phone message is taken only while LB_TXQ_SPARE places and
+ * LB_TXQ_SPARE_BYTES bytes stay free for them.
  */
 #include <errno.h>
 #include <string.h>
@@ -63,8 +70,11 @@
 
 #define LB_NET_SLOTS     4 /* LENS_LINK_SLOTS */
 #define LB_WINDOW        8
-#define LB_TXQ_MAX       6
+#define LB_TXQ_MAX       8
 #define LB_TXQ_BYTES     (2 * LENS_BUS_MSG_MAX + 512)
+/* what LENS_BUS_PHONE_MSG leaves free of the queue */
+#define LB_TXQ_SPARE       2
+#define LB_TXQ_SPARE_BYTES 512
 #define LB_RXQ_LEN       6
 #define LB_TICK_MS       20
 #define LB_RTO_MS        300
@@ -103,7 +113,10 @@ static struct lb_msg *txq[LB_TXQ_MAX];
 static uint8_t txq_head;
 static uint8_t txq_count;
 static size_t txq_bytes;
+/* a message was refused for want of room: the room callback is due when one leaves */
+static bool txq_refused;
 static struct k_spinlock txq_lock;
+static void (*room_cb)(void);
 
 static struct {
 	uint16_t session;
@@ -116,7 +129,7 @@ static struct {
 	int64_t base_sent_ms;   /* when the frame at base was handed over last */
 	int64_t progress_ms;    /* when the oldest message last made progress */
 	const struct lb_msg *stall_msg; /* the message progress_ms is about */
-	bool down;              /* gave a message up, the other lens not heard since */
+	volatile bool down;     /* gave a message up, the other lens not heard since */
 } tx;
 
 static struct {
@@ -156,6 +169,7 @@ static uint8_t queued(void)
 static void pop_head(void)
 {
 	struct lb_msg *m;
+	bool refused;
 	k_spinlock_key_t key = k_spin_lock(&txq_lock);
 
 	m = txq[txq_head];
@@ -163,8 +177,24 @@ static void pop_head(void)
 	txq_head = (txq_head + 1) % LB_TXQ_MAX;
 	txq_count--;
 	txq_bytes -= m->len;
+	refused = txq_refused;
+	txq_refused = false;
 	k_spin_unlock(&txq_lock, key);
 	k_free(m);
+	if (refused && room_cb != NULL) {
+		room_cb();
+	}
+}
+
+/* Notes that a message found no room, if one is queued whose leaving will make some. */
+static int refuse(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&txq_lock);
+	bool queued_any = txq_count != 0;
+
+	txq_refused = txq_refused || queued_any;
+	k_spin_unlock(&txq_lock, key);
+	return queued_any ? -EAGAIN : -ENOMEM;
 }
 
 int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, const void *data,
@@ -172,6 +202,8 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 {
 	size_t total = hdr_len + len;
 	uint8_t t = (uint8_t)type;
+	uint8_t max_count = LB_TXQ_MAX;
+	size_t max_bytes = LB_TXQ_BYTES;
 	struct lb_msg *m;
 	k_spinlock_key_t key;
 
@@ -183,11 +215,25 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 		return -EMSGSIZE;
 	}
 	if (!lb_running) {
+		return -ENODEV;
+	}
+	if (type == LENS_BUS_PHONE_MSG) {
+		max_count -= LB_TXQ_SPARE;
+		max_bytes -= LB_TXQ_SPARE_BYTES;
+	}
+	/* a look before the copy is made: a full queue is the usual answer during a burst */
+	key = k_spin_lock(&txq_lock);
+	if (txq_count >= max_count || txq_bytes + total > max_bytes) {
+		txq_refused = true;
+		k_spin_unlock(&txq_lock, key);
 		return -EAGAIN;
 	}
+	k_spin_unlock(&txq_lock, key);
 	m = k_malloc(sizeof(*m) + total);
 	if (m == NULL) {
-		return -ENOMEM;
+		/* the heap is short while messages wait here and at their senders: room
+		 * comes as they leave */
+		return refuse();
 	}
 	if (hdr_len) {
 		memcpy(m->data, hdr, hdr_len);
@@ -204,7 +250,8 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 	m->queued_ms = k_uptime_get();
 
 	key = k_spin_lock(&txq_lock);
-	if (txq_count >= LB_TXQ_MAX || txq_bytes + total > LB_TXQ_BYTES) {
+	if (txq_count >= max_count || txq_bytes + total > max_bytes) {
+		txq_refused = true;
 		k_spin_unlock(&txq_lock, key);
 		k_free(m);
 		return -EAGAIN;
@@ -215,6 +262,16 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 	k_spin_unlock(&txq_lock, key);
 	k_sem_give(&lb_wake);
 	return 0;
+}
+
+void lens_bus_on_room(void (*cb)(void))
+{
+	room_cb = cb;
+}
+
+bool lens_bus_peer_down(void)
+{
+	return tx.down;
 }
 
 void lens_bus_register(enum lens_bus_type type, lens_bus_rx_t cb)
@@ -382,8 +439,9 @@ static void give_up_head(int64_t now)
 	}
 	G1_LOG_ERR("lens bus: type %u, %u bytes given up after %d ms (%u of %u frames sent)\n",
 		   m->type, m->len, (int)(now - m->queued_ms), m->assigned, m->nfrags);
-	pop_head();
+	/* before the room callback: a sender it wakes sees that the other lens is away */
 	tx.down = true;
+	pop_head();
 	tx.progress_ms = now;
 	tx.base_sent_ms = now;
 }

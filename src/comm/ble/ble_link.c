@@ -15,6 +15,20 @@
  * every such message to the slave over the lens bus as well, where it goes through the
  * same handlers with everything it would send to the phone dropped; the slave hands the
  * events it raises to the master, which reports them to the phone (services.c).
+ *
+ * The master handles and answers a phone message at once; the copy for the slave goes at the
+ * lens bus's pace. The app sends bursts (nine stock quotes, five news articles, the calendar's
+ * events back to back) faster than the radio link between the lenses carries them, so what
+ * the lens bus has no room for waits here, in order, up to MIRROR_HOLD_BYTES_MAX, and goes
+ * as the bus makes room (mirror_drain()). What does not get to the slave:
+ *  - a message that arrives while as much as that is waiting already (the link has been slow
+ *    for long): not mirrored, logged with its service id and sequence byte;
+ *  - everything waiting when the lens bus gives the slave up (no answer for two seconds:
+ *    switched off, restarting), and what the bus has no room for while the slave stays
+ *    silent: dropped and counted, the count logged when the slave answers again. Each message
+ *    that comes meanwhile is still tried, so the first one after the slave is back arrives.
+ * The slave then lacks that data until the app sends it again (its periodic updates, its
+ * requests after a reconnection): the lenses have no other copy of it to compare.
  */
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +72,12 @@
 
 /* a mirrored phone message: {pipe, seq, sid, flags} and the payload */
 #define MIRROR_HDR_LEN 4
+/* master: the memory the phone messages waiting for the lens bus may take. Two of the largest
+ * fit the bus's own queue, so this is a burst of six of them with the bus at a standstill,
+ * or some hundred of the usual size (a stock quote is about 150 bytes). */
+#define MIRROR_HOLD_BYTES_MAX (4 * (FRAME_PAYLOAD_MAX + sizeof(struct link_msg)))
+/* every phone message fits a lens bus message */
+BUILD_ASSERT(FRAME_PAYLOAD_MAX + MIRROR_HDR_LEN <= LENS_BUS_MSG_MAX);
 /* largest event packet the slave hands over */
 #define PEER_EVENT_MAX 64
 
@@ -89,6 +109,11 @@ static struct k_spinlock rx_lock;
 static K_FIFO_DEFINE(peer_fifo);
 static size_t peer_queued_bytes;
 static K_SEM_DEFINE(peer_space, 0, 1);
+/* master, work thread only: mirrored phone messages the lens bus had no room for, oldest
+ * first; the memory they take; how many were dropped since the slave stopped answering */
+static K_FIFO_DEFINE(mirror_fifo);
+static size_t mirror_held_bytes;
+static uint16_t mirror_lost;
 /* the BLE work thread, and how deep it is in handling whose phone output is dropped */
 static k_tid_t work_tid;
 static int quiet;
@@ -452,20 +477,93 @@ static ssize_t pipe_write_cb(struct bt_conn *conn, const struct bt_gatt_attr *at
 
 /* ---- the other lens ---- */
 
-/* master: a phone message that passed the checks goes to the slave as well (which ones:
- * services_mirrored()) */
-static void mirror_to_slave(const struct link_msg *msg)
+/* master: hands a phone message to the lens bus for the slave */
+static int mirror_send(const struct link_msg *msg)
 {
 	uint8_t hdr[MIRROR_HDR_LEN] = {msg->pipe, msg->seq, msg->sid, msg->flags};
-	int err;
+	int err = lens_bus_send(LENS_BUS_PHONE_MSG, hdr, sizeof(hdr), msg->payload, msg->len);
 
-	if (is_master() != 1 || !services_mirrored(msg)) {
-		return;
-	}
-	err = lens_bus_send(LENS_BUS_PHONE_MSG, hdr, sizeof(hdr), msg->payload, msg->len);
-	if (err) {
+	if (err != 0 && err != -EAGAIN) {
 		G1_LOG_ERR("phone sid 0x%02x seq %d not mirrored: %d\n", msg->sid, msg->seq, err);
 	}
+	if (err == 0 && mirror_lost != 0 && !lens_bus_peer_down()) {
+		G1_LOG_ERR("the left lens answers again: %u phone messages were not mirrored\n",
+			   mirror_lost);
+		mirror_lost = 0;
+	}
+	return err;
+}
+
+/* the slave does not answer: what waits for it would only be given up message by message */
+static void mirror_flush(void)
+{
+	struct link_msg *msg;
+	unsigned int n = 0;
+
+	while ((msg = k_fifo_get(&mirror_fifo, K_NO_WAIT)) != NULL) {
+		k_free(msg);
+		n++;
+	}
+	mirror_held_bytes = 0;
+	if (n != 0) {
+		mirror_lost += n;
+		G1_LOG_ERR("the left lens does not answer: %u phone messages not mirrored\n", n);
+	}
+}
+
+/* master, work thread: the waiting messages go to the lens bus, as many as it takes */
+static void mirror_drain(void)
+{
+	struct link_msg *msg;
+
+	while ((msg = k_fifo_peek_head(&mirror_fifo)) != NULL) {
+		if (lens_bus_peer_down()) {
+			mirror_flush();
+			return;
+		}
+		if (mirror_send(msg) == -EAGAIN) {
+			/* the room callback wakes the thread when the bus has delivered one */
+			return;
+		}
+		k_fifo_get(&mirror_fifo, K_NO_WAIT);
+		mirror_held_bytes -= sizeof(*msg) + msg->len;
+		k_free(msg);
+	}
+}
+
+/*
+ * master: a phone message that passed the checks goes to the slave as well (which ones:
+ * services_mirrored()), behind those that wait already. True: the lens bus has no room
+ * for it now; the caller hands it to mirror_hold() once it is handled.
+ */
+static bool mirror_to_slave(const struct link_msg *msg)
+{
+	if (is_master() != 1 || !services_mirrored(msg)) {
+		return false;
+	}
+	return !k_fifo_is_empty(&mirror_fifo) || mirror_send(msg) == -EAGAIN;
+}
+
+/* master: keeps a handled phone message for the lens bus, or frees it */
+static void mirror_hold(struct link_msg *msg)
+{
+	size_t size = sizeof(*msg) + msg->len;
+
+	if (lens_bus_peer_down()) {
+		/* the bus holds the messages it is trying the slave with */
+		mirror_lost++;
+		k_free(msg);
+		mirror_flush();
+		return;
+	}
+	if (mirror_held_bytes + size > MIRROR_HOLD_BYTES_MAX) {
+		G1_LOG_ERR("phone sid 0x%02x seq %d not mirrored: %u bytes wait for the left lens\n",
+			   msg->sid, msg->seq, (unsigned int)mirror_held_bytes);
+		k_free(msg);
+		return;
+	}
+	mirror_held_bytes += size;
+	k_fifo_put(&mirror_fifo, msg);
 }
 
 /* Lens bus thread: queues a message of the other lens for the work thread, waiting a
@@ -584,10 +682,12 @@ bool link_process_pending(struct ble_context *ctx)
 	uint8_t ack[ACK_LEN];
 	struct link_msg *msg;
 	bool handled = false;
+	bool held;
 	k_spinlock_key_t key;
 
 	work_tid = k_current_get();
 	for (;;) {
+		mirror_drain();
 		if (k_msgq_get(&ack_msgq, ack, K_NO_WAIT) == 0) {
 			send_control(ack[0], ack[1], ack[2], ack[3]);
 			handled = true;
@@ -598,9 +698,15 @@ bool link_process_pending(struct ble_context *ctx)
 			key = k_spin_lock(&rx_lock);
 			rx_queued_bytes -= sizeof(*msg) + msg->len;
 			k_spin_unlock(&rx_lock, key);
-			mirror_to_slave(msg);
+			/* the slave's copy first, as far as the bus takes it: what the
+			 * handler sends the slave itself (hub pages) follows it */
+			held = mirror_to_slave(msg);
 			services_handle(ctx, msg);
-			k_free(msg);
+			if (held) {
+				mirror_hold(msg);
+			} else {
+				k_free(msg);
+			}
 		} else {
 			msg = k_fifo_get(&peer_fifo, K_NO_WAIT);
 			if (msg == NULL) {
@@ -796,5 +902,7 @@ void ble_context_init(struct ble_context *ctx)
 	services_init();
 	lens_bus_register(LENS_BUS_PHONE_MSG, peer_phone_msg);
 	lens_bus_register(LENS_BUS_EVENT, peer_event);
+	/* room on the lens bus: the work thread sends what waits (mirror_drain()) */
+	lens_bus_on_room(link_kick);
 	lens_bus_init();
 }
