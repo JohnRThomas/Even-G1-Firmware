@@ -4,6 +4,7 @@
  * process_for_* screen handlers).
  */
 #include <string.h>
+#include <stdio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include "system/logging.h"
@@ -33,6 +34,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_settings.h"
+#include "ui/sys_menu.h"
 #include "ui/sys_pages.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui_bitmap.h"
@@ -1073,18 +1075,20 @@ static uint8_t quicknote_bar = BAR_NONE;
 
 /*
  * The long press of the pad the app gave a shortcut (firmware 2.3.2.14: the idle start
- * 0x467134, shortcut_decide 0x46bab4 over the dashboard): its app starts as from the menu.
+ * 0x467134, shortcut_decide 0x46bab4 over a page): its app starts as from the menu.
  * Pages this firmware has no start of its own for (the notification list, the quicklist,
- * the notes, teleprompter and navigation from the glasses) do nothing. True if it started.
+ * the notes, teleprompter and navigation from the glasses) count as no shortcut.
  */
+static const uint8_t shortcut_service[] = {
+	[SHORTCUT_EVEN_AI] = SID_EVEN_AI,
+	[SHORTCUT_CONVERSATE] = SID_CONVERSATE,
+	[SHORTCUT_TRANSLATE] = SID_TRANSLATE,
+	[SHORTCUT_TERMINAL] = SID_TERMINAL,
+};
+
+/* nothing displayed, or the dashboard: true if the pad's app started */
 static bool shortcut_start(uint8_t bar)
 {
-	static const uint8_t service[] = {
-		[SHORTCUT_EVEN_AI] = SID_EVEN_AI,
-		[SHORTCUT_CONVERSATE] = SID_CONVERSATE,
-		[SHORTCUT_TRANSLATE] = SID_TRANSLATE,
-		[SHORTCUT_TERMINAL] = SID_TERMINAL,
-	};
 	uint8_t app = shortcut_app(bar);
 
 	if (app == SHORTCUT_MENU) {
@@ -1097,11 +1101,77 @@ static bool shortcut_start(uint8_t bar)
 		note_draft_key(true);
 		return true;
 	}
-	if (app < ARRAY_SIZE(service) && service[app] != 0) {
-		report_event_to_phone(REPORT_EVENT_MENU_START | service[app]);
+	if (app < ARRAY_SIZE(shortcut_service) && shortcut_service[app] != 0) {
+		report_event_to_phone(REPORT_EVENT_MENU_START | shortcut_service[app]);
 		return true;
 	}
 	return false;
+}
+
+/* the app the shortcut's question asks for ("YES, switch bg %d -> %d", 0x6159ca) */
+static uint8_t shortcut_target;
+
+static void shortcut_answer(bool yes)
+{
+	if (yes) {
+		sys_page_switch_app(shortcut_target);
+	}
+}
+
+/*
+ * The shortcut's long press over an app's hub page (shortcut_decide 0x46bab4, shortcut_execute
+ * 0x44431c). The menu comes up over the app; an app that is the one that runs says so
+ * ("%s already open", the system hint, for 4 s); another app that runs is not ended before
+ * the user says so ("Close %s\nand open %s?", NO in focus). A display that the menu switched
+ * off is woken first, a long press while the question is up is dropped. True: the long press
+ * was the shortcut's; false: the page's own, as without a shortcut.
+ */
+static bool shortcut_over_page(uint8_t bar)
+{
+	uint8_t app = shortcut_app(bar);
+	uint8_t sid = app < ARRAY_SIZE(shortcut_service) ? shortcut_service[app] : 0;
+	uint8_t owner = hub_owner();
+	const char *name = sys_page_app_name(sid);
+	const char *runs = sys_page_app_name(owner);
+	char text[80];
+
+	if (owner == HUB_OWNER_NONE || (sid == 0 && app != SHORTCUT_MENU)) {
+		return false;
+	}
+	if (sys_menu_question_up()) {
+		return true;
+	}
+	sys_menu_display_wake();
+	if (app == SHORTCUT_MENU) {
+		/* in front already: it stays */
+		if (owner != SID_MENU && !hub_overlay_up()) {
+			sys_page_menu_gesture();
+		}
+		return true;
+	}
+	if (sid == SID_EVEN_AI) {
+		/* a page of the foreground layer: it starts over anything, and is woken again
+		 * when it is what is up */
+		report_event_to_phone(REPORT_EVENT_MENU_START | sid);
+		return true;
+	}
+	if (owner == sid && name != NULL) {
+		snprintf(text, sizeof(text), "%s already open", name);
+		sys_menu_hint(text);
+		return true;
+	}
+	/* the apps of a G2's background layer: the ones the menu names, and an EvenHub page */
+	if (owner == SID_EVENHUB) {
+		runs = "EvenHub";
+	}
+	if (runs == NULL || name == NULL || owner == SID_EVEN_AI || owner == SID_DASHBOARD ||
+	    owner == SID_NOTIFICATION) {
+		return false;
+	}
+	shortcut_target = sid;
+	snprintf(text, sizeof(text), "Close %s\nand open %s?", runs, name);
+	sys_menu_question(text, shortcut_answer);
+	return true;
 }
 
 void screen_gesture(uint8_t event, uint8_t bar)
@@ -1144,6 +1214,10 @@ void screen_gesture(uint8_t event, uint8_t bar)
 	    (screen == SCREEN_IDLE || screen == SCREEN_WAIT_HEAD_DOWN ||
 	     screen == SCREEN_DASHBOARD) &&
 	    shortcut_start(bar)) {
+		return;
+	}
+	if (event == INPUT_LONG_PRESS && screen == SCREEN_HUB && !onboarding_running() &&
+	    shortcut_over_page(bar)) {
 		return;
 	}
 	switch (screen) {

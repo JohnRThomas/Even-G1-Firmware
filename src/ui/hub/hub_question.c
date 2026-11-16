@@ -1,62 +1,157 @@
 /*
- * The G2's close question over an app's hub page (hub_question.h). Its layout is the G2's
- * systemClose.c: a box of 199 x 156 at (180, 66), the title in the foreground font, the
- * options at y 132 and 173, all 16 px further right on the left lens.
+ * The G2's close question over an app's hub page (hub_question.h), laid out as the G2's
+ * systemClose.c lays it out (panel 0x4ee186, options 0x4eeae0, positions 0x4ee2c4, selection
+ * 0x4ee534): a box 40 px wider than the title and 156 high in the middle of the canvas, 1 px
+ * white, radius 10; the title 16 px under its top; "No" and "Yes" under each other in its
+ * middle, the one in focus white with a ">" to its left, the other grey; all 16 px further
+ * right on the left lens. The arrow is the font's ">" (a G2 draws an 18 px icon).
  */
+#include <string.h>
 #include <zephyr/sys/util.h>
 #include "ui/hub/hub_question.h"
 
 /* the hub's ids of the question's containers: none of an app's */
 #define Q_BOX  252
-#define Q_LIST 253
+#define Q_OPTS 253
 
-static const struct hub_str q_items[] = {HUB_S("No"), HUB_S("Yes")};
-static const struct hub_container_def q_containers[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .id = Q_BOX,
-	 .flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
-	 .border_width = 1,
-	 .border_color = 15,
-	 .border_radius = 10,
-	 .padding = 16,
-	 .font = HUB_FONT_FG29,
-	 .eye_dx = 16,
-	 .x = 180,
-	 .y = 66,
-	 .w = 199,
-	 .h = 156,
-	 .text = HUB_S("End this feature?")},
-	{.kind = HUB_KIND_LIST,
-	 .id = Q_LIST,
-	 .flags = HUB_CF_CAPTURE,
-	 .font = HUB_FONT_FG29,
-	 .item_h = 41,
-	 .eye_dx = 16,
-	 .x = 255,
-	 .y = 126,
-	 .w = 110,
-	 .h = 82,
-	 .items = q_items,
-	 .item_count = ARRAY_SIZE(q_items)},
-};
+#define BOX_H     156 /* ROM 0x7c82a0 */
+#define TITLE_TOP 16  /* 0x7c8290 */
+#define SIDE_PAD  20  /* 0x7c8294 */
+#define TITLE_GAP 20  /* 0x7c8298 */
+#define OPT_GAP   12  /* 0x7c829c */
+#define EYE_DX    16  /* 0x7c82a4 */
+#define LINE_H    29  /* HUB_FONT_FG29 */
+
+static uint8_t q_sel; /* the option in focus: 0 "No", 1 "Yes" */
+
+/*
+ * The two options as the text of their container: each line centred, the arrow before the
+ * option in focus white, the other's black, and the same again in black after each option so
+ * that the option itself stays in the middle.
+ */
+static size_t opts_text(char *out)
+{
+	static const char *const name[] = {"No", "Yes"};
+	char *p = out;
+
+	for (int i = 0; i < 2; i++) {
+		size_t len = strlen(name[i]);
+
+		*p++ = (char)(i == q_sel ? 0x1f : 0x10);
+		*p++ = '>';
+		*p++ = ' ';
+		*p++ = (char)(0x10 + (i == q_sel ? 15 : HUB_LEVEL_DIM));
+		memcpy(p, name[i], len);
+		p += len;
+		*p++ = 0x10;
+		*p++ = ' ';
+		*p++ = '>';
+		if (i == 0) {
+			*p++ = '\n';
+		}
+	}
+	return p - out;
+}
+
+uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
+			   char opts[HUB_QUESTION_OPTS])
+{
+	size_t len = strlen(title);
+	int w = 0, lines = 0, h;
+
+	/* the box follows its title: as wide as its longest line, higher for a further one */
+	for (const char *l = title, *end; l != NULL; l = end != NULL ? end + 1 : NULL) {
+		end = strchr(l, '\n');
+		w = MAX(w, hub_text_width(HUB_FONT_FG29, l, end != NULL ? end - l : strlen(l)));
+		lines++;
+	}
+	w += 2 * SIDE_PAD;
+	h = BOX_H + (lines - 1) * LINE_H;
+	q_sel = 0;
+	c[0] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = Q_BOX,
+		.flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
+		.border_width = 1,
+		.border_color = 15,
+		.border_radius = 10,
+		.padding = TITLE_TOP,
+		.font = HUB_FONT_FG29,
+		.eye_dx = EYE_DX,
+		/* the panel is the box and the 16 px beside it */
+		.x = (HUB_CANVAS_W - w - EYE_DX) / 2,
+		.y = (HUB_CANVAS_H - h) / 2,
+		.w = w,
+		.h = h,
+		.text = {title, len},
+	};
+	c[1] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = Q_OPTS,
+		.flags = HUB_CF_CAPTURE | HUB_CF_SLIDES | HUB_CF_CENTER | HUB_CF_LEVELS |
+			 HUB_CF_NOWRAP,
+		.font = HUB_FONT_FG29,
+		.line_space = OPT_GAP,
+		.eye_dx = EYE_DX,
+		.x = c[0].x + 1,
+		.y = c[0].y + 1 + TITLE_TOP + lines * LINE_H + TITLE_GAP,
+		.w = w - 2,
+		.h = 2 * LINE_H + OPT_GAP,
+		.cap = HUB_QUESTION_OPTS,
+		.text = {opts, opts_text(opts)},
+	};
+	return 2;
+}
+
+enum hub_question_answer hub_question_input(uint8_t owner, const struct hub_event *e)
+{
+	char opts[HUB_QUESTION_OPTS];
+	uint8_t sel = q_sel;
+
+	switch (e->type) {
+	case HUB_EVT_CLICK:
+		return q_sel == 1 ? HUB_Q_YES : HUB_Q_NO;
+	case HUB_EVT_DOUBLE_CLICK:
+		return HUB_Q_NO;
+	case HUB_EVT_SCROLL_BOTTOM:
+	case HUB_EVT_SCROLL_TOP:
+		/* a slide moves the focus, not beyond the ends (0x4ee534) */
+		q_sel = e->type == HUB_EVT_SCROLL_BOTTOM;
+		if (q_sel != sel) {
+			hub_set_text(owner, Q_OPTS, opts, opts_text(opts));
+		}
+		return HUB_Q_TAKEN;
+	case HUB_EVT_LONG_PRESS:
+	case HUB_EVT_LONG_PRESS_RELEASE:
+		return HUB_Q_TAKEN;
+	default:
+		/* the page's own: it appears, is covered or ends */
+		return HUB_Q_NONE;
+	}
+}
 
 bool hub_question_up(uint8_t owner)
 {
-	return hub_selected(owner, Q_LIST) >= 0;
+	char name[1];
+
+	return hub_get_name(owner, Q_OPTS, name, sizeof(name)) >= 0;
 }
 
 int hub_question_open(uint8_t owner)
 {
+	struct hub_container_def c[2];
+	char opts[HUB_QUESTION_OPTS];
+
 	if (hub_question_up(owner)) {
 		return 0;
 	}
-	return hub_append(owner, q_containers, ARRAY_SIZE(q_containers));
+	return hub_append(owner, c, hub_question_build("End this feature?", c, opts));
 }
 
 void hub_question_close(uint8_t owner)
 {
 	if (hub_question_up(owner)) {
-		hub_trim(owner, ARRAY_SIZE(q_containers));
+		hub_trim(owner, 2);
 	}
 }
 
@@ -64,6 +159,8 @@ void hub_question_close(uint8_t owner)
  * ends the app */
 enum hub_question_answer hub_question_event(uint8_t owner, const struct hub_event *e)
 {
+	enum hub_question_answer a;
+
 	if (e->type == HUB_EVT_EXIT_NOTIFY) {
 		/* the feature menu's "Close": the YES without the question */
 		hub_question_close(owner);
@@ -72,20 +169,9 @@ enum hub_question_answer hub_question_event(uint8_t owner, const struct hub_even
 	if (!hub_question_up(owner)) {
 		return HUB_Q_NONE;
 	}
-	switch (e->type) {
-	case HUB_EVT_CLICK:
+	a = hub_question_input(owner, e);
+	if (a == HUB_Q_YES || a == HUB_Q_NO) {
 		hub_question_close(owner);
-		return e->id == Q_LIST && e->index == 1 ? HUB_Q_YES : HUB_Q_NO;
-	case HUB_EVT_DOUBLE_CLICK:
-		hub_question_close(owner);
-		return HUB_Q_NO;
-	case HUB_EVT_LONG_PRESS:
-	case HUB_EVT_LONG_PRESS_RELEASE:
-	case HUB_EVT_SCROLL_TOP:
-	case HUB_EVT_SCROLL_BOTTOM:
-		return HUB_Q_TAKEN;
-	default:
-		/* the page's own: it appears, is covered or ends */
-		return HUB_Q_NONE;
 	}
+	return a;
 }

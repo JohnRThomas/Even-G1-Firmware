@@ -12,6 +12,11 @@
 /* "Click, then long press": opens the menu, or closes it when it is what is shown. Input
  * thread. */
 void sys_page_menu_gesture(void);
+/* The menu's name of an app (its service id; the G2's ID_MENU_* texts), NULL if it has none. */
+const char *sys_page_app_name(uint16_t app);
+/* The app whose hub page is up ends and the app of service `sid` starts as from the menu (the
+ * shortcut's question answered with YES). System work queue. */
+void sys_page_switch_app(uint8_t sid);
 /* Ten clicks: the legal page. Input thread. */
 void sys_page_legal(void);
 /* A long press on the dashboard: the second one within 10 s shows the hint that the menu is

@@ -24,10 +24,12 @@
 #include "services/storage/file_storage.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
+#include "ui/hub/hub_question.h"
 #include "ui/sys_menu.h"
 
 /* container ids no app uses (the close question's are 252, 253) */
 enum {
+	ID_HINT = 236, /* and 237 */
 	ID_LEGAL_BG = 238,
 	ID_LEGAL = 239,
 	ID_BR_ROOT = 240,
@@ -281,6 +283,8 @@ enum {
 	UP_OFF,
 	UP_BRIGHTNESS,
 	UP_LEGAL,
+	UP_HINT,
+	UP_QUESTION,
 };
 
 static struct {
@@ -299,14 +303,19 @@ static struct {
 	uint8_t marks[SYS_MENU_ROWS_MAX];
 	uint8_t rows;
 	uint8_t step; /* the brightness page's */
+	sys_menu_answer_cb answer; /* the question's */
 } fm;
 
 static void menu_event(const struct hub_event *e);
 static void off_event(const struct hub_event *e);
 static void brightness_event(const struct hub_event *e);
 static void legal_event(const struct hub_event *e);
+static void hint_event(const struct hub_event *e);
+static void question_event(const struct hub_event *e);
 static void close_fn(struct k_work *work);
+static void hint_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(close_work, close_fn);
+static K_WORK_DELAYABLE_DEFINE(hint_work, hint_fn);
 
 /* the entry of a top-level row, NULL for the fixed rows */
 static struct sys_menu_item *item_of(uint8_t row)
@@ -402,6 +411,14 @@ static void overlay_close(void)
 		mv.owner = HUB_OWNER_NONE;
 		hub_overlay_close();
 	}
+}
+
+/* whatever lies over the app's page goes, the launcher (ui/sys_pages.c) too */
+static void overlay_clear(void)
+{
+	fm.up = UP_NONE;
+	mv.owner = HUB_OWNER_NONE;
+	hub_overlay_close();
 }
 
 /* "MENU: send system exit notify" 500 ms after the menu closed (0x464700): the app ends
@@ -633,6 +650,136 @@ static void legal_event(const struct hub_event *e)
 		}
 	}
 	k_mutex_unlock(&lock);
+}
+
+/* ---- the system hint and a question over an app ---- */
+
+uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uint8_t id)
+{
+	size_t len = strlen(text);
+	/* the text is cut ("...") beyond 474 px (system_hint_render 0x4feaf0) */
+	int tw = MIN(hub_text_width(HUB_FONT_FG29, text, len) + 1, 474);
+	int w = tw + 2 * (1 + 12);
+
+	/* the pill: as wide as its text, 12 px of padding, in the middle of the top edge
+	 * (FUN_004fece2); the left lens's lies 16 px into a root that is 16 px wider */
+	c[0] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = id,
+		/* it takes the input: a slide closes it as a click does */
+		.flags = HUB_CF_OPAQUE | HUB_CF_CAPTURE | HUB_CF_SLIDES,
+		.border_width = 1,
+		.border_color = 15,
+		.border_radius = 6,
+		.eye_dx = 8,
+		.x = (HUB_CANVAS_W - w) / 2,
+		.w = w,
+		.h = 42,
+	};
+	c[1] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = id + 1,
+		.flags = HUB_CF_DOTS,
+		.font = HUB_FONT_FG29,
+		.eye_dx = 8,
+		.x = c[0].x + 13,
+		.y = 7,
+		.w = tw,
+		.h = FG_LINE_H,
+		.text = {text, len},
+	};
+	return 2;
+}
+
+void sys_menu_hint(const char *text)
+{
+	struct hub_container_def c[2];
+
+	k_mutex_lock(&lock, K_FOREVER);
+	/* a page over the app's (the menu, the brightness page) closes for it */
+	overlay_clear();
+	if (hub_overlay_open(c, sys_menu_hint_build(text, c, ID_HINT), hint_event, 0) == 0) {
+		fm.up = UP_HINT;
+		/* "hint timeout, auto exit" */
+		k_work_reschedule(&hint_work, K_MSEC(4000));
+	}
+	k_mutex_unlock(&lock);
+}
+
+static void hint_fn(struct k_work *work)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	if (fm.up == UP_HINT) {
+		overlay_close();
+	}
+	k_mutex_unlock(&lock);
+}
+
+/* a click, a double click or a slide closes the hint at once (0x4fef22); the pad's release
+ * does not */
+static void hint_event(const struct hub_event *e)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	if (fm.up == UP_HINT) {
+		if (e->type == HUB_EVT_CLICK || e->type == HUB_EVT_DOUBLE_CLICK ||
+		    e->type == HUB_EVT_SCROLL_TOP || e->type == HUB_EVT_SCROLL_BOTTOM) {
+			overlay_close();
+		} else if (e->type == HUB_EVT_SYSTEM_EXIT) {
+			fm.up = UP_NONE;
+		}
+	}
+	k_mutex_unlock(&lock);
+}
+
+bool sys_menu_question(const char *title, sys_menu_answer_cb answer)
+{
+	struct hub_container_def c[2];
+	char opts[HUB_QUESTION_OPTS];
+	bool up = false;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	overlay_clear();
+	if (hub_overlay_open(c, hub_question_build(title, c, opts), question_event, 0) == 0) {
+		fm.up = UP_QUESTION;
+		fm.answer = answer;
+		up = true;
+	}
+	k_mutex_unlock(&lock);
+	return up;
+}
+
+bool sys_menu_question_up(void)
+{
+	return fm.up == UP_QUESTION;
+}
+
+static void question_event(const struct hub_event *e)
+{
+	sys_menu_answer_cb answer = NULL;
+	bool yes = false;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	if (fm.up == UP_QUESTION) {
+		if (e->type == HUB_EVT_SYSTEM_EXIT) {
+			fm.up = UP_NONE;
+		} else {
+			switch (hub_question_input(e->owner, e)) {
+			case HUB_Q_YES:
+				yes = true;
+				__fallthrough;
+			case HUB_Q_NO:
+				answer = fm.answer;
+				overlay_close();
+				break;
+			default:
+				break;
+			}
+		}
+	}
+	k_mutex_unlock(&lock);
+	if (answer != NULL) {
+		answer(yes);
+	}
 }
 
 /* ---- the menu's input ---- */

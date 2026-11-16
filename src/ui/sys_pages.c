@@ -311,6 +311,25 @@ void sys_page_menu_gesture(void)
 	}
 }
 
+const char *sys_page_app_name(uint16_t app)
+{
+	for (int i = 0; i < ARRAY_SIZE(menu_entries); i++) {
+		if (menu_entries[i].app == app) {
+			return menu_entries[i].name;
+		}
+	}
+	return NULL;
+}
+
+void sys_page_switch_app(uint8_t sid)
+{
+	/* the app that runs ends ("send reStart command to both", 0x4678a4), the other one
+	 * starts once nothing is displayed */
+	hub_close(HUB_OWNER_NONE);
+	sp.start_app = sid;
+	closed(PEND_APP, false);
+}
+
 /* ---- the legal page ---- */
 
 static void legal_event(const struct hub_event *e)
@@ -360,7 +379,9 @@ static void hint_event(const struct hub_event *e)
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 	case HUB_EVT_DOUBLE_CLICK:
-		/* any click dismisses it at once */
+	case HUB_EVT_SCROLL_TOP:
+	case HUB_EVT_SCROLL_BOTTOM:
+		/* any click or slide dismisses it at once (0x4fef22) */
 		hub_close(OWNER_HINT);
 		closed(0, true);
 		break;
@@ -375,20 +396,9 @@ static void hint_event(const struct hub_event *e)
 
 void sys_page_dashboard_long_press(void)
 {
-	/* a G2's hint: a pill of 42 px at the top centre, 1 px white, radius 6 */
-	static const struct hub_container_def c = {
-		.kind = HUB_KIND_TEXT,
-		.id = 1,
-		.flags = HUB_CF_CENTER,
-		.x = 58,
-		.w = 460,
-		.h = 42,
-		.border_width = 1,
-		.border_color = 15,
-		.border_radius = 6,
-		.padding = 6,
-		.text = HUB_S("Try \"Tap then long-press\" to open menus"),
-	};
+	/* ID_GENERAL_TAP_LONG_PRESS_HINT; a G2 draws an icon before it, the G1 has none */
+	static const char text[] = "Try \xe2\x80\x9cTap then long-press\xe2\x80\x9d to open menus";
+	struct hub_container_def c[2];
 	int64_t now = k_uptime_get();
 
 	if (sp.hint_off) {
@@ -402,7 +412,8 @@ void sys_page_dashboard_long_press(void)
 		/* the second one in it shows the hint; later ones in the same window are
 		 * dropped ("hint already shown in this window") */
 		sp.presses = 2;
-		open_page(OWNER_HINT, &c, HUB_PF_TIMEOUT(HINT_TIMEOUT_S), hint_event, true);
+		open_pages(OWNER_HINT, c, sys_menu_hint_build(text, c, 1),
+			   HUB_PF_TIMEOUT(HINT_TIMEOUT_S), hint_event, true);
 	}
 }
 

@@ -84,6 +84,24 @@ void sys_menu_display_wake(void);
 void sys_menu_legal_over(const struct hub_container_def *c);
 
 /*
+ * The system hint (a G2's app 0x113, system_hint.c): one line in a pill at the top of the
+ * canvas. sys_menu_hint_build() makes its two containers (ids id, id + 1; the definitions
+ * point to text); sys_menu_hint() shows it over the hub page that is up for 4 s, or until a
+ * click, a double click or a slide. Input thread.
+ */
+uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uint8_t id);
+void sys_menu_hint(const char *text);
+/*
+ * A question of the glasses over the hub page that is up, laid out as the close question
+ * (ui/hub/hub_question.h): title, No (in focus) and Yes. The answer comes on the system work
+ * queue when the user picks one or takes the question away by a double click (no); none comes
+ * when the page under it closes. False: not shown. Input thread.
+ */
+typedef void (*sys_menu_answer_cb)(bool yes);
+bool sys_menu_question(const char *title, sys_menu_answer_cb answer);
+bool sys_menu_question_up(void);
+
+/*
  * The menu's view: rows drawn as a G2's menu page draws them (frame, five rows of 50 px, the
  * row in focus white and kept on the third visible row, 0x462f66 / 0x46006c), on a page of
  * its own (owner SID_MENU) or as the overlay of the open page (HUB_OWNER_NONE). `custom`: the
