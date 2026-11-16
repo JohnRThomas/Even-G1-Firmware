@@ -128,6 +128,8 @@ static const uint8_t weather_icons[] = {0, 16, 2, 3, 4, 5, 6, 8, 7, 9, 10, 11, 1
  * (0x4ad7e4): 55.4 s of a dashboard that stays up; an event goes 900 s after its end */
 #define EXPIRE_CHECK_MS  55400
 #define EXPIRE_AFTER_S   900
+/* the view is given to the left lens again this often while the dashboard is up */
+#define VIEW_RESEND_MS   2000
 
 static struct {
 	struct dash_layout layout;
@@ -144,6 +146,7 @@ static struct {
 	struct dash_weather weather;
 	int32_t zone_s;       /* local time - UTC */
 	int64_t expire_ms;    /* when the calendar is looked through next; 0: the dashboard is down */
+	int64_t view_ms;      /* when the left lens was last given the view */
 	atomic_t data_gen;
 } dash;
 
@@ -767,6 +770,7 @@ static void peer_view(void)
 {
 	uint8_t rec[1 + sizeof(view)] = {PEER_VIEW};
 
+	dash.view_ms = k_uptime_get();
 	memcpy(&rec[1], &view, sizeof(view));
 	dashboard_peer_send(rec, sizeof(rec));
 }
@@ -969,6 +973,10 @@ static void dashboard_tick(struct ble_context *ctx)
 		} else if (now >= dash.expire_ms) {
 			dash.expire_ms = now + EXPIRE_CHECK_MS;
 			calendar_check();
+		}
+		/* a left lens that missed a view (it was away, or started late) catches up */
+		if (now - dash.view_ms >= VIEW_RESEND_MS) {
+			peer_view();
 		}
 	} else {
 		dash.expire_ms = 0;
