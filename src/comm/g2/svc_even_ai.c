@@ -1245,10 +1245,9 @@ static void ctrl(uint32_t status)
 }
 
 /*
- * EvenAIAskInfo {4 text}: the question as recognised so far, typed out in grey. A text that
- * goes on from what is shown is typed on, another one is typed anew, a shorter one shown at
- * once (0x571bc8). After an ANALYSE or an ENTER a text that does not repeat the question so
- * far is put behind it. The question is the newest dialog's until that has an answer, then
+ * EvenAIAskInfo {4 text}: the question as recognised so far, typed out in grey. A new text
+ * takes the place of what is shown, as far as that went, and is typed on from there. After an
+ * ANALYSE or an ENTER a text that does not repeat the question so far is put behind it. The question is the newest dialog's until that has an answer, then
  * the next dialog's. No session is needed, only the page; the 60 s it starts close nothing
  * (deadline()).
  */
@@ -1281,17 +1280,16 @@ static void ask(const uint8_t *m, uint32_t len)
 	ai.prefix_len = plen;
 	ai.mode = M_ASK;
 	ai.asked = true;
-	/* what is shown stays when the new text goes on from it */
+	/* what is shown stays when the new text goes on from it; of another text as much is
+	 * shown at once (0x571bc8, 0x571cec) */
 	on = shown <= plen || (shown - plen <= n && same(q, &st.buf[plen], shown - plen));
 	clean_copy(&st.buf[plen], q, n);
 	st.len = plen + n;
 	st.kind = K_QUESTION;
-	if (shown >= st.len) {
-		st.pos = st.len;
-	} else if (!on) {
-		st.pos = 0;
+	st.pos = MAX(MIN(shown, st.len), plen);
+	while (st.pos < st.len && (st.buf[st.pos] & 0xc0) == 0x80) {
+		st.pos++;
 	}
-	st.pos = MAX(st.pos, plen);
 	if (st.len == 0 || show_layout(L_DIALOG) != 0) {
 		return;
 	}
