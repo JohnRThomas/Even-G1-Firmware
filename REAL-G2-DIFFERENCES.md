@@ -115,6 +115,16 @@ simulator, on both lenses; not against a picture rendered from the G2's own asse
 | N11 | Time text | In the glasses' language (its string table) | English; "Now", "…m ago", "…h ago", "Yesterday" also in French, German, Spanish and Italian (the G1's words); weekdays in the G1's languages | The G2's string table |
 | N12 | Over the silent-mode, onboarding and position pages | The card comes up when the app's "do not disturb" is off | Kept, not shown: these screens do not give way to a page | Make them hub pages |
 
+## The two lenses (`src/comm/ble/ble_link.c`, `src/comm/esb/lens_bus.c`)
+
+A G2's temples are wired to each other; a G1's lenses share data over a radio link (the lens
+bus), which is slower than the phone's link and can be away.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| L1 | Data for both lenses | Both temples have what the app sent as soon as it is sent | The right lens answers the app at once; the left lens gets its copy of a burst (stocks, news, calendar) some tenths of a second later, so its picture can follow the right one's by that much | Nothing; the radio link's speed |
+| L2 | Left lens away | Cannot happen | While the left lens does not answer for two seconds (switched off, restarting), and when more than 16 KB already wait for it, what the app sends reaches the right lens only (logged: "not mirrored"). The left lens then shows what it had (or "Loading") until the app sends that data again: its periodic updates of the widgets, its requests after a reconnection | A copy of the shared data sent by the right lens when the left one is back |
+
 ## Not compared yet
 
 - The other G2-style pages (notifications, Even AI, teleprompter, navigation, translate,

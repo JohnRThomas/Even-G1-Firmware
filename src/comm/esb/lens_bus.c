@@ -187,15 +187,26 @@ static void pop_head(void)
 	}
 }
 
-/* Notes that a message found no room, if one is queued whose leaving will make some. */
-static int refuse(void)
+/*
+ * Takes m into the queue if it has room for it, a mirrored phone message while it leaves the
+ * others their places; with m NULL only asks. No room: the room callback is due.
+ */
+static bool txq_put(struct lb_msg *m, uint8_t type, size_t total)
 {
+	bool phone = type == LENS_BUS_PHONE_MSG;
 	k_spinlock_key_t key = k_spin_lock(&txq_lock);
-	bool queued_any = txq_count != 0;
+	bool room = txq_count < LB_TXQ_MAX - (phone ? LB_TXQ_SPARE : 0) &&
+		    txq_bytes + total <= LB_TXQ_BYTES - (phone ? LB_TXQ_SPARE_BYTES : 0);
 
-	txq_refused = txq_refused || queued_any;
+	if (!room) {
+		txq_refused = true;
+	} else if (m != NULL) {
+		txq[(txq_head + txq_count) % LB_TXQ_MAX] = m;
+		txq_count++;
+		txq_bytes += total;
+	}
 	k_spin_unlock(&txq_lock, key);
-	return queued_any ? -EAGAIN : -ENOMEM;
+	return room;
 }
 
 int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, const void *data,
@@ -203,10 +214,9 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 {
 	size_t total = hdr_len + len;
 	uint8_t t = (uint8_t)type;
-	uint8_t max_count = LB_TXQ_MAX;
-	size_t max_bytes = LB_TXQ_BYTES;
 	struct lb_msg *m;
 	k_spinlock_key_t key;
+	bool any;
 
 	if (type < 1 || type > LB_TYPE_MAX) {
 		return -EINVAL;
@@ -218,23 +228,19 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 	if (!lb_running) {
 		return -ENODEV;
 	}
-	if (type == LENS_BUS_PHONE_MSG) {
-		max_count -= LB_TXQ_SPARE;
-		max_bytes -= LB_TXQ_SPARE_BYTES;
-	}
-	/* a look before the copy is made: a full queue is the usual answer during a burst */
-	key = k_spin_lock(&txq_lock);
-	if (txq_count >= max_count || txq_bytes + total > max_bytes) {
-		txq_refused = true;
-		k_spin_unlock(&txq_lock, key);
+	/* a look before the copy is made: no room is the usual answer during a burst */
+	if (!txq_put(NULL, t, total)) {
 		return -EAGAIN;
 	}
-	k_spin_unlock(&txq_lock, key);
 	m = k_malloc(sizeof(*m) + total);
 	if (m == NULL) {
-		/* the heap is short while messages wait here and at their senders: room
-		 * comes as they leave */
-		return refuse();
+		/* the heap is short while messages wait here and at their senders: there is
+		 * room when one of this queue has left */
+		key = k_spin_lock(&txq_lock);
+		any = txq_count != 0;
+		txq_refused = txq_refused || any;
+		k_spin_unlock(&txq_lock, key);
+		return any ? -EAGAIN : -ENOMEM;
 	}
 	if (hdr_len) {
 		memcpy(m->data, hdr, hdr_len);
@@ -249,18 +255,10 @@ int lens_bus_send(enum lens_bus_type type, const void *hdr, size_t hdr_len, cons
 	m->assigned = 0;
 	m->first_seq = 0;
 	m->queued_ms = k_uptime_get();
-
-	key = k_spin_lock(&txq_lock);
-	if (txq_count >= max_count || txq_bytes + total > max_bytes) {
-		txq_refused = true;
-		k_spin_unlock(&txq_lock, key);
+	if (!txq_put(m, t, total)) {
 		k_free(m);
 		return -EAGAIN;
 	}
-	txq[(txq_head + txq_count) % LB_TXQ_MAX] = m;
-	txq_count++;
-	txq_bytes += total;
-	k_spin_unlock(&txq_lock, key);
 	k_sem_give(&lb_wake);
 	return 0;
 }
