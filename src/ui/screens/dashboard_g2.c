@@ -1095,8 +1095,8 @@ static void tile_quicklist(const struct tile_data *t)
 		/* its first row is 28 high with the text 1 px down: the block stands 1 px lower
 		 * than the other widgets' */
 		dg_placeholder(BMP_NOTE, "No tasks",
-			       "You can ask Even AI to remind\nyou of any tasks", 4, box_x, BOX_Y + 1,
-			       BOX_W, BOX_H);
+			       "You can ask Even AI to remind\nyou of any tasks", 4, box_x,
+			       BOX_Y + 1, BOX_W, BOX_H);
 		return;
 	}
 	for (int i = 0; i < t->n; i++) {

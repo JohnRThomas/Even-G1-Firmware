@@ -461,9 +461,9 @@ static void hint_event(const struct hub_event *e)
 
 void sys_page_dashboard_long_press(void)
 {
-	/* ID_GENERAL_TAP_LONG_PRESS_HINT; a G2 draws an icon before it, the G1 has none */
+	/* ID_GENERAL_TAP_LONG_PRESS_HINT, after its icon (ours: a drawing of a list) */
 	static const char text[] = "Try \xe2\x80\x9cTap then long-press\xe2\x80\x9d to open menus";
-	struct hub_container_def c[2];
+	struct hub_container_def c[3];
 	int64_t now = k_uptime_get();
 
 	if (sp.hint_off) {
@@ -477,7 +477,7 @@ void sys_page_dashboard_long_press(void)
 		/* the second one in it shows the hint; later ones in the same window are
 		 * dropped ("hint already shown in this window") */
 		sp.presses = 2;
-		open_pages(OWNER_HINT, c, sys_menu_hint_build(text, c, 1),
+		open_pages(OWNER_HINT, c, sys_menu_hint_build(text, c, 1, true),
 			   HUB_PF_TIMEOUT(HINT_TIMEOUT_S), hint_event, true);
 	}
 }

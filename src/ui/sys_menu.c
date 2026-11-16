@@ -662,15 +662,29 @@ static void legal_event(const struct hub_event *e)
 
 /* ---- the system hint and a question over an app ---- */
 
-uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uint8_t id)
+/* our drawing in the place of the long-press hint's 24 x 24 icon: a list of three rows, 18 x 14
+ * (two pixels a byte) */
+#define HINT_ICON_W 18
+#define HINT_ICON_H 14
+#define HINT_ROW    {0xff, 0x00, 0x0f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+static const uint8_t hint_icon[HINT_ICON_H][(HINT_ICON_W + 1) / 2] = {
+	[0] = HINT_ROW,  [1] = HINT_ROW,  [6] = HINT_ROW,
+	[7] = HINT_ROW,  [12] = HINT_ROW, [13] = HINT_ROW,
+};
+
+uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[3], uint8_t id, bool icon)
 {
 	size_t len = strlen(text);
-	/* the text is cut ("...") beyond 474 px (system_hint_render 0x4feaf0) */
-	int tw = MIN(hub_text_width(HUB_FONT_FG29, text, len) + 1, 474);
-	int w = tw + 2 * (1 + 12);
+	/* an icon takes 24 px and 12 more before the text (system_hint_render, 2.3.2.14
+	 * 0x50003e) */
+	int lead = icon ? 36 : 0;
+	/* the text is cut ("...") beyond 474 px, the icon's 36 px included */
+	int tw = MIN(hub_text_width(HUB_FONT_FG29, text, len) + 1, 474 - lead);
+	int w = lead + tw + 2 * (1 + 12);
 
-	/* the pill: as wide as its text, 12 px of padding, in the middle of the top edge
-	 * (FUN_004fece2); the left lens's lies 16 px into a root that is 16 px wider */
+	/* the pill: as wide as its content, 12 px of padding beside and 6 above and below the
+	 * line, in the middle of the top edge (LVGL's middle: 288 less half the width); the
+	 * left lens's lies 16 px into a root that is 16 px wider */
 	c[0] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
 		.id = id,
@@ -680,9 +694,9 @@ uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uin
 		.border_color = 15,
 		.border_radius = 6,
 		.eye_dx = 8,
-		.x = (HUB_CANVAS_W - w) / 2,
+		.x = HUB_CANVAS_W / 2 - w / 2,
 		.w = w,
-		.h = 42,
+		.h = FG_LINE_H + 2 * (1 + 6),
 	};
 	c[1] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
@@ -690,23 +704,40 @@ uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uin
 		.flags = HUB_CF_DOTS,
 		.font = HUB_FONT_FG29,
 		.eye_dx = 8,
-		.x = c[0].x + 13,
+		.x = c[0].x + 13 + lead,
 		.y = 7,
 		.w = tw,
 		.h = FG_LINE_H,
 		.text = {text, len},
 	};
-	return 2;
+	if (!icon) {
+		return 2;
+	}
+	/* in the middle of the icon's box at (13, 9) of the pill */
+	c[2] = (struct hub_container_def){
+		.kind = HUB_KIND_IMAGE,
+		.id = id + 2,
+		.eye_dx = 8,
+		.x = c[0].x + 13 + (24 - HINT_ICON_W) / 2,
+		.y = 9 + (24 - HINT_ICON_H) / 2,
+		.w = HINT_ICON_W,
+		.h = HINT_ICON_H,
+		.img_w = HINT_ICON_W,
+		.img_h = HINT_ICON_H,
+		.pixels = &hint_icon[0][0],
+	};
+	return 3;
 }
 
 void sys_menu_hint(const char *text)
 {
-	struct hub_container_def c[2];
+	struct hub_container_def c[3];
 
 	k_mutex_lock(&lock, K_FOREVER);
 	/* a page over the app's (the menu, the brightness page) closes for it */
 	overlay_clear();
-	if (hub_overlay_open(c, sys_menu_hint_build(text, c, ID_HINT), hint_event, 0) == 0) {
+	if (hub_overlay_open(c, sys_menu_hint_build(text, c, ID_HINT, false), hint_event, 0) ==
+	    0) {
 		fm.up = UP_HINT;
 		/* "hint timeout, auto exit" */
 		k_work_reschedule(&hint_work, K_MSEC(4000));

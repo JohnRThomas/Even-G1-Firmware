@@ -84,12 +84,15 @@ void sys_menu_display_wake(void);
 void sys_menu_legal_over(const struct hub_container_def *c);
 
 /*
- * The system hint (a G2's app 0x113, system_hint.c): one line in a pill at the top of the
- * canvas. sys_menu_hint_build() makes its two containers (ids id, id + 1; the definitions
- * point to text); sys_menu_hint() shows it over the hub page that is up for 4 s, or until a
- * click, a double click or a slide. Input thread.
+ * The system hint (a G2's app 0x113, in firmware 2.3.2.14 0x117, system_hint.c): one line in a
+ * pill at the top of the canvas, after an icon if the caller has one (the dashboard's
+ * long-press hint). sys_menu_hint_build() makes its containers and returns how many (ids id,
+ * id + 1, and id + 2 with icon; the definitions point to text); sys_menu_hint() shows it
+ * without an icon over the hub page that is up for 4 s, or until a click, a double click or a
+ * slide. Input thread.
  */
-uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[2], uint8_t id);
+uint8_t sys_menu_hint_build(const char *text, struct hub_container_def c[3], uint8_t id,
+			    bool icon);
 void sys_menu_hint(const char *text);
 /*
  * A question of the glasses over the hub page that is up, laid out as the close question
