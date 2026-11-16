@@ -192,12 +192,14 @@ enum {
 	C_ICONS,
 	C_BODY,
 	C_BAR,
+	C_BAR2,
 	C_LINE,
 	C_SICON,
 	C_STATUS,
 	C_HINT,
 	C_TIME,
 	/* what lies over it */
+	C_GROUND,
 	C_BOX,
 	C_OTEXT,
 	C_OLINE,
@@ -227,7 +229,18 @@ enum {
 #define STATUS_Y  254
 #define HINT_R    568
 
-enum con_at { AT_FRAME, AT_ICONS, AT_BODY, AT_BAR, AT_LINE, AT_SICON, AT_STATUS, AT_HINT, AT_TIME };
+enum con_at {
+	AT_FRAME,
+	AT_ICONS,
+	AT_BODY,
+	AT_BAR,
+	AT_BAR2,
+	AT_LINE,
+	AT_SICON,
+	AT_STATUS,
+	AT_HINT,
+	AT_TIME
+};
 
 static const struct hub_container_def con_c[] = {
 	[AT_FRAME] = {.kind = HUB_KIND_TEXT,
@@ -255,7 +268,19 @@ static const struct hub_container_def con_c[] = {
 		     .w = CON_W,
 		     .h = CON_ROWS * PITCH,
 		     .cap = VIEW_CAP},
-	[AT_BAR] = {.kind = HUB_KIND_IMAGE, .id = C_BAR, .x = 567, .y = CON_Y + 6, .w = 4, .h = BAR_TRACK},
+	/* the scroll bar's track, in two images (one may be 144 rows high) */
+	[AT_BAR] = {.kind = HUB_KIND_IMAGE,
+		    .id = C_BAR,
+		    .x = 567,
+		    .y = CON_Y + 6,
+		    .w = 4,
+		    .h = BAR_TRACK / 2},
+	[AT_BAR2] = {.kind = HUB_KIND_IMAGE,
+		     .id = C_BAR2,
+		     .x = 567,
+		     .y = CON_Y + 6 + BAR_TRACK / 2,
+		     .w = 4,
+		     .h = BAR_TRACK / 2},
 	/* a line: a box of one row that is all border */
 	[AT_LINE] = {.kind = HUB_KIND_TEXT,
 		     .id = C_LINE,
@@ -312,10 +337,11 @@ static const struct hub_container_def con_c[] = {
 
 /*
  * What lies over the console (0x61af86: the box; the panels 0x622cb6, 0x622fd8, 0x623438,
- * 0x6213c2): a box of 556 px, 2 px from the left edge on the right lens and 18 on the left,
- * its bottom at y 278, as high as what it holds; texts in the 29-px font from 29 px inside
- * it; its line 520 px.
+ * 0x6213c2): a black ground of 572 px with a box of 556 px at its left on the right lens and
+ * at its right on the left one, its bottom at y 278, as high as what it holds; texts in the
+ * 29-px font from 29 px inside the box; its line 520 px.
  */
+#define GROUND_W   572
 #define BOX_X      2
 #define BOX_EYE    16
 #define BOX_W      556
@@ -957,7 +983,8 @@ static void bar_draw(void)
 		td->view[y * 2 + 1] = GREY_OFF << 4;
 		memcpy(&td->view[(y + len - 1) * 2], &td->view[y * 2], 2);
 	}
-	image(C_BAR, 4, BAR_TRACK, (const uint8_t *)td->view);
+	image(C_BAR, 4, BAR_TRACK / 2, (const uint8_t *)td->view);
+	image(C_BAR2, 4, BAR_TRACK / 2, (const uint8_t *)&td->view[BAR_TRACK]);
 }
 
 /* the mark of an entry (0x62001a): the prompt's stroke before what the user said, ">" before
@@ -1114,18 +1141,31 @@ static uint16_t fg_lines(const char *s, int width)
 	return MAX(n + (len != 0 && s[len - 1] == '\n'), 1);
 }
 
-/* the box's frame: black, outlined, the console under it at half its grey */
-static void box_frame(struct hub_container_def *c, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+/*
+ * A box's two containers: its ground, black, the same on both lenses, with the console under
+ * it at half its grey, and in it the outlined box, `inset` px from the ground's left edge on
+ * the right lens and 16 more on the left.
+ */
+static void box_frame(struct hub_container_def *c, uint16_t x, uint16_t y, uint16_t ground_w,
+		      uint16_t inset, uint16_t w, uint16_t h)
 {
-	*c = (struct hub_container_def){
+	c[0] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = C_GROUND,
+		.flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
+		.x = x,
+		.y = y,
+		.w = ground_w,
+		.h = h,
+	};
+	c[1] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
 		.id = C_BOX,
-		.flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
 		.border_width = 1,
 		.border_color = 15,
 		.border_radius = 6,
 		.eye_dx = BOX_EYE,
-		.x = x,
+		.x = x + inset,
 		.y = y,
 		.w = w,
 		.h = h,
@@ -1174,9 +1214,9 @@ static void over_box(uint8_t kind, const char *text, uint8_t rows, const char *h
 	uint16_t x = BOX_X + BOX_IN;
 	uint8_t px[SICON / 2 * SICON];
 	char opts[48];
-	struct hub_container_def c[5];
+	struct hub_container_def box[6], *c = &box[1];
 
-	box_frame(&c[0], BOX_X, y, BOX_W, h);
+	box_frame(box, BOX_X, y, GROUND_W, 0, BOX_W, h);
 	box_text(&c[1], C_OTEXT, HUB_CF_TAIL, x, y + 9, BOX_TEXT_W, text_h, text);
 	c[1].cap = ASR_KEEP;
 	/* the line: a box of one row that is all border */
@@ -1211,7 +1251,7 @@ static void over_box(uint8_t kind, const char *text, uint8_t rows, const char *h
 		c[4].cap = 4;
 	}
 	c[3].cap = sizeof(opts);
-	over_put(kind, c, ARRAY_SIZE(c));
+	over_put(kind, box, ARRAY_SIZE(box));
 	t.over_rows = rows;
 }
 
@@ -1301,15 +1341,15 @@ static void query_box(void)
 	char arrow[OPTIONS_MAX * 4 + 2];
 	uint16_t opt_rows, opt_h, top, ask_rows, h, y;
 	size_t len = query_options(arrow, &opt_rows, QUERY_FIT, &top);
-	struct hub_container_def c[4];
-	uint8_t n = 0;
+	struct hub_container_def c[5];
+	uint8_t n = 2;
 
 	opt_h = MIN(opt_rows, QUERY_FIT) * (FG_H + 2) - 2;
 	ask_rows = MIN(fg_lines(td->question, BOX_TEXT_W + 20),
 		       MAX(QUERY_MAX - 2 - 16 - 10 - (int)opt_h, 0) / FG_H);
 	h = MAX(1 + 8 + (ask_rows ? ask_rows * FG_H + 10 : 0) + opt_h + 8 + 1, 120);
 	y = BOX_BOTTOM - h;
-	box_frame(&c[n++], BOX_X, y, BOX_W, h);
+	box_frame(c, BOX_X, y, GROUND_W, 0, BOX_W, h);
 	y += 9;
 	if (ask_rows != 0) {
 		box_text(&c[n++], C_OTEXT, HUB_CF_TAIL, BOX_X + 9, y, BOX_TEXT_W + 20,
@@ -1353,7 +1393,7 @@ static void note_box(void)
 	int w = hub_text_width(HUB_FONT_FG29, TXT_PERMISSION, sizeof(TXT_PERMISSION) - 1);
 	uint16_t h = MAX(lines * FG_H + 14, 68), x;
 	char text[TITLE_KEEP + sizeof(TXT_PERMISSION) + 1];
-	struct hub_container_def c[3];
+	struct hub_container_def c[4];
 
 	snprintf(text, sizeof(text), "%s%s" TXT_PERMISSION, s != NULL ? s->title : "",
 		 s != NULL ? "\n" : "");
@@ -1361,11 +1401,13 @@ static void note_box(void)
 		w = MAX(w, hub_text_width(HUB_FONT_FG29, s->title, strlen(s->title)));
 	}
 	w = MIN(w, 480);
-	/* the box, 54 px wider than its text, is 8 px left of the middle on the right lens */
-	x = (HUB_CANVAS_W - (w + 54)) / 2 - BOX_EYE / 2;
-	box_frame(&c[0], x, 0, w + 54, h);
-	box_text(&c[1], C_ARROW, HUB_CF_NOWRAP, x + 13, (h - FG_H) / 2, 20, FG_H, "?");
-	box_text(&c[2], C_OTEXT, HUB_CF_NOWRAP, x + 13 + SICON + 12, (h - lines * FG_H) / 2, w,
+	/* the ground, 84 px wider than the text, in the middle; the box, 54 px wider, 7 px
+	 * into it on the right lens */
+	x = (HUB_CANVAS_W - (w + 84)) / 2;
+	box_frame(c, x, 0, w + 84, 15 - BOX_EYE / 2, w + 54, h);
+	x += 15 - BOX_EYE / 2;
+	box_text(&c[2], C_ARROW, HUB_CF_NOWRAP, x + 13, (h - FG_H) / 2, 20, FG_H, "?");
+	box_text(&c[3], C_OTEXT, HUB_CF_NOWRAP, x + 13 + SICON + 12, (h - lines * FG_H) / 2, w,
 		 lines * FG_H, text);
 	over_put(OV_NONE, c, ARRAY_SIZE(c));
 }
