@@ -25,11 +25,13 @@
 #define ITEM_PAD    12 /* the G2's list item: its text's distance from the item's sides */
 #define ITEM_RADIUS 10 /* and the radius of its outline */
 /* the G2's scroll bar: LVGL's default theme (6 px from the box, at least 8 long), 4 wide,
- * white at opacity 180: grey 11 on black */
+ * its grey 0x9e9e9e at 40 %: grey 3 on black (the emulator's frames of the legal page and of
+ * the Even AI dialogs; the theme's brighter bar is for a scroll by a pointer only) */
 #define SB_PAD      6
 #define SB_W        4
 #define SB_MIN      8
-#define SB_ALPHA    11
+#define SB_LEVEL    9
+#define SB_ALPHA    5
 #define OPAQUE      15
 
 struct hub_rect {
@@ -550,7 +552,7 @@ static void draw_scrollbar(const struct hub_rect *b, int scroll, int max)
 		int end = r == 0 || r == len - 1;
 
 		for (int i = end; i < SB_W - end; i++) {
-			px(x + i, y + r, 15, SB_ALPHA);
+			px(x + i, y + r, SB_LEVEL, SB_ALPHA);
 		}
 	}
 }
