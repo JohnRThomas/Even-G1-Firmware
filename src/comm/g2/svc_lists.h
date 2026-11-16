@@ -21,6 +21,8 @@ void quicklist_set_done(uint8_t i, bool done);
  * thread. */
 void quicklist_push_changes(const uint8_t *idx, uint8_t n);
 const char *quicklist_line(uint8_t i);
+/* task i's title alone; "" past the end */
+const char *quicklist_text(uint8_t i);
 const char *quicklist_after(uint8_t i);
 
 /*

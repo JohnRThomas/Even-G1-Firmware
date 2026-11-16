@@ -531,6 +531,11 @@ void quicklist_push_changes(const uint8_t *idx, uint8_t n)
 	}
 }
 
+const char *quicklist_text(uint8_t i)
+{
+	return i < quicklist.n ? quicklist.it[i].text : "";
+}
+
 const char *quicklist_line(uint8_t i)
 {
 	pane_line[i < quicklist.n ? put_task(pane_line, i) : 0] = '\0';
