@@ -95,6 +95,21 @@ void dashboard_health_draw(int x0, int y0, int x1, int y1);
  * `force`); dashboard_g2_forget(): the next pass draws whatever it finds */
 void dashboard_g2_draw(bool force);
 void dashboard_g2_forget(void);
+/*
+ * A gesture on the dashboard, as the G2's page events: a click (10), a slide to the next /
+ * down (0x44) or to the previous / up (0x45), a double click (0x48). The right lens, any
+ * thread: the display thread acts on it (dashboard_g2_input()).
+ */
+enum dash_gesture {
+	DASH_G_CLICK = 1,
+	DASH_G_NEXT,
+	DASH_G_PREV,
+	DASH_G_BACK,
+};
+void dashboard_gesture(enum dash_gesture g);
+void dashboard_g2_input(void);
+/* a widget's page is open: the double click is the page's and the auto-close does not run */
+bool dashboard_page_open(void);
 /* db_info.pane_mode / dashboard_ts.area: the health widget in the pane */
 #define DB_PANE_HEALTH 5
 void init_dashboard_info(void);

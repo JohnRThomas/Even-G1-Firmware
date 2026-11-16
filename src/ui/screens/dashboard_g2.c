@@ -27,6 +27,7 @@
 #include "drivers/display/panel_fb.h"
 #include "services/notifications/notify.h"
 #include "system/clock.h"
+#include "ui/display_thread.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
@@ -479,7 +480,7 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 			break;
 		}
 		for (int i = 0; i < ARRAY_SIZE(news_items) && t->n < MAX_NEWS; i++) {
-			const struct news_item *it = &news_items[(news_index + i) % ARRAY_SIZE(news_items)];
+			const struct news_item *it = &news_items[i];
 
 			if (it->valid) {
 				copy(t->news[t->n].source, sizeof(t->news[0].source), it->source);
@@ -899,7 +900,64 @@ void dashboard_g2_draw(bool force)
 			       PANEL_FB_ROWS - 1);
 }
 
+static char gesture_buf[8];
+static struct k_msgq gesture_q = Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, sizeof(gesture_buf));
+
+/* the dashboard opens: nothing is on the panel, no gesture waits */
 void dashboard_g2_forget(void)
 {
 	drawn_sig = 0;
+	k_msgq_purge(&gesture_q);
+}
+
+/* ---- gestures (the right lens) ---- */
+
+
+void dashboard_gesture(enum dash_gesture g)
+{
+	uint8_t b = g;
+
+	if (k_msgq_put(&gesture_q, &b, K_NO_WAIT) == 0) {
+		display_inputEvent(0, 1);
+	}
+}
+
+bool dashboard_page_open(void)
+{
+	return false;
+}
+
+/*
+ * The main page (Dashboard_InputEventWarp 0x500bf8): a slide brings the next or the previous
+ * tile in front (virtual_scroll_tileview 0x4ffd20) and the app is told of the tile and its
+ * widget (update_tile_indicators 0x4ff72c); a click opens the widget in front as a page. A G2
+ * stops at the last tile; here a slide past it comes back to the first one, the G1 having no
+ * quick way back.
+ */
+static void main_gesture(uint8_t g)
+{
+	struct dash_view *v = dashboard_view();
+	uint8_t tile, tiles;
+
+	dashboard_tile(&tile, &tiles);
+	if (g == DASH_G_CLICK) {
+		dashboard_widget_open();
+	} else if (g == DASH_G_NEXT && tiles > 1) {
+		v->tile = (tile + 1) % tiles;
+		dashboard_view_commit(DASH_PUSH_MAIN);
+	} else if (g == DASH_G_PREV && tile > 0) {
+		v->tile = tile - 1;
+		dashboard_view_commit(DASH_PUSH_MAIN);
+	}
+}
+
+void dashboard_g2_input(void)
+{
+	uint8_t g;
+
+	while (k_msgq_get(&gesture_q, &g, K_NO_WAIT) == 0) {
+		if (is_master() == 1) {
+			main_gesture(g);
+		}
+	}
 }

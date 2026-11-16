@@ -1016,27 +1016,24 @@ static void hub_gesture(uint8_t event, uint8_t bar)
 }
 
 /*
- * The dashboard's slide: on a G2 the next tile (virtual_scroll_tileview 0x4ffd20), here the
- * next entry of the pane that is up (notes, stocks, news, calendar), on both lenses in step:
- * the slave is given the master's entry and moves on from it.
+ * A gesture on the dashboard (Dashboard_InputEventWarp 0x500bf8 and the widget pages'
+ * handlers): a double click on the main page closes the dashboard (page event 0x48 ->
+ * Dashboard_Fadeout_Anim_Start 0x500ac4); a click, a slide and, inside a widget's page, the
+ * double click are the page's (ui/screens/dashboard_g2.c), and each starts the auto-close
+ * time again (0x4ad1b4). The input layer's "previous" gesture, where it has one, is
+ * DASH_G_PREV.
  */
-static void dashboard_next(struct GlassesState *state)
+static void dashboard_page_gesture(enum page_gesture g)
 {
-	uint8_t mode = get_pane_mode();
-	uint8_t data[2] = {2, 1};
-
-	if (mode == 0) {
-		data[1] |= getNotesIndex() << 4;
-	} else if (mode == 1) {
-		data[1] = 3 | getStocksIndex() << 4;
-	} else if (mode == 2) {
-		data[1] = 5 | getNewsIndex() << 4;
-	} else if (mode == 3) {
-		data[1] = 7 | getCalenadrIndex() << 4;
-	}
-	if (sync_to_slave(state, 6, data, 2) < 5000) {
-		display_inputEvent(0, 1);
-		k_yield();
+	if (g == PAGE_LONG_PRESS) {
+		sys_page_dashboard_long_press();
+	} else if (g == PAGE_BACK && !dashboard_page_open()) {
+		dashboard_close_asked = true;
+	} else if (g == PAGE_CLICK || g == PAGE_NEXT || g == PAGE_BACK) {
+		dashboard_used_ms = k_uptime_get();
+		dashboard_gesture(g == PAGE_CLICK  ? DASH_G_CLICK
+				  : g == PAGE_NEXT ? DASH_G_NEXT
+						   : DASH_G_BACK);
 	}
 }
 
@@ -1232,20 +1229,7 @@ void screen_gesture(uint8_t event, uint8_t bar)
 		hub_gesture(event, bar);
 		break;
 	case SCREEN_DASHBOARD:
-		if (g == PAGE_BACK) {
-			dashboard_close_asked = true;
-		} else if (g == PAGE_CLICK || g == PAGE_NEXT) {
-			/* its auto-close time starts again (0x4ad1b4); a click opens the widget in
-			 * front as a page of its own (0x500338) */
-			dashboard_used_ms = k_uptime_get();
-			if (g == PAGE_NEXT) {
-				dashboard_next(state);
-			} else {
-				dashboard_widget_open();
-			}
-		} else if (g == PAGE_LONG_PRESS) {
-			sys_page_dashboard_long_press();
-		}
+		dashboard_page_gesture(g);
 		break;
 	case SCREEN_RASTER_HEIGHT:
 		/* the dashboard shown for a position setting: closed as the dashboard is */

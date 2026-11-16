@@ -85,6 +85,8 @@ enum wf_op {
 	WF_WANT = 2,
 	WF_DATA = 3,
 	WF_HAVE = 4,
+	/* the dashboard's own records (svc_dashboard.c), the op before them */
+	WF_DASHBOARD = 5,
 };
 #define WF_CHUNK    1024
 #define WF_DATA_HDR 13 /* op, offset, length, CRC-32 */
@@ -419,10 +421,23 @@ static void peer_handle(const uint8_t *m, size_t len)
 	}
 }
 
+void dashboard_peer_send(const void *data, size_t len)
+{
+	uint8_t op = WF_DASHBOARD;
+
+	lens_bus_send(LENS_BUS_WATCHFACE, &op, sizeof(op), data, len);
+}
+
 /* lens bus thread */
 static void peer_rx(const uint8_t *data, size_t len)
 {
-	struct wf_peer_msg *msg = k_malloc(sizeof(*msg) + len);
+	struct wf_peer_msg *msg;
+
+	if (len >= 1 && data[0] == WF_DASHBOARD) {
+		dashboard_peer_rx(&data[1], len - 1);
+		return;
+	}
+	msg = k_malloc(sizeof(*msg) + len);
 
 	if (msg == NULL) {
 		return;

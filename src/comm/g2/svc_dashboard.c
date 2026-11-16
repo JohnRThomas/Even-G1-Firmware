@@ -127,7 +127,6 @@ static struct {
 	/* the layout: the widgets of the tiles, and the tile in front */
 	uint8_t count;
 	uint8_t seq[DASH_WIDGETS_MAX];
-	uint8_t tile;
 	uint32_t page_package;   /* packageId of the next page state */
 	uint32_t status_package; /* ... of the next status */
 	bool shown;              /* the dashboard is up and its pushes went out */
@@ -138,6 +137,9 @@ static struct {
 	/* the calendar as it arrives, one event per message, shown once the last one came */
 	struct schedule_item sched[ARRAY_SIZE(schedule_items)];
 } dash;
+
+/* the tile in front and the page shown: the same on both lenses (svc_dashboard.h) */
+static struct dash_view view;
 
 static struct k_timer poll_timer;
 
@@ -187,7 +189,7 @@ static void apply_layout(void)
 		ts->disp_mode = LAYOUT_MINIMAL;
 	} else {
 		ts->disp_mode = LAYOUT_DUAL;
-		ts->area = widgets[dash.seq[dash.tile]].area;
+		ts->area = widgets[dash.seq[view.tile]].area;
 	}
 }
 
@@ -195,7 +197,7 @@ void dashboard_set_layout(const uint8_t *seq, uint8_t count)
 {
 	/* a changed layout starts at its first tile (the G2 resets its saved tile) */
 	if (count != dash.count || memcmp(seq, dash.seq, count) != 0) {
-		dash.tile = 0;
+		view.tile = 0;
 	}
 	dash.count = count;
 	memcpy(dash.seq, seq, count);
@@ -612,8 +614,8 @@ static void push_page_state(void)
 	m5 = pb_sub_begin(&w, 5);
 	pb_put_varint(&w, 1, PAGE_TYPE_DASHBOARD_MAIN);
 	m2 = pb_sub_begin(&w, 2);
-	put_nonzero(&w, 1, dash.tile);
-	pb_put_varint(&w, 2, dash.count != 0 ? widgets[dash.seq[dash.tile]].widget : 1);
+	put_nonzero(&w, 1, view.tile);
+	pb_put_varint(&w, 2, dash.count != 0 ? widgets[dash.seq[view.tile]].widget : 1);
 	pb_sub_end(&w, m2);
 	pb_sub_end(&w, m5);
 	push_end(&w, m6);
@@ -647,6 +649,40 @@ void dashboard_push_status(void)
 	k_timer_start(&poll_timer, K_MSEC(POLL_MS), K_MSEC(POLL_MS));
 }
 
+/* ---- the view ---- */
+
+struct dash_view *dashboard_view(void)
+{
+	return &view;
+}
+
+static void wp_kick(atomic_val_t what);
+
+void dashboard_view_commit(uint32_t pushes)
+{
+	if (is_master() != 1) {
+		return;
+	}
+	apply_layout();
+	dashboard_peer_send(&view, sizeof(view));
+	if (pushes != 0) {
+		wp_kick(pushes);
+	}
+}
+
+/* the left lens: the right lens's view (the lens bus thread) */
+void dashboard_peer_rx(const uint8_t *data, size_t len)
+{
+	if (is_master() == 1 || len != sizeof(view)) {
+		return;
+	}
+	memcpy(&view, data, sizeof(view));
+	if (view.tile >= MAX(dash.count, 1)) {
+		view.tile = 0;
+	}
+	apply_layout();
+	redraw();
+}
 
 /* ---- the widgets' pages ---- */
 
@@ -694,6 +730,8 @@ static struct {
 } wp;
 
 static void wp_post(const struct hub_event *e);
+
+BUILD_ASSERT(WP_PUSH_MAIN == DASH_PUSH_MAIN);
 
 static void wp_kick(atomic_val_t what)
 {
@@ -941,9 +979,9 @@ static void wp_handle(const struct hub_event *e)
 
 uint8_t dashboard_tile(uint8_t *index, uint8_t *count)
 {
-	*index = dash.tile;
+	*index = view.tile;
 	*count = dash.count;
-	return dash.count != 0 ? dash.seq[dash.tile] : DASH_NO_WIDGET;
+	return dash.count != 0 ? dash.seq[view.tile] : DASH_NO_WIDGET;
 }
 
 /* main page, master, any thread: a click opens the widget of the tile in front */
@@ -956,7 +994,7 @@ void dashboard_widget_open(void)
 
 static void wp_open(void)
 {
-	uint8_t widget = dash.count != 0 ? dash.seq[dash.tile] : 0;
+	uint8_t widget = dash.count != 0 ? dash.seq[view.tile] : 0;
 
 	if (wp.page != WP_NONE || get_dashboard_state()->dashboard_mode != SCREEN_DASHBOARD) {
 		return;
@@ -1080,6 +1118,9 @@ static void widget_tick(void)
 static void dashboard_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
 {
 	if (len >= 2 && pkt[1] == EVT_DASHBOARD_SHOWN && is_master() == 1) {
+		/* the left lens starts from the same tile (0x501444: "the slave adopts the
+		 * master's index") */
+		dashboard_peer_send(&view, sizeof(view));
 		push_page_state();
 	}
 }

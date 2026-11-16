@@ -419,42 +419,9 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 			DashBoard_Reflash(db, get_dashboard_state(), 0, gs->ui.db.display_mode);
 		}
 		if (event == UI_EVT_INPUT) {
-			uint8_t mode;
-
-			G1_LOG_ERR("received key press event,dashboard_prv.display_mode = %d\n",
-				   prv->display_mode);
-			mode = prv->pane_mode;
-			G1_LOG_ERR("_CurrentCustomAreaType = %d\n", mode);
-			if ((mode == 0) && (prv->notes_count > 1)) {
-				notes_index = prv->notes_index =
-					(uint8_t)(prv->notes_index + 1) % prv->notes_count;
-				set_ncs_mem_notes_index(notes_index);
-				G1_LOG_INF("current quicknote index = %d\n", prv->notes_index);
-			}
-
-			if ((mode == 1) && (prv->stocks_count > 1)) {
-				stocks_index = prv->stocks_index =
-					(uint8_t)(prv->stocks_index + 1) % prv->stocks_count;
-				G1_LOG_INF("current stocks index = %d\n", prv->stocks_index);
-			}
-
-			if ((mode == 2) &&
-			    (prv->news_count > 1 && prv->news_index != ARRAY_SIZE(news_items) - 1)) {
-				news_index = prv->news_index =
-					(uint8_t)(prv->news_index + 1) % prv->news_count;
-				G1_LOG_INF("current news index = %d\n", prv->news_index);
-			}
-
-			if ((mode == 3) && (prv->calendar_count != 0)) {
-				calendar_index = prv->calendar_index =
-					(uint8_t)(prv->calendar_index + 1) % prv->calendar_count;
-				G1_LOG_ERR("current calendar index = %d\n", prv->calendar_index);
-			}
-
-			if (mode != 4) {
-				DashBoard_Reflash(db, get_dashboard_state(), 4,
-						  gs->ui.db.display_mode);
-			}
+			/* the gestures that wait (the right lens), then what they changed */
+			dashboard_g2_input();
+			DashBoard_Reflash(db, get_dashboard_state(), 0, gs->ui.db.display_mode);
 		}
 		if (event == UI_EVT_LOW_POWER) {
 			G1_LOG_INF("received system low power event.\n");
