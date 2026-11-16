@@ -27,6 +27,7 @@
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
+#include "ui/hub/hub_question.h"
 #include "ui/sys_menu.h"
 
 enum eh_cmd {
@@ -338,53 +339,20 @@ static uint32_t touch_source(const struct hub_event *e)
 
 /*
  * "End this feature?", No / Yes, over the page: the G2's system close popup, which a shutdown
- * with an exitMode other than 0 starts (0x4eee94; its layout: systemClose.c, a box of 199 x
- * 156 at (180, 66), the title at y 83, the options at y 132 and 173 in the foreground font,
- * "No" selected, all 16 px further right on the left lens). The left touch bar moves the
- * selection, a tap picks.
+ * with an exitMode other than 0 starts (0x4eee94); ui/hub/hub_question.h draws it and moves
+ * its focus.
  */
-#define ASK_LIST 255 /* the hub's ids of the question's containers */
-#define ASK_BOX  254
-
-static const struct hub_str ask_items[] = {HUB_S("No"), HUB_S("Yes")};
-static const struct hub_container_def ask[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .id = ASK_BOX,
-	 .flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
-	 .border_width = 1,
-	 .border_color = 15,
-	 .border_radius = 10,
-	 .padding = 16,
-	 .font = HUB_FONT_FG29,
-	 .eye_dx = 16,
-	 .x = 180,
-	 .y = 66,
-	 .w = 199,
-	 .h = 156,
-	 .text = HUB_S("End this feature?")},
-	{.kind = HUB_KIND_LIST,
-	 .id = ASK_LIST,
-	 .flags = HUB_CF_CAPTURE,
-	 .font = HUB_FONT_FG29,
-	 .item_h = 41,
-	 .eye_dx = 16,
-	 .x = 255,
-	 .y = 126,
-	 .w = 110,
-	 .h = 82,
-	 .items = ask_items,
-	 .item_count = ARRAY_SIZE(ask_items)},
-};
-
 /*
  * The question comes up (the page is covered: FOREGROUND_ENTER, no heartbeat counted) or
  * goes (FOREGROUND_EXIT).
  */
 static void ask_show(bool show)
 {
-	if (show == eh.asking || (show ? hub_append(SID_EVENHUB, ask, ARRAY_SIZE(ask))
-				       : hub_trim(SID_EVENHUB, ARRAY_SIZE(ask))) != 0) {
+	if (show == eh.asking || (show && hub_question_open(SID_EVENHUB) != 0)) {
 		return;
+	}
+	if (!show) {
+		hub_question_close(SID_EVENHUB);
 	}
 	eh.asking = show;
 	if (eh.covered != show) {
@@ -413,11 +381,16 @@ static void hub_event(const struct hub_event *e)
 	if (eh.asking && e->type != HUB_EVT_FOREGROUND_EXIT) {
 		/* the touch bar is the question's: "No" or a double tap takes it away, "Yes"
 		 * ends the page as well (system_close_handle_click 0x4ee840, 0x4eece0) */
-		if (e->type == HUB_EVT_DOUBLE_CLICK || e->type == HUB_EVT_CLICK) {
+		switch (hub_question_input(SID_EVENHUB, e)) {
+		case HUB_Q_YES:
 			ask_show(false);
-			if (e->type == HUB_EVT_CLICK && e->index == 1) {
-				page_end();
-			}
+			page_end();
+			break;
+		case HUB_Q_NO:
+			ask_show(false);
+			break;
+		default:
+			break;
 		}
 		return;
 	}
@@ -927,7 +900,7 @@ static uint32_t build_page(struct eh_page *pg, bool create)
 		     : hub_rebuild(SID_EVENHUB, pg->c, pg->n);
 	if (err == 0 && eh.asking) {
 		/* the question stays over the rebuilt page */
-		hub_append(SID_EVENHUB, ask, ARRAY_SIZE(ask));
+		hub_question_open(SID_EVENHUB);
 	}
 	return err == 0 ? 0 : err == -EINVAL ? CREATE_INVALID : CREATE_NO_MEMORY;
 }
