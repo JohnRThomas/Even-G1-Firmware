@@ -334,7 +334,7 @@ static void draw_health(const struct dash_view *v)
 	n = shown(HEALTH_HEART_RATE);
 	snprintf(buf, sizeof(buf), n ? "%dbpm" : "-bpm", n);
 	dg_label(buf, HP_X + 234, HP_Y + 189, 171, DG_WHITE);
-	snprintf(buf, sizeof(buf), m->avg > 0.0f ? "AVG %dbpm" : "AVG -bpm", (int)m->avg);
+	snprintf(buf, sizeof(buf), m->avg > 0.0f ? "Avg. %dbpm" : "Avg. -bpm", (int)m->avg);
 	dg_label(buf, HP_X + 234, HP_Y + 220, 171, DG_WHITE);
 
 	m = health_metric(HEALTH_BLOOD_OXYGEN);
@@ -342,7 +342,7 @@ static void draw_health(const struct dash_view *v)
 	n = MIN(shown(HEALTH_BLOOD_OXYGEN), 100);
 	snprintf(buf, sizeof(buf), n ? "%d%%" : "-%%", n);
 	dg_label(buf, HP_X + 436, HP_Y + 189, 100, DG_WHITE);
-	snprintf(buf, sizeof(buf), m->avg > 0.0f ? "AVG %d%%" : "AVG -%%", MIN((int)m->avg, 100));
+	snprintf(buf, sizeof(buf), m->avg > 0.0f ? "Avg. %d%%" : "Avg. -%%", MIN((int)m->avg, 100));
 	dg_label(buf, HP_X + 436, HP_Y + 220, 110, DG_WHITE);
 }
 
@@ -393,10 +393,11 @@ static void draw_news_list(const struct dash_view *v)
 			dg_label_centre(end, strlen(end), 0, (H - ROW_H) / 2, W, DG_WHITE);
 			return;
 		}
-		/* "no news": the frame stays, the notice in its middle */
+		/* "no news": the frame stays, the notice in its middle; the page's words are
+		 * not the tile's (ID_DASHBOARD_NEWS_DEFAULT_1 / _2) */
 		frame();
-		dg_placeholder(BMP_NEWS, "No news available", "Add new sources in the app", 6, 1, 1,
-			       W - 2, H - 2);
+		dg_placeholder(BMP_NEWS, "No news sources", "Please add new sources in the app", 6,
+			       1, 1, W - 2, H - 2);
 		return;
 	}
 	for (int i = 0; i < n; i++) {
