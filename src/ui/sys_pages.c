@@ -11,6 +11,7 @@
  *   click.
  * - the hint "tap then long press" (app 0x113, system_hint.c) that the dashboard shows at the
  *   second long press within 10 s (dashboard_lp_hint_on_long_press 0x4aae30).
+ * - "Connection lost. ..." in the place of an app that the menu starts while the phone is away.
  *
  * The hub holds one page and the dashboard is a screen of its own, so a page "over" the
  * dashboard is the dashboard making way and coming back when the page closes; the phone is
@@ -34,9 +35,13 @@
 
 #define OWNER_LEGAL (HUB_OWNER_APP_FIRST + 9)  /* the G2's app 0x109 */
 #define OWNER_HINT  (HUB_OWNER_APP_FIRST + 10) /* 0x113 */
+#define OWNER_LOST  (HUB_OWNER_APP_FIRST + 11) /* an app's page that says the phone is away */
 
 /* system_hint.c: gone after 4000 ms or at any click */
 #define HINT_TIMEOUT_S  4
+/* how long an app's "Connection lost" stays (the exit prompt's hold, 5000 ms: 0x57432c,
+ * 0x603ea4) */
+#define LOST_TIMEOUT_S  5
 /* dashboard_lp_hint_on_long_press: the window of the two long presses */
 #define HINT_WINDOW_MS  10000
 
@@ -133,6 +138,45 @@ void sys_page_closed_back(void)
 
 /* ---- the menu ---- */
 
+static void lost_event(const struct hub_event *e)
+{
+	/* a click or a double click does nothing on it; it goes with its time */
+	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
+		closed(0, e->reason == HUB_EXIT_TIMEOUT);
+	}
+}
+
+/*
+ * An app of the phone's started from the menu while the phone is away: a G2 starts the app's
+ * page, which shows ID_GENERAL_BLUETOOTH_DISCONNECT alone, two centred lines of the 27-px font
+ * in the middle of a black display (a label of 307 x 54 at (134, 117): teleprompter 0x57432c,
+ * navigation 0x563888, conversate 0x5d26d8, translate 0x60fca4, terminal 0x603ea4), and
+ * closes it again. True: the page is up in the menu's place.
+ */
+static bool menu_pick_lost(void)
+{
+	static const struct hub_container_def c = {
+		.kind = HUB_KIND_TEXT,
+		.id = 1,
+		.flags = HUB_CF_CENTER,
+		.y = 117,
+		.w = HUB_CANVAS_W,
+		.h = 2 * HUB_LINE_H,
+		.text = HUB_S("Connection lost. To continue please\n"
+			      "reconnect your glasses to the app."),
+	};
+	bool over = sp.over_dashboard;
+
+	hub_close(SID_MENU);
+	if (hub_open_containers(OWNER_LOST, &c, 1, HUB_PF_TIMEOUT(LOST_TIMEOUT_S), lost_event) !=
+	    0) {
+		return false;
+	}
+	/* the dashboard the menu lay over comes back after it */
+	sp.over_dashboard = over;
+	return true;
+}
+
 /* menu_inject_event (0x460698): the menu closes and the entry's app starts */
 static void menu_pick(int index)
 {
@@ -148,6 +192,15 @@ static void menu_pick(int index)
 	case APP_SILENT_MODE:
 		then = PEND_SILENT;
 		break;
+	case SID_TELEPROMPTER:
+	case SID_TRANSLATE:
+	case SID_NAVIGATION:
+	case SID_CONVERSATE:
+	case SID_TERMINAL:
+		if (!link_active() && menu_pick_lost()) {
+			return;
+		}
+		__fallthrough;
 	default:
 		/* an app's start is its service's: Even AI wakes the app up; the others take
 		 * the event when they have a start of their own on the glasses */
@@ -372,7 +425,8 @@ void sys_page_legal(void)
 	    screen() == SCREEN_DO_NOT_DISTURB) {
 		return;
 	}
-	if (owner != HUB_OWNER_NONE && owner != SID_MENU && owner != OWNER_HINT) {
+	if (owner != HUB_OWNER_NONE && owner != SID_MENU && owner != OWNER_HINT &&
+	    owner != OWNER_LOST) {
 		sys_menu_legal_over(&c);
 		return;
 	}
@@ -434,7 +488,8 @@ void sys_pages_close(void)
 {
 	uint8_t owner = hub_owner();
 
-	if (owner == SID_MENU || owner == OWNER_LEGAL || owner == OWNER_HINT) {
+	if (owner == SID_MENU || owner == OWNER_LEGAL || owner == OWNER_HINT ||
+	    owner == OWNER_LOST) {
 		hub_close(owner);
 		closed(0, false);
 	}
