@@ -22,8 +22,13 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
   reaches the slave before the slave has its own copy of the text, so the slave's down-package id check rejects
   it and drops it ("slave recv wrong down package", `src/main.c`, the `esb_down_id` check). Nothing resends the
   sync, and the slave keeps the old page.
-- **Status:** fix in progress on branch `fix/esb-slave-sync`.
-- **Fix commits:** none yet; `fix/esb-slave-sync` is not committed (checked 2026-11-15).
+- **Also on 1.6.7:** reproduced on a 1.6.7 build with a probe that sends the 0x0D text to the master first and
+  to the slave 0.3 s later (a copy of `translate.ref` with that 21 s step): the slave never shows it, 3 of 3
+  seeds.
+- **Status:** fixed on branch `fix/esb-slave-sync` (based on 1.6.7, not merged yet). The slave keeps the refused
+  content sync and replays it once its own copy of the data has arrived; a newer sync supersedes it, and after
+  3 s it is dropped with an error log. With the fix both images boot and the probe passes, 3 of 3 seeds.
+- **Fix commits:** `345601f7` (branch `fix/esb-slave-sync`).
 
 ## 2. The lenses report "worn" without any evidence
 
