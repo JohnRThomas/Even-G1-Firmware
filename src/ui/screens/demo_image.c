@@ -22,6 +22,7 @@
 #define DEMO_IMAGE_NUM        5
 #define LINE_BYTES            PANEL_FB_STRIDE
 #define BMP_READ_BUF_LEN      0x50   /* BMP headers, or one 1 bpp row of a 640 px image */
+BUILD_ASSERT(BMP_READ_BUF_LEN * 8 >= LINE_BYTES * 2, "a full row must fit the read buffer");
 
 /* picture table of get_demo_picture */
 static const uint8_t *const font_picture_table[2] = {demo_mark_right, NULL};
@@ -121,6 +122,10 @@ static void get_demo_image_source(uint32_t idx)
 			height = bmp_read_u32(&ih.height);
 			if (ih.bit_count != 1) {
 				printf("Unsupported bit depth - %d\r\n", ih.bit_count);
+			} else if (width <= 0 || width > LINE_BYTES * 2) {
+				/* a row has to fit the read buffer (BMP_READ_BUF_LEN bytes at
+				 * 1 bpp) and the line buffer (LINE_BYTES at 4 bpp): 640 px */
+				printf("Unsupported width - %d\r\n", width);
 			} else {
 				/*
 				 * Convert picture idx of the DEMO_IMAGE_NUM demo pictures row by
