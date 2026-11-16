@@ -23,8 +23,6 @@
 #include "services/storage/setting_store.h"
 
 #define ESB_CMD_MASK 0x3f
-#define ESB_DIR_MASK 0xc0
-#define ESB_DIR_UP   0x80
 
 uint8_t slave_msg_key_pending;
 static uint8_t esbm_last_seq;
@@ -67,15 +65,16 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		return 0;
 	}
 
+	/*
+	 * No content sync is refused for its "down id" (data[4]). On the G1 protocol the id
+	 * named the phone data a page showed, and a slave that did not hold that data yet
+	 * dropped the sync, which nothing sent again (DEFECTS.md 1). Here no page's content
+	 * rides on it: hub pages have their own replication (ui/hub/hub_sync.c), and the two
+	 * screens that still set the id (the binding tip's sub-step, the silent-mode page) tell
+	 * the slave by a command of their own. A refusal could only lose a screen change.
+	 */
 	if (new_data_pkg->screen_id != 6 && new_data_pkg->screen_id != 0) {
 		gs->esb_down_seq = data[4];
-		if (cmd == 0 && (buf[0] & ESB_DIR_MASK) != ESB_DIR_UP) {
-			if (gs->esb_down_id != data[4] && data[4] != 0) {
-				data_pkg->package_id++;
-				G1_LOG(0, "slave recv wrong down package\n");
-				return 0;
-			}
-		}
 	}
 
 	gs->esb_hdr.cmd = data[0] & ESB_CMD_MASK;

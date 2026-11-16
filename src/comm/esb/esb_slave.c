@@ -200,9 +200,12 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			case 4: {
 				uint8_t show;
 
-				state->esb_down_id = state->onboarding->sub_step;
 				state->onboarding->action = state->sync_data[1];
 				state->onboarding->sub_step = state->sync_data[2];
+				/* the sub-step the master holds now (it used to be the one
+				 * before: the two lenses' ids differed from the second
+				 * sub-step on) */
+				state->esb_down_id = state->onboarding->sub_step;
 				onboarding_shown_sub_step = state->sync_data[2];
 				show = state->sync_data[3];
 				gui_dynamic_bitmap_reset_thunk();
