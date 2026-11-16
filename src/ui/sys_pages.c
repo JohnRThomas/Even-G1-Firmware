@@ -79,6 +79,7 @@ static struct {
 	atomic_t pending;
 	uint8_t start_app;   /* the service id of the entry picked */
 	bool over_dashboard; /* the page lies over the dashboard, which comes back after it */
+	uint8_t over_owner;  /* the owner sys_page_open_over_dashboard() opened that page for */
 	bool covered;        /* ... and the dashboard's "closed" report was held back for it */
 	bool hint_off;       /* the menu was opened over this dashboard: no hint */
 	uint8_t presses;     /* long presses in the hint's window */
@@ -88,6 +89,12 @@ static struct {
 static uint8_t screen(void)
 {
 	return get_dashboard_state()->dashboard_mode;
+}
+
+/* the page of this owner is one that sys_page_open_over_dashboard() opened */
+static bool over_page(uint8_t owner)
+{
+	return owner != HUB_OWNER_NONE && owner == sp.over_owner;
 }
 
 /* a page of ours has closed; `then`: what starts next (PEND_*), `back`: or else the dashboard
@@ -103,6 +110,7 @@ static void closed(atomic_val_t then, bool back)
 		then |= PEND_CLOSED;
 	}
 	sp.over_dashboard = false;
+	sp.over_owner = HUB_OWNER_NONE;
 	atomic_or(&sp.pending, then);
 }
 
@@ -133,12 +141,18 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint32_t 
 }
 
 int sys_page_open_over_dashboard(uint8_t owner, const struct hub_container_def *c, uint8_t n,
-				 hub_event_cb cb)
+				 uint32_t flags, hub_event_cb cb)
 {
+	int err;
+
 	if (screen() != SCREEN_DASHBOARD || hub_owner() != HUB_OWNER_NONE) {
 		return -EBUSY;
 	}
-	return open_pages(owner, c, n, 0, cb, true);
+	err = open_pages(owner, c, n, flags, cb, true);
+	if (err == 0) {
+		sp.over_owner = owner;
+	}
+	return err;
 }
 
 void sys_page_closed_back(void)
@@ -547,7 +561,8 @@ bool sys_page_over_dashboard(void)
 {
 	uint8_t owner = hub_owner();
 
-	return sp.over_dashboard && (owner == SID_MENU || owner == SID_NOTIFICATION);
+	return sp.over_dashboard &&
+	       (owner == SID_MENU || owner == SID_NOTIFICATION || over_page(owner));
 }
 
 bool sys_page_dashboard_event(uint8_t event)
@@ -560,7 +575,7 @@ bool sys_page_dashboard_event(uint8_t event)
 	if (event == 0x1f) {
 		if (sp.over_dashboard &&
 		    (owner == SID_MENU || owner == OWNER_HINT || owner == SID_DASHBOARD ||
-		     owner == SID_NOTIFICATION)) {
+		     owner == SID_NOTIFICATION || over_page(owner))) {
 			sp.covered = true;
 			return false;
 		}

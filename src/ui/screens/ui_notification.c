@@ -543,7 +543,7 @@ static bool show(void)
 			err = hub_rebuild(OWNER, c, n);
 		} else if (owner == HUB_OWNER_NONE && gs->dashboard_mode == SCREEN_DASHBOARD) {
 			/* over the dashboard, which comes back after it */
-			err = sys_page_open_over_dashboard(OWNER, c, n, on_event);
+			err = sys_page_open_over_dashboard(OWNER, c, n, 0, on_event);
 			np.over_dashboard = err == 0;
 		} else {
 			/* from a dark display; and the apps of a G2's foreground layer, the

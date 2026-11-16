@@ -23,21 +23,25 @@ void sys_page_legal(void);
  * opened by a click then a long press. Input thread. */
 void sys_page_dashboard_long_press(void);
 /*
- * A page over the dashboard (a notification, a widget's page): the dashboard makes way without
- * a report and comes back, again without one, after sys_page_closed_back() (the owner closed
- * the page). While the page is up the dashboard shows behind its containers (HUB_PF_BACKDROP,
- * ui/hub/hub.h), darkened if one of them has HUB_CF_DIM_UNDER. 0, -EBUSY (no dashboard up, or a
- * page is), or hub_open()'s errors.
+ * A page over the dashboard, as a G2's foreground apps lie over it (a notification, Even AI's
+ * frame, a widget's page): opened as hub_open_containers() opens it, with `flags` as the
+ * page's HUB_PF_*. The dashboard's screen makes way without a report and comes back, again
+ * without one, after sys_page_closed_back() (the owner closed the page); for the phone it
+ * stays the app in the background. While the page is up the dashboard shows behind its
+ * containers (HUB_PF_BACKDROP, ui/hub/hub.h), darkened if one of them has HUB_CF_DIM_UNDER. 0,
+ * -EBUSY (no dashboard up, or a page is: the caller opens its page the usual way), or
+ * hub_open()'s errors.
  */
 int sys_page_open_over_dashboard(uint8_t owner, const struct hub_container_def *c, uint8_t n,
-				 hub_event_cb cb);
+				 uint32_t flags, hub_event_cb cb);
 void sys_page_closed_back(void);
 /* Closes whichever of these pages is up; nothing comes back after it. */
 void sys_pages_close(void);
 /* Nothing is displayed: starts what a closed page left to start (the entry picked in the
  * menu, the dashboard a page lay over). Screen task. */
 void sys_pages_idle(void);
-/* The menu lies over the dashboard: the dashboard still counts as running. Any thread. */
+/* The menu or a page opened over the dashboard lies over it: the dashboard still counts as
+ * running. Any thread. */
 bool sys_page_over_dashboard(void);
 /*
  * The dashboard's screen opened (event 0x1e) or closed (0x1f) on this lens: true if that is
