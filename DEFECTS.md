@@ -40,8 +40,12 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
   are put on, and none follows the don.
 - **Expected:** "worn" is reported on evidence (the wear sensor, the don). Exactly what the app expects here is not
   established yet: it needs the app's Dart code, which could not be read at the time.
-- **Status:** open.
-- **Fix commits:** none on any branch (checked 2026-11-15).
+- **Status:** open on this branch. 2.0.0 fixed it for the G2 app ("The wear sense is not forged with wear
+  detection off"): the sense runs whatever the switch says, as on a G2. That was **not backported**: half of it
+  is in G2-only services, every reader of the wear state in `src/threads/threads.c` would have to treat
+  "detection off" as worn, or a lens with detection off goes dark when the lens-link signal is low, and what the
+  G1 app expects (F5 06 / F5 07 with detection off) is still not established.
+- **Fix commits:** none for the G1 line (checked 2026-11-15).
 
 ## 3. The countdown bell and its clear race
 
@@ -68,52 +72,47 @@ reproduced as marked on 2026-11-15:
   On the lens whose PMIC does not answer, the touch controller is never configured (its taps are lost) and the
   app list is never set up. That lens cannot switch its panel on in any case (BUCK2 and LDSW1 are the PMIC's), so
   the skipped panel init is not something a user sees, and the tests' claims that this lens shows the dashboard
-  or clears its panel after a reset are test issues, not part of this defect. Fix commits: none on any branch
-  (checked 2026-11-15).
+  or clears its panel after a reset are test issues, not part of this defect. Fix commits: `6bf4a47c` here,
+  backported from 2.0.0 ("component_init() goes on past a PMIC that does not answer") on 2026-11-15 and **not
+  tested**: the three tests have not been run on it.
 - **`hw_fault_touch_nak_master`:** the master resets itself when its touch controller NAKs at boot (HCI poll
   timeout, then `system_reboot_delayed`). Fix commits: `e8a8c735`, already in this branch's history: the
   ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
   (`src/threads/threads.c:2880`). The reproduction was on the 1.6.6 image (built from `main`), which lacks
   it; 1.6.6 is released and gets no fixes. Recheck on a 1.6.7 build.
 
-## Fixed on 2.0.0 only: found by reading its commits, not reproduced
+## Backported from 2.0.0: not reproduced, not tested
 
-Branch 2.0.0 fixed these in code this branch still has. Each was confirmed by reading the code here on
-2026-11-15; none was reproduced in a test, and none is fixed on this branch. The 2.0.0 commits are named by
-their subject (`git log 2.0.0 --grep=...`): their hashes change when 2.0.0 is rebased.
+Branch 2.0.0 fixed these in code this branch also has. Each was confirmed by reading the code here on
+2026-11-15 and none was reproduced in a test. They were backported the same day on John's decision, **without
+any test run**: each commit says so. Before a release the backports need the regression suite, and the ones
+marked "adapted" need a closer look than the others. The 2.0.0 commits are named by their subject
+(`git log 2.0.0 --grep=...`): their hashes change when 2.0.0 is rebased.
 
 - **The notification list is indexed with "none shown".** `g_curShowMsgIdx` is 0xff while the list is empty,
-  and `src/notify/notification.c` uses it as an index into the 20-slot `g_arrMsgContent` (`set_cur_message_state`,
-  `mark_cur_message_read`, `set_msg_show_state`, `cur_message_show_state`, `pull_message`); slot 255 lies about
-  108 KB past the array, and `set_msg_show_state(0)` writes there at every boot. `get_message_by_index()`,
-  `set_msg_sync_state()`, `get_msg_sync_state()` and `parse_message_type()` take any index:
-  `src/dashboard/dashboard.c:70` passes `unread_msg_num - 1` (255 for an empty list), and `src/main.c:1160`
-  passes a byte of the other lens's ESB packet and copies 218 bytes to the slot. Fix on 2.0.0: "Notifications:
-  no access past the message array while none is shown"; it applies here almost as it is.
+  and `src/notify/notification.c` used it as an index into the 20-slot `g_arrMsgContent`; slot 255 lies about
+  108 KB past the array, and `set_msg_show_state(0)` wrote there at every boot. `get_message_by_index()`,
+  `set_msg_sync_state()`, `get_msg_sync_state()` and `parse_message_type()` took any index (255 from the
+  dashboard for an empty list, a byte of the other lens's ESB packet in `src/main.c`). Fix commits: `a087673c`
+  here; on 2.0.0 "Notifications: no access past the message array while none is shown".
 - **A picture taller than the panel is copied past the row table.** `get_demo_image_source_from_flash()`
-  (`src/notify/demo_image.c:134`, reached from the phone: file upload, then dashboard command 0x16) and
-  `get_demo_image_source()` (line 244, production test) copy a row for every line of the BMP's height into
-  `panel_buffer[y]`, a table of 200 rows. The width is not checked either: a BMP wider than 640 px overflows
-  the 0x50-byte read buffer and the line buffer. The app's 576 x 136 pictures stay inside. Fix on 2.0.0: the
-  row bound in "Name the frame buffer geometry and share the fade loops", for the production-test function only
-  (2.0.0 deleted the other); the width check exists on no branch.
-- **Audio packets are read from freed memory after a microphone stop.** `clean_dmic_msgq()`
-  (`src/sensors_audio/dmic_audio.c:75`) calls `k_msgq_cleanup()`, which frees the buffer and keeps the count of
-  queued messages; `send_dmic_msg()` then dequeues up to 10 stale packets from the freed block and sends them.
-  Fix on 2.0.0: `k_msgq_purge()` before the cleanup, in "Speech apps as a G2 serves them".
-- **A microphone start asked for while a stream winds down is dropped.** `main()` clears the request bit only
-  after `dmic_stream_start()` returns (`src/main.c:1513`), and `request_dmic_stream_start()` does nothing while
-  the bit is set; the phone still gets its 0xC9 answer. Fix on 2.0.0: "Microphone: an owner for the stream"
-  clears the bit before the call; here that also needs a guard against a start while the stream runs
-  (`src/ble/ble_proto.c:2955` asks without looking at the stop state).
-- **`enqueue_bt_data()` reads 256 bytes whatever the length.** `src/ble/ble_nus.c:61` copies
-  `sizeof(msg.data)`; two callers pass 3-byte stack arrays (`src/sensors_audio/dmic_audio.c:340`,
-  `src/threads/threads.c:1055`). Only `len` bytes are used later. 2.0.0 lost the defect with the queue's
-  rewrite ("Delete the G1 command dispatcher, its bridge and the debug console"); here it is `MIN(len, ...)`.
-- **A calendar page keeps an event that was removed.** `DashBoard_Reflash()` (`src/dashboard/dashboard.c:1193`)
-  returns when a page has no second event without clearing its area, so the old one stays until the page or
-  the display mode changes. Fix on 2.0.0: the `gui_area_clear()` in "Dashboard screen: five news articles,
-  clear a page's missing second event".
-- **A whitelist entry whose id or name is not a string.** `src/notify/whitelist.c:273` and `:420` pass
-  `valuestring` to `strncpy()` after checking only that the item exists; for a number it is NULL. 2.0.0
-  replaced cJSON there; here it is a `cJSON_IsString()` check, as `ncs_notification.c` already has.
+  (reached from the phone: file upload, then dashboard command 0x16) and `get_demo_image_source()` (production
+  test) copied a row for every line of the BMP's height into `panel_buffer[y]`, a table of 200 rows. Fix
+  commits: `2fe44487` here; on 2.0.0 the row bound in "Name the frame buffer geometry and share the fade
+  loops". **Still open on every branch:** the width is not checked, and a BMP wider than 640 px overflows the
+  0x50-byte read buffer and the line buffer in both functions.
+- **Audio packets are read from freed memory after a microphone stop.** `clean_dmic_msgq()` freed the queue's
+  buffer with messages still counted as queued; `send_dmic_msg()` then sent up to 10 stale packets. Fix
+  commits: `7e4811da` here; on 2.0.0 the `k_msgq_purge()` in "Speech apps as a G2 serves them".
+- **A microphone start asked for while a stream ends is dropped.** `main()` clears the request bit only after
+  `dmic_stream_start()` returns, and `request_dmic_stream_start()` does nothing while it is set. Fix commits:
+  `cc04ff68` here, **adapted**: the start is kept only if the running stream was told to stop, and a
+  later stop takes it back. 2.0.0 ("Microphone: an owner for the stream") clears the bit before the call and
+  guards its one caller, which does not carry over to the four callers here.
+- **`enqueue_bt_data()` read 256 bytes whatever the length**, 253 of them past the 3-byte stack arrays of two
+  callers. Fix commits: `b05c08e2` here; 2.0.0 lost the defect when it rewrote the queue.
+- **A calendar page kept an event that was removed**, until the page or the display mode changed. Fix commits:
+  `ac843f93` here; on 2.0.0 the `gui_area_clear()` in "Dashboard screen: five news articles, clear a page's
+  missing second event".
+- **A whitelist entry whose id or name is not a string** had its NULL `valuestring` passed to `strncpy()`.
+  Fix commits: `bbeb36f8` here; 2.0.0 replaced cJSON there.
