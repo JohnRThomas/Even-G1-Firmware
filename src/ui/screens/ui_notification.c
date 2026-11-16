@@ -7,8 +7,9 @@
  * the newest first, with a column of page dots at the left.
  *
  *   opened by   a new notification, while the app's "show at once" is on: on the newest
- *               card, closing by itself dispTime seconds after the last event on it; or by
- *               the wearer (the menu's "Notifications", Even AI's skill): no closing time
+ *               card, closing by itself dispTime seconds after the last click or slide on
+ *               it; or by the wearer (the menu's "Notifications", Even AI's skill): no
+ *               closing time
  *   click       takes the notification shown out of the kept ones; the next one moves up,
  *               the page closes after the last
  *   next / previous   the card of the next older / newer notification (a G2's slides)
@@ -20,6 +21,11 @@
  * row "title | subtitle" and at most three lines of the message. Drawn with the G1's fonts and
  * its five notification icons; a G2's slide and fade animations are left out
  * (REAL-G2-DIFFERENCES.md).
+ *
+ * Where it comes up: from a dark display as the hub's page; over the dashboard, which makes
+ * way and comes back after it (ui/sys_pages.h); in the place of the menu, Even AI or one of
+ * the glasses' own pages (a G2's other foreground apps); and over the page of any other app,
+ * which goes on under it, as the hub's overlay.
  *
  * Everything here runs on the system work queue (the hub's events, the closing time, and
  * what other threads ask for through notification_page_changed() / notification_list_open()),
