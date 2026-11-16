@@ -139,6 +139,9 @@ bool services_mirrored(const struct link_msg *msg);
 size_t services_trim(uint8_t sid, const uint8_t *payload, size_t len, uint8_t *out);
 /* translation of the glasses' report packets (events, audio; report.h) into phone messages */
 void services_event(const uint8_t *pkt, uint16_t len);
+/* an event that is heard without the phone too: Even AI's start on the glasses, whose page
+ * then shows the notice a G2 shows (svc_even_ai.c wake(); the page logic's WAKE_UP 0x4f935a) */
+bool services_event_without_phone(const uint8_t *pkt, uint16_t len);
 /* master: the same for a packet the slave raised */
 void services_peer_event(const uint8_t *pkt, uint16_t len);
 /* slave: whether the packet is an event the master reports to the phone */

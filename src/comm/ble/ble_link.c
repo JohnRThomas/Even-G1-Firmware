@@ -857,14 +857,14 @@ int link_ack(const struct link_msg *req, uint8_t status)
 /*
  * The context's write function: a report packet (report.c) for the phone. On the slave
  * the master reports most of them (event_to_master()); the others go to the services.
- * Without a phone the packet is dropped.
+ * Without a phone the packet is dropped, but for the one event that is heard then.
  */
 static int link_write(const uint8_t *data, uint16_t len)
 {
 	if (event_to_master(data, len)) {
 		return 0;
 	}
-	if (!link_active()) {
+	if (!link_active() && !services_event_without_phone(data, len)) {
 		return -1;
 	}
 	services_event(data, len);

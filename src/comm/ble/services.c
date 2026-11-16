@@ -328,9 +328,7 @@ static void event_dispatch(struct ble_context *ctx, const uint8_t *pkt, uint16_t
 	}
 }
 
-/* Even AI's start on the glasses is heard without the phone too: its page then shows the
- * notice a G2 shows (svc_even_ai.c wake(); the page logic's WAKE_UP 0x4f935a) */
-static bool event_without_phone(const uint8_t *pkt, uint16_t len)
+bool services_event_without_phone(const uint8_t *pkt, uint16_t len)
 {
 	return len >= 2 && pkt[0] == REPORT_EVENT &&
 	       pkt[1] == (REPORT_EVENT_MENU_START | SID_EVEN_AI);
@@ -340,7 +338,7 @@ void services_event(const uint8_t *pkt, uint16_t len)
 {
 	struct ble_context *ctx = &get_dashboard_state()->ble_context;
 
-	if (len == 0 || (!link_authenticated() && !event_without_phone(pkt, len))) {
+	if (len == 0 || (!link_authenticated() && !services_event_without_phone(pkt, len))) {
 		return;
 	}
 	if (is_master() == 1 && pkt[0] == REPORT_EVENT && len >= 3 && event_both_lenses(pkt[1]) &&
