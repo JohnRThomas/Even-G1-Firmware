@@ -34,12 +34,12 @@
 #include "ui/screens/dashboard.h"
 #include "ui/screens/dashboard_g2.h"
 
-#define W        HUB_CANVAS_W
-#define H        HUB_CANVAS_H
-#define ROW_H    DG_ROW_H
-#define PITCH    DG_PITCH
+#define W            HUB_CANVAS_W
+#define H            HUB_CANVAS_H
+#define ROW_H        DG_ROW_H
+#define PITCH        DG_PITCH
 /* a slide of a G2 scrolls a text by the lines its distance covers; a tap scrolls this many */
-#define STEP     (4 * PITCH)
+#define STEP         (4 * PITCH)
 /* how long the app has to answer the request for newer news (the G2: 600 ticks of its news
  * page, about 10 s), and how long the notice of its failure stays */
 #define NEWS_WAIT_MS 10000
@@ -125,7 +125,10 @@ static void draw_stocks(const struct dash_view *v)
 		int y0 = y + 96 * s;
 		int trend = it->change_status;
 
-		dg_icon(trend == 1 ? BMP_UP : trend == 2 ? BMP_DOWN : BMP_FLAT, x, y0 + 3, DG_WHITE);
+		dg_icon(trend == 1   ? BMP_UP
+			: trend == 2 ? BMP_DOWN
+				     : BMP_FLAT,
+			x, y0 + 3, DG_WHITE);
 		dg_label(it->code, x + 32, y0, 226, DG_WHITE);
 		dg_label(it->company, x, y0 + 34, 240, DG_WHITE);
 		stock_chart(it, x + 258, y0);
@@ -173,12 +176,13 @@ static void draw_calendar(const struct dash_view *v)
 	frame();
 	if (height == 0) {
 		/* the placeholders of the tile, 98 px down the box (20, 16) 539 x 256 */
-		const char *l1 = !link_active() ? "Bluetooth disconnected"
+		const char *l1 = !link_active()                 ? "Bluetooth disconnected"
 				 : dashboard_calendar_allowed() ? "No upcoming events"
 								: "No calendar";
 		const char *l2 = !link_active() ? "Connect to the app to get data"
-				 : dashboard_calendar_allowed() ? NULL
-								: "Please link you calendar in the app";
+				 : dashboard_calendar_allowed()
+					 ? NULL
+					 : "Please link you calendar in the app";
 
 		dg_placeholder(BMP_CALENDAR, l1, l2, 8, 21, CAL_Y + 98, 539, l2 ? 62 : ROW_H);
 		return;
@@ -248,7 +252,8 @@ static int insight_icon(uint8_t type)
 		[HEALTH_BLOOD_OXYGEN] = SH_DROP, [HEALTH_HRV] = SH_HEART,
 	};
 
-	if (type == HEALTH_PRODUCTIVITY || type == HEALTH_TEMPERATURE || type >= ARRAY_SIZE(shape)) {
+	if (type == HEALTH_PRODUCTIVITY || type == HEALTH_TEMPERATURE ||
+	    type >= ARRAY_SIZE(shape)) {
 		return BMP_FLAT;
 	}
 	return DG_SHAPE + shape[type];
@@ -272,10 +277,11 @@ static void draw_health(const struct dash_view *v)
 
 		n = health_insights(&status);
 		if (n == 0) {
-			const char *s = status == HEALTH_HL_ALL_NORMAL
-						? "Looking good, stay steady and focused"
-						: "Still gathering your health insights, please check "
-						  "again later.";
+			const char *s =
+				status == HEALTH_HL_ALL_NORMAL
+					? "Looking good, stay steady and focused"
+					: "Still gathering your health insights, please check "
+					  "again later.";
 			int lines = dg_para(s, 0, 0, HP_W, 4, ROW_H, false, 0);
 			const char *next;
 
@@ -297,8 +303,10 @@ static void draw_health(const struct dash_view *v)
 		dg_clip(0, H - 1);
 		return;
 	}
-	dg_icon(score->trend == 1 ? BMP_UP : score->trend == 3 ? BMP_DOWN : BMP_FLAT, HP_X, HP_Y + 2,
-		DG_WHITE);
+	dg_icon(score->trend == 1   ? BMP_UP
+		: score->trend == 3 ? BMP_DOWN
+				    : BMP_FLAT,
+		HP_X, HP_Y + 2, DG_WHITE);
 	dg_label("Productivity score", HP_X + 32, HP_Y, 400, DG_WHITE);
 	n = shown(HEALTH_PRODUCTIVITY);
 	snprintf(buf, sizeof(buf), n ? "%d" : "-", n);
@@ -433,10 +441,10 @@ static void draw_news_list(const struct dash_view *v)
 /* the article (widget_news_detail_load_content 0x509ba0): in the window (0, 16) 572 x 252 of
  * the frame, a column 538 wide: the source line, the headline 400 wide, the text, a blank
  * line between them */
-#define ART_X  22
-#define ART_Y  17
-#define ART_W  538
-#define ART_H  236 /* what of the column shows */
+#define ART_X 22
+#define ART_Y 17
+#define ART_W 538
+#define ART_H 236 /* what of the column shows */
 
 static int article_height(const struct news_item *it, int *title_lines)
 {
@@ -477,12 +485,12 @@ static void draw_news_text(const struct dash_view *v)
 
 /* ---- quicklist (Quicklist_ext_WidgetPage_Create 0x512d78, the rows 0x511588) ---- */
 
-#define QL_Y     8   /* the list: rows 8..279 of the canvas */
-#define QL_H     272
-#define QL_X     12  /* a row: 546 wide */
-#define QL_W     546
-#define QL_GAP   4
-#define QL_DONE  3   /* a ticked row: the whole row at opacity 0x30 */
+#define QL_Y    8   /* the list: rows 8..279 of the canvas */
+#define QL_H    272
+#define QL_X    12  /* a row: 546 wide */
+#define QL_W    546
+#define QL_GAP  4
+#define QL_DONE 3   /* a ticked row: the whole row at opacity 0x30 */
 
 /* task i's row: its height, and the lines of its title */
 static int ql_row(int i, int *lines, char *due, size_t size)
@@ -509,8 +517,9 @@ static void draw_quicklist(const struct dash_view *v)
 	if (count == 0) {
 		/* the frame around the whole display, the notice in the list's middle */
 		frame();
-		dg_placeholder(BMP_NOTE, "No tasks", "You can ask Even AI to remind\nyou of any tasks",
-			       4, QL_X, QL_Y, QL_W, QL_H);
+		dg_placeholder(BMP_NOTE, "No tasks",
+			       "You can ask Even AI to remind\nyou of any tasks", 4, QL_X, QL_Y,
+			       QL_W, QL_H);
 		return;
 	}
 	/* where the rows are; the list scrolls as far as it takes to show the row in focus

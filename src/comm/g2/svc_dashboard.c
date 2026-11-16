@@ -145,8 +145,8 @@ static struct {
 	uint8_t sched_authority;
 	struct dash_weather weather;
 	int32_t zone_s;       /* local time - UTC */
-	int64_t expire_ms;    /* when the calendar is looked through next; 0: the dashboard is down */
-	int64_t view_ms;      /* when the left lens was last given the view */
+	int64_t expire_ms; /* when the calendar is looked through next; 0: the dashboard is down */
+	int64_t view_ms; /* when the left lens was last given the view */
 	atomic_t data_gen;
 } dash;
 
@@ -324,8 +324,6 @@ static void apply_schedule(const uint8_t *m, uint32_t len)
 	uint32_t ev_len;
 	uint8_t n;
 
-	/* scheduleAuthority: with every message, the emptying one too (0x5164a8) */
-	dash.sched_authority = (uint8_t)pb_get_varint(m, len, 4, 0);
 	if (num == 0) {
 		memset(dash.sched, 0, sizeof(dash.sched));
 	}
@@ -342,6 +340,8 @@ static void apply_schedule(const uint8_t *m, uint32_t len)
 	if (num + 1 < total) {
 		return;
 	}
+	/* scheduleAuthority is taken with the list, the emptied one too (0x4abdf4) */
+	dash.sched_authority = (uint8_t)pb_get_varint(m, len, 4, 0);
 	memcpy(schedule_items, dash.sched, sizeof(schedule_items));
 	n = MIN(total, ARRAY_SIZE(schedule_items));
 	ts->sched_num = n;
@@ -700,7 +700,8 @@ static void push_page_state(void)
 	pb_put_varint(&w, 1, PAGE_TYPE_DASHBOARD_MAIN);
 	m2 = pb_sub_begin(&w, 2);
 	put_nonzero(&w, 1, view.tile);
-	pb_put_varint(&w, 2, dash.layout.count != 0 ? widgets[dash.layout.seq[view.tile]].widget : 1);
+	pb_put_varint(&w, 2,
+		      dash.layout.count != 0 ? widgets[dash.layout.seq[view.tile]].widget : 1);
 	pb_sub_end(&w, m2);
 	pb_sub_end(&w, m5);
 	push_end(&w, m6);
@@ -741,8 +742,8 @@ void dashboard_push_status(void)
  * (Dashboard_InputEventWarp 0x500bf8 -> 0x500338); the page is a view of the dashboard screen
  * (ui/screens/dashboard_pages.c) and the app is told which page is shown (sPageStateSync, as
  * the main page's): stocks and health with their page number, at each change of it, the
- * calendar and the quicklist once at their opening. The news pages have no page state: each step in them is a
- * DEV_NOTIFY_NEWS_EVENT, and a slide past the last article asks the app for newer news
+ * calendar and the quicklist once at their opening. The news pages have no page state: each step in
+ * them is a DEV_NOTIFY_NEWS_EVENT, and a slide past the last article asks the app for newer news
  * (DEV_REQUEST_NEWS_UPGRADE). The quicklist's ticks go to the app when its page closes
  * (MULT_ITEMS MODIFY on 0x0C, svc_lists.c).
  */
@@ -752,10 +753,13 @@ static const uint8_t page_type[] = {0, 0, 0, 3, 4, 5, 6};
 
 #define DASH_REQUEST_NEWS_UPGRADE 11 /* eDashboardCommandId DEV_REQUEST_NEWS_UPGRADE */
 #define DASH_NOTIFY_NEWS_EVENT    12 /* ... DEV_NOTIFY_NEWS_EVENT */
-#define NEWS_MAGIC                1  /* the news notices' magic (0x516344, 0x51623a) */
+#define NEWS_MAGIC                1 /* the news notices' magic (0x516344, 0x51623a) */
 
 /* records to the left lens: the kind, then */
-enum { PEER_VIEW = 1, PEER_EXPIRE = 2 };
+enum {
+	PEER_VIEW = 1,
+	PEER_EXPIRE = 2,
+};
 
 static atomic_t pushes; /* DASH_PUSH_*: what the BLE work thread owes the app */
 /* the news notices owed: {eventID, value} */

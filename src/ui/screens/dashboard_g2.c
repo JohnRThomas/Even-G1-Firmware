@@ -155,28 +155,39 @@ static const struct {
 	uint8_t rows;
 	uint16_t row[15];
 } shapes[SH_COUNT] = {
-	[SH_HEART] = {13, {0x3838, 0x4444, 0x8282, 0x8102, 0x8002, 0x8002, 0x4004, 0x2008, 0x1010,
-			   0x0820, 0x0440, 0x0280, 0x0100}},
-	[SH_STEPS] = {12, {0x0c00, 0x1e00, 0x1e0c, 0x1e1e, 0x1e1e, 0x0c1e, 0x001e, 0x0c0c, 0x1e00,
-			   0x0c0c, 0x001e, 0x000c}},
-	[SH_FLAME] = {14, {0x0100, 0x0300, 0x0700, 0x0f20, 0x0fb0, 0x1ff0, 0x3ff8, 0x3df8, 0x78fc,
-			   0x787c, 0x787c, 0x3cf8, 0x1ff0, 0x0fe0}},
-	[SH_DROP] = {14, {0x0100, 0x0280, 0x0280, 0x0440, 0x0820, 0x0820, 0x1010, 0x2008, 0x2008,
-			  0x2008, 0x2008, 0x1010, 0x0c60, 0x0380}},
-	[SH_MOON] = {13, {0x0780, 0x1c00, 0x3800, 0x7000, 0x7000, 0xf000, 0xf000, 0xf800, 0x7c04,
-			  0x7f1c, 0x3ff8, 0x1ff0, 0x07c0}},
-	[SH_SUNSET] = {12, {0x0100, 0x0100, 0x0540, 0x0380, 0x0100, 0x0000, 0x27c8, 0x1830, 0x1010,
-			    0x2008, 0x2008, 0xfffe}},
-	[SH_SUNRISE] = {12, {0x0100, 0x0380, 0x0540, 0x0100, 0x0100, 0x0000, 0x27c8, 0x1830,
-			     0x1010, 0x2008, 0x2008, 0xfffe}},
-	[SH_UMBRELLA] = {14, {0x0100, 0x0fe0, 0x3ff8, 0x7ffc, 0xfffe, 0x8922, 0x0100, 0x0100,
-			      0x0100, 0x0100, 0x0100, 0x0900, 0x0900, 0x0600}},
-	[SH_CLOCK] = {15, {0x07c0, 0x1830, 0x2108, 0x4104, 0x4104, 0x8102, 0x8102, 0x81f2, 0x8002,
-			   0x8002, 0x4004, 0x4004, 0x2008, 0x1830, 0x07c0}},
-	[SH_REFRESH] = {13, {0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x1110, 0x0920,
-			     0x0540, 0x0380, 0x0100, 0x0000, 0x3ff8}},
-	[SH_SHEET] = {12, {0x7ffc, 0x4004, 0x5ff4, 0x4004, 0x5ff4, 0x4004, 0x5f84, 0x4004, 0x403c,
-			   0x4028, 0x4030, 0x7fe0}},
+	[SH_HEART] = {13,
+		      {0x3838, 0x4444, 0x8282, 0x8102, 0x8002, 0x8002, 0x4004, 0x2008, 0x1010,
+		       0x0820, 0x0440, 0x0280, 0x0100}},
+	[SH_STEPS] = {12,
+		      {0x0c00, 0x1e00, 0x1e0c, 0x1e1e, 0x1e1e, 0x0c1e, 0x001e, 0x0c0c, 0x1e00,
+		       0x0c0c, 0x001e, 0x000c}},
+	[SH_FLAME] = {14,
+		      {0x0100, 0x0300, 0x0700, 0x0f20, 0x0fb0, 0x1ff0, 0x3ff8, 0x3df8, 0x78fc,
+		       0x787c, 0x787c, 0x3cf8, 0x1ff0, 0x0fe0}},
+	[SH_DROP] = {14,
+		     {0x0100, 0x0280, 0x0280, 0x0440, 0x0820, 0x0820, 0x1010, 0x2008, 0x2008,
+		      0x2008, 0x2008, 0x1010, 0x0c60, 0x0380}},
+	[SH_MOON] = {13,
+		     {0x0780, 0x1c00, 0x3800, 0x7000, 0x7000, 0xf000, 0xf000, 0xf800, 0x7c04,
+		      0x7f1c, 0x3ff8, 0x1ff0, 0x07c0}},
+	[SH_SUNSET] = {12,
+		       {0x0100, 0x0100, 0x0540, 0x0380, 0x0100, 0x0000, 0x27c8, 0x1830, 0x1010,
+			0x2008, 0x2008, 0xfffe}},
+	[SH_SUNRISE] = {12,
+			{0x0100, 0x0380, 0x0540, 0x0100, 0x0100, 0x0000, 0x27c8, 0x1830, 0x1010,
+			 0x2008, 0x2008, 0xfffe}},
+	[SH_UMBRELLA] = {14,
+			 {0x0100, 0x0fe0, 0x3ff8, 0x7ffc, 0xfffe, 0x8922, 0x0100, 0x0100, 0x0100,
+			  0x0100, 0x0100, 0x0900, 0x0900, 0x0600}},
+	[SH_CLOCK] = {15,
+		      {0x07c0, 0x1830, 0x2108, 0x4104, 0x4104, 0x8102, 0x8102, 0x81f2, 0x8002,
+		       0x8002, 0x4004, 0x4004, 0x2008, 0x1830, 0x07c0}},
+	[SH_REFRESH] = {13,
+			{0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x1110, 0x0920, 0x0540,
+			 0x0380, 0x0100, 0x0000, 0x3ff8}},
+	[SH_SHEET] = {12,
+		      {0x7ffc, 0x4004, 0x5ff4, 0x4004, 0x5ff4, 0x4004, 0x5f84, 0x4004, 0x403c,
+		       0x4028, 0x4030, 0x7fe0}},
 };
 
 void dg_icon(int id, int x, int y, uint8_t g)
@@ -329,7 +340,8 @@ static void battery(int x, int y, int level)
 	for (int i = 0; i < 5; i++) {
 		int bx = x + 13 + 4 * i;
 
-		dg_fill(bx, i == 4 ? y + 2 : y, bx + 1, i == 4 ? y + 7 : y + 9, i < lit ? DG_WHITE : DIM);
+		dg_fill(bx, i == 4 ? y + 2 : y, bx + 1, i == 4 ? y + 7 : y + 9,
+			i < lit ? DG_WHITE : DIM);
 	}
 }
 
@@ -719,8 +731,10 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 				t->stock[t->n].trend = it->change_status;
 				copy(t->stock[t->n].code, sizeof(t->stock[0].code), it->code);
 				copy(t->stock[t->n].price, sizeof(t->stock[0].price), it->price);
-				copy(t->stock[t->n].company, sizeof(t->stock[0].company), it->company);
-				copy(t->stock[t->n].change, sizeof(t->stock[0].change), it->change_rate);
+				copy(t->stock[t->n].company, sizeof(t->stock[0].company),
+				     it->company);
+				copy(t->stock[t->n].change, sizeof(t->stock[0].change),
+				     it->change_rate);
 				t->n++;
 			}
 		}
@@ -741,8 +755,8 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 		}
 		/* without events: the phone away, no events (the app may read the calendar:
 		 * scheduleAuthority 1), or no calendar */
-		t->state = t->n ? TILE_LIST
-			   : !link_active() ? TILE_NO_LINK
+		t->state = t->n                           ? TILE_LIST
+			   : !link_active()               ? TILE_NO_LINK
 			   : dashboard_calendar_allowed() ? TILE_NO_EVENT
 							  : TILE_EMPTY;
 		break;
@@ -800,7 +814,10 @@ static void comp_get(uint8_t code, struct comp *c)
 			int t = celsius ? db->temperature : db->temperature * 9 / 5 + 32;
 
 			snprintf(c->text, sizeof(c->text), "%d%s", t,
-				 celsius ? "\xc2\xb0" "C" : "\xc2\xb0" "F");
+				 celsius ? "\xc2\xb0"
+					   "C"
+					 : "\xc2\xb0"
+					   "F");
 		}
 		break;
 	case 2: /* sunset, or the sunrise that comes first */
@@ -811,8 +828,7 @@ static void comp_get(uint8_t code, struct comp *c)
 		break;
 	case 3: /* next rain: the rain cloud (the G1's heavy-rain icon, as the G2 uses its
 		 * own), or the umbrella */
-		c->icon = wx->rain_icon == 1 ? weather_icon_to_bitmap(6)
-					      : DG_SHAPE + SH_UMBRELLA;
+		c->icon = wx->rain_icon == 1 ? weather_icon_to_bitmap(6) : DG_SHAPE + SH_UMBRELLA;
 		if (weather && wx->rain[0]) {
 			copy(c->text, sizeof(c->text), wx->rain);
 		}
@@ -953,7 +969,8 @@ static void tile_calendar(const struct tile_data *t)
 	int y = 0;
 
 	if (t->state == TILE_NO_LINK) {
-		placeholder(BMP_CALENDAR, "Bluetooth disconnected", "Connect to the app to get data", 8);
+		placeholder(BMP_CALENDAR, "Bluetooth disconnected",
+			    "Connect to the app to get data", 8);
 		return;
 	}
 	if (t->state == TILE_NO_EVENT) {
@@ -1003,7 +1020,8 @@ static void tile_news(const struct tile_data *t)
 
 		icon(BMP_NEWS, ix, BOX_Y + 100 + 2);
 		put("No news available", 17, ix + 32, BOX_Y + 100);
-		dg_label_centre("Add new sources in the app", 26, box_x, BOX_Y + 130, BOX_W, DG_WHITE);
+		dg_label_centre("Add new sources in the app", 26, box_x, BOX_Y + 130, BOX_W,
+				DG_WHITE);
 		return;
 	}
 	for (int i = 0; i < t->n && y <= 250; i++) {
@@ -1014,8 +1032,8 @@ static void tile_news(const struct tile_data *t)
 		label_right(t->news[i].time, box_x, BOX_Y + y, BOX_W);
 		label(t->news[i].source, box_x + 32, BOX_Y + y, 271 - tw);
 		if (y + 32 < 250) {
-			lines = dg_para(t->news[i].title, box_x, BOX_Y + y + 32, BOX_W, 3, PITCH, true,
-					DG_WHITE);
+			lines = dg_para(t->news[i].title, box_x, BOX_Y + y + 32, BOX_W, 3, PITCH,
+					true, DG_WHITE);
 		}
 		y += 32 + (lines ? lines * PITCH - 1 : 0) + 25;
 	}
@@ -1025,9 +1043,9 @@ static void tile_news(const struct tile_data *t)
 void dg_check_box(bool done, int x, int y, uint8_t g)
 {
 	if (done) {
-		static const int8_t mark[][2] = {{6, 12}, {7, 13}, {8, 14}, {9, 15}, {10, 14},
-						 {11, 13}, {12, 12}, {13, 11}, {14, 10}, {15, 9},
-						 {16, 8}, {17, 7}};
+		static const int8_t mark[][2] = {{6, 12},  {7, 13},  {8, 14},  {9, 15},
+						 {10, 14}, {11, 13}, {12, 12}, {13, 11},
+						 {14, 10}, {15, 9},  {16, 8},  {17, 7}};
 
 		for (int i = 0; i < ARRAY_SIZE(mark); i++) {
 			dg_fill(x + mark[i][0], y + mark[i][1], x + mark[i][0] + 1,
@@ -1046,7 +1064,8 @@ static void tile_quicklist(const struct tile_data *t)
 	int y = 0;
 
 	if (t->state != TILE_LIST) {
-		placeholder(BMP_NOTE, "No tasks", "You can ask Even AI to remind\nyou of any tasks", 4);
+		placeholder(BMP_NOTE, "No tasks", "You can ask Even AI to remind\nyou of any tasks",
+			    4);
 		return;
 	}
 	for (int i = 0; i < t->n; i++) {
@@ -1306,8 +1325,7 @@ void dashboard_g2_draw(bool force)
 /* ---- gestures (the right lens) ---- */
 
 static char gesture_buf[8];
-static struct k_msgq gesture_q =
-	Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, sizeof(gesture_buf));
+static struct k_msgq gesture_q = Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, sizeof(gesture_buf));
 
 /* the dashboard opens or closes: nothing is on the panel, no gesture waits, and it is the
  * main page that shows next */
