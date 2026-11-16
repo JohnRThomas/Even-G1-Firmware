@@ -25,7 +25,8 @@
 #define LINE_H    29  /* HUB_FONT_FG29 */
 /* The question with a title of two lines is the shortcut's ("Close A / and open B?", app 0x118,
  * scf_rebuild_content, firmware 2.3.2.14 0x615b14): its box is as high as its content, the
- * title, 20, "No", 12, "Yes", and 32 for what is above and below: 180 for two lines. */
+ * title, 20, "No", 12, "Yes", and 32 for what is above and below: 180 for two lines; its
+ * corners have radius 6. */
 #define SCF_REST  (TITLE_GAP + LINE_H + OPT_GAP + LINE_H + 32)
 
 static uint8_t q_sel; /* the option in focus: 0 "No", 1 "Yes" */
@@ -64,6 +65,7 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 {
 	size_t len = strlen(title);
 	int w = 0, lines = 0, h;
+	bool shortcut;
 
 	/* the box follows its title: as wide as its longest line, higher for a further one */
 	for (const char *l = title, *end; l != NULL; l = end != NULL ? end + 1 : NULL) {
@@ -71,8 +73,9 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 		w = MAX(w, hub_text_width(HUB_FONT_FG29, l, end != NULL ? end - l : strlen(l)));
 		lines++;
 	}
+	shortcut = lines > 1;
 	w += 2 * SIDE_PAD;
-	h = lines > 1 ? lines * LINE_H + SCF_REST : BOX_H;
+	h = shortcut ? lines * LINE_H + SCF_REST : BOX_H;
 	q_sel = 0;
 	c[0] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
@@ -80,12 +83,14 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 		.flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
 		.border_width = 1,
 		.border_color = 15,
-		.border_radius = 10,
+		.border_radius = shortcut ? 6 : 10,
 		.padding = TITLE_TOP,
 		.font = HUB_FONT_FG29,
 		.eye_dx = EYE_DX,
-		/* the panel is the box and the 16 px beside it */
-		.x = (HUB_CANVAS_W - w - EYE_DX) / 2,
+		/* the panel is the box and the 16 px beside it; the shortcut's box stands 8 px
+		 * left or right of the middle */
+		.x = shortcut ? HUB_CANVAS_W / 2 - w / 2 - EYE_DX / 2
+			      : (HUB_CANVAS_W - w - EYE_DX) / 2,
 		.y = (HUB_CANVAS_H - h) / 2,
 		.w = w,
 		.h = h,
