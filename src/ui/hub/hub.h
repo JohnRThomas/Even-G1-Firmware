@@ -329,6 +329,10 @@ int hub_trim(uint8_t owner, uint8_t n);
  */
 #define HUB_OVL_QUIET 0x01
 int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb, uint8_t flags);
+/* Other containers for the overlay that is up (what it shows changed): nobody is told. An
+ * error: they did not fit and the overlay has gone (the page's owner hears FOREGROUND_ENTER,
+ * the overlay's callback nothing). -ENOENT: no overlay. */
+int hub_overlay_replace(const struct hub_container_def *c, uint8_t n);
 int hub_overlay_close(void);
 bool hub_overlay_up(void);
 /* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */

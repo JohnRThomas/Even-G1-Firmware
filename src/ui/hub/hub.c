@@ -509,6 +509,37 @@ int hub_overlay_close(void)
 	return 0;
 }
 
+int hub_overlay_replace(const struct hub_container_def *c, uint8_t n)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TRIM};
+	uint8_t owner;
+	int err;
+
+	LOCK();
+	owner = hub_page.owner;
+	if (ovl.n == 0 || owner == HUB_OWNER_NONE) {
+		UNLOCK();
+		return -ENOENT;
+	}
+	h.a = ovl.n;
+	hub_emit(&h, NULL, 0);
+	err = put_page(owner, c, n, hub_page.flags, HUB_OP_APPEND);
+	if (err == 0) {
+		ovl.n = n;
+		ovl.keep = ovl.keep != NULL ? c : NULL;
+	} else {
+		/* no room for the new ones: the overlay has gone */
+		if (ovl.keep == NULL) {
+			post_page(hub.cb, owner, HUB_EVT_FOREGROUND_ENTER, 0);
+		}
+		ovl.cb = NULL;
+		ovl.n = 0;
+		ovl.keep = NULL;
+	}
+	UNLOCK();
+	return err;
+}
+
 bool hub_overlay_up(void)
 {
 	return ovl.n != 0;

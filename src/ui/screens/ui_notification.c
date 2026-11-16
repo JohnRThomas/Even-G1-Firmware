@@ -88,9 +88,11 @@
 /* ANCC config byte 2 at 0: msg_notif_timer_mgr_start(10000) (0x571888) */
 #define STAY_DEFAULT_S 10
 
-/* container ids: clear of an app's own, for the card laid over an app's page */
+/* container ids: clear of an app's own, for the card laid over an app's page, and of the
+ * glasses' other overlays (ui/sys_menu.c: 236 and up), which overlay_up() must not take for
+ * the card */
 enum {
-	C_COVER = 236, /* blackens what the G2's page root hides: rows 0 .. 197 */
+	C_COVER = 226, /* blackens what the G2's page root hides: rows 0 .. 197 */
 	C_CARD,
 	C_ICON,
 	C_NAME,
@@ -517,17 +519,8 @@ static bool show(void)
 
 	build(c, when, sizeof(when), dot_px);
 	if (mode == NP_OVERLAY) {
-		/* the same many containers in the card's place: the overlay stays */
-		err = hub_trim(owner, C_COUNT);
-		if (err == 0 && hub_append(owner, c, C_COUNT) != 0) {
-			/* no room for this card: empty ones for the overlay to take away */
-			for (int i = 0; i < C_COUNT; i++) {
-				c[i] = (struct hub_container_def){.id = C_COVER + i};
-			}
-			hub_append(owner, c, C_COUNT);
-			hub_overlay_close();
-			err = -ENOMEM;
-		}
+		/* this card's containers in the place of the last one's: the overlay stays */
+		err = hub_overlay_replace(c, C_COUNT);
 	} else if (mode == NP_CLOSED && owner != HUB_OWNER_NONE && owner != SID_MENU &&
 		   owner != SID_EVEN_AI && owner != SID_DASHBOARD && owner < HUB_OWNER_APP_FIRST) {
 		/* an app of a G2's background layer goes on under it (page event 0x42): the
@@ -535,7 +528,7 @@ static bool show(void)
 		SLOT(c, C_COVER).flags = HUB_CF_OPAQUE;
 		SLOT(c, C_COVER).w = HUB_CANVAS_W;
 		SLOT(c, C_COVER).h = CARD_H_MAX;
-		err = hub_overlay_open(c, C_COUNT, on_event);
+		err = hub_overlay_open(c, C_COUNT, on_event, 0);
 		mode = NP_OVERLAY;
 	} else {
 		/* a page of its own: only the containers this card has */

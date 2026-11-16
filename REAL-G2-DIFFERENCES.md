@@ -108,11 +108,10 @@ simulator, on both lenses; not against a picture rendered from the G2's own asse
 | N3 | Card frame | 1 px, radius 6, anti-aliased corners | 1 px, radius 6, hard-edged corners | Grey corner pixels |
 | N4 | Paging | The next card slides in over 250 ms (ease in-out), the dot window scrolls in 200 ms; at either end the card bounces by 80 px | The next card replaces the shown one at once; nothing moves at the ends | Animations (cosmetic) |
 | N5 | Dismiss | The card fades out in 250 ms, its dot in 200 ms, then the list slides | Instant | Animations (cosmetic) |
-| N6 | Next / previous | Slides on the touch bar | Next: a tap on the left bar. Previous: the hub's "up" key, which no gesture of the G1's bars gives yet | A gesture for "previous" in the input layer |
+| N6 | Next / previous | Slides on the touch bar | Next: a tap on the left bar. Previous: the triple tap (entry 50) | A swipe |
 | N7 | Kept texts | Title and subtitle 63 bytes, message 511, app identifier 63 | Title and subtitle 31 bytes, message 255, app identifier 31 (the record of the lens-to-lens sync): a long title ends earlier; three lines of message always fit | A larger record |
-| N8 | Over the dashboard | The card lies over the dashboard, which stays up (dimmed) below row 197 | The dashboard makes way and comes back when the card closes; the app is told that it closed and opened | `sys_pages.c`: hold the dashboard's reports back for the notification page as for the menu; draw the dashboard under it |
+| N8 | Over the dashboard | The card lies over the dashboard, which stays up (dimmed) below row 197 | The dashboard makes way and comes back when the card closes (the app is not told: for it the dashboard stays in the background) | Draw the dashboard under the card |
 | N9 | Over an app | The card over the app's page, which is dimmed to 0x333333 and goes on | The same, as the hub's overlay, but the page is not dimmed; no card over a page of more than six containers or without room for the texts; the app-sync notice names no foreground app meanwhile | Dimming and a second page in the hub |
-| N10 | Menu over the card | The menu takes the notification's place | The menu lies over the card, which stays visible beside it and closes when the menu goes | `sys_pages.c`: close the notification page before the menu opens |
 | N11 | Time text | In the glasses' language (its string table) | English; "Now", "…m ago", "…h ago", "Yesterday" also in French, German, Spanish and Italian (the G1's words); weekdays in the G1's languages | The G2's string table |
 | N12 | Over the silent-mode, onboarding and position pages | The card comes up when the app's "do not disturb" is off | Kept, not shown: these screens do not give way to a page | Make them hub pages |
 

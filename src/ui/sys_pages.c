@@ -280,6 +280,17 @@ void sys_page_menu_gesture(void)
 		closed(0, true);
 		return;
 	}
+	if (owner == SID_NOTIFICATION) {
+		/* the menu takes the notification page's place; a dashboard that waits under
+		 * it now waits under the menu */
+		bool over = sp.over_dashboard;
+
+		menu_open(false);
+		if (hub_owner() == SID_MENU) {
+			sp.over_dashboard = over;
+		}
+		return;
+	}
 	if (owner != HUB_OWNER_NONE) {
 		/* over an app's page (the background layer, 0x45db64): its own menu if it has
 		 * one (the menu's INIT, 0x464ad8: "use custom menu items"), else the launcher,
@@ -459,7 +470,9 @@ void sys_pages_drop_starts(void)
 
 bool sys_page_over_dashboard(void)
 {
-	return sp.over_dashboard && hub_owner() == SID_MENU;
+	uint8_t owner = hub_owner();
+
+	return sp.over_dashboard && (owner == SID_MENU || owner == SID_NOTIFICATION);
 }
 
 bool sys_page_dashboard_event(uint8_t event)
@@ -471,7 +484,8 @@ bool sys_page_dashboard_event(uint8_t event)
 	}
 	if (event == 0x1f) {
 		if (sp.over_dashboard &&
-		    (owner == SID_MENU || owner == OWNER_HINT || owner == SID_DASHBOARD)) {
+		    (owner == SID_MENU || owner == OWNER_HINT || owner == SID_DASHBOARD ||
+		     owner == SID_NOTIFICATION)) {
 			sp.covered = true;
 			return false;
 		}
