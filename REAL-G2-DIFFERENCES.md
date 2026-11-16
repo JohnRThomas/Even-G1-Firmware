@@ -122,7 +122,7 @@ bus), which is slower than the phone's link and can be away.
 
 | # | Element | G2 | Ours | To close |
 |---|---|---|---|---|
-| L1 | Data for both lenses | Both temples have what the app sent as soon as it is sent | The right lens answers the app at once; the left lens gets its copy of a burst (stocks, news, calendar) some tenths of a second later, so its picture can follow the right one's by that much | Nothing; the radio link's speed |
+| L1 | Data for both lenses | Both temples have what the app sent as soon as it is sent | The right lens answers the app at once; the left lens gets its copy at the radio link's pace, about 10 KB or 35 short messages a second, so after a burst its picture follows the right one's: by half a second after nine stock quotes and the calendar, by a good second after five long news articles | Nothing; the radio link's speed |
 | L2 | Left lens away | Cannot happen | While the left lens does not answer for two seconds (switched off, restarting), and when more than 16 KB already wait for it, what the app sends reaches the right lens only (logged: "not mirrored"). The left lens then shows what it had (or "Loading") until the app sends that data again: its periodic updates of the widgets, its requests after a reconnection | A copy of the shared data sent by the right lens when the left one is back |
 
 ## Not compared yet
