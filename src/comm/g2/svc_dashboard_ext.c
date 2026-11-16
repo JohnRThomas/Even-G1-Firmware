@@ -35,6 +35,9 @@
  *   left -> right  WANT {offset}             the left lens lacks that file: the next chunk
  *   right -> left  DATA {offset, length, CRC-32, bytes}
  *   left -> right  HAVE {length, CRC-32}     the left lens holds it (now, or already)
+ *   right -> left  DASHBOARD {record}        not the file's: the dashboard's view and its
+ *                                            calendar expiry (svc_dashboard.c), which share
+ *                                            this lens bus channel
  * A G2 compares the two copies when the dashboard closes too, and deletes both when they
  * differ, leaving the repair to the app's next upload; here the right lens's copy wins.
  *
