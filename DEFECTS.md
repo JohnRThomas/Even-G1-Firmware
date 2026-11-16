@@ -14,8 +14,9 @@ verify a fix, use a probe that forces the ordering, or compare a batch of seeds 
 after.
 
 Found with the G1 seed study of 2026-11-15 (`dfu_application_1.6.6.zip`, simulator with the
-corrected TIMER model; 70 tests on random seeds plus 84 runs at formerly marked seeds). Not yet
-rechecked on a 1.6.7 build; the 1.6.7 locations below are from its source.
+corrected TIMER model; 70 tests on random seeds plus 84 runs at formerly marked seeds). Defect
+1 has been reproduced on a 1.6.7 build too; the others have not been rechecked on 1.6.7 yet, and
+their 1.6.7 locations below are from its source.
 
 The "Fix commits" column lists commits on any branch that fix the defect, to cherry-pick onto a
 line that still has it. "none" means no branch had a fix when the column was last checked
@@ -23,7 +24,7 @@ line that still has it. "none" means no branch had a fix when the column was las
 
 | # | Defect | 1.6.7 | 2.0.0 | Status | Fix commits |
 |---|---|---|---|---|---|
-| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fix in progress for 1.6.7 | none yet (branch `fix/esb-slave-sync`, not committed) |
+| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fixed for 1.6.7 on `fix/esb-slave-sync`; open on 2.0.0 | `345601f7` (1.6.7 source layout) |
 | 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open | none |
 | 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
 | 4 | A controller ping at boot that never completes reboots the master | fixed | fixed | found on the released 1.6.6 only | `e8a8c735` (both lines), `5f6ddda5` (2.0.0) |
@@ -58,20 +59,23 @@ the app's code (Dart in `libapp.so`) has not been checked.
 - G1 suite: `translate` at seed 1927899972 on `dfu_application_1.6.6.zip`. The master shows
   the text at 21.02 s, the slave logs `wrong down package` at 21.02 s, receives the text at
   21.06 s and never shows it.
-- Deterministic probe (scratch, `ai_helpers/scratch/esb_sync/probe`, test
-  `translate_master_first`): sends `0D` to the master, then 0.3 s later to the slave. It fails
-  on every seed.
+- Deterministic probe, any seed: a copy of `tests/reg/ref/translate.ref` whose 21 s step
+  (`dst_text`) is replaced by `action(M, send('0D 01 01 00 02 00 00 20 0D 20 0D 48 65 6C 6C 6F 2E'),
+  recv(M, "0D C9 01 01"), display(M, shows("4ce18d76e5e1")), within=1)`, `wait(0.3)`, and the
+  same send to `S` with `display(S, shows("4ce18d76e5e1"))` within 2 s. On an unfixed 1.6.7
+  build the slave never shows the text (3 of 3 seeds).
 
-**Fix in progress (1.6.7).** Branch `fix/esb-slave-sync`, not committed yet (no commit to
-cherry-pick until it is). Written first against the 1.6.6 source, being moved onto `1.6.7`:
+**Fix (1.6.7).** Commit `345601f7` on branch `fix/esb-slave-sync`, based on `1.6.7` (not merged
+into it yet):
 - The slave keeps the refused content sync (256 B from the kernel heap; a sync is 251 B).
 - It replays the sync when the phone data finishes arriving (hooks in `set_esb_recv_state` /
   `set_esb_up_recv_state`) or before the next packet from the master.
 - A newer content sync supersedes the kept one. If the data has not arrived after 3 s, the
   slave drops it with an error log.
-- On the 1.6.6 source, the probe got past the display step with the fix. That image could not
-  be verified end to end, because it tripped defect 4 at boot, which 1.6.7 does not have. The
-  same change is needed in `esb_rx.c` here.
+- Verified on 1.6.7: both images boot, and with the fix the whole probe test passes on 3 of 3
+  seeds. 1,020 B of app flash. The vendor line numbers in the logs are unchanged.
+- 2.0.0 needs the same change in `src/comm/esb/esb_rx.c`. Its refusal path is simpler (only the
+  down-package id check), so the commit does not cherry-pick as is.
 
 ## 2. "Worn" is reported without evidence when wear detection is off
 
@@ -149,13 +153,16 @@ build of the defect 1 fix, on the 1.6.6 source, rebooted on every seed. A 1.6.6 
 ## 5. `component_init()` stops at a PMIC that does not answer
 
 **Symptom.** On the lens whose PMIC does not answer at boot, the touch controller is never
-configured and its taps are lost. After a PMIC-watchdog reset, the master's panel is not set
-up again either (it does not clear its panel as at any boot).
+configured, so its touch bar is dead, and the app list is never set up. The panel stays dark
+too, but no firmware change can help that: the panel's supplies (BUCK2, LDSW1) are the PMIC's
+own outputs.
 
 **Mechanism.** `component_init()` returns as soon as `fuel_gauge_init()` fails ("Could not
-initialise fuel gauge."). That is before `power_for_panel()`, the SPI and panel init and
-`aw93203_init()`: `src/main.c:278` here (with the other early returns at lines 268-284),
-`src/main.c:1337` on 1.6.7.
+initialise fuel gauge."). That skips `power_for_panel()`, the SPI and panel init,
+`aw93203_init()`, `app_list_init()`, the `aw_diff` read and `set_pt_level()`: `src/main.c:278`
+here (with the other early returns at lines 268-284; the skipped calls follow up to line 306),
+`src/main.c:1337` on 1.6.7. The user-visible defects are the dead touch bar and the missing
+app list.
 
 **Repro.** G1 suite, every seed: `hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave` and
 `hw_fault_pmic_nak_master_mid` (marked known failures), on `dfu_application_1.6.6.zip`.
