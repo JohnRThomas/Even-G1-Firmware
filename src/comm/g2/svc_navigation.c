@@ -15,8 +15,9 @@
  *  - the heartbeat, EXIT and the travel-mode answer are taken on every page;
  *  - a message that does not fit the G2's message descriptor, a command the page does not
  *    take, and everything but START while navigation is not up, gets no answer at all.
- * The map pictures are the exception: their fragments are checked and acknowledged whether or
- * not navigation is up, and so is a location list whose counts do not match.
+ * The map pictures are the exception: their fragments are acknowledged whether or not
+ * navigation is up (checked and kept only while it is), and so is a location list whose
+ * counts do not match.
  * The page closes itself 20 s after the last message it was handed (its heartbeat counter),
  * through a notice; the end pages (arrival, error, lost connection) close after about 4 s.
  * Every exit of the page is reported: OS_NOTIFY_EXIT (13) {3: {}}. A tap on the map page
@@ -207,7 +208,7 @@ enum nav_container {
 #define MINI_X   (HUB_CANVAS_W - MINI_W)
 #define MINI_Y   (HUB_CANVAS_H - MINI_W)
 #define MAX_Y    32
-#define TRIP_CAP (4 * (FIELD_MAX + 4))
+#define TRIP_CAP (4 * (FIELD_MAX + 3))
 
 /* the mini map: the phone's picture is MINI_SRC pixels square, 4 bits a pixel, its rows
  * MINI_STRIDE bytes; the MINI_W x MINI_W pixels from MINI_CROP on are shown
@@ -586,15 +587,21 @@ static void clock_draw(void)
 	arm(T_CLOCK, (60 - d.second % 60) * 1000);
 }
 
-/* texts of a top line, 16 px apart (as many blanks as come nearest to it) */
+/*
+ * Texts of a top line, 16 px apart as a G2's labels. What parts them is a "~" drawn black
+ * between two grey-level bytes (HUB_CF_LEVELS): 16 px wide in the G2's font, and nothing kerns
+ * with a level byte. Should the font give it another width, blanks do.
+ */
 static size_t trip_text(char *out, size_t size, const uint8_t *which, int n)
 {
-	int blank = MAX(hub_text_width(HUB_FONT_BG27, " ", 1), 1);
+	static const char black[] = "\x10~\x1f";
+	const char *gap =
+		hub_text_width(HUB_FONT_BG27, black, sizeof(black) - 1) == TOP_GAP ? black : "   ";
 	size_t len = 0;
 
 	for (int i = 0; i < n; i++) {
-		len += snprintf(&out[len], size - len, "%s%*s", nav.info.text[which[i]],
-				i + 1 < n ? (TOP_GAP + blank / 2) / blank : 0, "");
+		len += snprintf(&out[len], size - len, "%s%s", nav.info.text[which[i]],
+				i + 1 < n ? gap : "");
 	}
 	return len;
 }
@@ -667,7 +674,7 @@ static int view_b_put(void)
 		 .img_h = NAV_ICON_W},
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_B_TRIP,
-		 .flags = HUB_CF_NOWRAP | HUB_CF_RIGHT,
+		 .flags = HUB_CF_NOWRAP | HUB_CF_RIGHT | HUB_CF_LEVELS,
 		 .x = x + NAV_ICON_W,
 		 .w = HUB_CANVAS_W - x - NAV_ICON_W,
 		 .h = HUB_LINE_H,
@@ -719,7 +726,7 @@ static int map_open(void)
 		 .img_h = NAV_ICON_W},
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_TRIP,
-		 .flags = HUB_CF_NOWRAP | HUB_CF_RIGHT,
+		 .flags = HUB_CF_NOWRAP | HUB_CF_RIGHT | HUB_CF_LEVELS,
 		 .x = x + NAV_ICON_W,
 		 .w = HUB_CANVAS_W - x - NAV_ICON_W,
 		 .h = HUB_LINE_H,
@@ -797,7 +804,8 @@ static int map_open(void)
 	return 0;
 }
 
-/* basic_info into the route's info: the texts, each cut at a G2's 63 bytes */
+/* basic_info into the route's info: the texts, each cut at a G2's 63 bytes; a control
+ * character is a blank (the top lines' text takes the bytes 0x10..0x1f as grey levels) */
 static void info_take(const uint8_t *m, uint32_t len)
 {
 	struct pb_field f;
@@ -810,7 +818,9 @@ static void info_take(const uint8_t *m, uint32_t len)
 
 		if (pb_find(m, len, B_DISTANCE + i, &f) && f.wire == PB_WIRE_BYTES) {
 			n = MIN(f.len, FIELD_MAX);
-			memcpy(nav.info.text[i], f.data, n);
+			for (size_t k = 0; k < n; k++) {
+				nav.info.text[i][k] = f.data[k] < 0x20 ? ' ' : f.data[k];
+			}
 		}
 		nav.info.text[i][n] = '\0';
 	}
