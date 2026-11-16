@@ -2939,9 +2939,7 @@ static int session_list(const uint8_t *m, uint32_t len)
 	}
 	if (stay) {
 		/* "new session bound after prompt submission, keep session list visible" */
-		was = t.current;
 		pending_set(false);
-		t.current = was;
 		t.blocked = false;
 		t.syncing = false;
 		input_clear();
