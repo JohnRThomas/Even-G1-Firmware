@@ -16,14 +16,18 @@
  *                      and the status
  * its own errorCode SUCCESS and, like every 0 field, left out. Any other command is not
  * answered. The metrics are what the dashboard's health widget shows
- * (ui/screens/dashboard_health.c); a kept metric redraws a dashboard that is up (0x517e7e).
- * The highlights are the texts of the G2's expanded health page, which this dashboard does
- * not have: they are answered and not kept.
+ * (ui/screens/dashboard_g2.c, dashboard_pages.c); a kept metric redraws a dashboard that is up
+ * (0x517e7e). The highlights are the insight lines of the widget's second page: a single one
+ * replaces the list (health_data_save_single_highlight 0x518d74, status HL_HAS_ITEMS), a
+ * HealthMultHighlight replaces it with its first three of a type from 2 on and takes the
+ * message's status, HL_HAS_ITEMS once one was kept (health_data_save_mult_highlight
+ * 0x518fc0).
  * The left lens gets the same messages and keeps the same numbers.
  */
 #include <string.h>
 #include <zephyr/sys/util.h>
 #include "comm/g2/service.h"
+#include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_health.h"
 #include "system/glasses_state.h"
 #include "ui/display_thread.h"
@@ -57,9 +61,61 @@ static const uint8_t echo_fields[] = {
 
 static struct health_metric metrics[HEALTH_PRODUCTIVITY - HEALTH_STEPS + 1];
 
+static struct {
+	uint8_t n;
+	uint8_t status; /* eHealthHighlightStatus */
+	struct {
+		uint8_t type;
+		char text[HEALTH_INSIGHT_TEXT];
+	} item[MULT_HIGHLIGHT_MAX];
+} insights;
+
 const struct health_metric *health_metric(enum health_type type)
 {
 	return &metrics[type - HEALTH_STEPS];
+}
+
+uint8_t health_insights(uint8_t *status)
+{
+	*status = insights.status;
+	return insights.n;
+}
+
+const char *health_insight(uint8_t i, uint8_t *type)
+{
+	*type = insights.item[i].type;
+	return insights.item[i].text;
+}
+
+/* One HealthSingleHighlight {1 dataType, 2 text} into the list; not of a type 0 or 1. */
+static bool store_insight(const uint8_t *m, uint32_t len)
+{
+	uint32_t type = (uint32_t)pb_get_varint(m, len, 1, 0);
+
+	if (type <= 1 || insights.n >= MULT_HIGHLIGHT_MAX) {
+		return false;
+	}
+	insights.item[insights.n].type = (uint8_t)type;
+	pb_get_string(m, len, 2, insights.item[insights.n].text, HEALTH_INSIGHT_TEXT);
+	insights.n++;
+	insights.status = HEALTH_HL_HAS_ITEMS;
+	return true;
+}
+
+static void store_insights(const uint8_t *m, uint32_t len)
+{
+	struct pb_reader r;
+	struct pb_field f;
+	uint32_t seen = 0;
+
+	insights.n = 0;
+	insights.status = (uint8_t)pb_get_varint(m, len, 3, 0);
+	pb_reader_init(&r, m, len);
+	while (pb_next(&r, &f)) {
+		if (f.num == 1 && f.wire == PB_WIRE_BYTES && seen++ < MULT_HIGHLIGHT_MAX) {
+			store_insight(f.data, f.len);
+		}
+	}
 }
 
 /* One HealthSingleData into its slot; false for a type the glasses keep no metric of. */
@@ -182,13 +238,19 @@ static void handle_health(struct ble_context *ctx, struct link_msg *msg, uint32_
 		if (pb_get_varint(sub, sub_len, 1, 0) <= 1) {
 			return;
 		}
+		insights.n = 0;
+		stored = store_insight(sub, sub_len);
 		break;
 	default:
+		if (sub != NULL) {
+			store_insights(sub, sub_len);
+			stored = true;
+		}
 		break;
 	}
 	/* the health widget of a dashboard that is up shows the new numbers, on each lens */
-	if (stored && get_dashboard_state()->dashboard_mode == SCREEN_DASHBOARD) {
-		display_reflash_screen(SCREEN_DASHBOARD);
+	if (stored) {
+		dashboard_data_changed();
 	}
 	reply_begin(&w, cmd, magic);
 	mark = pb_sub_begin(&w, cmd + 2);

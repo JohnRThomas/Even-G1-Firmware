@@ -38,11 +38,10 @@
  * A G2 compares the two copies when the dashboard closes too, and deletes both when they
  * differ, leaving the repair to the app's next upload; here the right lens's copy wins.
  *
- * Of the layout this dashboard honours the widget of the first tile (it is the pane beside
- * the clock) and "no widgets" (the clock alone, centred). It ignores where the clock sits
- * (pos LEFT / RIGHT / CENTER), the other tiles (a G2 reaches them by a slide) and the
- * watchface itself (layouts 1 to 4: clock style, alignment, what is shown beside the clock,
- * world clocks), which is only checked as a G2 checks it.
+ * The dashboard draws from the layout (ui/screens/dashboard_g2.c): where the watch face
+ * stands, the tiles and their order, and of the watch face layouts 1 and 2 with their clock
+ * style and complications. Layouts 3 and 4 (dot-matrix hands, world clocks) are checked as a
+ * G2 checks them and drawn as the built-in face.
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -191,7 +190,7 @@ static const uint8_t wf_limits[4][3] = {
 };
 #define WF_COMPONENTS 10
 
-static bool watchface_ok(const uint8_t *m, uint32_t len)
+static bool watchface_ok(const uint8_t *m, uint32_t len, struct dash_layout *l)
 {
 	struct pb_reader r;
 	struct pb_field f;
@@ -199,7 +198,8 @@ static bool watchface_ok(const uint8_t *m, uint32_t len)
 	uint32_t cfg_len = 0;
 	uint32_t kind = 0;
 	uint8_t list[3];
-	uint32_t n;
+	uint8_t v[3];
+	uint32_t n = 0;
 
 	/* watchfaceLayoutConfigure: a oneof of layout1Msg..layout4Msg, the last one counts */
 	pb_reader_init(&r, m, len);
@@ -216,7 +216,8 @@ static bool watchface_ok(const uint8_t *m, uint32_t len)
 	for (uint32_t i = 0; i < 3; i++) {
 		uint8_t limit = wf_limits[kind - 1][i];
 
-		if (limit != 0 && (uint8_t)pb_get_varint(cfg, cfg_len, i + 1, 0) >= limit) {
+		v[i] = (uint8_t)pb_get_varint(cfg, cfg_len, i + 1, 0);
+		if (limit != 0 && v[i] >= limit) {
 			return false;
 		}
 	}
@@ -227,6 +228,22 @@ static bool watchface_ok(const uint8_t *m, uint32_t len)
 				return false;
 			}
 		}
+	}
+	/* what the watch faces read of it (layout1_create 0x5d4a0c, layout 2 0x5d5f94) */
+	l->face = (uint8_t)kind;
+	if (kind == 1) {
+		l->clock = v[0];
+		l->n_comp = 2;
+		l->comp[0] = v[1];
+		l->comp[1] = v[2];
+	} else {
+		l->align = v[0];
+	}
+	if (kind == 2) {
+		l->clock = v[1];
+		l->date = v[2];
+		l->n_comp = (uint8_t)n;
+		memcpy(l->comp, list, n);
 	}
 	return true;
 }
@@ -240,7 +257,8 @@ static bool watchface_ok(const uint8_t *m, uint32_t len)
 static bool apply_layout(const uint8_t *m, uint32_t len)
 {
 	uint32_t pos = (uint32_t)pb_get_varint(m, len, 3, 0) & 0xff;
-	uint8_t seq[DASH_WIDGETS_MAX];
+	struct dash_layout l = {.pos = (uint8_t)pos};
+	uint8_t *seq = l.seq;
 	const uint8_t *face;
 	uint32_t face_len;
 	uint32_t count;
@@ -249,18 +267,21 @@ static bool apply_layout(const uint8_t *m, uint32_t len)
 		return false;
 	}
 	/* the smaller of widgetCount and the entries of widgetSeq, at most five */
-	count = get_list(m, len, 6, seq, sizeof(seq));
-	count = MIN(MIN(count, (uint32_t)pb_get_varint(m, len, 4, 0) & 0xff), sizeof(seq));
+	count = get_list(m, len, 6, seq, sizeof(l.seq));
+	count = MIN(MIN(count, (uint32_t)pb_get_varint(m, len, 4, 0) & 0xff), sizeof(l.seq));
 	for (uint32_t i = 0; i < count; i++) {
 		if (seq[i] >= DASH_WIDGET_KINDS) {
 			return false;
 		}
 	}
 	face = pb_get_bytes(m, len, 7, &face_len);
-	if (face == NULL || (pos == POS_CENTER && count != 0) || !watchface_ok(face, face_len)) {
+	if (face == NULL || (pos == POS_CENTER && count != 0) ||
+	    !watchface_ok(face, face_len, &l)) {
 		return false;
 	}
-	dashboard_set_layout(seq, (uint8_t)count);
+	l.count = (uint8_t)count;
+	memset(&l.seq[count], 0, sizeof(l.seq) - count);
+	dashboard_set_layout(&l);
 	return true;
 }
 
@@ -268,7 +289,6 @@ static bool apply_layout(const uint8_t *m, uint32_t len)
  * dashboard (the built-in one when there is no file or a G2 would not take its layout). */
 static void load_file(void)
 {
-	static const uint8_t builtin[] = {0, 1, 2, 4, 3};
 	struct pb_field ver, hash;
 	uint8_t *buf = NULL;
 	bool applied = false;
@@ -290,7 +310,7 @@ static void load_file(void)
 	}
 	k_free(buf);
 	if (!applied) {
-		dashboard_set_layout(builtin, sizeof(builtin));
+		dashboard_set_layout(NULL);
 	}
 }
 

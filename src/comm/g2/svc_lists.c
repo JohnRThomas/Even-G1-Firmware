@@ -2,7 +2,7 @@
  * Phone protocol: the list-style apps.
  *
  *   0x03 menu       the apps the glasses offer: accepted (the G1 has no app menu)
- *   0x0C quicklist  the task list, kept here and drawn in the dashboard's widget pane
+ *   0x0C quicklist  the task list, kept here and drawn by the dashboard's quicklist widget
  *   0x12 note       the note list, kept here; a voice draft on a hub page
  *
  * Every message is {1 commandId, 2 magicRandom, <field>: the command's message}. What the
@@ -22,6 +22,7 @@
 #include "main.h"
 #include "comm/g2/pb_limit.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_lists.h"
 #include "drivers/mic/dmic.h"
 #include "ui/display_thread.h"
@@ -80,9 +81,12 @@ enum note_cmd {
 /* ---- sizes ---- */
 
 #define ITEM_TEXT     48  /* bytes of an item's title with its NUL */
-#define QL_MAX        20  /* the app sends at most 20 tasks a message (g2-python quicklist.py) */
+#define QL_MSG_MAX    20  /* the app sends at most 20 tasks a message (g2-python quicklist.py) */
+#define QL_MAX        40  /* tasks the glasses keep (0x50d69a) */
+/* bytes of a task's title with its NUL (a G2 keeps 200: the RAM is spared here) */
+#define QL_TEXT       128
+#define QL_REQUEST_MS 500 /* between two requests for more tasks (0x50e2f8) */
 #define NOTE_MAX      8
-#define PANE_LINES    4   /* lines of the dashboard pane under its title line */
 #define DRAFT_MAX     256 /* bytes of a voice draft shown */
 #define DRAFT_TIMEOUT 30  /* s without a recognised word: the draft is kept and closed */
 
@@ -101,9 +105,7 @@ struct store {
 	uint8_t max;
 };
 
-static struct item quicklist_items[QL_MAX];
 static struct item note_items[NOTE_MAX];
-static struct store quicklist = {quicklist_items, 0, QL_MAX};
 static struct store notes = {note_items, 0, NOTE_MAX};
 
 static struct item *store_find(struct store *s, uint32_t key)
@@ -127,16 +129,6 @@ static struct item *store_put(struct store *s, uint32_t key)
 		it->key = key;
 	}
 	return it;
-}
-
-static void store_del(struct store *s, uint32_t key)
-{
-	struct item *it = store_find(s, key);
-
-	if (it != NULL) {
-		s->n--;
-		memmove(it, it + 1, (s->it + s->n - it) * sizeof(*it));
-	}
 }
 
 /* ---- message helpers ---- */
@@ -180,15 +172,15 @@ static const char *get_text(const uint8_t *m, uint32_t len, uint32_t num, uint32
 	return (const char *)s;
 }
 
-/* the same into an item's title */
-static void get_title(const uint8_t *m, uint32_t len, uint32_t num, struct item *it)
+/* the same into a title of `size` bytes */
+static void get_title(const uint8_t *m, uint32_t len, uint32_t num, char *out, size_t size)
 {
 	uint32_t n;
 	const char *s = get_text(m, len, num, &n);
 
-	n = utf8_fit((const uint8_t *)s, n, sizeof(it->text) - 1);
-	memcpy(it->text, s, n);
-	it->text[n] = '\0';
+	n = utf8_fit((const uint8_t *)s, n, size - 1);
+	memcpy(out, s, n);
+	out[n] = '\0';
 }
 
 static void put_nonzero(struct pb_writer *w, uint32_t num, uint32_t v)
@@ -377,40 +369,82 @@ static void handle_menu(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 
 /* ---- quicklist (0x0C) ---- */
 
-/* QuicklistItem {1 uid, 2 index, 3 isCompleted, 5 title}: added or changed, or deleted */
+/* a task: QuicklistItem {1 uid, 2 index, 3 isCompleted, 4 timestamp, 5 title, 7 tsType} */
+struct ql_item {
+	uint32_t uid;
+	int64_t ts;      /* its due time (UTC s); 0: none */
+	uint16_t order;  /* the app's index */
+	uint8_t done;
+	uint8_t ts_type; /* eQuicklistTsType: 0 date and time, 1 date, 2 time */
+	char text[QL_TEXT];
+};
+
+static struct ql_item ql[QL_MAX];
+static uint8_t ql_n;
+/* what the BLE work thread owes the app: the ticks of the page that closed, a request */
+static struct {
+	uint32_t uid[QL_MAX];
+	uint8_t done[QL_MAX];
+	uint8_t n;
+	atomic_t ready;   /* the ticks are complete */
+	atomic_t request; /* eQuicklistEvent to send, 0 none */
+	int64_t request_ms;
+} ql_out;
+
+static struct ql_item *ql_find(uint32_t uid)
+{
+	for (int i = 0; i < ql_n; i++) {
+		if (ql[i].uid == uid) {
+			return &ql[i];
+		}
+	}
+	return NULL;
+}
+
+static void ql_del(struct ql_item *it)
+{
+	ql_n--;
+	memmove(it, it + 1, (ql + ql_n - it) * sizeof(*it));
+}
+
+/* a task added or changed, or deleted */
 static void quicklist_item(const uint8_t *m, uint32_t len, void *arg)
 {
 	uint32_t uid = pb_get_varint(m, len, 1, 0);
-	struct item *it;
+	struct ql_item *it = ql_find(uid);
 
 	if (arg != NULL && *(uint32_t *)arg == QL_DELETE) {
-		store_del(&quicklist, uid);
+		if (it != NULL) {
+			ql_del(it);
+		}
 		return;
 	}
-	it = store_put(&quicklist, uid);
+	if (it == NULL && ql_n < QL_MAX) {
+		it = &ql[ql_n++];
+		it->uid = uid;
+	}
 	if (it != NULL) {
 		it->order = pb_get_varint(m, len, 2, 0);
-		it->flag = pb_get_varint(m, len, 3, 0) != 0;
-		get_title(m, len, 5, it);
+		it->done = pb_get_varint(m, len, 3, 0) != 0;
+		it->ts = (int64_t)pb_get_varint(m, len, 4, 0);
+		it->ts_type = (uint8_t)pb_get_varint(m, len, 7, 0);
+		get_title(m, len, 5, it->text, sizeof(it->text));
 	}
 }
 
-/* the tasks in the app's order, shown from the first one */
+/* the tasks in the app's order */
 static void quicklist_changed(void)
 {
-	for (int i = 1; i < quicklist.n; i++) {
-		struct item t = quicklist.it[i];
+	for (int i = 1; i < ql_n; i++) {
+		struct ql_item t = ql[i];
 		int k = i;
 
-		for (; k > 0 && quicklist.it[k - 1].order > t.order; k--) {
-			quicklist.it[k] = quicklist.it[k - 1];
+		for (; k > 0 && ql[k - 1].order > t.order; k--) {
+			ql[k] = ql[k - 1];
 		}
-		quicklist.it[k] = t;
+		ql[k] = t;
 	}
-	cleanNotesIndex();
-	if (get_dashboard_state()->dashboard_mode == SCREEN_DASHBOARD) {
-		display_reflash_screen(SCREEN_DASHBOARD);
-	}
+	dashboard_data_changed();
 }
 
 /*
@@ -423,7 +457,7 @@ static void handle_quicklist(struct ble_context *ctx, struct link_msg *msg, uint
 			     uint32_t magic)
 {
 	static const uint8_t fields[] = {0, 3, 4};
-	static const struct pb_limit limits[] = {{{4, 3}, PB_LIM_COUNT, QL_MAX}};
+	static const struct pb_limit limits[] = {{{4, 3}, PB_LIM_COUNT, QL_MSG_MAX}};
 	uint32_t type = 0, total = 0, field = 0;
 	uint32_t len;
 	const uint8_t *m = cmd_msg(msg, fields, sizeof(fields), cmd, &len);
@@ -456,7 +490,7 @@ static void handle_quicklist(struct ble_context *ctx, struct link_msg *msg, uint
 		type = pb_get_varint(m, len, 1, 0);
 		total = pb_get_varint(m, len, 2, 0);
 		if (type == QL_FULL_UPDATE) {
-			quicklist.n = 0;
+			ql_n = 0;
 		}
 		each(m, len, 3, quicklist_item, &type);
 		quicklist_changed();
@@ -465,95 +499,122 @@ static void handle_quicklist(struct ble_context *ctx, struct link_msg *msg, uint
 	respond(msg, cmd, magic, field, type, total);
 }
 
-#define MARK_OPEN "\xe2\x98\x90 " /* U+2610 ballot box */
-#define MARK_DONE "\xe2\x9c\x93 " /* U+2713 check mark */
-#define MARK_LEN  (sizeof(MARK_OPEN) - 1)
-
-static char pane_line[MARK_LEN + ITEM_TEXT];
-static char pane_after[PANE_LINES * (MARK_LEN + ITEM_TEXT)];
-
-static size_t put_task(char *out, uint8_t i)
-{
-	const struct item *it = &quicklist.it[i];
-	size_t n = strlen(it->text);
-
-	memcpy(out, it->flag ? MARK_DONE : MARK_OPEN, MARK_LEN);
-	memcpy(out + MARK_LEN, it->text, n);
-	return MARK_LEN + n;
-}
-
 uint8_t quicklist_count(void)
 {
-	return quicklist.n;
+	return ql_n;
 }
 
 uint32_t quicklist_uid(uint8_t i)
 {
-	return i < quicklist.n ? quicklist.it[i].key : 0;
+	return i < ql_n ? ql[i].uid : 0;
 }
 
 bool quicklist_done(uint8_t i)
 {
-	return i < quicklist.n && quicklist.it[i].flag != 0;
+	return i < ql_n && ql[i].done != 0;
 }
 
 void quicklist_set_done(uint8_t i, bool done)
 {
-	if (i < quicklist.n) {
-		quicklist.it[i].flag = done;
-	}
-}
-
-/* QuicklistDataPackage {1 MULT_ITEMS, 2 magic, 4 {1 MODIFY, 2 totalCount, 3 items [{1 uid,
- * 3 isCompleted}]}}: the tasks the user ticked on the glasses (the quicklist page's exit,
- * 0x5130a0) */
-void quicklist_push_changes(const uint8_t *idx, uint8_t n)
-{
-	uint8_t buf[16 + QL_MAX * 12];
-	struct pb_writer w;
-	size_t m4, mi;
-
-	pb_writer_init(&w, buf, sizeof(buf));
-	pb_put_varint(&w, 1, QL_MULT_ITEMS);
-	pb_put_varint(&w, 2, link_next_seq());
-	m4 = pb_sub_begin(&w, 4);
-	pb_put_varint(&w, 1, QL_MODIFY);
-	pb_put_varint(&w, 2, n);
-	for (uint8_t k = 0; k < n; k++) {
-		mi = pb_sub_begin(&w, 3);
-		pb_put_varint(&w, 1, quicklist_uid(idx[k]));
-		put_nonzero(&w, 3, quicklist_done(idx[k]));
-		pb_sub_end(&w, mi);
-	}
-	pb_sub_end(&w, m4);
-	if (!w.err) {
-		link_notify(SID_QUICKLIST, w.buf, w.len);
+	if (i < ql_n) {
+		ql[i].done = done;
 	}
 }
 
 const char *quicklist_text(uint8_t i)
 {
-	return i < quicklist.n ? quicklist.it[i].text : "";
+	return i < ql_n ? ql[i].text : "";
 }
 
-const char *quicklist_line(uint8_t i)
+int64_t quicklist_time(uint8_t i, uint8_t *type)
 {
-	pane_line[i < quicklist.n ? put_task(pane_line, i) : 0] = '\0';
-	return pane_line;
+	*type = i < ql_n ? ql[i].ts_type : 0;
+	return i < ql_n ? ql[i].ts : 0;
 }
 
-const char *quicklist_after(uint8_t i)
+void quicklist_report(uint8_t i)
 {
-	size_t n = 0;
-
-	for (int k = i + 1; k < quicklist.n && k <= i + PANE_LINES; k++) {
-		if (n != 0) {
-			pane_after[n++] = '\n';
-		}
-		n += put_task(&pane_after[n], k);
+	if (i < ql_n && ql_out.n < QL_MAX && !atomic_get(&ql_out.ready)) {
+		ql_out.uid[ql_out.n] = ql[i].uid;
+		ql_out.done[ql_out.n++] = ql[i].done;
 	}
-	pane_after[n] = '\0';
-	return pane_after;
+}
+
+void quicklist_report_end(void)
+{
+	if (ql_out.n > 0) {
+		atomic_set(&ql_out.ready, 1);
+		link_kick();
+	}
+}
+
+void quicklist_remove(const uint8_t *mask)
+{
+	for (int i = ql_n - 1; i >= 0; i--) {
+		if (mask[i / 8] & BIT(i % 8)) {
+			ql_del(&ql[i]);
+		}
+	}
+	dashboard_data_changed();
+}
+
+void quicklist_request(uint8_t event)
+{
+	int64_t now = k_uptime_get();
+
+	/* "Request too frequent" (quicklist_can_send_data_request 0x50e2f8) */
+	if (ql_n == 0 || now - ql_out.request_ms < QL_REQUEST_MS) {
+		return;
+	}
+	ql_out.request_ms = now;
+	atomic_set(&ql_out.request, event);
+	link_kick();
+}
+
+/*
+ * What the quicklist page left for the app (the BLE work thread):
+ * - the tasks ticked on the glasses when the page closed (quicklist_send_completed_uids
+ *   0x50e42c): {1 MULT_ITEMS, 2 magic, 4 {1 MODIFY, 2 totalCount, 3 items [{1 uid,
+ *   3 isCompleted}]}}, at most ten tasks a message;
+ * - the request for the tasks before the first or after the last one
+ *   (quicklist_send_data_request_event 0x50e0d4): {1 EVENT, 2 magic, 5 {1 event
+ *   1 UPDATE_DATA_UP / 2 UPDATE_DATA_DOWN, 2 the uid of the top / bottom task}}.
+ */
+void quicklist_push_pending(void)
+{
+	uint8_t event = (uint8_t)atomic_clear(&ql_out.request);
+	uint8_t buf[16 + 10 * 12];
+	struct pb_writer w;
+	size_t m4, mi;
+
+	if (event != 0 && ql_n > 0) {
+		push(SID_QUICKLIST, QL_EVENT, 5, event, ql[event == 1 ? 0 : ql_n - 1].uid);
+	}
+	if (!atomic_get(&ql_out.ready)) {
+		return;
+	}
+	for (uint8_t at = 0; at < ql_out.n; at += 10) {
+		uint8_t n = MIN(ql_out.n - at, 10);
+
+		pb_writer_init(&w, buf, sizeof(buf));
+		pb_put_varint(&w, 1, QL_MULT_ITEMS);
+		pb_put_varint(&w, 2, link_next_seq());
+		m4 = pb_sub_begin(&w, 4);
+		pb_put_varint(&w, 1, QL_MODIFY);
+		pb_put_varint(&w, 2, n);
+		for (uint8_t k = at; k < at + n; k++) {
+			mi = pb_sub_begin(&w, 3);
+			pb_put_varint(&w, 1, ql_out.uid[k]);
+			put_nonzero(&w, 3, ql_out.done[k]);
+			pb_sub_end(&w, mi);
+		}
+		pb_sub_end(&w, m4);
+		if (!w.err) {
+			link_notify(SID_QUICKLIST, w.buf, w.len);
+		}
+	}
+	ql_out.n = 0;
+	atomic_clear(&ql_out.ready);
 }
 
 /* ---- note (0x12) ---- */
@@ -578,7 +639,7 @@ static void note_item(const uint8_t *m, uint32_t len, void *arg)
 
 	if (it != NULL) {
 		it->flag = pb_get_varint(m, len, 3, 0) != 0;
-		get_title(m, len, 4, it);
+		get_title(m, len, 4, it->text, sizeof(it->text));
 	}
 }
 

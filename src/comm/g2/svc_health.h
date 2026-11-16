@@ -31,4 +31,13 @@ struct health_metric {
 /* The metric of a type HEALTH_STEPS..HEALTH_PRODUCTIVITY. */
 const struct health_metric *health_metric(enum health_type type);
 
+/* The insight lines of the health widget's second page (the app's highlights): how many are
+ * held (at most three) and *status, the eHealthHighlightStatus (2 HL_ALL_NORMAL: "looking
+ * good"); line i with the eHealthDataType it is about. A G2 keeps 255 bytes of a line. */
+#define HEALTH_INSIGHT_TEXT 160
+#define HEALTH_HL_HAS_ITEMS 1
+#define HEALTH_HL_ALL_NORMAL 2
+uint8_t health_insights(uint8_t *status);
+const char *health_insight(uint8_t i, uint8_t *type);
+
 #endif /* SVC_HEALTH_H_ */

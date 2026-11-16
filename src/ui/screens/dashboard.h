@@ -57,28 +57,38 @@ struct schedule_item {
 	char title[0x41];
 	char time[0x21];
 	char location[0x41];
+	uint32_t end_ts; /* Schedule.endTimestamp (UTC s) */
 };
+
+/* the stock chart: 132 columns of 62 rows (draw_stock_bmp_by_index 0x5176c4) */
+#define STOCK_CHART_W 132
 
 struct stock_item {
 	uint8_t valid;
-	uint8_t change_status;    /* 0 / 1 / 2 (dashboard trend arrow) */
-	uint16_t image_len;
+	uint8_t change_status; /* the trend arrow: 0 flat, 1 up, 2 down */
+	uint8_t chart_w;       /* columns of the chart that hold a run; 0: no chart */
+	uint8_t chart_ref;     /* the row of the reference price's dashed line */
 	char code[0x20];
 	char company[0x40];
-	char price[0x10];
-	char price_change[0x10];
+	char price[0x10];       /* "" without a price */
 	char change_rate[0x10];
-	uint8_t image[0x75e];
+	/* the lit run of each column: first and last row, row 0 at the bottom */
+	uint8_t chart[STOCK_CHART_W][2];
 };
 
+/* An article. A G2 keeps 127 bytes of title and of source and 7049 of content; here the
+ * content is cut at NEWS_BODY_MAX to spare the RAM (five articles are held). */
+#define NEWS_BODY_MAX 2048
 struct news_item {
 	uint8_t valid;
+	uint64_t time_ms; /* reportTime (UTC ms) */
 	char source[0x40];
-	char text[0x118];
+	char title[0x80];
+	char body[NEWS_BODY_MAX];
 };
 
-extern struct stock_item stock_items[4];
-extern struct news_item news_items[5]; /* the G2's five articles */
+extern struct stock_item stock_items[9]; /* the G2's nine quotes, three a page */
+extern struct news_item news_items[5];   /* the G2's five articles */
 extern struct schedule_item schedule_items[8];
 
 /* dashboard.c */

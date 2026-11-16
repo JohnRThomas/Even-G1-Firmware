@@ -1,15 +1,15 @@
 /*
  * The dashboard's main page as a G2 draws it, on the whole 576 x 288 canvas (firmware 2.3.0.24:
- * dashboard init 0x501444, watch face layout 1 0x5d4a0c, the widget tiles 0x5043b8, 0x505ba0,
- * 0x5080d8, 0x510a20, 0x5138bc; ai_helpers/fw2/g2fw/notes/pages_part_watchfaces.md and
- * pages_part_widgets.md):
+ * dashboard init 0x501444, its geometry 0x4ff5d6, watch face layout 1 0x5d4a0c and 2 0x5d5f94,
+ * the widget tiles 0x5043b8, 0x505ba0, 0x5080d8, 0x510a20, 0x5138bc;
+ * ai_helpers/fw2/g2fw/notes/pages_part_watchfaces.md and pages_part_widgets.md):
  *
- *   the date at the top left, the glasses battery at the right end of the 200-px watch face; the
- *   clock, hour above minute, in big dot-matrix digits; the weather at the bottom left and the
- *   unread count at the bottom right (the Bluetooth-off icon instead while the phone is away);
- *   the tile dots; the widget of the tile in front on the right, in a frame of 352 x 288 (1 px,
- *   radius 6), laid out as the G2 lays out that widget's tile. Without a widget the watch face
- *   stands in the middle.
+ *   the watch face, 200 px wide, on the side the layout says: the date, the glasses battery,
+ *   the clock (hour above minute in big dot-matrix digits, or "HH:MM"), and the complications
+ *   the layout picked (the Bluetooth-off icon instead while the phone is away); the tile dots;
+ *   the widget of the tile in front in a frame of 352 x 288 (1 px, radius 6), laid out as the
+ *   G2 lays out that widget's tile. A slide brings the next tile in front; a click opens the
+ *   widget as a page of its own (dashboard_pages.c), drawn here in place of the main page.
  *
  * Drawn with the G1's own fonts and icons, at the G2's places: what still differs from a real G2
  * is listed in REAL-G2-DIFFERENCES.md. A pass draws only when something it shows has changed (a
@@ -31,69 +31,81 @@
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
+#include "ui/screens/dashboard_g2.h"
 #include "util/date.h"
 
 /* the G2's places (canvas pixels) */
-#define FACE_W    200 /* the watch face */
-#define TILE_X0   224
-#define TILE_W    352
-#define BOX_X     (TILE_X0 + 21) /* a widget's content: (tile + 21, 17), 315 x 256 */
-#define BOX_Y     17
-#define BOX_W     315
-#define BOX_H     256
-#define DIGIT_X   42
-#define HOUR_Y    70
-#define MIN_Y     156
-#define DOTS_X    208
-#define ROW_H     27  /* a BG27 line */
-#define PITCH     28  /* the G2's line pitch in wrapped text */
-#define TDY       1   /* the G1's glyphs sit 1 px higher than the G2's */
-#define CLOCK_FONT 2  /* the G1's 39-px clock digits */
-#define DIM       4   /* about the G2's 25 % grey */
-
-/* G1 bitmaps (resource type 4) */
-#define BMP_BELL     0x3c
-#define BMP_CALENDAR 0x39
-#define BMP_BT_OFF   0x3e
-#define BMP_STOCKS   0x43
-#define BMP_UP       0x44
-#define BMP_DOWN     0x45
-#define BMP_FLAT     0x46
-#define BMP_NEWS     0x47
-#define BMP_PIN      0x48
-#define BMP_NOTE     0x3b
+#define FACE_W     200 /* the watch face */
+#define TILE_W     352
+#define BOX_Y      17  /* a widget's content: (tile + 21, 17), 315 x 256 */
+#define BOX_W      315
+#define BOX_H      256
+#define DIGIT_X    42
+#define HOUR_Y     70
+#define MIN_Y      156
+#define ROW_H      DG_ROW_H
+#define PITCH      DG_PITCH
+#define TDY        1 /* the G1's glyphs sit 1 px higher than the G2's */
+#define CLOCK_FONT 2 /* the G1's 39-px clock digits */
+#define SMALL_FONT 1 /* ... and its 32-px ones */
+#define DIM        DG_DIM
 
 /* dashboard_ts.news_mode (svc_dashboard.c): the list is in, there is no feed */
 #define NEWS_SHOWN 2
 #define NEWS_NONE  4
-#define SCHED_NONE 2
+
+/* where the layout puts things (dashboard_layout_apply_geo 0x4ff5d6) */
+static int face_x; /* the watch face */
+static int tile_x; /* the tiles' frame */
+static int box_x;  /* a widget's content */
+static int dots_x; /* the tile dots */
 
 /* ---- pixels, in canvas coordinates ---- */
 
+static uint8_t **fb;
+static int fb_x;             /* the canvas's column 0 in the frame buffer */
+static int clip_y0, clip_y1; /* the rows drawn */
+
+void dg_begin(void)
+{
+	fb = get_dashboard_state()->panel.panel_buffer;
+	fb_x = gui_screen_x_offset();
+	clip_y0 = 0;
+	clip_y1 = HUB_CANVAS_H - 1;
+	clean_fb_data(fb, 0, 0, 0, PANEL_WIDTH - 1, PANEL_FB_ROWS - 1);
+}
+
+void dg_clip(int y0, int y1)
+{
+	clip_y0 = MAX(y0, 0);
+	clip_y1 = MIN(y1, MIN(HUB_CANVAS_H, PANEL_FB_ROWS) - 1);
+}
+
 static void px(int x, int y, uint8_t g)
 {
-	uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
 	uint8_t *p;
 
-	x += gui_screen_x_offset();
-	if (x < 0 || x >= PANEL_WIDTH || y < 0 || y >= PANEL_FB_ROWS) {
+	if (x < 0 || x >= HUB_CANVAS_W || y < clip_y0 || y > clip_y1) {
+		return;
+	}
+	x += fb_x;
+	if (x < 0 || x >= PANEL_WIDTH) {
 		return;
 	}
 	p = &fb[y][x >> 1];
 	*p = x & 1 ? (*p & 0xf0) | g : (*p & 0x0f) | (g << 4);
 }
 
-static void fill(int x0, int y0, int x1, int y1, uint8_t g)
+void dg_fill(int x0, int y0, int x1, int y1, uint8_t g)
 {
-	for (int y = y0; y <= y1; y++) {
+	for (int y = MAX(y0, clip_y0); y <= MIN(y1, clip_y1); y++) {
 		for (int x = x0; x <= x1; x++) {
 			px(x, y, g);
 		}
 	}
 }
 
-/* a 1-px frame, its corners rounded with radius 6 */
-static void frame(int x0, int y0, int x1, int y1, uint8_t g)
+void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
 {
 	/* the quarter circle of radius 6: the inset of each row from the corner */
 	static const uint8_t inset[] = {6, 3, 2, 1, 1, 0};
@@ -121,18 +133,71 @@ static void frame(int x0, int y0, int x1, int y1, uint8_t g)
 	}
 }
 
-/* a G1 icon centred in the G2's 24 x 24 icon box at (x, y) */
-static void icon(int id, int x, int y)
+/* a 4-bpp bitmap of the resource manager (two pixels a byte, the left one in the high
+ * nibble) at (x, y), its ink at grey level g */
+static void blit(const uint8_t *data, int w, int h, int x, int y, uint8_t g)
+{
+	for (int r = MAX(0, clip_y0 - y); r < h && y + r <= clip_y1; r++) {
+		const uint8_t *row = &data[r * (w / 2)];
+
+		for (int c = 0; c < w; c++) {
+			uint8_t v = c & 1 ? row[c / 2] & 0x0f : row[c / 2] >> 4;
+
+			if (v != 0) {
+				px(x + c, y + r, g == DG_WHITE ? v : (uint8_t)((v * g + 14) / 15));
+			}
+		}
+	}
+}
+
+/* our own drawings: up to 15 rows of 16 pixels, the left one in bit 15 */
+static const struct {
+	uint8_t rows;
+	uint16_t row[15];
+} shapes[SH_COUNT] = {
+	[SH_HEART] = {13, {0x3838, 0x4444, 0x8282, 0x8102, 0x8002, 0x8002, 0x4004, 0x2008, 0x1010,
+			   0x0820, 0x0440, 0x0280, 0x0100}},
+	[SH_STEPS] = {12, {0x0c00, 0x1e00, 0x1e0c, 0x1e1e, 0x1e1e, 0x0c1e, 0x001e, 0x0c0c, 0x1e00,
+			   0x0c0c, 0x001e, 0x000c}},
+	[SH_FLAME] = {14, {0x0100, 0x0300, 0x0700, 0x0f20, 0x0fb0, 0x1ff0, 0x3ff8, 0x3df8, 0x78fc,
+			   0x787c, 0x787c, 0x3cf8, 0x1ff0, 0x0fe0}},
+	[SH_DROP] = {14, {0x0100, 0x0280, 0x0280, 0x0440, 0x0820, 0x0820, 0x1010, 0x2008, 0x2008,
+			  0x2008, 0x2008, 0x1010, 0x0c60, 0x0380}},
+	[SH_MOON] = {13, {0x0780, 0x1c00, 0x3800, 0x7000, 0x7000, 0xf000, 0xf000, 0xf800, 0x7c04,
+			  0x7f1c, 0x3ff8, 0x1ff0, 0x07c0}},
+	[SH_SUNSET] = {12, {0x0100, 0x0100, 0x0540, 0x0380, 0x0100, 0x0000, 0x27c8, 0x1830, 0x1010,
+			    0x2008, 0x2008, 0xfffe}},
+	[SH_SUNRISE] = {12, {0x0100, 0x0380, 0x0540, 0x0100, 0x0100, 0x0000, 0x27c8, 0x1830,
+			     0x1010, 0x2008, 0x2008, 0xfffe}},
+	[SH_UMBRELLA] = {14, {0x0100, 0x0fe0, 0x3ff8, 0x7ffc, 0xfffe, 0x8922, 0x0100, 0x0100,
+			      0x0100, 0x0100, 0x0100, 0x0900, 0x0900, 0x0600}},
+	[SH_CLOCK] = {15, {0x07c0, 0x1830, 0x2108, 0x4104, 0x4104, 0x8102, 0x8102, 0x81f2, 0x8002,
+			   0x8002, 0x4004, 0x4004, 0x2008, 0x1830, 0x07c0}},
+	[SH_REFRESH] = {13, {0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x1110, 0x0920,
+			     0x0540, 0x0380, 0x0100, 0x0000, 0x3ff8}},
+	[SH_SHEET] = {12, {0x7ffc, 0x4004, 0x5ff4, 0x4004, 0x5ff4, 0x4004, 0x5f84, 0x4004, 0x403c,
+			   0x4028, 0x4030, 0x7fe0}},
+};
+
+void dg_icon(int id, int x, int y, uint8_t g)
 {
 	const uint8_t *data;
 	int w, h;
 
-	if (resource_manger_get(4, id, &w, &h, &data, NULL) < 0) {
-		return;
+	if (id >= DG_SHAPE) {
+		const uint16_t *row = shapes[id - DG_SHAPE].row;
+		int rows = shapes[id - DG_SHAPE].rows;
+
+		for (int r = 0; r < rows; r++) {
+			for (int c = 0; c < 16; c++) {
+				if (row[r] & BIT(15 - c)) {
+					px(x + 4 + c, y + (24 - rows) / 2 + r, g);
+				}
+			}
+		}
+	} else if (resource_manger_get(4, id, &w, &h, &data, NULL) >= 0) {
+		blit(data, w, h, x + (24 - w) / 2, y + (24 - h) / 2, g);
 	}
-	/* the frame buffer holds two pixels a byte: bitmaps start at an even column */
-	gui_bmp_bitmap_draw(id, (gui_screen_x_offset() + x + (24 - w) / 2) & ~1, y + (24 - h) / 2, 0,
-			    0, 0);
 }
 
 /* ---- the clock's digits ---- */
@@ -203,7 +268,7 @@ static void dot_digit(char c, int x, int y)
 			if (glyph_px(data, w, sx, sy)) {
 				int dx = x + (col0 + gx) * DOT_PITCH, dy = y + gy * DOT_PITCH;
 
-				fill(dx, dy, dx + 1, dy + 1, 15);
+				dg_fill(dx, dy, dx + 1, dy + 1, DG_WHITE);
 			}
 		}
 	}
@@ -216,21 +281,55 @@ static void clock_pair(const char *two, int x, int y)
 	dot_digit(two[1], x + DIGIT_CELL + DIGIT_GAP, y);
 }
 
+/* A text in the G1's 32-px digits ("HH", "MM"; the G2's 30 / 32-px clock fonts) at (x, y);
+ * draw false only measures. Returns its width. */
+static int small_digits(const char *s, int x, int y, bool draw)
+{
+	const uint8_t *data;
+	int w, h, x0 = x;
+
+	for (; *s; s++) {
+		if (resource_manger_get(SMALL_FONT, (uint8_t)*s, &w, &h, &data, NULL) != 0 ||
+		    !data) {
+			continue;
+		}
+		if (draw) {
+			blit(data, w, h, x, y, DG_WHITE);
+		}
+		x += w + 2;
+	}
+	return x > x0 ? x - x0 - 2 : 0;
+}
+
+/* "HH:MM" in those digits: the colon two dots, 6 px from the digits on either side (layout 1,
+ * clock type 1: 0x5d4a0c). Returns its width. */
+#define COLON_W 16
+static int small_clock(const char *hour, const char *minute, int x, int y, bool draw)
+{
+	int w = small_digits(hour, x, y, draw);
+
+	if (draw) {
+		dg_fill(x + w + 6, y + 9, x + w + 9, y + 12, DG_WHITE);
+		dg_fill(x + w + 6, y + 21, x + w + 9, y + 24, DG_WHITE);
+	}
+	return w + COLON_W + small_digits(minute, x + w + COLON_W, y, draw);
+}
+
 /* The G2's glasses battery (31 x 10): a "G" and five bars, as many lit as the level reaches in
  * steps of 20 % (1..20: one), the others dim; the fifth bar is the shorter one. */
 static void battery(int x, int y, int level)
 {
 	int lit = level <= 0 ? 0 : MIN((level + 19) / 20, 5);
 
-	fill(x + 2, y, x + 6, y + 1, 15);
-	fill(x, y + 2, x + 1, y + 7, 15);
-	fill(x + 2, y + 8, x + 6, y + 9, 15);
-	fill(x + 5, y + 4, x + 8, y + 5, 15);
-	fill(x + 7, y + 6, x + 8, y + 7, 15);
+	dg_fill(x + 2, y, x + 6, y + 1, DG_WHITE);
+	dg_fill(x, y + 2, x + 1, y + 7, DG_WHITE);
+	dg_fill(x + 2, y + 8, x + 6, y + 9, DG_WHITE);
+	dg_fill(x + 5, y + 4, x + 8, y + 5, DG_WHITE);
+	dg_fill(x + 7, y + 6, x + 8, y + 7, DG_WHITE);
 	for (int i = 0; i < 5; i++) {
 		int bx = x + 13 + 4 * i;
 
-		fill(bx, i == 4 ? y + 2 : y, bx + 1, i == 4 ? y + 7 : y + 9, i < lit ? 15 : DIM);
+		dg_fill(bx, i == 4 ? y + 2 : y, bx + 1, i == 4 ? y + 7 : y + 9, i < lit ? DG_WHITE : DIM);
 	}
 }
 
@@ -269,7 +368,7 @@ static int advance(const char **p)
 	return gui_glyph_advance(c, **p && **p != '\n' ? utf8_cp(&q) : 0);
 }
 
-static int text_w(const char *s)
+int dg_text_w(const char *s)
 {
 	int w = 0;
 
@@ -279,10 +378,7 @@ static int text_w(const char *s)
 	return w;
 }
 
-/* One line of s in `width` px, LVGL's way: up to the last space that fits (the space dropped),
- * or as many characters as fit when a word alone is wider; a '\n' ends a line. Returns its
- * length in bytes; *next: where the next line starts. */
-static size_t wrap(const char *s, int width, const char **next)
+size_t dg_wrap(const char *s, int width, const char **next)
 {
 	const char *p = s, *brk = NULL;
 	int w = 0;
@@ -313,65 +409,83 @@ static size_t wrap(const char *s, int width, const char **next)
 	return p - s;
 }
 
-/* bytes s[0..len) on one line at (x, y) */
-static void put(const char *s, size_t len, int x, int y, int width)
+void dg_put(const char *s, size_t len, int x, int y, uint8_t g)
 {
-	char line[192];
-	int ox = gui_screen_x_offset();
+	const char *end = s + len;
+	const uint8_t *data;
+	int w, h;
 
-	len = MIN(len, sizeof(line) - 1);
-	memcpy(line, s, len);
-	line[len] = '\0';
-	gui_utf_draw(0, line, 0, ox + x, y + TDY, ox + x + width + 2, y + TDY + ROW_H, 1, 0, 0,
-		     NULL, 0);
-}
-
-/* LVGL's DOT mode on one line: cut with "..." when wider than the box */
-static void label(const char *s, int x, int y, int width)
-{
-	int ox = gui_screen_x_offset();
-
-	if (text_w(s) <= width) {
-		put(s, strcspn(s, "\n"), x, y, width);
+	y += TDY;
+	if (y > clip_y1 || y + ROW_H < clip_y0) {
 		return;
 	}
-	gui_utf_draw_truncate(0, s, 0, ox + x, y + TDY, ox + x + width, y + TDY + ROW_H, 1, 0, 0,
-			      NULL, 0);
+	while (s < end && *s) {
+		const char *q = s;
+		uint16_t c = utf8_cp(&q);
+		int a = advance(&s);
+
+		/* what has no advance is not printable */
+		if (a != 0 && c != ' ' && resource_manger_get(0, c, &w, &h, &data, NULL) >= 0 &&
+		    data != NULL) {
+			blit(data, w, h, x, y, g);
+		}
+		x += a;
+	}
 }
 
-/* right-aligned in the box x .. x + width */
-static void label_right(const char *s, int x, int y, int width)
+void dg_label(const char *s, int x, int y, int width, uint8_t g)
 {
-	int w = text_w(s);
+	const char *p = s;
+	int dots = 3 * gui_glyph_advance('.', '.');
+	int w = 0;
 
-	put(s, strlen(s), x + MAX(width - w, 0), y, w);
+	if (dg_text_w(s) <= width) {
+		dg_put(s, strcspn(s, "\n"), x, y, g);
+		return;
+	}
+	/* as many characters as leave room for the three dots */
+	while (*p && *p != '\n') {
+		const char *q = p;
+		int a = advance(&q);
+
+		if (w + a + dots > width) {
+			break;
+		}
+		w += a;
+		p = q;
+	}
+	dg_put(s, p - s, x, y, g);
+	dg_put("...", 3, x + w, y, g);
 }
 
-static void label_centre(const char *s, size_t len, int x, int y, int width)
+void dg_label_right(const char *s, int x, int y, int width, uint8_t g)
+{
+	dg_put(s, strlen(s), x + MAX(width - dg_text_w(s), 0), y, g);
+}
+
+void dg_label_centre(const char *s, size_t len, int x, int y, int width, uint8_t g)
 {
 	char line[192];
 
 	len = MIN(len, sizeof(line) - 1);
 	memcpy(line, s, len);
 	line[len] = '\0';
-	put(line, len, x + MAX(width - text_w(line), 0) / 2, y, width);
+	dg_put(line, len, x + MAX(width - dg_text_w(line), 0) / 2, y, g);
 }
 
-/* Wrapped text, at most max_lines (the last cut with "..." when there is more), lines `pitch`
- * apart; draw false only counts. Returns the lines. */
-static int para(const char *s, int x, int y, int width, int max_lines, int pitch, bool draw)
+int dg_para(const char *s, int x, int y, int width, int max_lines, int pitch, bool draw, uint8_t g)
 {
 	int n = 0;
 
 	while (*s && n < max_lines) {
 		const char *next;
-		size_t len = wrap(s, width, &next);
+		size_t len = dg_wrap(s, width, &next);
 
 		if (draw) {
 			if (n == max_lines - 1 && *next) {
-				label(s, x, y + n * pitch, width);
+				dg_label(s, x, y + n * pitch, width, g);
 			} else {
-				put(s, len, x, y + n * pitch, width);
+				dg_put(s, len, x, y + n * pitch, g);
 			}
 		}
 		n++;
@@ -387,13 +501,105 @@ static int para_centre(const char *s, int x, int y, int width, int pitch)
 
 	while (*s && n < 3) {
 		const char *next;
-		size_t len = wrap(s, width, &next);
+		size_t len = dg_wrap(s, width, &next);
 
-		label_centre(s, len, x, y + n * pitch, width);
+		dg_label_centre(s, len, x, y + n * pitch, width, DG_WHITE);
 		n++;
 		s = next;
 	}
 	return n;
+}
+
+void dg_placeholder(int icon, const char *l1, const char *l2, int gap, int x, int y, int w, int h)
+{
+	int w1 = dg_text_w(l1);
+	int n2 = l2 ? dg_para(l2, 0, 0, w, 3, ROW_H, false, 0) : 0;
+	int bh = ROW_H + (n2 ? gap + n2 * ROW_H : 0);
+	int top = y + (h - bh) / 2;
+	int ix = x + (w - (24 + 8 + w1)) / 2;
+
+	dg_icon(icon, ix, top + (ROW_H - 24) / 2, DG_WHITE);
+	dg_put(l1, strlen(l1), ix + 32, top, DG_WHITE);
+	if (n2) {
+		para_centre(l2, x, top + ROW_H + gap, w, ROW_H);
+	}
+}
+
+void dg_dot_bar(int x, int y, int w, int lit)
+{
+	for (int r = 0; r < 3; r++) {
+		for (int c = 0; c + 1 < w; c += DOT_PITCH) {
+			dg_fill(x + c, y + r * DOT_PITCH, x + c + 1, y + r * DOT_PITCH + 1,
+				c < lit ? DG_WHITE : DIM);
+		}
+	}
+}
+
+/* "%02d:%02d", with AM / PM in the 12-hour format */
+static void clock_text(char *out, size_t size, const struct bp_date *d)
+{
+	if (get_dashboard_state()->dashboard_ts->time_disp_mode == 1) {
+		snprintf(out, size, "%02d:%02d %s", d->hour % 12 == 0 ? 12 : d->hour % 12,
+			 d->minute, d->hour < 12 ? "AM" : "PM");
+	} else {
+		snprintf(out, size, "%02d:%02d", d->hour, d->minute);
+	}
+}
+
+/* month and day in the order of the date format (0 year first and 1: month / day) */
+static void day_text(char *out, size_t size, const struct bp_date *d)
+{
+	bool month_first = get_dashboard_state()->dashboard_ts->date_format <= 1;
+
+	snprintf(out, size, "%02d/%02d", month_first ? d->month : d->day,
+		 month_first ? d->day : d->month);
+}
+
+void dg_time_text(char *out, size_t size, int64_t utc)
+{
+	uint32_t now = get_date();
+	uint32_t local = (uint32_t)(utc + dashboard_zone_s());
+	struct bp_date d = {0};
+
+	timestamp_to_date(local, &d);
+	if (local / 86400 < now / 86400) {
+		day_text(out, size, &d);
+	} else {
+		clock_text(out, size, &d);
+	}
+}
+
+/* A task's due time (0x50d46a): "Today, 09:30", the date alone or the time alone by its
+ * eQuicklistTsType; the date "Today", "Tomorrow", month and day within the year, or the whole
+ * date in the order of the date format. */
+void dg_due_text(char *out, size_t size, int64_t utc, uint8_t type)
+{
+	uint8_t fmt = get_dashboard_state()->dashboard_ts->date_format;
+	uint32_t now = get_date();
+	uint32_t local = (uint32_t)(utc + dashboard_zone_s());
+	struct bp_date d = {0}, today = {0};
+	char date[24] = "", time[12] = "";
+
+	timestamp_to_date(local, &d);
+	timestamp_to_date(now, &today);
+	if (type != 2) {
+		if (local / 86400 == now / 86400) {
+			snprintf(date, sizeof(date), "Today");
+		} else if (local / 86400 == now / 86400 + 1) {
+			snprintf(date, sizeof(date), "Tomorrow");
+		} else if (d.year == today.year) {
+			day_text(date, sizeof(date), &d);
+		} else if (fmt == 0) {
+			snprintf(date, sizeof(date), "%04d/%02d/%02d", d.year, d.month, d.day);
+		} else {
+			snprintf(date, sizeof(date), "%02d/%02d/%04d", fmt == 1 ? d.month : d.day,
+				 fmt == 1 ? d.day : d.month, d.year);
+		}
+	}
+	if (type != 1) {
+		clock_text(time, sizeof(time), &d);
+	}
+	snprintf(out, size, "%s%s%s", date, date[0] && time[0] ? ", " : "", time);
 }
 
 /* ---- what is shown ---- */
@@ -430,13 +636,21 @@ struct tile_data {
 		} event[MAX_EVENTS];
 		struct {
 			char source[0x40];
-			char title[0x90];
+			char time[12];
+			char title[0x80];
 		} news[MAX_NEWS];
 		struct {
 			uint8_t done;
 			char title[0x80];
+			char time[0x28];
 		} task[MAX_TASKS];
 	};
+};
+
+/* a complication of the watch face: its icon (a G1 bitmap or DG_SHAPE + shape) and text */
+struct comp {
+	uint8_t icon;
+	char text[32];
 };
 
 struct view {
@@ -445,9 +659,8 @@ struct view {
 	char minute[8];
 	uint8_t battery;
 	uint8_t linked;
-	uint8_t weather_icon; /* the G1 bitmap */
-	char weather[12];
-	char unread[8];
+	struct dash_layout layout;
+	struct comp comp[3];
 	uint8_t widget;
 	uint8_t tile;
 	uint8_t tiles;
@@ -461,7 +674,7 @@ static uint32_t drawn_sig; /* the signature of what is on the panel, 0: nothing 
 /* the widget as it was last drawn: its content changes with a redraw the data asks for, not
  * with each pass (a set of quotes shows when the last of them is in, as on a G2) */
 static uint8_t drawn_widget = DASH_NO_WIDGET;
-static uint32_t drawn_health;
+static uint32_t drawn_gen;
 
 static void copy(char *dst, size_t size, const char *src)
 {
@@ -474,7 +687,7 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 
 	memset(t, 0, sizeof(*t));
 	switch (widget) {
-	case 0: /* news: the articles from the one in front; shown once the five are in */
+	case 0: /* news: the articles in their order; shown once the five are in */
 		if (ts->news_mode != NEWS_SHOWN) {
 			t->state = ts->news_mode == NEWS_NONE ? TILE_EMPTY : TILE_WAITING;
 			break;
@@ -484,15 +697,21 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 
 			if (it->valid) {
 				copy(t->news[t->n].source, sizeof(t->news[0].source), it->source);
-				snprintf(t->news[t->n].title, sizeof(t->news[0].title), "%.*s",
-					 (int)strcspn(it->text, "\n"), it->text);
+				copy(t->news[t->n].title, sizeof(t->news[0].title), it->title);
+				dg_time_text(t->news[t->n].time, sizeof(t->news[0].time),
+					     it->time_ms / 1000);
 				t->n++;
 			}
 		}
 		t->state = t->n ? TILE_LIST : TILE_EMPTY;
 		break;
-	case 1: /* stocks: the first three */
-		for (int i = 0; i < ARRAY_SIZE(stock_items) && t->n < MAX_STOCKS; i++) {
+	case 1: { /* stocks: the three of the page the stock page was left on */
+		int first = 3 * dashboard_view()->stock_page;
+
+		if (first >= ARRAY_SIZE(stock_items) || !stock_items[first].valid) {
+			first = 0;
+		}
+		for (int i = first; i < ARRAY_SIZE(stock_items) && t->n < MAX_STOCKS; i++) {
 			const struct stock_item *it = &stock_items[i];
 
 			if (it->valid) {
@@ -506,6 +725,7 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 		}
 		t->state = t->n ? TILE_LIST : TILE_EMPTY;
 		break;
+	}
 	case 2: /* calendar */
 		for (int i = 0; i < ARRAY_SIZE(schedule_items) && t->n < MAX_EVENTS; i++) {
 			const struct schedule_item *it = &schedule_items[i];
@@ -518,15 +738,23 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 				t->n++;
 			}
 		}
+		/* without events: the phone away, no events (the app may read the calendar:
+		 * scheduleAuthority 1), or no calendar */
 		t->state = t->n ? TILE_LIST
 			   : !link_active() ? TILE_NO_LINK
-			   : ts->sched_mode == SCHED_NONE ? TILE_NO_EVENT
+			   : dashboard_calendar_allowed() ? TILE_NO_EVENT
 							  : TILE_EMPTY;
 		break;
 	case 4: /* quicklist */
 		for (uint8_t i = 0; i < quicklist_count() && t->n < MAX_TASKS; i++) {
+			uint8_t type;
+			int64_t due = quicklist_time(i, &type);
+
 			t->task[t->n].done = quicklist_done(i);
 			copy(t->task[t->n].title, sizeof(t->task[0].title), quicklist_text(i));
+			if (due > 0) {
+				dg_due_text(t->task[t->n].time, sizeof(t->task[0].time), due, type);
+			}
 			t->n++;
 		}
 		t->state = t->n ? TILE_LIST : TILE_EMPTY;
@@ -536,10 +764,102 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 	}
 }
 
-static void view_get(struct view *v)
+/* steps and calories (0x5d5948): "-", the number below 1000, "1.2k" below 10000, "12k" */
+static void kilo_text(char *out, size_t size, float v)
+{
+	if (v <= 0.0f) {
+		snprintf(out, size, "-");
+	} else if (v < 1000.0f) {
+		snprintf(out, size, "%d", (int)v);
+	} else if (v < 10000.0f) {
+		snprintf(out, size, "%d.%dk", (int)(v / 1000.0f), (int)(v / 100.0f) % 10);
+	} else {
+		snprintf(out, size, "%dk", (int)(v / 1000.0f));
+	}
+}
+
+/* A complication by its code (watchfaceComponentList): the icon (0x5d589c) and the text
+ * (0x5d5a74, the health values 0x5d5948). */
+static void comp_get(uint8_t code, struct comp *c)
 {
 	struct GlassesState *gs = get_dashboard_state();
 	struct db_info *db = &gs->ui.db;
+	const struct dash_weather *wx = dashboard_weather();
+	bool weather = db->weather_icon != 0 && db->weather_icon != 0xff;
+	float v;
+
+	c->icon = 0;
+	snprintf(c->text, sizeof(c->text), "-");
+	switch (code) {
+	case 1: /* temperature: without weather the sunny icon and a dash (16: sunny in the
+		 * G1's numbering, which svc_dashboard.c stores) */
+		c->icon = weather_icon_to_bitmap(weather ? db->weather_icon : 16);
+		if (weather) {
+			bool celsius = gs->dashboard_ts->temp_unit == 0;
+			int t = celsius ? db->temperature : db->temperature * 9 / 5 + 32;
+
+			snprintf(c->text, sizeof(c->text), "%d%s", t,
+				 celsius ? "\xc2\xb0" "C" : "\xc2\xb0" "F");
+		}
+		break;
+	case 2: /* sunset, or the sunrise that comes first */
+		c->icon = DG_SHAPE + (wx->sunset ? SH_SUNSET : SH_SUNRISE);
+		if (weather && wx->sun[0]) {
+			copy(c->text, sizeof(c->text), wx->sun);
+		}
+		break;
+	case 3: /* next rain: the rain cloud (the G1's heavy-rain icon, as the G2 uses its
+		 * own), or the umbrella */
+		c->icon = wx->rain_icon == 1 ? weather_icon_to_bitmap(6)
+					      : DG_SHAPE + SH_UMBRELLA;
+		if (weather && wx->rain[0]) {
+			copy(c->text, sizeof(c->text), wx->rain);
+		}
+		break;
+	case 4: /* unread notifications */
+		c->icon = BMP_BELL;
+		snprintf(c->text, sizeof(c->text), "%d", count_unread_messages());
+		break;
+	case 5:
+		c->icon = DG_SHAPE + SH_HEART;
+		v = health_metric(HEALTH_HEART_RATE)->value;
+		if (v > 0.0f) {
+			snprintf(c->text, sizeof(c->text), "%d", (int)v);
+		}
+		break;
+	case 6:
+		c->icon = DG_SHAPE + SH_STEPS;
+		kilo_text(c->text, sizeof(c->text), health_metric(HEALTH_STEPS)->value);
+		break;
+	case 7:
+		c->icon = DG_SHAPE + SH_FLAME;
+		kilo_text(c->text, sizeof(c->text), health_metric(HEALTH_CALORIES)->value);
+		break;
+	case 8:
+		c->icon = DG_SHAPE + SH_DROP;
+		v = health_metric(HEALTH_BLOOD_OXYGEN)->value;
+		if (v > 0.0f) {
+			snprintf(c->text, sizeof(c->text), "%d%%", MIN((int)v, 100));
+		}
+		break;
+	case 9: { /* sleep: hours and tenths of the duration */
+		uint32_t s = health_metric(HEALTH_SLEEP)->duration;
+
+		c->icon = DG_SHAPE + SH_MOON;
+		if (s != 0) {
+			snprintf(c->text, sizeof(c->text), "%u.%uh", s / 3600, s % 3600 / 360);
+		}
+		break;
+	}
+	default: /* none */
+		c->text[0] = '\0';
+		break;
+	}
+}
+
+static void view_get(struct view *v)
+{
+	struct GlassesState *gs = get_dashboard_state();
 	bool is_24h = gs->dashboard_ts->time_disp_mode != 1;
 	struct bp_date d = {0};
 	int hour;
@@ -556,45 +876,52 @@ static void view_get(struct view *v)
 	snprintf(v->minute, sizeof(v->minute), "%02d", d.minute);
 	v->battery = gs->battery_info[0];
 	v->linked = link_active();
-	/* without weather: the sunny icon and a dash, as on a G2 (16: sunny in the G1's numbering,
-	 * which svc_dashboard.c stores) */
-	v->weather_icon = weather_icon_to_bitmap(16);
-	snprintf(v->weather, sizeof(v->weather), "-");
-	if (db->weather_icon != 0 && db->weather_icon != 0xff) {
-		int t = gs->dashboard_ts->temp_unit == 0 ? db->temperature
-							  : db->temperature * 9 / 5 + 32;
-
-		v->weather_icon = weather_icon_to_bitmap(db->weather_icon);
-		snprintf(v->weather, sizeof(v->weather), "%d%s", t,
-			 gs->dashboard_ts->temp_unit == 0 ? "\xc2\xb0" "C" : "\xc2\xb0" "F");
+	v->layout = *dashboard_layout();
+	/* the watch faces drawn are 1 and 2: another one shows as the built-in face */
+	if (v->layout.face != 1 && v->layout.face != 2) {
+		v->layout.face = 1;
+		v->layout.clock = 0;
+		v->layout.n_comp = 2;
+		v->layout.comp[0] = 1;
+		v->layout.comp[1] = 4;
 	}
-	snprintf(v->unread, sizeof(v->unread), "%d", count_unread_messages());
+	for (int i = 0; i < MIN(v->layout.n_comp, ARRAY_SIZE(v->comp)); i++) {
+		comp_get(v->layout.comp[i], &v->comp[i]);
+	}
 	v->widget = dashboard_tile(&v->tile, &v->tiles);
 }
 
 /* ---- the widget tiles (pages_part_widgets.md, the folded tiles) ---- */
 
-/* the placeholder of an empty tile: [icon] line 1 in a row, line 2 centred below, the block in
- * the middle of the box */
+static void put(const char *s, size_t len, int x, int y)
+{
+	dg_put(s, len, x, y, DG_WHITE);
+}
+
+static void label(const char *s, int x, int y, int width)
+{
+	dg_label(s, x, y, width, DG_WHITE);
+}
+
+static void label_right(const char *s, int x, int y, int width)
+{
+	dg_label_right(s, x, y, width, DG_WHITE);
+}
+
+static void icon(int id, int x, int y)
+{
+	dg_icon(id, x, y, DG_WHITE);
+}
+
 static void placeholder(int bmp, const char *l1, const char *l2, int gap)
 {
-	int w1 = text_w(l1);
-	int n2 = l2 ? para(l2, 0, 0, BOX_W, 3, ROW_H, false) : 0;
-	int h = ROW_H + (n2 ? gap + n2 * ROW_H : 0);
-	int top = BOX_Y + (BOX_H - h) / 2;
-	int ix = BOX_X + (BOX_W - (24 + 8 + w1)) / 2;
-
-	icon(bmp, ix, top + (ROW_H - 24) / 2);
-	put(l1, strlen(l1), ix + 32, top, w1);
-	if (n2) {
-		para_centre(l2, BOX_X, top + ROW_H + gap, BOX_W, ROW_H);
-	}
+	dg_placeholder(bmp, l1, l2, gap, box_x, BOX_Y, BOX_W, BOX_H);
 }
 
 /* stock (StockWidget_MainPage_init 0x5043b8): container at (tile + 21, 18), a stock each 96 px */
 static void tile_stocks(const struct tile_data *t)
 {
-	const int x = BOX_X, y = 18;
+	const int x = box_x, y = 18;
 
 	if (t->state != TILE_LIST) {
 		placeholder(BMP_STOCKS, "No stocks", "Add your favorite stocks in the app", 4);
@@ -612,10 +939,10 @@ static void tile_stocks(const struct tile_data *t)
 	}
 	/* the grey lines between them */
 	if (t->n >= 2) {
-		fill(x, y + 79, x + 311, y + 79, 2);
+		dg_fill(x, y + 79, x + 311, y + 79, DG_LINE);
 	}
 	if (t->n >= 3) {
-		fill(x, y + 175, x + 311, y + 175, 2);
+		dg_fill(x, y + 175, x + 311, y + 175, DG_LINE);
 	}
 }
 
@@ -636,62 +963,68 @@ static void tile_calendar(const struct tile_data *t)
 		placeholder(BMP_CALENDAR, "No calendar", "Please link you calendar in the app", 8);
 		return;
 	}
+	/* the frame clips what does not fit */
+	dg_clip(BOX_Y, BOX_Y + BOX_H - 1);
 	for (int e = 0; e < t->n; e++) {
 		/* the first event at the top; the others 50 px below the one before */
 		int top = e == 0 ? 0 : y + 50;
 		bool loc = t->event[e].location[0] != '\0';
+		int ty = top + (loc ? 60 : 32);
 		/* the G2 puts the time of the later events at x 28 */
 		int tx = e == 0 ? 32 : 28;
 
 		if (top >= BOX_H) {
 			break;
 		}
-		icon(BMP_CALENDAR, BOX_X, BOX_Y + top + 2);
-		label(t->event[e].title, BOX_X + 32, BOX_Y + top, 280);
-		if (loc && top + 32 < BOX_H) {
-			icon(BMP_PIN, BOX_X, BOX_Y + top + 34);
-			label(t->event[e].location, BOX_X + 32, BOX_Y + top + 32, 283);
+		icon(BMP_CALENDAR, box_x, BOX_Y + top + 2);
+		label(t->event[e].title, box_x + 32, BOX_Y + top, 280);
+		if (loc) {
+			icon(BMP_PIN, box_x, BOX_Y + top + 34);
+			label(t->event[e].location, box_x + 32, BOX_Y + top + 32, 283);
 		}
-		if (top + (loc ? 60 : 32) < BOX_H) {
-			label(t->event[e].time, BOX_X + tx, BOX_Y + top + (loc ? 60 : 32), 287);
-		}
+		icon(DG_SHAPE + SH_CLOCK, box_x, BOX_Y + ty + 2);
+		label(t->event[e].time, box_x + tx, BOX_Y + ty, 287);
 		y = top + (loc ? 62 : 32);
 	}
+	dg_clip(0, HUB_CANVAS_H - 1);
 }
 
-/* news (News_Widget_init_Reflash 0x5080d8): an article is its source and its headline in up to
- * three lines, 25 px to the next */
+/* news (News_Widget_init_Reflash 0x5080d8): an article is its source with its time at the
+ * right end, and its headline in up to three lines, 25 px to the next */
 static void tile_news(const struct tile_data *t)
 {
 	int y = 0;
 
 	if (t->state == TILE_WAITING) {
-		label_centre("Loading...", 10, BOX_X, BOX_Y + 114, BOX_W);
+		dg_label_centre("Loading...", 10, box_x, BOX_Y + 114, BOX_W, DG_WHITE);
 		return;
 	}
 	if (t->state != TILE_LIST) {
-		int w1 = text_w("No news available");
-		int ix = BOX_X + (BOX_W - (24 + 8 + w1)) / 2;
+		int w1 = dg_text_w("No news available");
+		int ix = box_x + (BOX_W - (24 + 8 + w1)) / 2;
 
 		icon(BMP_NEWS, ix, BOX_Y + 100 + 2);
-		put("No news available", 17, ix + 32, BOX_Y + 100, w1);
-		label_centre("Add new sources in the app", 26, BOX_X, BOX_Y + 130, BOX_W);
+		put("No news available", 17, ix + 32, BOX_Y + 100);
+		dg_label_centre("Add new sources in the app", 26, box_x, BOX_Y + 130, BOX_W, DG_WHITE);
 		return;
 	}
 	for (int i = 0; i < t->n && y <= 250; i++) {
+		int tw = dg_text_w(t->news[i].time);
 		int lines = 0;
 
-		icon(BMP_NEWS, BOX_X, BOX_Y + y + 2);
-		label(t->news[i].source, BOX_X + 32, BOX_Y + y, 271);
+		icon(BMP_NEWS, box_x, BOX_Y + y + 2);
+		label_right(t->news[i].time, box_x, BOX_Y + y, BOX_W);
+		label(t->news[i].source, box_x + 32, BOX_Y + y, 271 - tw);
 		if (y + 32 < 250) {
-			lines = para(t->news[i].title, BOX_X, BOX_Y + y + 32, BOX_W, 3, PITCH, true);
+			lines = dg_para(t->news[i].title, box_x, BOX_Y + y + 32, BOX_W, 3, PITCH, true,
+					DG_WHITE);
 		}
 		y += 32 + (lines ? lines * PITCH - 1 : 0) + 25;
 	}
 }
 
 /* the QuickList's check box: a ring, or a check mark when the task is done */
-static void check_box(bool done, int x, int y)
+void dg_check_box(bool done, int x, int y, uint8_t g)
 {
 	if (done) {
 		static const int8_t mark[][2] = {{6, 12}, {7, 13}, {8, 14}, {9, 15}, {10, 14},
@@ -699,16 +1032,17 @@ static void check_box(bool done, int x, int y)
 						 {16, 8}, {17, 7}};
 
 		for (int i = 0; i < ARRAY_SIZE(mark); i++) {
-			fill(x + mark[i][0], y + mark[i][1], x + mark[i][0] + 1, y + mark[i][1] + 1,
-			     15);
+			dg_fill(x + mark[i][0], y + mark[i][1], x + mark[i][0] + 1,
+				y + mark[i][1] + 1, g);
 		}
 		return;
 	}
 	/* a 10-px ring in the middle of the box */
-	frame(x + 7, y + 7, x + 16, y + 16, 15);
+	dg_frame(x + 7, y + 7, x + 16, y + 16, g);
 }
 
-/* QuickList (QuicklistWidget_MainPage_init 0x510a20): tasks of up to two lines, 20 px apart */
+/* QuickList (QuicklistWidget_MainPage_init 0x510a20): tasks of up to two lines and, with a
+ * due time, a line for it; 20 px apart */
 static void tile_quicklist(const struct tile_data *t)
 {
 	int y = 0;
@@ -718,30 +1052,23 @@ static void tile_quicklist(const struct tile_data *t)
 		return;
 	}
 	for (int i = 0; i < t->n; i++) {
-		int lines = para(t->task[i].title, 0, 0, 283, 2, ROW_H, false);
+		int lines = dg_para(t->task[i].title, 0, 0, 283, 2, ROW_H, false, 0);
 		int th = ROW_H * MAX(lines, 1);
+		bool due = t->task[i].time[0] != '\0';
 
-		if (y + th + 20 > BOX_H) {
+		if (y + th + (due ? 28 : 0) + 20 > BOX_H) {
 			if (BOX_H - y >= PITCH) {
-				check_box(t->task[i].done, BOX_X, BOX_Y + y + 2);
-				label(t->task[i].title, BOX_X + 32, BOX_Y + y, 283);
+				dg_check_box(t->task[i].done, box_x, BOX_Y + y + 2, DG_WHITE);
+				label(t->task[i].title, box_x + 32, BOX_Y + y, 283);
 			}
 			break;
 		}
-		check_box(t->task[i].done, BOX_X, BOX_Y + y + 2);
-		para(t->task[i].title, BOX_X + 32, BOX_Y + y, 283, 2, ROW_H, true);
-		y += th + 20;
-	}
-}
-
-/* the G2's progress bar: three rows of 2 x 2 px dots, 3 px apart; the part past the value dim */
-static void dot_bar(int x, int y, int w, int lit)
-{
-	for (int r = 0; r < 3; r++) {
-		for (int c = 0; c + 1 < w; c += DOT_PITCH) {
-			fill(x + c, y + r * DOT_PITCH, x + c + 1, y + r * DOT_PITCH + 1,
-			     c < lit ? 15 : DIM);
+		dg_check_box(t->task[i].done, box_x, BOX_Y + y + 2, DG_WHITE);
+		dg_para(t->task[i].title, box_x + 32, BOX_Y + y, 283, 2, ROW_H, true, DG_WHITE);
+		if (due) {
+			label(t->task[i].time, box_x + 32, BOX_Y + y + th, 283);
 		}
+		y += th + (due ? 28 : 0) + 20;
 	}
 }
 
@@ -752,7 +1079,8 @@ static int shown(enum health_type type)
 	return v > 0.0f ? (int)v : 0;
 }
 
-static void health_goal(const char *name, enum health_type type, uint32_t dflt_goal, int y)
+static void health_goal(int shape, const char *name, enum health_type type, uint32_t dflt_goal,
+			int y)
 {
 	uint32_t goal = health_metric(type)->goal ? health_metric(type)->goal : dflt_goal;
 	int v = shown(type);
@@ -764,10 +1092,10 @@ static void health_goal(const char *name, enum health_type type, uint32_t dflt_g
 	} else {
 		snprintf(buf, sizeof(buf), "%s -", name);
 	}
-	/* no step / calorie icons among the G1's: the label takes the icon's place */
-	label(buf, BOX_X, BOX_Y + y, BOX_W);
+	icon(DG_SHAPE + shape, box_x, BOX_Y + y + 2);
+	label(buf, box_x + 32, BOX_Y + y, BOX_W - 32);
 	lit = (int)(((int64_t)MIN((uint32_t)v, goal) * 312 / goal + 1) / 3 * 3);
-	dot_bar(BOX_X, BOX_Y + y + 36, 312, lit);
+	dg_dot_bar(box_x, BOX_Y + y + 36, 312, lit);
 }
 
 /* health (0x5138bc): the productivity score; steps and calories with their bars; sleep, heart
@@ -779,58 +1107,130 @@ static void tile_health(void)
 	char buf[16];
 	int v;
 
-	icon(trend, BOX_X, BOX_Y + 2);
-	label("Productivity score", BOX_X + 32, BOX_Y, 220);
+	icon(trend, box_x, BOX_Y + 2);
+	label("Productivity score", box_x + 32, BOX_Y, 220);
 	v = shown(HEALTH_PRODUCTIVITY);
 	snprintf(buf, sizeof(buf), v ? "%d" : "-", v);
-	label_right(buf, BOX_X, BOX_Y, BOX_W);
+	label_right(buf, box_x, BOX_Y, BOX_W);
 
-	health_goal("Steps", HEALTH_STEPS, 10000, 53);
-	health_goal("Calories", HEALTH_CALORIES, 2000, 115);
+	health_goal(SH_STEPS, "Steps", HEALTH_STEPS, 10000, 53);
+	health_goal(SH_FLAME, "Calories", HEALTH_CALORIES, 2000, 115);
 
-	/* the G2's icons for these are not among the G1's: their names instead */
-	label("Sleep", BOX_X, BOX_Y + 188, 130);
-	label("Heart", BOX_X + 131, BOX_Y + 188, 123);
-	label("SpO2", BOX_X + 262, BOX_Y + 188, 53);
+	icon(DG_SHAPE + SH_MOON, box_x, BOX_Y + 188);
+	icon(DG_SHAPE + SH_HEART, box_x + 131, BOX_Y + 188);
+	icon(DG_SHAPE + SH_DROP, box_x + 262, BOX_Y + 188);
 	v = shown(HEALTH_SLEEP);
 	snprintf(buf, sizeof(buf), v ? "%d" : "-", v);
-	label(buf, BOX_X, BOX_Y + 218, 130);
+	label(buf, box_x, BOX_Y + 218, 130);
 	v = shown(HEALTH_HEART_RATE);
 	snprintf(buf, sizeof(buf), v ? "%dbpm" : "-bpm", v);
-	label(buf, BOX_X + 131, BOX_Y + 218, 123);
+	label(buf, box_x + 131, BOX_Y + 218, 123);
 	v = MIN(shown(HEALTH_BLOOD_OXYGEN), 100);
 	snprintf(buf, sizeof(buf), v ? "%d%%" : "-%%", v);
-	label(buf, BOX_X + 262, BOX_Y + 218, 53);
+	label(buf, box_x + 262, BOX_Y + 218, 53);
+}
+
+/* ---- the watch face ---- */
+
+/* x of something w wide in the 200-px face by the layout's alignment (0x5d5cc6) */
+static int placed(int align, int w)
+{
+	return face_x + (align == 0 ? 0 : align == 1 ? FACE_W / 2 - w / 2 : FACE_W - w);
+}
+
+/* layout 1 (0x5d4a0c): the date, the battery, the clock in the middle, a complication at
+ * each bottom corner */
+static void face_1(const struct view *v)
+{
+	put(v->date, strlen(v->date), face_x, 0);
+	battery(face_x + 169, 5, v->battery);
+	if (v->layout.clock == 0) {
+		clock_pair(v->hour, face_x + DIGIT_X, HOUR_Y);
+		clock_pair(v->minute, face_x + DIGIT_X, MIN_Y);
+	} else {
+		/* clock type 1: "HH:MM" on one line */
+		small_clock(v->hour, v->minute, face_x + 44, 116, true);
+	}
+	if (!v->linked) {
+		icon(BMP_BT_OFF, face_x, 262);
+		return;
+	}
+	if (v->layout.comp[0] != 0) {
+		icon(v->comp[0].icon, face_x, 262);
+		put(v->comp[0].text, strlen(v->comp[0].text), face_x + 32, 259);
+	}
+	if (v->layout.comp[1] != 0) {
+		int w = dg_text_w(v->comp[1].text);
+
+		put(v->comp[1].text, strlen(v->comp[1].text), face_x + FACE_W - w, 259);
+		icon(v->comp[1].icon, face_x + FACE_W - w - 32, 262);
+	}
+}
+
+/* layout 2 (0x5d5f94): the time, the date, the battery and up to three complication rows at
+ * the bottom, all on the side its alignment says */
+static void face_2(const struct view *v)
+{
+	int align = v->layout.align;
+	int n = MIN(v->layout.n_comp, 3);
+	int w = small_clock(v->hour, v->minute, 0, 0, false);
+
+	small_clock(v->hour, v->minute, placed(align, w), 6, true);
+	if (v->layout.date) {
+		put(v->date, strlen(v->date), placed(align, dg_text_w(v->date)), 42);
+	}
+	battery(placed(align, 31), v->layout.date ? 72 : 42, v->battery);
+	if (!v->linked) {
+		icon(BMP_BT_OFF, placed(align, 24), 262);
+		return;
+	}
+	for (int i = 0; i < n; i++) {
+		int y = 206 + 28 * (i + 3 - n);
+		int x;
+
+		if (v->layout.comp[i] == 0) {
+			continue;
+		}
+		x = placed(align, 32 + dg_text_w(v->comp[i].text));
+		icon(v->comp[i].icon, x, y);
+		put(v->comp[i].text, strlen(v->comp[i].text), x + 32, y - 1);
+	}
 }
 
 /* ---- drawing ---- */
 
+/* dashboard_layout_apply_geo (0x4ff5d6): with widgets the watch face stands on the left and
+ * the tiles on the right, or the other way round for RIGHT; alone it stands where the layout
+ * says, left, middle or right */
+static void geometry(const struct view *v)
+{
+	bool right = v->layout.pos == 2;
+
+	if (v->widget == DASH_NO_WIDGET) {
+		face_x = v->layout.pos * (HUB_CANVAS_W - FACE_W) / 2;
+		return;
+	}
+	face_x = right ? HUB_CANVAS_W - FACE_W : 0;
+	tile_x = right ? 0 : HUB_CANVAS_W - TILE_W;
+	dots_x = right ? TILE_W + 12 : tile_x - 16;
+	box_x = tile_x + 21;
+}
+
 static void draw(const struct view *v)
 {
-	bool tile = v->widget != DASH_NO_WIDGET;
-	/* without a widget the watch face stands in the middle of the canvas */
-	int dx = tile ? 0 : (HUB_CANVAS_W - FACE_W) / 2;
-
 	/* the frame buffer only: the panel gets the page whole afterwards */
-	clean_fb_data(get_dashboard_state()->panel.panel_buffer, 0, 0, 0, PANEL_WIDTH - 1,
-		      PANEL_FB_ROWS - 1);
-
-	/* watch face layout 1 */
-	put(v->date, strlen(v->date), dx, 0, 120);
-	battery(dx + 169, 5, v->battery);
-	clock_pair(v->hour, dx + DIGIT_X, HOUR_Y);
-	clock_pair(v->minute, dx + DIGIT_X, MIN_Y);
-	if (v->linked) {
-		int w = text_w(v->unread);
-
-		icon(v->weather_icon, dx, 262);
-		put(v->weather, strlen(v->weather), dx + 32, 259, 100);
-		put(v->unread, strlen(v->unread), dx + FACE_W - w, 259, w);
-		icon(BMP_BELL, dx + FACE_W - w - 32, 262);
-	} else {
-		icon(BMP_BT_OFF, dx, 262);
+	dg_begin();
+	if (dashboard_view()->page != DASH_PAGE_MAIN) {
+		dashboard_page_draw();
+		return;
 	}
-	if (!tile) {
+	geometry(v);
+	if (v->layout.face == 2) {
+		face_2(v);
+	} else {
+		face_1(v);
+	}
+	if (v->widget == DASH_NO_WIDGET) {
 		return;
 	}
 
@@ -838,9 +1238,9 @@ static void draw(const struct view *v)
 	for (int i = 0; i < v->tiles && v->tiles > 1; i++) {
 		int y = 142 + 16 * i - 8 * (v->tiles - 1);
 
-		fill(DOTS_X, y, DOTS_X + 3, y + 3, i == v->tile ? 15 : 1);
+		dg_fill(dots_x, y, dots_x + 3, y + 3, i == v->tile ? DG_WHITE : 1);
 	}
-	frame(TILE_X0, 0, TILE_X0 + TILE_W - 1, HUB_CANVAS_H - 1, 15);
+	dg_frame(tile_x, 0, tile_x + TILE_W - 1, HUB_CANVAS_H - 1, DG_WHITE);
 	switch (v->widget) {
 	case 0:
 		tile_news(&v->t);
@@ -865,26 +1265,21 @@ static void draw(const struct view *v)
 void dashboard_g2_draw(bool force)
 {
 	struct view *v = &view;
+	uint32_t gen = dashboard_data_gen();
 	uint32_t sig;
 
 	view_get(v);
-	if (force || drawn_sig == 0 || v->widget != drawn_widget) {
+	/* the widgets' content as of the last change of their data */
+	if (force || drawn_sig == 0 || v->widget != drawn_widget || gen != drawn_gen) {
 		tile_get(v->widget, &drawn_tile);
 		drawn_widget = v->widget;
+		drawn_gen = gen;
 	}
 	memcpy(&v->t, &drawn_tile, sizeof(v->t));
 	sig = crc32_ieee((const uint8_t *)v, sizeof(*v));
-	if (v->widget == 3) {
-		/* the health widget's numbers, as of the last redraw the data asked for */
-		if (force || drawn_sig == 0) {
-			drawn_health = 0;
-			for (int t = HEALTH_STEPS; t <= HEALTH_PRODUCTIVITY; t++) {
-				drawn_health = crc32_ieee_update(drawn_health,
-								 (const uint8_t *)health_metric(t),
-								 sizeof(struct health_metric));
-			}
-		}
-		sig ^= drawn_health;
+	sig = crc32_ieee_update(sig, (const uint8_t *)&gen, sizeof(gen));
+	if (dashboard_view()->page != DASH_PAGE_MAIN) {
+		sig ^= dashboard_page_signature();
 	}
 	sig |= 1; /* 0 is "nothing drawn" */
 	if (!force && sig == drawn_sig) {
@@ -900,18 +1295,20 @@ void dashboard_g2_draw(bool force)
 			       PANEL_FB_ROWS - 1);
 }
 
-static char gesture_buf[8];
-static struct k_msgq gesture_q = Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, sizeof(gesture_buf));
+/* ---- gestures (the right lens) ---- */
 
-/* the dashboard opens: nothing is on the panel, no gesture waits */
+static char gesture_buf[8];
+static struct k_msgq gesture_q =
+	Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, sizeof(gesture_buf));
+
+/* the dashboard opens or closes: nothing is on the panel, no gesture waits, and it is the
+ * main page that shows next */
 void dashboard_g2_forget(void)
 {
 	drawn_sig = 0;
 	k_msgq_purge(&gesture_q);
+	dashboard_page_leave();
 }
-
-/* ---- gestures (the right lens) ---- */
-
 
 void dashboard_gesture(enum dash_gesture g)
 {
@@ -924,7 +1321,7 @@ void dashboard_gesture(enum dash_gesture g)
 
 bool dashboard_page_open(void)
 {
-	return false;
+	return dashboard_view()->page != DASH_PAGE_MAIN;
 }
 
 /*
@@ -938,10 +1335,10 @@ static void main_gesture(uint8_t g)
 {
 	struct dash_view *v = dashboard_view();
 	uint8_t tile, tiles;
+	uint8_t widget = dashboard_tile(&tile, &tiles);
 
-	dashboard_tile(&tile, &tiles);
 	if (g == DASH_G_CLICK) {
-		dashboard_widget_open();
+		dashboard_page_enter(widget);
 	} else if (g == DASH_G_NEXT && tiles > 1) {
 		v->tile = (tile + 1) % tiles;
 		dashboard_view_commit(DASH_PUSH_MAIN);
@@ -956,7 +1353,12 @@ void dashboard_g2_input(void)
 	uint8_t g;
 
 	while (k_msgq_get(&gesture_q, &g, K_NO_WAIT) == 0) {
-		if (is_master() == 1) {
+		if (is_master() != 1) {
+			continue;
+		}
+		if (dashboard_page_open()) {
+			dashboard_page_gesture(g);
+		} else {
 			main_gesture(g);
 		}
 	}

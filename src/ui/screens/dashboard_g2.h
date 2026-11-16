@@ -67,6 +67,10 @@ void dg_label_centre(const char *s, size_t len, int x, int y, int width, uint8_t
 /* Wrapped text, at most max_lines (the last cut with "..." when there is more), lines `pitch`
  * apart; draw false only counts. Returns the lines. */
 int dg_para(const char *s, int x, int y, int width, int max_lines, int pitch, bool draw, uint8_t g);
+/* the QuickList's check box in the 24 x 24 box at (x, y): a ring, or a check mark */
+void dg_check_box(bool done, int x, int y, uint8_t g);
+/* a task's due time (0x50d46a): "Today, 09:30", by its eQuicklistTsType */
+void dg_due_text(char *out, size_t size, int64_t utc, uint8_t type);
 /* the G2's progress bar: three rows of 2 x 2 px dots, 3 px apart; the part past `lit` dim */
 void dg_dot_bar(int x, int y, int w, int lit);
 /* the placeholder of an empty widget: [icon] line 1 in a row, line 2 centred below with `gap`,

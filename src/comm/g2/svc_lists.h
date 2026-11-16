@@ -8,22 +8,28 @@
 #include <stdint.h>
 
 /*
- * The quicklist's tasks (service 0x0C) for the dashboard's widget pane, in the app's order:
- * how many there are, task i as a line (its mark, open or done, and its title) and the tasks
- * after i, a line each. The strings stay valid until the next call; "" past the end.
+ * The quicklist's tasks (service 0x0C) for the dashboard's widget, in the app's order: how
+ * many there are (at most 40), and of task i its uid, its isCompleted (and the tick the user
+ * gives it on the glasses), its title ("" past the end) and its due time (UTC seconds, 0:
+ * none; *type: eQuicklistTsType 0 date and time, 1 date, 2 time).
  */
 uint8_t quicklist_count(void);
-/* task i's uid, its isCompleted, and the tick the user gives it on the glasses */
 uint32_t quicklist_uid(uint8_t i);
 bool quicklist_done(uint8_t i);
 void quicklist_set_done(uint8_t i, bool done);
-/* Tells the app of the tasks idx[0..n) changed on the glasses (MULT_ITEMS MODIFY). BLE work
- * thread. */
-void quicklist_push_changes(const uint8_t *idx, uint8_t n);
-const char *quicklist_line(uint8_t i);
-/* task i's title alone; "" past the end */
 const char *quicklist_text(uint8_t i);
-const char *quicklist_after(uint8_t i);
+int64_t quicklist_time(uint8_t i, uint8_t *type);
+/* The quicklist page closes (the right lens): task i was ticked or unticked in it, for each
+ * such task, then quicklist_report_end(): the app is told (MULT_ITEMS MODIFY). */
+void quicklist_report(uint8_t i);
+void quicklist_report_end(void);
+/* The tasks named in `mask` (bit i: task i) leave the list. */
+void quicklist_remove(const uint8_t *mask);
+/* Asks the app for the tasks before the first one (1 UPDATE_DATA_UP) or after the last
+ * (2 UPDATE_DATA_DOWN); at most every 500 ms. The right lens, any thread. */
+void quicklist_request(uint8_t event);
+/* Sends what the two above left. BLE work thread. */
+void quicklist_push_pending(void);
 
 /*
  * The key of the note app's voice draft (service 0x12) pressed (down) and let go. Any

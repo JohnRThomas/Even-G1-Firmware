@@ -16,16 +16,18 @@
  * Any other member, none at all, a commandId of 0 or one that does not fit is not answered.
  *   3  APP_Respond, 6 DashboardSendToApp: the page state and the status components, pushed
  *      when the dashboard opens (below)
- * Which widget the dashboard shows is the layout's (the watchface file of service 0x1F,
+ * Which widgets the dashboard shows is the layout's (the watchface file of service 0x1F,
  * svc_dashboard_ext.c), not this service's displayMode or widget order, which a G2 stores
- * and never reads. The G1 dashboard has one pane beside the clock: it shows the widget of
- * the layout's tile in front, which is the first one (the G2 changes tiles by a slide).
+ * and never reads. The tile in front and the widget's page that is open are the view (struct
+ * dash_view): the right lens changes it by the gestures (ui/screens/dashboard_g2.c,
+ * dashboard_pages.c) and gives it to the left lens, and this file tells the app.
  * Everything a message changes is the state the screen draws from (dashboard_ts and the
- * panes' schedule_items / stock_items / news_items), so that the left lens, given the same
+ * widgets' schedule_items / stock_items / news_items), so that the left lens, given the same
  * messages, draws the same; only the right lens pushes.
  */
 #include <stdio.h>
 #include <string.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/util.h>
 #include "main.h"
 #include "comm/g2/service.h"
@@ -38,9 +40,8 @@
 #include "system/retained_mem.h"
 #include "ui/display_thread.h"
 #include "ui/screen_ids.h"
-#include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
-#include "ui/sys_pages.h"
+#include "system/clock.h"
 
 /* eDashboardCommandId */
 enum dash_cmd {
@@ -118,15 +119,18 @@ BUILD_ASSERT(ARRAY_SIZE(widgets) == DASH_WIDGET_KINDS);
  * thunder swapped, 0 no weather */
 static const uint8_t weather_icons[] = {0, 16, 2, 3, 4, 5, 6, 8, 7, 9, 10, 11, 12, 13, 14, 15, 1};
 
-/* the stock pane's chart (stock_item.image): 1 bit per pixel, rows of CHART_W / 8 bytes */
-#define CHART_W 184
-#define CHART_H 82
-BUILD_ASSERT(CHART_W / 8 * CHART_H == sizeof(stock_items[0].image));
+/* the stock chart (draw_stock_bmp_by_index 0x5176c4): 132 x 62, of up to 185 points */
+#define CHART_W          STOCK_CHART_W
+#define CHART_H          62
+#define CHART_POINTS_MAX 185
+/* the calendar is looked through for ended events after every 3601 of the dashboard's ticks
+ * (Calendar_expire_check 0x507b54), of which the auto-close time counts 65 a second
+ * (0x4ad7e4): 55.4 s of a dashboard that stays up; an event goes 900 s after its end */
+#define EXPIRE_CHECK_MS  55400
+#define EXPIRE_AFTER_S   900
 
 static struct {
-	/* the layout: the widgets of the tiles, and the tile in front */
-	uint8_t count;
-	uint8_t seq[DASH_WIDGETS_MAX];
+	struct dash_layout layout;
 	uint32_t page_package;   /* packageId of the next page state */
 	uint32_t status_package; /* ... of the next status */
 	bool shown;              /* the dashboard is up and its pushes went out */
@@ -136,6 +140,11 @@ static struct {
 	uint32_t news_id[ARRAY_SIZE(news_items)];
 	/* the calendar as it arrives, one event per message, shown once the last one came */
 	struct schedule_item sched[ARRAY_SIZE(schedule_items)];
+	uint8_t sched_authority;
+	struct dash_weather weather;
+	int32_t zone_s;       /* local time - UTC */
+	int64_t expire_ms;    /* when the calendar is looked through next; 0: the dashboard is down */
+	atomic_t data_gen;
 } dash;
 
 /* the tile in front and the page shown: the same on both lenses (svc_dashboard.h) */
@@ -156,13 +165,49 @@ static void put_nonzero(struct pb_writer *w, uint32_t num, uint64_t v)
 	}
 }
 
-/* A dashboard that is up draws the changed content of its pane (on each lens: the left one
+/* A dashboard that is up draws the changed content of its widgets (on each lens: the left one
  * has taken the same message). */
-static void redraw(void)
+void dashboard_data_changed(void)
 {
+	atomic_inc(&dash.data_gen);
 	if (get_dashboard_state()->dashboard_mode == SCREEN_DASHBOARD) {
 		display_reflash_screen(SCREEN_DASHBOARD);
 	}
+}
+
+uint32_t dashboard_data_gen(void)
+{
+	return (uint32_t)atomic_get(&dash.data_gen);
+}
+
+static void redraw(void)
+{
+	dashboard_data_changed();
+}
+
+void dashboard_set_zone(int8_t quarter_hours)
+{
+	dash.zone_s = quarter_hours * 900;
+}
+
+int32_t dashboard_zone_s(void)
+{
+	return dash.zone_s;
+}
+
+const struct dash_weather *dashboard_weather(void)
+{
+	return &dash.weather;
+}
+
+bool dashboard_calendar_allowed(void)
+{
+	return dash.sched_authority == 1;
+}
+
+const struct dash_layout *dashboard_layout(void)
+{
+	return &dash.layout;
 }
 
 /* float field (wire type 5); 0 if absent */
@@ -185,22 +230,31 @@ static void apply_layout(void)
 {
 	struct dashboard_ts_context *ts = dash_ts();
 
-	if (dash.count == 0) {
+	if (dash.layout.count == 0) {
 		ts->disp_mode = LAYOUT_MINIMAL;
 	} else {
 		ts->disp_mode = LAYOUT_DUAL;
-		ts->area = widgets[dash.seq[view.tile]].area;
+		ts->area = widgets[dash.layout.seq[view.tile]].area;
 	}
 }
 
-void dashboard_set_layout(const uint8_t *seq, uint8_t count)
+void dashboard_set_layout(const struct dash_layout *l)
 {
-	/* a changed layout starts at its first tile (the G2 resets its saved tile) */
-	if (count != dash.count || memcmp(seq, dash.seq, count) != 0) {
-		view.tile = 0;
+	/* the G2's built-in layout (ROM 0x6f7414): the watch face on the left; news, stock,
+	 * schedule, quicklist, health; watch face 1 with the stacked digits, the temperature
+	 * on the left and the notification count on the right */
+	static const struct dash_layout builtin = {
+		.count = 5, .seq = {0, 1, 2, 4, 3}, .face = 1, .n_comp = 2, .comp = {1, 4}};
+
+	if (l == NULL) {
+		l = &builtin;
 	}
-	dash.count = count;
-	memcpy(dash.seq, seq, count);
+	/* a changed layout starts at its first tile (the G2 resets its saved tile) */
+	if (memcmp(l, &dash.layout, sizeof(*l)) != 0) {
+		view.tile = 0;
+		dash.layout = *l;
+		redraw();
+	}
 	apply_layout();
 }
 
@@ -244,6 +298,13 @@ static void apply_weather(const uint8_t *m, uint32_t len)
 	ts->weather_icon = type < sizeof(weather_icons) ? weather_icons[type] : 0;
 	ts->temperature = (uint8_t)CLAMP(c, INT8_MIN, INT8_MAX);
 	save_dashboard_ts_to_ncs_mem();
+	/* the texts of the sunset and next-rain complications, cut to 31 bytes as on a G2
+	 * (0x515bb4), and which icon goes with each */
+	dash.weather.rain_icon = (uint8_t)pb_get_varint(m, len, 6, 0);
+	dash.weather.sunset = pb_get_varint(m, len, 8, 0) != 0;
+	pb_get_string(m, len, 7, dash.weather.rain, sizeof(dash.weather.rain));
+	pb_get_string(m, len, 9, dash.weather.sun, sizeof(dash.weather.sun));
+	redraw();
 }
 
 /*
@@ -260,6 +321,8 @@ static void apply_schedule(const uint8_t *m, uint32_t len)
 	uint32_t ev_len;
 	uint8_t n;
 
+	/* scheduleAuthority: with every message, the emptying one too (0x5164a8) */
+	dash.sched_authority = (uint8_t)pb_get_varint(m, len, 4, 0);
 	if (num == 0) {
 		memset(dash.sched, 0, sizeof(dash.sched));
 	}
@@ -270,6 +333,7 @@ static void apply_schedule(const uint8_t *m, uint32_t len)
 		pb_get_string(ev, ev_len, 2, it->title, sizeof(it->title));
 		pb_get_string(ev, ev_len, 3, it->location, sizeof(it->location));
 		pb_get_string(ev, ev_len, 4, it->time, sizeof(it->time));
+		it->end_ts = (uint32_t)pb_get_varint(ev, ev_len, 5, 0);
 		it->valid = 1;
 	}
 	if (num + 1 < total) {
@@ -277,59 +341,77 @@ static void apply_schedule(const uint8_t *m, uint32_t len)
 	}
 	memcpy(schedule_items, dash.sched, sizeof(schedule_items));
 	n = MIN(total, ARRAY_SIZE(schedule_items));
-	if (ts->sched_num != n) {
-		cleanCalenadrIndex();
-	}
 	ts->sched_num = n;
 	ts->sched_mode = n != 0 ? SCHED_LIST : SCHED_NONE;
 	redraw();
 }
 
-/* brightPrice (packed floats) as a line across the chart, from its lowest to its highest
- * point */
-static void draw_chart(uint8_t *img, const uint8_t *pts, uint32_t len)
+/* float i of a packed list */
+static float point(const uint8_t *pts, uint32_t i)
+{
+	float v;
+
+	memcpy(&v, &pts[i * sizeof(float)], sizeof(v));
+	return v;
+}
+
+/*
+ * The chart of a stock as draw_stock_bmp_by_index (0x5176c4) plots it, kept as the lit run of
+ * each column: brightPrice (up to 185 points) between the day's low and high, widened to
+ * hold the reference price (darkPrice), whose row gets the dashed line. With fewer points
+ * than columns only that many columns are used. No chart without points, with more than 185,
+ * or with a high or low out of order.
+ */
+static void plot_chart(struct stock_item *it, const uint8_t *pts, uint32_t len, float high,
+		       float low, float ref)
 {
 	uint32_t n = len / sizeof(float);
-	float lo, hi, v[2];
-	int prev = -1;
+	uint32_t width = MIN(n, CHART_W);
+	float scale;
+	int prev = 0;
 
-	memset(img, 0, CHART_W / 8 * CHART_H);
-	if (n < 2) {
+	it->chart_w = 0;
+	if (pts == NULL || n == 0 || n > CHART_POINTS_MAX || high <= 0.0f || low < 0.0f ||
+	    high < low) {
 		return;
 	}
-	memcpy(&lo, pts, sizeof(lo));
-	hi = lo;
-	for (uint32_t i = 1; i < n; i++) {
-		memcpy(v, &pts[i * sizeof(float)], sizeof(float));
-		lo = MIN(lo, v[0]);
-		hi = MAX(hi, v[0]);
-	}
-	for (int x = 0; x < CHART_W; x++) {
-		float pos = (float)x * (n - 1) / (CHART_W - 1);
-		uint32_t i = MIN((uint32_t)pos, n - 2);
-		int y = CHART_H / 2;
-		int a;
+	low = MIN(low, ref);
+	high = MAX(high, ref);
+	scale = high > low ? CHART_H / (high - low) : 0.0f;
+#define ROW(v) ((uint8_t)CLAMP((int)(((v) - low) * scale), 0, CHART_H - 1))
+	it->chart_ref = ROW(ref);
+	for (uint32_t x = 0; x < width; x++) {
+		uint32_t i0 = x * n / width;
+		uint32_t i1 = MIN(MAX(i0 + 1, (x + 1) * n / width), n);
+		float mn = point(pts, i0), mx = mn;
+		int lo, hi;
 
-		memcpy(v, &pts[i * sizeof(float)], sizeof(v));
-		if (hi > lo) {
-			float p = v[0] + (v[1] - v[0]) * (pos - i);
-
-			y = CLAMP((int)((hi - p) * (CHART_H - 1) / (hi - lo) + 0.5f), 0, CHART_H - 1);
+		for (uint32_t i = i0 + 1; i < i1; i++) {
+			mn = MIN(mn, point(pts, i));
+			mx = MAX(mx, point(pts, i));
 		}
-		/* joined to the previous column */
-		a = prev < 0 ? y : prev;
-		for (int r = MIN(a, y); r <= MAX(a, y); r++) {
-			img[r * (CHART_W / 8) + x / 8] |= BIT(x & 7);
+		lo = ROW(mn);
+		hi = ROW(mx);
+		if (x > 0) {
+			/* joined to where the column before ended */
+			lo = MIN(lo, prev);
+			hi = MAX(hi, prev);
 		}
-		prev = y;
+		prev = ROW(point(pts, i1 - 1));
+		it->chart[x][0] = (uint8_t)lo;
+		it->chart[x][1] = (uint8_t)hi;
 	}
+#undef ROW
+	it->chart_w = (uint8_t)width;
 }
 
 /*
  * rStockWidget {1 stockTotal, 2 stockNum, 3 Stock {1 stockCode, 4 priceChangePercent,
- * 5 currentPrice, 6 companyName, 13 changingTrend, 16 brightPrice ...}}, one stock per
- * message into its slot of the pane (which holds four). With the last one the slots after
- * it are emptied; a total of 0 empties the pane ("No Data Selected").
+ * 5 currentPrice, 6 companyName, 7 dayHigh, 8 dayLow, 13 changingTrend, 15 darkPrice,
+ * 16 brightPrice ...}}, one stock per message into its slot (a G2 holds nine: "Invalid
+ * stock_num" from 9 on). With the last one the slots after it are emptied; a total of 0
+ * empties the widget. The texts as the G2's pages format them (0x5043b8): the price "%.2f",
+ * the change "+%.2f%%" above zero and "%.2f%%" otherwise, both "-" without a price.
  */
 static void apply_stock(const uint8_t *m, uint32_t len)
 {
@@ -347,16 +429,18 @@ static void apply_stock(const uint8_t *m, uint32_t len)
 
 		pb_get_string(s, s_len, 1, it->code, sizeof(it->code));
 		pb_get_string(s, s_len, 6, it->company, sizeof(it->company));
-		snprintf(it->price, sizeof(it->price), "%.2f", (double)price);
-		/* the change since the previous close, of which the percentage is */
-		snprintf(it->price_change, sizeof(it->price_change), "%+.2f",
-			 pct > -100.0f ? (double)(price * pct / (100.0f + pct)) : 0.0);
-		snprintf(it->change_rate, sizeof(it->change_rate), "%+.2f%%", (double)pct);
-		/* changingTrend 1 up, 2 down; the pane's arrow: 0 flat, 1 up, 2 down */
+		it->price[0] = '\0';
+		it->change_rate[0] = '\0';
+		if (price != 0.0f) {
+			snprintf(it->price, sizeof(it->price), "%.2f", (double)price);
+			snprintf(it->change_rate, sizeof(it->change_rate),
+				 pct > 0.0f ? "+%.2f%%" : "%.2f%%", (double)pct);
+		}
+		/* changingTrend 1 up, 2 down; the arrow: 0 flat, 1 up, 2 down */
 		it->change_status = trend <= 2 ? trend : 0;
 		pts = pb_get_bytes(s, s_len, 16, &pts_len);
-		draw_chart(it->image, pts, pts_len);
-		it->image_len = sizeof(it->image);
+		plot_chart(it, pts, pts_len, get_float(s, s_len, 7), get_float(s, s_len, 8),
+			   get_float(s, s_len, 15));
 		it->valid = 1;
 	}
 	if (num + 1 < total) {
@@ -364,9 +448,6 @@ static void apply_stock(const uint8_t *m, uint32_t len)
 	}
 	for (uint32_t i = total != 0 ? num + 1 : 0; i < ARRAY_SIZE(stock_items); i++) {
 		stock_items[i].valid = 0;
-	}
-	if (stocks_index >= MIN(total, ARRAY_SIZE(stock_items))) {
-		cleanStocksIndex();
 	}
 	dash_ts()->stocks_mode = total != 0 ? PANE_LIST : PANE_NO_DATA;
 	redraw();
@@ -378,7 +459,6 @@ static void clear_news(uint8_t mode)
 	for (size_t i = 0; i < ARRAY_SIZE(news_items); i++) {
 		news_items[i].valid = 0;
 	}
-	cleanNewsIndex();
 	dash_ts()->news_mode = mode;
 	redraw();
 }
@@ -396,7 +476,6 @@ static uint32_t store_news(const uint8_t *m, uint32_t len)
 	uint32_t session = (uint32_t)pb_get_varint(m, len, 1, 0);
 	uint32_t idx = (uint32_t)pb_get_varint(m, len, 4, 0);
 	struct news_item *it;
-	size_t n;
 
 	if (pb_get_varint(m, len, 2, 0) == NEWS_SESSION_EMPTY) {
 		/* "no news, special handling....": the widget says that there are no sources;
@@ -413,12 +492,9 @@ static uint32_t store_news(const uint8_t *m, uint32_t len)
 	}
 	it = &news_items[idx];
 	pb_get_string(m, len, 8, it->source, sizeof(it->source));
-	/* the title, then on the next line the article dimmed: U+200B toggles the dim text
-	 * of the pane */
-	n = pb_get_string(m, len, 6, it->text, sizeof(it->text) - 5);
-	memcpy(&it->text[n], "\n\xe2\x80\x8b", 4);
-	n += 4;
-	pb_get_string(m, len, 9, &it->text[n], sizeof(it->text) - n);
+	pb_get_string(m, len, 6, it->title, sizeof(it->title));
+	pb_get_string(m, len, 9, it->body, sizeof(it->body));
+	it->time_ms = pb_get_varint(m, len, 7, 0);
 	it->valid = 1;
 	dash.news_id[idx] = (uint32_t)pb_get_varint(m, len, 5, 0);
 	for (size_t i = 0; i < ARRAY_SIZE(news_items); i++) {
@@ -426,8 +502,14 @@ static uint32_t store_news(const uint8_t *m, uint32_t len)
 			return 0;
 		}
 	}
-	cleanNewsIndex();
 	dash_ts()->news_mode = PANE_LIST;
+	/* a news page that is open starts again with the new list, on each lens */
+	if (view.page == DASH_PAGE_NEWS_LIST || view.page == DASH_PAGE_NEWS_TEXT) {
+		view.page = DASH_PAGE_NEWS_LIST;
+		view.index = 0;
+		view.state = DASH_NEWS_LIST;
+		view.scroll = 0;
+	}
 	redraw();
 	return 0;
 }
@@ -615,7 +697,7 @@ static void push_page_state(void)
 	pb_put_varint(&w, 1, PAGE_TYPE_DASHBOARD_MAIN);
 	m2 = pb_sub_begin(&w, 2);
 	put_nonzero(&w, 1, view.tile);
-	pb_put_varint(&w, 2, dash.count != 0 ? widgets[dash.seq[view.tile]].widget : 1);
+	pb_put_varint(&w, 2, dash.layout.count != 0 ? widgets[dash.layout.seq[view.tile]].widget : 1);
 	pb_sub_end(&w, m2);
 	pb_sub_end(&w, m5);
 	push_end(&w, m6);
@@ -651,386 +733,143 @@ void dashboard_push_status(void)
 
 /* ---- the view ---- */
 
+/*
+ * A click on the main page opens the widget of the tile in front as a page of its own
+ * (Dashboard_InputEventWarp 0x500bf8 -> 0x500338); the page is a view of the dashboard screen
+ * (ui/screens/dashboard_pages.c) and the app is told which page is shown (sPageStateSync, as
+ * the main page's): stocks, calendar and health with their page number, the quicklist with
+ * the tasks and the one in focus. The news pages have no page state: each step in them is a
+ * DEV_NOTIFY_NEWS_EVENT, and a slide past the last article asks the app for newer news
+ * (DEV_REQUEST_NEWS_UPGRADE). The quicklist's ticks go to the app when its page closes
+ * (MULT_ITEMS MODIFY on 0x0C, svc_lists.c).
+ */
+
+/* PageType of each dash_page, 0: none is sent */
+static const uint8_t page_type[] = {0, 0, 0, 3, 4, 5, 6};
+
+#define DASH_REQUEST_NEWS_UPGRADE 11 /* eDashboardCommandId DEV_REQUEST_NEWS_UPGRADE */
+#define DASH_NOTIFY_NEWS_EVENT    12 /* ... DEV_NOTIFY_NEWS_EVENT */
+#define NEWS_MAGIC                1  /* the news notices' magic (0x516344, 0x51623a) */
+
+/* records to the left lens: the kind, then */
+enum { PEER_VIEW = 1, PEER_EXPIRE = 2 };
+
+static atomic_t pushes; /* DASH_PUSH_*: what the BLE work thread owes the app */
+/* the news notices owed: {eventID, value} */
+K_MSGQ_DEFINE(news_q, 2, 6, 1);
+
 struct dash_view *dashboard_view(void)
 {
 	return &view;
 }
 
-static void wp_kick(atomic_val_t what);
+static void peer_view(void)
+{
+	uint8_t rec[1 + sizeof(view)] = {PEER_VIEW};
 
-void dashboard_view_commit(uint32_t pushes)
+	memcpy(&rec[1], &view, sizeof(view));
+	dashboard_peer_send(rec, sizeof(rec));
+}
+
+void dashboard_view_commit(uint32_t what)
 {
 	if (is_master() != 1) {
 		return;
 	}
 	apply_layout();
-	dashboard_peer_send(&view, sizeof(view));
-	if (pushes != 0) {
-		wp_kick(pushes);
+	peer_view();
+	if (what != 0) {
+		atomic_or(&pushes, what);
+		link_kick();
 	}
 }
 
-/* the left lens: the right lens's view (the lens bus thread) */
-void dashboard_peer_rx(const uint8_t *data, size_t len)
+void dashboard_news_push(uint8_t event, uint8_t value)
 {
-	if (is_master() == 1 || len != sizeof(view)) {
-		return;
+	uint8_t rec[2] = {event, value};
+
+	if (is_master() == 1) {
+		k_msgq_put(&news_q, rec, K_NO_WAIT);
+		link_kick();
 	}
-	memcpy(&view, data, sizeof(view));
-	if (view.tile >= MAX(dash.count, 1)) {
-		view.tile = 0;
+}
+
+/* The events of `mask` have ended more than 15 minutes ago: off the list, the others move up
+ * (Calendar_expire_update 0x507bxx: "calendar expire mask"). */
+static void calendar_expire(uint32_t mask)
+{
+	uint8_t n = 0;
+
+	for (size_t i = 0; i < ARRAY_SIZE(schedule_items); i++) {
+		if (schedule_items[i].valid && !(mask & BIT(i))) {
+			schedule_items[n++] = schedule_items[i];
+		}
 	}
-	apply_layout();
+	memset(&schedule_items[n], 0, (ARRAY_SIZE(schedule_items) - n) * sizeof(schedule_items[0]));
+	dash_ts()->sched_num = n;
+	if (n == 0) {
+		dash_ts()->sched_mode = SCHED_NONE;
+	}
 	redraw();
 }
 
-/* ---- the widgets' pages ---- */
-
-/*
- * A click on the main page opens the widget of the tile in front as a page of its own
- * (Dashboard_InputEventWarp 0x500bf8 -> 0x500338): a hub page of the dashboard's that lies
- * over it (ui/sys_pages.h), and the app is told which page is shown (sPageStateSync, as the
- * main page's). Stocks, calendar and health go back on a click or a double click
- * (stock_ext_event_handler 0x503580, calendar_extWidget_ReflashEvent_handler 0x506cb8,
- * health_ext_event_handler 0x5144c4). The news list (0x50b528) opens an article on a click
- * and goes back on a double click; the article (0x50c758) goes back to the list on a double
- * click; each step is a DEV_NOTIFY_NEWS_EVENT (the news pages have no page state). The
- * quicklist (0x5130a0) ticks the task in focus on a click, and on a double click goes back
- * and tells the app of the ticks (MULT_ITEMS MODIFY on 0x0C). The left bar's tap moves the
- * focus of a list (the G2's slide).
- */
-enum wp_page { WP_NONE, WP_NEWS_LIST, WP_NEWS_TEXT, WP_STOCK, WP_CALENDAR, WP_QUICKLIST, WP_HEALTH };
-
-/* PageType of each page, 0: none is sent */
-static const uint8_t wp_type[] = {0, 0, 0, 3, 4, 5, 6};
-
-#define DASH_NOTIFY_NEWS_EVENT 12 /* eDashboardCommandId DEV_NOTIFY_NEWS_EVENT */
-#define NEWS_MAGIC             1  /* the news notices' magic (0x516344) */
-/* NewsNotifyEvent */
-enum { NEWS_EXPAND_LIST, NEWS_BACK_WIDGET, NEWS_LIST_SCROLL, NEWS_EXPAND_TEXT, NEWS_BACK_LIST };
-
-/* what a page leaves for the BLE work thread */
-#define WP_PUSH_PAGE  BIT(0)
-#define WP_PUSH_MAIN  BIT(1)
-#define WP_PUSH_NEWS  BIT(2)
-#define WP_PUSH_TICKS BIT(3)
-
-enum { WP_TITLE = 1, WP_BODY = 2, WP_LIST = 3 };
-
-#define WP_ROWS 20
-
-static struct {
-	uint8_t page;
-	uint8_t index; /* the row in focus, the page's number */
-	uint8_t rows;
-	uint8_t news_event[2]; /* the news notice owed: eventID, value */
-	uint8_t changed[WP_ROWS]; /* the quicklist's tasks ticked */
-	uint8_t n_changed;
-	atomic_t push;
-} wp;
-
-static void wp_post(const struct hub_event *e);
-
-BUILD_ASSERT(WP_PUSH_MAIN == DASH_PUSH_MAIN);
-
-static void wp_kick(atomic_val_t what)
+/* the right lens, the dashboard up: the events that ended more than 900 s ago leave the
+ * calendar on both lenses (Calendar_expire_check 0x507b54) */
+static void calendar_check(void)
 {
-	atomic_or(&wp.push, what);
-	link_kick();
-}
+	uint32_t now = get_date() - dash.zone_s;
+	uint32_t mask = 0;
+	uint8_t rec[5] = {PEER_EXPIRE};
 
-static void wp_news(uint8_t event, uint8_t value)
-{
-	wp.news_event[0] = event;
-	wp.news_event[1] = value;
-	wp_kick(WP_PUSH_NEWS);
-}
+	for (size_t i = 0; i < ARRAY_SIZE(schedule_items); i++) {
+		const struct schedule_item *it = &schedule_items[i];
 
-/* the title over a text, or over a list of `rows` items */
-static int wp_layout(bool list, const char *title, const char *body)
-{
-	struct hub_container_def c[2] = {
-		{.kind = HUB_KIND_TEXT,
-		 .id = WP_TITLE,
-		 .flags = HUB_CF_CENTER | HUB_CF_DOTS,
-		 .font = HUB_FONT_FG29,
-		 .y = 8,
-		 .w = HUB_CANVAS_W,
-		 .h = 32,
-		 .text = {title, 0}},
-		{.kind = list ? HUB_KIND_LIST : HUB_KIND_TEXT,
-		 .id = list ? WP_LIST : WP_BODY,
-		 .flags = list ? HUB_CF_SEL_BORDER : 0,
-		 .x = 24,
-		 .y = 48,
-		 .w = HUB_CANVAS_W - 48,
-		 .h = HUB_CANVAS_H - 56,
-		 .cap = list ? WP_ROWS * (HUB_ITEM_MAX + 1) : 1024},
-	};
-
-	if (!list) {
-		c[1].text = (struct hub_str){body, 0};
-	}
-	if (hub_owner() == SID_DASHBOARD) {
-		return hub_rebuild(SID_DASHBOARD, c, 2);
-	}
-	return sys_page_open_over_dashboard(SID_DASHBOARD, c, 2, wp_post);
-}
-
-/* the title of article i: its text up to the line it ends at */
-static struct hub_str news_title(int i)
-{
-	const char *nl = strchr(news_items[i].text, '\n');
-
-	return (struct hub_str){news_items[i].text,
-				nl ? (uint16_t)(nl - news_items[i].text) : 0};
-}
-
-static void wp_news_list(void)
-{
-	struct hub_str items[ARRAY_SIZE(news_items)];
-
-	wp.rows = 0;
-	for (int i = 0; i < ARRAY_SIZE(news_items); i++) {
-		if (news_items[i].valid) {
-			items[wp.rows++] = news_title(i);
+		if (it->valid && it->end_ts < now && now - it->end_ts > EXPIRE_AFTER_S) {
+			mask |= BIT(i);
 		}
 	}
-	if (wp_layout(true, "News", NULL) == 0) {
-		hub_set_list(SID_DASHBOARD, WP_LIST, items, wp.rows, wp.index);
-		wp.page = WP_NEWS_LIST;
+	if (mask != 0) {
+		sys_put_le32(mask, &rec[1]);
+		dashboard_peer_send(rec, sizeof(rec));
+		calendar_expire(mask);
 	}
 }
 
-static void wp_news_text(void)
+/* the left lens: a record of the right lens (the lens bus thread) */
+void dashboard_peer_rx(const uint8_t *data, size_t len)
 {
-	const struct news_item *it = &news_items[wp.index];
-	char body[sizeof(it->text) + sizeof(it->source) + 2];
-	const char *nl = strchr(it->text, '\n');
-
-	/* the source, then the article (past the title and the pane's dim marker) */
-	snprintf(body, sizeof(body), "%s\n%s", it->source, nl ? nl + 4 : "");
-	if (wp_layout(false, "", body) == 0) {
-		hub_set_text(SID_DASHBOARD, WP_TITLE, news_title(wp.index).s,
-			     news_title(wp.index).len);
-		wp.page = WP_NEWS_TEXT;
-	}
-}
-
-static void wp_quicklist(void)
-{
-	/* quicklist_line() keeps one line: each one copied out of it */
-	static char lines[WP_ROWS][HUB_ITEM_MAX + 1];
-	struct hub_str items[WP_ROWS];
-
-	wp.rows = MIN(quicklist_count(), WP_ROWS);
-	for (uint8_t i = 0; i < wp.rows; i++) {
-		snprintf(lines[i], sizeof(lines[i]), "%s", quicklist_line(i));
-		items[i] = (struct hub_str){lines[i], 0};
-	}
-	if (wp.page == WP_QUICKLIST || wp_layout(true, "Quicklist", NULL) == 0) {
-		hub_set_list(SID_DASHBOARD, WP_LIST, items, wp.rows, wp.index);
-		wp.page = WP_QUICKLIST;
-	}
-}
-
-static void wp_text_page(uint8_t page, const char *title, const char *body)
-{
-	if (wp_layout(false, title, body) == 0) {
-		wp.page = page;
-	}
-}
-
-/* the stock in front, its numbers */
-static void wp_stock(void)
-{
-	const struct stock_item *it = &stock_items[0];
-	char body[sizeof(stock_items[0].company) + 3 * sizeof(stock_items[0].price) + 8];
-
-	snprintf(body, sizeof(body), "%s\n%s  %s  %s", it->company, it->price, it->price_change,
-		 it->change_rate);
-	wp_text_page(WP_STOCK, it->code, body);
-}
-
-static void wp_calendar(void)
-{
-	char body[512];
-	size_t n = 0;
-
-	body[0] = '\0';
-	for (int i = 0; i < ARRAY_SIZE(schedule_items) && n < sizeof(body); i++) {
-		if (schedule_items[i].valid) {
-			n += snprintf(&body[n], sizeof(body) - n, "%s  %s\n%s\n",
-				      schedule_items[i].time, schedule_items[i].title,
-				      schedule_items[i].location);
-		}
-	}
-	wp_text_page(WP_CALENDAR, "Calendar", n ? body : "No events");
-}
-
-static void wp_health(void)
-{
-	static const struct {
-		uint8_t type;
-		const char *name;
-		const char *unit;
-	} rows[] = {
-		{HEALTH_STEPS, "Steps", ""},       {HEALTH_CALORIES, "Calories", " kcal"},
-		{HEALTH_SLEEP, "Sleep", ""},       {HEALTH_HEART_RATE, "Heart rate", " bpm"},
-		{HEALTH_BLOOD_OXYGEN, "SpO2", "%"},
-	};
-	char body[192];
-	size_t n = 0;
-
-	for (int i = 0; i < ARRAY_SIZE(rows) && n < sizeof(body); i++) {
-		int v = (int)health_metric(rows[i].type)->value;
-
-		n += v > 0 ? snprintf(&body[n], sizeof(body) - n, "%s  %d%s\n", rows[i].name, v,
-				      rows[i].unit)
-			   : snprintf(&body[n], sizeof(body) - n, "%s  -\n", rows[i].name);
-	}
-	wp_text_page(WP_HEALTH, "Health", body);
-}
-
-/* back to the main page: the dashboard comes back (unreported) and the app is told */
-static void wp_back(void)
-{
-	wp.page = WP_NONE;
-	hub_close(SID_DASHBOARD);
-	sys_page_closed_back();
-	wp_kick(WP_PUSH_MAIN);
-}
-
-/* the page's events wait here for the BLE work thread, which builds the pages (their texts
- * and the hub's records want more stack than the input and work-queue threads have) */
-K_MSGQ_DEFINE(wp_evq, sizeof(struct hub_event), 4, 2);
-#define WP_OPEN BIT(4) /* wp.push: a click on the main page asks for the widget's page */
-
-static void wp_post(const struct hub_event *e)
-{
-	k_msgq_put(&wp_evq, e, K_NO_WAIT);
-	link_kick();
-}
-
-static void wp_handle(const struct hub_event *e)
-{
-	bool click = e->type == HUB_EVT_CLICK && e->lens != HUB_LENS_LEFT;
-	bool slide = e->type == HUB_EVT_CLICK && e->lens == HUB_LENS_LEFT;
-	bool twice = e->type == HUB_EVT_DOUBLE_CLICK;
-
-	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
-		wp.page = WP_NONE;
+	if (is_master() == 1 || len < 1) {
 		return;
 	}
-	if (slide && (wp.page == WP_NEWS_LIST || wp.page == WP_QUICKLIST) && wp.rows > 0) {
-		wp.index = (wp.index + 1) % wp.rows;
-		hub_select(SID_DASHBOARD, WP_LIST, wp.index);
-		if (wp.page == WP_NEWS_LIST) {
-			wp_news(NEWS_LIST_SCROLL, wp.index);
-		} else {
-			wp_kick(WP_PUSH_PAGE);
-		}
-		return;
-	}
-	switch (wp.page) {
-	case WP_STOCK:
-	case WP_CALENDAR:
-	case WP_HEALTH:
-		if (click || slide || twice) {
-			wp_back();
-		}
-		break;
-	case WP_NEWS_LIST:
-		if (click && wp.rows > 0) {
-			wp_news(NEWS_EXPAND_TEXT, wp.index);
-			wp_news_text();
-		} else if (twice) {
-			wp_news(NEWS_BACK_WIDGET, 0);
-			wp_back();
-		}
-		break;
-	case WP_NEWS_TEXT:
-		if (twice) {
-			wp_news(NEWS_BACK_LIST, wp.index);
-			wp_news_list();
-		}
-		break;
-	case WP_QUICKLIST:
-		if (click && wp.index < wp.rows) {
-			bool seen = false;
+	if (data[0] == PEER_EXPIRE && len == 5) {
+		calendar_expire(sys_get_le32(&data[1]));
+	} else if (data[0] == PEER_VIEW && len == 1 + sizeof(view)) {
+		struct dash_view v;
 
-			quicklist_set_done(wp.index, !quicklist_done(wp.index));
-			for (uint8_t k = 0; k < wp.n_changed; k++) {
-				seen |= wp.changed[k] == wp.index;
-			}
-			if (!seen && wp.n_changed < WP_ROWS) {
-				wp.changed[wp.n_changed++] = wp.index;
-			}
-			wp_quicklist();
-		} else if (twice) {
-			wp_kick(WP_PUSH_TICKS);
-			wp_back();
+		memcpy(&v, &data[1], sizeof(v));
+		if (v.tile >= MAX(dash.layout.count, 1)) {
+			v.tile = 0;
 		}
-		break;
-	default:
-		break;
+		if (v.page == DASH_PAGE_QUICKLIST) {
+			/* the ticks as the right lens shows them */
+			for (uint8_t i = 0; i < quicklist_count(); i++) {
+				quicklist_set_done(i, v.done[i / 8] & BIT(i % 8));
+			}
+		} else if ((uint8_t)(v.ql_seq - view.ql_seq) == 1) {
+			/* the quicklist page has closed: its ticked tasks leave the list */
+			quicklist_remove(v.done);
+		}
+		view = v;
+		apply_layout();
+		redraw();
 	}
 }
 
 uint8_t dashboard_tile(uint8_t *index, uint8_t *count)
 {
 	*index = view.tile;
-	*count = dash.count;
-	return dash.count != 0 ? dash.seq[view.tile] : DASH_NO_WIDGET;
-}
-
-/* main page, master, any thread: a click opens the widget of the tile in front */
-void dashboard_widget_open(void)
-{
-	if (is_master() == 1) {
-		wp_kick(WP_OPEN);
-	}
-}
-
-static void wp_open(void)
-{
-	uint8_t widget = dash.count != 0 ? dash.seq[view.tile] : 0;
-
-	if (wp.page != WP_NONE || get_dashboard_state()->dashboard_mode != SCREEN_DASHBOARD) {
-		return;
-	}
-	wp.index = 0;
-	wp.n_changed = 0;
-	switch (widget) {
-	case 0:
-		if (dash_ts()->news_mode != PANE_LIST) {
-			return;
-		}
-		wp_news_list();
-		if (wp.page != WP_NONE) {
-			wp_news(NEWS_EXPAND_LIST, 0);
-		}
-		return;
-	case 1:
-		wp_stock();
-		wp.index = 1;
-		break;
-	case 2:
-		wp_calendar();
-		break;
-	case 3:
-		wp_health();
-		wp.index = 1;
-		break;
-	case 4:
-		wp_quicklist();
-		break;
-	default:
-		return;
-	}
-	if (wp.page != WP_NONE) {
-		wp_kick(WP_PUSH_PAGE);
-	}
+	*count = dash.layout.count;
+	return dash.layout.count != 0 ? dash.layout.seq[view.tile] : DASH_NO_WIDGET;
 }
 
 /* the page state of the widget's page: {1 type, <member type + 1>: {...}} */
@@ -1038,19 +877,19 @@ static void push_widget_state(void)
 {
 	struct pb_writer w;
 	size_t m6, m5, mp;
-	uint8_t page = wp.page;
+	uint8_t page = view.page;
 
-	if (page == WP_NONE || wp_type[page] == 0) {
+	if (page >= ARRAY_SIZE(page_type) || page_type[page] == 0) {
 		return;
 	}
 	push_begin(&w, dash.page_package++, &m6);
 	m5 = pb_sub_begin(&w, 5);
-	pb_put_varint(&w, 1, wp_type[page]);
-	mp = pb_sub_begin(&w, wp_type[page] + 1);
-	if (page == WP_QUICKLIST) {
+	pb_put_varint(&w, 1, page_type[page]);
+	mp = pb_sub_begin(&w, page_type[page] + 1);
+	if (page == DASH_PAGE_QUICKLIST) {
 		/* QuicklistExpandedPageState {1 count, 2 uids (packed, up to 10), 4 focused,
 		 * 5 focusedCompleted} */
-		uint8_t n = MIN(wp.rows, 10);
+		uint8_t n = MIN(quicklist_count(), 10);
 		uint8_t packed[10 * 5];
 		size_t len = 0;
 
@@ -1064,53 +903,52 @@ static void push_widget_state(void)
 		}
 		put_nonzero(&w, 1, n);
 		pb_put_bytes(&w, 2, packed, len);
-		put_nonzero(&w, 4, wp.index);
-		put_nonzero(&w, 5, quicklist_done(wp.index));
-	} else {
-		put_nonzero(&w, 1, wp.index);
+		put_nonzero(&w, 4, view.index);
+		put_nonzero(&w, 5, quicklist_done(view.index));
+	} else if (page != DASH_PAGE_CALENDAR) {
+		/* stocks, health: the page number from 1; the calendar's is always 0
+		 * (page_state_sync_calendar_expanded(0), 0x507a80) */
+		pb_put_varint(&w, 1, view.index + 1);
 	}
 	pb_sub_end(&w, mp);
 	pb_sub_end(&w, m5);
 	push_end(&w, m6);
 }
 
-static void push_news_event(void)
+static void push_news(const uint8_t *rec)
 {
 	struct pb_writer w;
 	size_t m;
 
-	reply_begin(&w, DASH_NOTIFY_NEWS_EVENT, NEWS_MAGIC);
-	m = pb_sub_begin(&w, 14);
-	put_nonzero(&w, 1, wp.news_event[0]);
-	put_nonzero(&w, 2, wp.news_event[1]);
+	if (rec[0] == NEWS_REQUEST_UPGRADE) {
+		/* requesetAppUpgradeNewsInfo (0x51623a): {13 {1 cmd: 1}} */
+		reply_begin(&w, DASH_REQUEST_NEWS_UPGRADE, NEWS_MAGIC);
+		m = pb_sub_begin(&w, 13);
+		pb_put_varint(&w, 1, 1);
+	} else {
+		reply_begin(&w, DASH_NOTIFY_NEWS_EVENT, NEWS_MAGIC);
+		m = pb_sub_begin(&w, 14);
+		put_nonzero(&w, 1, rec[0]);
+		put_nonzero(&w, 2, rec[1]);
+	}
 	pb_sub_end(&w, m);
 	link_notify(SID_DASHBOARD, w.buf, w.len);
 }
 
-static void widget_tick(void)
+static void view_tick(void)
 {
-	struct hub_event e;
-	atomic_val_t p;
+	atomic_val_t p = atomic_clear(&pushes);
+	uint8_t rec[2];
 
-	if (atomic_test_and_clear_bit(&wp.push, 4)) {
-		wp_open();
+	while (k_msgq_get(&news_q, rec, K_NO_WAIT) == 0) {
+		push_news(rec);
 	}
-	while (k_msgq_get(&wp_evq, &e, K_NO_WAIT) == 0) {
-		wp_handle(&e);
-	}
-	p = atomic_clear(&wp.push);
-
-	if (p & WP_PUSH_NEWS) {
-		push_news_event();
-	}
-	if (p & WP_PUSH_TICKS && wp.n_changed > 0) {
-		quicklist_push_changes(wp.changed, wp.n_changed);
-		wp.n_changed = 0;
-	}
-	if (p & WP_PUSH_PAGE) {
+	/* the quicklist's ticks and its requests for more tasks */
+	quicklist_push_pending();
+	if (p & DASH_PUSH_PAGE) {
 		push_widget_state();
 	}
-	if (p & WP_PUSH_MAIN) {
+	if (p & DASH_PUSH_MAIN) {
 		push_page_state();
 	}
 }
@@ -1120,7 +958,7 @@ static void dashboard_event(struct ble_context *ctx, const uint8_t *pkt, uint16_
 	if (len >= 2 && pkt[1] == EVT_DASHBOARD_SHOWN && is_master() == 1) {
 		/* the left lens starts from the same tile (0x501444: "the slave adopts the
 		 * master's index") */
-		dashboard_peer_send(&view, sizeof(view));
+		peer_view();
 		push_page_state();
 	}
 }
@@ -1135,7 +973,19 @@ static void dashboard_tick(struct ble_context *ctx)
 	struct GlassesState *gs = get_dashboard_state();
 	bool up = gs->dashboard_mode == SCREEN_DASHBOARD;
 
-	widget_tick();
+	view_tick();
+	if (is_master() == 1 && up) {
+		int64_t now = k_uptime_get();
+
+		if (dash.expire_ms == 0) {
+			dash.expire_ms = now + EXPIRE_CHECK_MS;
+		} else if (now >= dash.expire_ms) {
+			dash.expire_ms = now + EXPIRE_CHECK_MS;
+			calendar_check();
+		}
+	} else {
+		dash.expire_ms = 0;
+	}
 	if (dash.shown) {
 		if (!up) {
 			dash.shown = false;
@@ -1159,14 +1009,11 @@ static void dashboard_tick(struct ble_context *ctx)
 
 static void dashboard_init(void)
 {
-	/* the G2's built-in layout (ROM 0x6f7414): news, stock, schedule, quicklist, health;
-	 * the watchface service replaces it with the layout file's when it holds one */
-	static const uint8_t builtin[] = {0, 1, 2, 4, 3};
-
 	k_timer_init(&poll_timer, poll_kick, NULL);
 	dash.page_package = PAGE_PACKAGE_FIRST;
 	dash.status_package = STATUS_PACKAGE_FIRST;
-	dashboard_set_layout(builtin, sizeof(builtin));
+	/* until the watchface service has read its file */
+	dashboard_set_layout(NULL);
 }
 
 G2_SERVICE_DEFINE(dashboard, .sid = SID_DASHBOARD, .handle = handle_dashboard,

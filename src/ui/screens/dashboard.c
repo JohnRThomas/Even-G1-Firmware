@@ -34,7 +34,7 @@
 #include "services/storage/setting_store.h"
 #include "comm/g2/svc_lists.h"
 
-struct stock_item stock_items[4];
+struct stock_item stock_items[9];
 struct news_item news_items[5];
 struct schedule_item schedule_items[8];
 
@@ -300,6 +300,7 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				report_event_to_phone(0x1f);
 			}
 			gui_screen_clear();
+			dashboard_g2_forget();
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}
@@ -407,6 +408,8 @@ int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, int event)
 				report_event_to_phone(0x1f);
 			}
 			gui_screen_fade_out();
+			/* a widget's page that is open closes with the dashboard */
+			dashboard_g2_forget();
 			memset(prv, 0, sizeof(*prv));
 			return 0;
 		}

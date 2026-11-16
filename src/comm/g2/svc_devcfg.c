@@ -14,6 +14,7 @@
 #include <zephyr/kernel.h>
 #include "system/logging.h"
 #include "comm/ble/ble.h"
+#include "comm/g2/svc_dashboard.h"
 #include "comm/g2/service.h"
 #include "main.h"
 #include "services/notifications/whitelist.h"
@@ -261,6 +262,8 @@ static void handle_device_config(struct ble_context *ctx, struct link_msg *msg, 
 		}
 		/* on each lens that runs it, as on a G2 */
 		cancel_auth_notice();
+		/* the dashboard's widgets show UTC time stamps in this zone */
+		dashboard_set_zone((int8_t)zone);
 		if (utc != 0) {
 			set_local_time((uint32_t)utc + zone * 15 * 60);
 		}
