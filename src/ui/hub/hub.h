@@ -434,6 +434,12 @@ int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
 /* Width in px of one line of text in a font (enum hub_font), as a container lays it out: for
  * the boxes that a G2 sizes by their text. Any thread. */
 int hub_text_width(uint8_t font, const char *text, size_t len);
+/* Wraps a text as a text container with `width` px for its lines does: returns its lines and
+ * stores in ends[] the byte at which each of the lines first .. first + max - 1 ends (the next
+ * one starts there), for an owner that lays lines out itself (a box sized by its text, a view
+ * of some lines of a long text). Any thread. */
+int hub_text_wrap(uint8_t font, const char *text, size_t len, int width, int first, uint16_t *ends,
+		  int max);
 
 /*
  * List: replaces the items (<= HUB_LIST_MAX_ITEMS, within the container's cap); an item

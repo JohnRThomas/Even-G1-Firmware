@@ -802,6 +802,23 @@ int hub_text_width(uint8_t font, const char *text, size_t len)
 	return l.width;
 }
 
+int hub_text_wrap(uint8_t font, const char *text, size_t len, int width, int first, uint16_t *ends,
+		  int max)
+{
+	struct hub_cont c = {.font = MIN(font, HUB_FONT_FG29), .level = 15};
+	struct hub_line l[8];
+	int n = 0, total;
+
+	do {
+		total = hub_wrap(&c, text, MIN(len, UINT16_MAX), width, first + n, l,
+				 ARRAY_SIZE(l));
+		for (int i = 0; i < ARRAY_SIZE(l) && n < max && first + n < total; i++) {
+			ends[n++] = l[i].end;
+		}
+	} while (n < max && first + n < total);
+	return total;
+}
+
 int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
 		 uint8_t selected)
 {
