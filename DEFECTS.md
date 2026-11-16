@@ -30,6 +30,7 @@ being rebased and the hashes change.
 | 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
 | 4 | A controller ping at boot that never completes reboots the master | fixed | fixed | found on the released 1.6.6 only | `e8a8c735` (both lines), `5f6ddda5` (2.0.0) |
 | 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | fixed | open on 1.6.7 | 2.0.0: "component_init() goes on past a PMIC that does not answer" (`src/main.c` only: ports to 1.6.7 by hand) |
+| 6 | The production-test picture reader does not check the BMP's width: a picture wider than 640 px overflows two heap buffers | yes | fixed | open on 1.6.7 | 2.0.0: "The demo picture reader refuses a BMP wider than the panel" |
 
 ## 1. The slave drops a display sync that arrives before the phone data
 
@@ -208,3 +209,24 @@ skipped, the panel's bus, the touch controller, the app list, the `aw_diff` read
 NAKing from power-on its touch controller is configured and armed, and a double tap on its
 bar starts the dashboard. The change is in `src/main.c` only and ports to 1.6.7 by hand
 (`src/main.c:1337` there).
+
+## 6. The production-test picture reader does not check the BMP's width
+
+**Symptom.** None seen: found by reading the code (2026-11-15). A stored demo picture whose BMP
+header gives a width above 640 px would overflow two heap buffers.
+
+**Mechanism.** `get_demo_image_source()` (`src/ui/screens/demo_image.c`) checks the picture's
+rows against the frame buffer (`top + y < PANEL_FB_ROWS`) but not its width:
+- it reads `(width + 7) / 8` bytes of each row into a buffer of `BMP_READ_BUF_LEN` (0x50)
+  bytes, enough for 640 px;
+- `pixelto4bithex()` expands the row into the 320-byte line buffer, one byte for two pixels,
+  up to `width`.
+
+The pictures come from the QSPI flash (five slots from 0x180000). On the G1 line the
+phone-reachable `get_demo_image_source_from_flash()` has the same code; on 2.0.0 that
+function is deleted and only the production-test one is left, so the defect is hard to reach
+here.
+
+**Fixed on 2.0.0.** A width outside 1..640 is refused with a log line, like an unsupported bit
+depth. Not run: no test puts a picture into the flash; the change is a bounds check in front
+of the loop.
