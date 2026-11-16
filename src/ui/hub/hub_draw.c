@@ -565,9 +565,23 @@ static void draw_text(const struct hub_cont *c, struct hub_rect *box)
 		} else if (c->flags & HUB_CF_RIGHT) {
 			x += width - l->width;
 		}
-		if (y + pitch > draw.clip.y0 && y < draw.clip.y1) {
-			draw_line(c, c->buf, l, x, y + fonts[c->font].cell_y, dim,
-				  i == rows - 1 && total > rows ? box->x0 + inset + width : -1);
+		if (y + pitch <= draw.clip.y0 || y >= draw.clip.y1) {
+			continue;
+		}
+		if (i == rows - 1 && total > rows) {
+			/* the last line shown of a text that goes on: LVGL fills it with the
+			 * characters that follow, past the word it was wrapped at, up to the
+			 * dots ("... lazy dog. The qui...") */
+			struct hub_line last = *l;
+
+			while (last.end > last.start && last.end < c->len &&
+			       c->buf[last.end] != '\n' && c->buf[last.end - 1] != '\n') {
+				last.end++;
+			}
+			draw_line(c, c->buf, &last, x, y + fonts[c->font].cell_y, dim,
+				  box->x0 + inset + width);
+		} else {
+			draw_line(c, c->buf, l, x, y + fonts[c->font].cell_y, dim, -1);
 		}
 	}
 	if ((c->flags & HUB_CF_SCROLLBAR) && most > 0) {
