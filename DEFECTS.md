@@ -20,15 +20,16 @@ their 1.6.7 locations below are from its source.
 
 The "Fix commits" column lists commits on any branch that fix the defect, to cherry-pick onto a
 line that still has it. "none" means no branch had a fix when the column was last checked
-(2026-11-15, all local branches).
+(2026-11-15, all local branches). Commits of 2.0.0 are named by their subject: its history is
+being rebased and the hashes change.
 
 | # | Defect | 1.6.7 | 2.0.0 | Status | Fix commits |
 |---|---|---|---|---|---|
-| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | unclear | fixed for 1.6.7 on `fix/esb-slave-sync`; 2.0.0 being checked | `345601f7` (1.6.7 source layout) |
-| 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open | none |
+| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | fixed | fixed for 1.6.7 on `fix/esb-slave-sync`; on 2.0.0 the refusal is removed (its own form of the defect, below) | `345601f7` (1.6.7 source layout); 2.0.0: "The slave takes every content sync" |
+| 2 | "Worn" is reported without evidence when wear detection is off | yes | fixed | 1.6.7: expected behaviour open; 2.0.0 follows the G2 | 2.0.0: "The wear sense is not forged with wear detection off" |
 | 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
 | 4 | A controller ping at boot that never completes reboots the master | fixed | fixed | found on the released 1.6.6 only | `e8a8c735` (both lines), `5f6ddda5` (2.0.0) |
-| 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | yes | open | none |
+| 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | fixed | open on 1.6.7 | 2.0.0: "component_init() goes on past a PMIC that does not answer" (`src/main.c` only: ports to 1.6.7 by hand) |
 
 ## 1. The slave drops a display sync that arrives before the phone data
 
@@ -44,8 +45,9 @@ next screen change. Nothing reports an error to the phone or between the lenses.
   `ipc_send_esb_status(2)`), not the slave's verdict.
 - The slave refuses a content sync whose phone data it does not hold yet, logs
   `slave recv wrong down package`, counts the package as consumed and returns:
-  `src/comm/esb/esb_rx.c:73-75` here, `src/main.c:219` on 1.6.7. 1.6.7 also refuses while the
-  chunks are still arriving (`slave recv up/down recving`, `src/main.c:196`).
+  `src/main.c:219` on 1.6.7. It also refuses while the chunks are still arriving
+  (`slave recv up/down recving`, `src/main.c:196`). On 2.0.0 the check was in
+  `src/comm/esb/esb_rx.c` and is removed (below).
 - The master's heartbeat (`sync_to_slave(..., 0xc, ...)`, about every 1.25 s) carries the same
   state but does not make the slave redraw. So the page is lost until the next screen change.
 
@@ -74,12 +76,26 @@ into it yet):
   slave drops it with an error log.
 - Verified on 1.6.7: both images boot, and with the fix the whole probe test passes on 3 of 3
   seeds. 1,020 B of app flash. The vendor line numbers in the logs are unchanged.
-- 2.0.0 may not have this defect in this form. Its slave still refuses a content sync whose
-  down id it does not hold (`src/comm/esb/esb_rx.c:73`). But `esb_down_id` is no longer set from
-  phone data: only onboarding (`src/comm/esb/esb_slave.c:203`, `src/ui/screens/ui_onboarding.c:97`),
-  the bitmap screen (`src/ui/screens/ui_bitmap.c:126`) and the monitor (`src/system/monitor.c:388`)
-  set it. Whether one of those can still lose a sync is being checked (2026-11-15) before any
-  port; `345601f7` would not cherry-pick as is.
+**2.0.0.** The defect has another form here, and is fixed by removing the refusal.
+- The slave refused a content sync whose down id (byte 4 of the sync header) differed from its
+  own `esb_down_id`. On 2.0.0 that id is no longer set from phone data. Only the binding tip
+  (the page unbound glasses show when put on; its sub-step is the id) and the silent-mode page
+  set it, and both tell the slave by a command of their own (sync command 6).
+- For the binding tip the slave stored the sub-step it had *before* the command, the master the
+  new one (the vendor's order, `src/threads/threads.c:1394` on 1.6.7). From the second sub-step
+  on the two ids differed. Nothing reset them once the phone was bound, so every later screen
+  change (any app's page) was refused on the slave: `slave recv wrong down package`, the left
+  lens keeps its old picture. On the G1 protocol the next phone packet set both ids again; on
+  2.0.0 nothing did.
+- Fix: the slave takes every content sync whatever its down id (`src/comm/esb/esb_rx.c`), and
+  stores the new sub-step (`src/comm/esb/esb_slave.c`, command 6 sub-command 4). No page's
+  content rides on the id: hub pages are replicated by `src/ui/hub/hub_sync.c`, which has its
+  own sequence numbers and resync.
+- Not reproduced in the simulator: its seed leaves `bonded_addr` at a value that counts as
+  bound, so the binding tip never shows there (a probe that unpairs and pairs again passes
+  with and without the fix). On glasses it needs a stored all-zero bound address, as a G1
+  firmware leaves it after an unpair. The fix is by reading the code; the regression slice run
+  for it shows no change elsewhere.
 
 ## 2. "Worn" is reported without evidence when wear detection is off
 
@@ -89,9 +105,10 @@ into it yet):
 **Mechanism.**
 - Wear is decided from `esb_signal` (above 50 worn, below 40 taken off).
 - With wear detection off (`check_mode` 0), `esb_signal` is forced to 70, so the lens always
-  counts as worn: `src/comm/ipc/netcore_link.c:143` here, `src/main.c:603` on 1.6.7.
-- `check_work_mode()` then reports the change on its next pass: `src/system/monitor.c:264`
-  here, `src/threads/threads.c:423` on 1.6.7.
+  counts as worn: `src/main.c:603` on 1.6.7 (`src/comm/ipc/netcore_link.c` here, before the
+  fix).
+- `check_work_mode()` then reports the change on its next pass: `src/threads/threads.c:423`
+  on 1.6.7, `src/system/monitor.c` here.
 - The IMU plays no part: `imu_wear` only shapes the head-up angle window. So the firmware has
   no evidence either way when wear detection is off.
 
@@ -100,9 +117,22 @@ on `dfu_application_1.6.6.zip`. The slave binds one loop cycle late, the "don" h
 the master has already reported "worn", and the test's "worn after the don" claim fails. The
 simulator seeds `check_mode` 0 (`tools/simulator/g1_seed.py:82`).
 
-**Open.** What the firmware should send instead (no wear event, or something else) depends on
-how the app handles the wear events. That needs the app's Dart code checked. How 2.0.0 maps
-this to the G2 wear status has not been checked.
+**Open (1.6.7).** What the firmware should send instead (no wear event, or something else)
+depends on how the G1 app handles the wear events. That needs the app's Dart code checked.
+
+**Fixed on 2.0.0**, the way a G2 does it (firmware 2.3.0.24, `WearDetect_DataHandler`
+0x4adf60, `WearDetect_HandleStatusChange` 0x4ade02, `WearDetect_SetEnable` 0x4add6a):
+- The wear sense runs whatever the switch says: `esb_signal` is no longer forced to 70
+  (`src/comm/ipc/netcore_link.c`). "Worn" is reported only when it is sensed.
+- The switch decides what not being worn does. Off, the glasses count as worn for the display
+  and the input (`get_wearing_state()`, `src/system/monitor.c`), as before.
+- The app's wear request (onboarding service, event 1) is answered with what is sensed, also
+  with the switch off. Before, it always said "worn" then.
+- The wear push of a running onboarding is sent only with the switch on
+  (`src/comm/g2/svc_onboarding.c`). Switching it on tells the app the current state.
+- Verified in the simulator with a probe (switch off: taken off and put on, no push, the
+  request answers "not worn" / "worn"; switch on during the onboarding: one push "worn") and
+  the suite's wear tests.
 
 ## 3. The countdown bell races its clear
 
@@ -170,3 +200,11 @@ app list.
 
 **Repro.** G1 suite, every seed: `hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave` and
 `hw_fault_pmic_nak_master_mid` (marked known failures), on `dfu_application_1.6.6.zip`.
+
+**Fixed on 2.0.0.** `component_init()` goes on after a PMIC failure: the charger set-up is
+skipped, the panel's bus, the touch controller, the app list, the `aw_diff` read and
+`set_pt_level()` run (`src/main.c`, `pmic_init()`). The battery read is tried three times,
+20 ms apart, for a PMIC that answers late. Verified in the simulator: with the master's PMIC
+NAKing from power-on its touch controller is configured and armed, and a double tap on its
+bar starts the dashboard. The change is in `src/main.c` only and ports to 1.6.7 by hand
+(`src/main.c:1337` there).
