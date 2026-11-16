@@ -88,7 +88,7 @@ Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
 | 56 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
 | 57 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
 | 58 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
-| 59 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's scroll mode; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
+| 59 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's two; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
 | 60 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
 | 61 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
 | 62 | Close question | An 18 x 18 arrow icon left of the option in focus | The font's ">" | The icon |
@@ -131,6 +131,46 @@ bus), which is slower than the phone's link and can be away.
 | L1 | Data for both lenses | Both temples have what the app sent as soon as it is sent | The right lens answers the app at once; the left lens gets its copy at the radio link's pace, about 10 KB or 35 short messages a second, so after a burst its picture follows the right one's: by half a second after nine stock quotes and the calendar, by a good second after five long news articles | Nothing; the radio link's speed |
 | L2 | Left lens away | Cannot happen | While the left lens does not answer for two seconds (switched off, restarting), and when more than 16 KB already wait for it, what the app sends reaches the right lens only (logged: "not mirrored"). The left lens then shows what it had (or "Loading") until the app sends that data again: its periodic updates of the widgets, its requests after a reconnection | A copy of the shared data sent by the right lens when the left one is back |
 
+## Teleprompter (`src/comm/g2/svc_teleprompter.c`)
+
+The script's page and the file list are pages of the hub, at the places of the G2's layout code
+(script: `teleprompt_ui_action_main_page_create` 0x5744bc, scroll bar 0x573b58, title bar
+0x572ef6 / 0x5751b4; file list: `teleprompt_ui_action_file_list_update` 0x5747b8, its rows
+0x57415c; the end notices: `common_exit_prompt_show` 0x5a9e80; firmware 2.3.2.14 where it
+differs: the empty list's and the dictation notice, 0x57a8e8 / 0x57a9e4; notes
+`ai_helpers/fw2/g2fw/notes/pages_part_tp.md`). Checked in the simulator, on both lenses,
+against frames of the G2 firmware 2.3.2.14 running in the emulator (`ai_helpers/fw2/g2emu`):
+the file list, the script in manual and in AI mode, the paused script, the menu over both and
+the notice without the phone. The emulator draws no icons, so the marks and the file icon
+were placed by the layout code alone.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| T1 | Texts | Its background font (line 27, baseline 22) | The G1's 26-px glyphs on the G2 font's advances and kerning (`CONFIG_HUB_G2_METRICS`): a line is as wide as on a G2, the letters differ | The G2 font |
+| T2 | Mode mark, manual and auto | "M" / "A" in a 19-px font (capitals 14 px high), 4 px below the title bar's top | The same letters in the G1's 26-px font, at the bar's top: about 4 px taller | A small font |
+| T3 | Mode mark, AI | Six frames of 20 x 20 played once a second: a dot in the middle that spreads to two dots at the edges | A still mark of those shapes: a bar of 4 px in the middle and a dot at either edge | Animate it (cosmetic) |
+| T4 | Pausing and resuming | The lines' window folds away over 300 ms while the title bar slides down to y 252, and back | Both at once | Animations (cosmetic) |
+| T5 | Moving the view | Every move is an animated scroll of 200 to 400 ms; the app's sync within 10 lines too | The lines are replaced at once | Animations (cosmetic) |
+| T6 | A slide on the script | Moves the view by the slide's length (doubled for a fast one), to whole lines | A slide has no length here (entry 50): forward and back each move a screen less one line; in PAGINATION mode a screen, as on a G2 | A swipe |
+| T7 | Scroll bar | Track 0x444444 at half opacity, thumb and track with rounded ends (radius 1) | Track at grey level 2 of 15, square ends | Nothing; check the level on glasses |
+| T8 | Under the close question, the menu or a notification | The page is dimmed to half | Not dimmed (entries 57, N9); the pause mark takes the mode mark's place under the close question, as on a G2 | Dimming in the hub renderer |
+| T9 | The page appears | Fades in over 250 ms when its first lines are in; a notice fades in and out over 250 ms, the page fades out before the app's close notice | Instant; the notices stay for the same time in all | Animations (cosmetic) |
+| T10 | File list: the file icon | 24 x 24: a sheet with three lines and a folded corner; a fifth as bright out of focus | The G1's 20 x 26 note-sheet icon in the middle of that box; grey level 3 of 15 out of focus | The G2 icon |
+| T11 | File list: the row in focus | The focus fades from row to row over 200 ms, the list scrolls animated and bounces by 30 px at its ends; outline with anti-aliased corners | Instant, nothing moves at the ends; hard-edged corners | Animations (cosmetic) |
+| T12 | File list: previous file | A slide back | The triple tap (entry 50) | A swipe |
+| T13 | A list sent while the teleprompter is closed | Firmware 2.3.2.14 keeps a list only while its teleprompter page is up and answers one sent otherwise with errCode 1 (`teleprompt_file_list_update` 0x5b57e0: "file list unavailable"); 2.3.0.24 answered 0 | errCode 0 in every state, as the suite's `teleprompt_file_list` claims; the list is not kept either (the file list asks for it when it opens) | Decide with the test's owner |
+| T14 | START that its CLOSE follows within 500 ms | The page that was asked for comes up as the file list and asks the app for its scripts | The same; the microphone an AI-mode START took is given back at once (a G2 keeps it until that page closes) | Nothing |
+| T15 | File list: a name wider than 500 px | The label wraps at a word and its first line's last character becomes "..." (LVGL's dot mode); the outline is as wide as that line | Cut where the name and "..." fill 500 px, the outline as wide as that (the app cuts names at 30 characters, which never get that wide) | A text container a row with `HUB_CF_DOTS` |
+| T16 | File list before the app's list has come | Draws nothing of its own (what is behind it on the panel was not established) | A black page | Nothing known |
+
+## Notes (`src/comm/g2/svc_lists.c`)
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| T20 | Note app | Firmware 2.3.2.14 has a Note app (app 0x113, `note_background.c`: the menu's "QuickNote" row and the NOTE shortcut). It opens on a framed page "New note" / "Long-press to input" (seen in the emulator), takes a voice draft by a long press, with its save and discard dialog, and has the list of the app's notes and a note's text in pages, asked of the app (commands 162 to 165) | None: the notes are kept, never shown; a note's head and pages are refused as a G2 refuses them for a note that is not open (FAIL); the NOTE shortcut counts as none and the menu's row starts nothing | Build the Note app's pages (`note_browser_open_impl` 0x5b7fa4, `note_detail_page_open` 0x5ba30c, the app's handler 0x5fe468) |
+| T21 | NOTE_CONTROL START / CLOSE | Acknowledged, then reported back with NOTE_STATUS_NOTIFY (161) {1 cmd, 2 entry} (0x57e3d6) | Acknowledged only (when the app sends them is not known) | Send the notice |
+| T22 | QuickNote page | Its own layout (app 0x112, `note_foreground.c`), not read | The G1's QuickNote texts on a plain hub page | Read and build the G2's page |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -147,6 +187,9 @@ gave the places of the images.
   notification's dots) and the empty list.
 - Menu (every row in focus), brightness page, close question, shortcut question, system hint.
 - "Connection lost" of an app started without the phone.
+- Teleprompter: the file list (focus on several rows), a script in manual and in AI mode,
+  the paused script, the menu over the script and over the list (entries T1 to T16 say what
+  differs).
 
 ## Not compared yet
 
@@ -159,8 +202,8 @@ gave the places of the images.
   phone link), watch faces 2 to 4 and the 12-hour clock (the layout file and the setting did
   not take), the stocks page with more than three quotes (its page dots), a scrolled
   calendar or article (its slide carries no distance), the news list's end item, the
-  Even AI dialog, teleprompter, navigation, translate, conversate, terminal and QuickNote
-  pages, the onboarding.
+  Even AI dialog, a slide on a teleprompter script, navigation, translate, conversate,
+  terminal and QuickNote pages, the onboarding.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
