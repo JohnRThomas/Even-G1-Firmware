@@ -305,9 +305,10 @@ static void on_event(const struct hub_event *e)
 /* ---- menu (0x03) ---- */
 
 /* MenuInfoSend.item {1 type, 2 icon, 3 name, 4 appId}: a built-in item (type 0) counts when
- * its app is one the menu has (the G2's table 0x6cbb64: notifications 4, conversate 11,
- * teleprompt 6, translate 5, navigate 8, Even AI 7, dashboard 1, silent mode 266, terminal
- * 48); an item of another type is the app's own */
+ * its app is one the menu has (the G2's table 0x6cbb64, in firmware 2.3.2.14 0x6ddbc0 with
+ * its tenth row: notifications 4, conversate 11, teleprompt 6, translate 5, navigate 8,
+ * Even AI 7, dashboard 1, silent mode 266, terminal 48, QuickNote 275); an item of another
+ * type is the app's own */
 /* the built-in items of the list being read, and of the list last taken (the glasses' menu,
  * ui/sys_pages.c) */
 static uint16_t menu_new[MENU_ITEMS_MAX];
@@ -316,7 +317,7 @@ static uint8_t menu_count;
 
 static void menu_item(const uint8_t *m, uint32_t len, void *arg)
 {
-	static const uint16_t builtin[] = {4, 11, 6, 5, 8, 7, 1, 266, 48};
+	static const uint16_t builtin[] = {4, 11, 6, 5, 8, 7, 1, 266, 48, 275};
 	uint16_t *n = arg; /* items, valid items, built-in items */
 	uint32_t app = pb_get_varint(m, len, 4, 0);
 	bool valid = pb_get_varint(m, len, 1, 0) != 0;
