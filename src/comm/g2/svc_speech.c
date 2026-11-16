@@ -391,15 +391,24 @@ enum {
 static const char *const iface_names[] = {"Transcription", "AI cues"};
 /* Translate (0x626ed0): the table at 0x200072ec */
 static struct sys_menu_item tr_menu[] = {
-	{.name = TXT_TR_FROM, .options = langs.names, .id = ITEM_LANG},
+	{.name = TXT_TR_FROM,
+	 .options = langs.names,
+	 .id = ITEM_LANG,
+	 .checked = SYS_MENU_NONE,
+	 .pending = SYS_MENU_NONE},
 };
 /* Conversate (0x5dd618): the table at 0x20000658, "End session" in the fifth row (+0x1d) */
 static struct sys_menu_item cv_menu[] = {
-	{.name = "Translation", .options = langs.names, .id = ITEM_LANG},
+	{.name = "Translation",
+	 .options = langs.names,
+	 .id = ITEM_LANG,
+	 .checked = SYS_MENU_NONE,
+	 .pending = SYS_MENU_NONE},
 	{.name = "Interface",
 	 .options = iface_names,
 	 .option_count = ARRAY_SIZE(iface_names),
 	 .id = ITEM_IFACE,
+	 .pending = SYS_MENU_NONE,
 	 .multi = 1},
 	{.name = "End session", .id = ITEM_END, .pos = 5},
 };
@@ -1317,15 +1326,15 @@ static void card_extras(bool again)
 			.h = len,
 		};
 	} else if (bar) {
-		/* a cue's body has LVGL's own scroll bar: 4 px, 6 px inside the body's right,
-		 * top and bottom edges, grey */
-		len = MAX((box - 12) * box / all, 10);
+		/* a cue's body has LVGL's own scroll bar: 4 px at a fifth, 6 px inside the
+		 * body's right, top and bottom edges, as long as the box's share of the text */
+		len = MAX((box - 12) * box / (all - 1), 10);
 		at = (box - 12 - len) * cv.card_top / (cv.card_lines - cv.card_rows);
 		c[1] = (struct hub_container_def){
 			.kind = HUB_KIND_TEXT,
 			.id = C_THUMB,
 			.border_width = 2,
-			.border_color = HUB_LEVEL_DIM,
+			.border_color = CV_ICON_DIM,
 			.border_radius = 2,
 			.x = CV_CARD_X + 522 - 6 - 4,
 			.y = CV_CARD_Y + 6 + at,
