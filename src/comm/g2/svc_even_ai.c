@@ -123,7 +123,8 @@ enum ai_skill {
 #define HEARTBEAT_MS 10000 /* without a message of the app */
 #define WAKE_GAP_MS  300   /* "evenai wake up debounced" (0x4a5e1a) */
 #define TYPE_MS      25    /* a character of a typed text, unless CONFIG streamSpeed says more */
-#define ANIM_MS      300   /* a frame of the phase animation */
+#define TYPE_CHARS   3     /* typed in one step: each is a message to the left lens */
+#define ANIM_MS      400   /* a frame of the phase animation: three messages to it */
 
 #define STR_LISTENING 86 /* gui_strings: "Even AI listening..." */
 
@@ -1097,9 +1098,9 @@ static void deadline(int64_t now)
 
 /*
  * The typing (even_ai_stream_on_auto_reflash 0x4fc91e): a character every TYPE_MS (CONFIG
- * streamSpeed's upper bits as ms) into the newest dialog, each restarting the 60 s of the
- * common timer; an answer that is out is reported with EVENT STREAM_COMPLETE once its last
- * part has said fTextEnd.
+ * streamSpeed's upper bits as ms), TYPE_CHARS at a time, into the newest dialog, each step
+ * restarting the 60 s of the common timer; an answer that is out is reported with EVENT
+ * STREAM_COMPLETE once its last part has said fTextEnd.
  */
 static void stream_step(int64_t now)
 {
@@ -1108,12 +1109,12 @@ static void stream_step(int64_t now)
 	if (st.run == RUN_TYPING && now >= st.due) {
 		if (st.pos < st.len) {
 			/* what the time since the last step covers, should the thread be late */
-			type_out(CLAMP((now - st.last) / ms, 1, 8));
+			type_out(CLAMP((now - st.last) / ms, 1, 4 * TYPE_CHARS));
 			st.last = now;
 			ai.step_due = now + ANSWER_MS;
 		}
 		if (st.pos < st.len) {
-			st.due = now + 2 * ms;
+			st.due = now + TYPE_CHARS * ms;
 		} else {
 			drained();
 		}
