@@ -30,9 +30,9 @@
  * the script at displayWidth), and a title row above them.
  *
  * A double click opens the G2's close question (ui/hub/hub_question.h, a system page over
- * the script; its YES is EXIT_USER of begin_exit()). Not here yet: the glasses' menu over the
- * script (scroll mode 168, end session 170) and the file list a script is started from on the
- * glasses (162, 163).
+ * the script; its YES is EXIT_USER of begin_exit()). The glasses' menu over the script has
+ * the scroll mode (168, answered by 169). Not here yet: its "End session" (170) and the file
+ * list a script is started from on the glasses (162, 163).
  *
  * Runs on the master (the hub's pages are the master's). Requests come on the BLE work thread;
  * the page's events and the time-outs are handed to tp_tick() there, which is the only other
@@ -58,6 +58,7 @@ enum tp_cmd { /* TelepromptCommandId */
 	TP_SCROLL_SYNC = 165,
 	TP_COMM_RESP = 166,
 	TP_LOAD_DONE = 167,
+	TP_MODE_SWITCH_REQ = 168,
 	TP_MODE_SWITCH_RSP = 169,
 	TP_HEARTBEAT = 255,
 };
@@ -71,6 +72,8 @@ enum tp_field { /* TelepromptDataPackage */
 	F_SCROLL = 11,
 	F_RESP = 12,
 	F_LOAD_DONE = 14,
+	F_MODE_REQ = 15, /* TelepromptModeSwitchRequest {1 mode} */
+	F_MODE_RSP = 16, /* TelepromptModeSwitchResponse {1 errCode} */
 };
 
 enum tp_ctrl { /* TelepromptCtrlCmd */
@@ -115,6 +118,7 @@ static const struct pb_limit tp_limits[] = {
 #define DEBOUNCE_MS 500
 #define RETRY_MS    5000
 #define PRELOAD_MS  2500
+#define SWITCH_MS   6600  /* "teleprompt mode switch timeout" (0x573112) */
 
 #define DISPLAY_SILENT 12 /* GlassesState.display_mode: silent mode */
 
@@ -191,6 +195,7 @@ enum timer {
 	T_COUNT, /* the countdown is over */
 	T_STEP,  /* the auto scroll's next line */
 	T_LOAD,  /* the line cache's look at what is missing */
+	T_SWITCH, /* the app did not answer the menu's scroll mode */
 	T_TIMERS
 };
 
@@ -217,6 +222,7 @@ struct tp_slot {
 #define EV_COVERED BIT(3) /* something else took the panel */
 #define EV_BACK    BIT(4) /* the page is on the panel (again) */
 #define EV_QUIT    BIT(5) /* the close question's YES */
+#define EV_MODE    BIT(6) /* the glasses' menu: a scroll mode (tp_want) */
 
 static struct {
 	atomic_t ev;
@@ -252,6 +258,39 @@ static struct {
 } tp;
 
 static char view_buf[VIEW_CAP];
+
+/*
+ * The script's entry in the glasses' menu (ui/sys_menu.h; a G2's menu_set_custom 0x572ff8):
+ * "Scroll mode" with the three modes, the one in force marked. A mode picked is asked of the
+ * app (OS_REQUEST_MODE_SWITCH 168, teleprompt_menu_cb 0x573148) and waits for its answer (169)
+ * or SWITCH_MS. A G2's second entry, "End session", leads to its file list, which is not
+ * here.
+ */
+static const char *const tp_modes[] = {"AI", "Manual", "Auto"};
+static struct sys_menu_item tp_menu[] = {
+	{.name = "Scroll mode",
+	 .options = tp_modes,
+	 .option_count = ARRAY_SIZE(tp_modes),
+	 .id = 1,
+	 .checked = SYS_MENU_NONE,
+	 .pending = SYS_MENU_NONE},
+};
+static uint8_t tp_want; /* the mode picked */
+
+static void tp_menu_pick(uint8_t id, int option)
+{
+	tp_want = (uint8_t)option;
+	atomic_or(&tp.ev, EV_MODE);
+	link_kick();
+}
+
+/* the entry's marks: the mode in force and the one asked for */
+static void tp_menu_mode(uint8_t pending)
+{
+	tp_menu[0].checked = tp.set.mode;
+	tp_menu[0].pending = pending;
+	sys_menu_update(SID_TELEPROMPTER);
+}
 
 static void timer_fn(struct k_timer *t)
 {
@@ -658,9 +697,9 @@ static void display_start(void)
 		mic_release(SID_TELEPROMPTER);
 		return;
 	}
-	/* the glasses' menu over the script: its fixed rows ("Close" comes as the close
-	 * question's YES, ui/sys_menu.h); the script's own entries are not here yet */
-	sys_menu_set_app_items(SID_TELEPROMPTER, NULL, 0, 0, NULL);
+	/* the glasses' menu over the script ("Close" comes as the close question's YES) */
+	tp_menu_mode(SYS_MENU_NONE);
+	sys_menu_set_app_items(SID_TELEPROMPTER, tp_menu, ARRAY_SIZE(tp_menu), 0, tp_menu_pick);
 	atomic_clear(&tp.ev);
 	tp.ui = UI_MAIN;
 	tp.top = 0;
@@ -863,9 +902,33 @@ static void act(uint32_t cmd, const uint8_t *m, uint32_t len)
 			view(line, false);
 		}
 		break;
+	case TP_MODE_SWITCH_RSP:
+		/* the answer to the menu's scroll mode; without a request it is ignored. errCode
+		 * 0: the mode is in force (teleprompt_ui_action_mode_applied 0x5756a8: the
+		 * microphone for AI only, the auto scroll for AUTO only, the AI position
+		 * forgotten); else it stays as it was (0x5758ac) */
+		if (tp_menu[0].pending == SYS_MENU_NONE) {
+			break;
+		}
+		tp.armed &= ~BIT(T_SWITCH);
+		if (v[1] == 0) {
+			tp.set.mode = tp_menu[0].pending;
+			if (tp.set.mode == MODE_AI) {
+				mic_acquire(SID_TELEPROMPTER);
+			} else {
+				mic_release(SID_TELEPROMPTER);
+			}
+			tp.armed &= ~BIT(T_STEP);
+			if (tp.set.mode == MODE_AUTO && !(tp.armed & BIT(T_COUNT))) {
+				arm(T_STEP, tp.set.step_ms);
+			}
+			memset(tp.ai, 0, sizeof(tp.ai));
+		}
+		tp_menu_mode(SYS_MENU_NONE);
+		break;
 	default:
-		/* the file list and the mode-switch answer are for the G2's file list and menu,
-		 * which this firmware does not have yet: not kept */
+		/* the file list is for the G2's file list, which this firmware does not have
+		 * yet: not kept */
 		break;
 	}
 }
@@ -875,7 +938,9 @@ static void handle_teleprompter(struct ble_context *ctx, struct link_msg *msg, u
 {
 	static const uint8_t fields[] = {0, F_CTRL, 0, F_PAGE, F_AI_SYNC};
 	uint32_t now = k_uptime_get_32();
-	uint32_t field = cmd < ARRAY_SIZE(fields) ? fields[cmd] : F_SCROLL;
+	uint32_t field = cmd < ARRAY_SIZE(fields)     ? fields[cmd]
+			 : cmd == TP_MODE_SWITCH_RSP ? F_MODE_RSP
+						     : F_SCROLL;
 	const uint8_t *m;
 	uint32_t len = 0;
 	bool ok;
@@ -923,6 +988,9 @@ static void timers(void)
 	}
 	if (due(T_LOAD)) {
 		preload();
+	}
+	if (due(T_SWITCH)) {
+		tp_menu_mode(SYS_MENU_NONE);
 	}
 	/* teleprompt_timer_mgr_process_auto_reflash 0x5a883e: after the countdown, in AUTO
 	 * mode, a line every scrollIntervalMs unless the script is paused */
@@ -972,6 +1040,11 @@ static void tp_tick(struct ble_context *ctx)
 		}
 		if ((ev & (EV_CLICK | EV_SLIDE)) && tp.ui == UI_MAIN) {
 			beat();
+		}
+		if ((ev & EV_MODE) && tp.ui == UI_MAIN && tp_menu[0].pending == SYS_MENU_NONE) {
+			tp_menu_mode(tp_want);
+			push(TP_MODE_SWITCH_REQ, F_MODE_REQ, tp_want, 0);
+			arm(T_SWITCH, SWITCH_MS);
 		}
 		if ((ev & EV_CLICK) && tp.ui == UI_MAIN) {
 			set_paused(!tp.paused);
