@@ -297,7 +297,8 @@ static struct {
 	/* the menu that is up */
 	uint8_t up;
 	uint8_t level;                  /* 0: the top rows, 1: an entry's options */
-	uint8_t parent;                 /* level 1: the entry, as its row of the top level */
+	uint8_t parent;                 /* level 1: the top level's row to go back to, */
+	uint8_t item;                   /* and the entry whose options show */
 	uint8_t row[SYS_MENU_ROWS_MAX]; /* each row: ROW_*, or the entry / option it is */
 	const char *names[SYS_MENU_ROWS_MAX];
 	uint8_t marks[SYS_MENU_ROWS_MAX];
@@ -350,7 +351,7 @@ static void fill_rows(void)
 		fm.marks[k] = SYS_MENU_MARK_NONE;
 		fm.row[k++] = ROW_CLOSE;
 	} else {
-		it = &fm.items[fm.row[fm.parent]];
+		it = &fm.items[fm.item];
 		/* menu_fill_items_from_nodes (0x45f070): the row that leads back, then the
 		 * options. A G2 draws an arrow icon in it. */
 		fm.names[k] = "<";
@@ -795,7 +796,7 @@ static sys_menu_pick_cb menu_click(uint8_t *id, int *option)
 		return NULL;
 	}
 	if (fm.level == 1) {
-		it = item_of(fm.row[fm.parent]);
+		it = item_of(fm.item);
 		if (row == ROW_BACK || it == NULL) {
 			show_level(0, fm.parent);
 			return NULL;
@@ -833,6 +834,7 @@ static sys_menu_pick_cb menu_click(uint8_t *id, int *option)
 	if (it->options != NULL && it->option_count != 0) {
 		/* "enter submenu": the focus on the first option (0x463c30) */
 		fm.parent = mv.sel;
+		fm.item = row;
 		show_level(1, 1);
 		return NULL;
 	}
