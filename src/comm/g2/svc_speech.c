@@ -1095,19 +1095,22 @@ static size_t clock_text(char *out, size_t size)
 }
 
 /* a page of Conversate while it is put together */
+#define CV_PAGE_ICONS (1 + CV_ROWS)
 struct cv_page {
-	struct hub_container_def c[HUB_MAX_CONTAINERS];
+	/* the main page has most: the mark, the clock, five buttons, an outline, the lines */
+	struct hub_container_def c[2 + 2 * CV_PAGE_ICONS + 2];
 	uint8_t n;
 	uint8_t icons;
-	uint8_t *px; /* the icons' pixels, from the kernel heap; NULL: none are drawn */
+	/* the icons' pixels and after them the mark's, from the kernel heap; NULL: none of them
+	 * is drawn */
+	uint8_t *px;
 };
-#define CV_PAGE_ICONS (1 + CV_ROWS)
 
 static void cv_page_begin(struct cv_page *p)
 {
 	p->n = 0;
 	p->icons = 0;
-	p->px = k_malloc(CV_PAGE_ICONS * SPEECH_ICON_LEN);
+	p->px = k_malloc(CV_PAGE_ICONS * SPEECH_ICON_LEN + SPEECH_MARK_LEN);
 }
 
 static int cv_page_end(struct cv_page *p)
@@ -1222,7 +1225,6 @@ static void list_follow(int to, int n)
 static int cv_main_draw(void)
 {
 	struct cv_page p;
-	uint8_t mark[SPEECH_MARK_LEN];
 	char clock[12];
 	size_t n = clock_text(clock, sizeof(clock));
 	uint16_t y = 0;
@@ -1230,7 +1232,10 @@ static int cv_main_draw(void)
 
 	cv_page_begin(&p);
 	cv.clock_w = hub_text_width(HUB_FONT_BG27, clock, n);
-	p.c[p.n++] = mark_def(mark, CV_STATUS_R - cv.clock_w - 28, 12, CV_ICON_DIM, false);
+	if (p.px != NULL) {
+		p.c[p.n++] = mark_def(p.px + CV_PAGE_ICONS * SPEECH_ICON_LEN,
+				      CV_STATUS_R - cv.clock_w - 28, 12, CV_ICON_DIM, false);
+	}
 	p.c[p.n++] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
 		.id = C_AUX,
@@ -1502,7 +1507,10 @@ static void cv_countdown_show(void)
 	char s[24];
 	int n = snprintf(s, sizeof(s), TXT_CLOSE_IN, cv.card_left);
 
-	set_text(C_AUX, s, n);
+	/* not into the containers of a page that waits to be replaced */
+	if (!sp.stale) {
+		set_text(C_AUX, s, n);
+	}
 }
 
 /*
@@ -2551,22 +2559,25 @@ static void timers(void)
 		n = clock_text(clock, sizeof(clock));
 		if (hub_text_width(HUB_FONT_BG27, clock, n) != cv.clock_w) {
 			cv_draw();
-		} else {
+		} else if (!sp.stale) {
 			set_text(C_AUX, clock, n);
 		}
 	}
 }
 
-/* what covered the page has gone: its containers as the state has them now */
+/* what covered the page has gone: its containers as the state has them now, and a cue that
+ * waited to pop up */
 static void uncovered(void)
 {
-	if (!sp.stale || page_covered() || sp.ui == UI_CLOSING) {
+	if (page_covered() || sp.ui == UI_CLOSING) {
 		return;
 	}
 	if (sp.svc == SVC_CONVERSATE) {
-		cv_draw();
+		if (sp.stale) {
+			cv_draw();
+		}
 		cv_auto_pop();
-	} else if (sp.ui == UI_MAIN) {
+	} else if (sp.stale && sp.ui == UI_MAIN) {
 		lines_layout(sp.svc);
 	}
 }
