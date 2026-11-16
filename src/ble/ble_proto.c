@@ -3774,7 +3774,7 @@ __attribute__((noinline)) int set_esb_recv_state(uint8_t a, uint8_t b, int sel)
 		set_esb_up_recv_state(a, b);
 	} else {
 		get_dashboard_state()->esb_down_recving = b;
-		get_dashboard_state()->esb_down_id = a;
+		get_dashboard_state()->esb_down_id = a; if (!b) esb_sync_phone_data_ready();
 	}
 	return 0;
 }
@@ -4804,7 +4804,7 @@ void simulator_ancs_calendar_schedule_trigger(void)
 static int set_esb_up_recv_state(uint8_t a, uint8_t b)
 {
 	get_dashboard_state()->esb_up_recving = b;
-	get_dashboard_state()->esb_up_id = a;
+	get_dashboard_state()->esb_up_id = a; if (!b) esb_sync_phone_data_ready();
 	return 0;
 }
 /*

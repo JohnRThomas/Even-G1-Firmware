@@ -93,5 +93,7 @@ int change_work_mode(int mode);
 /* power hooks of the flash module (empty in this build) */
 void ext_flash_power_up(void);
 void ext_flash_power_down(void);
+/* the slave: phone data for the display has fully arrived (replays a display sync kept for it) */
+void esb_sync_phone_data_ready(void);
 
 #endif /* G1_MAIN_H_ */

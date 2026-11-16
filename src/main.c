@@ -143,6 +143,118 @@ static void switch_to_dfu_mode(struct GlassesState *gs, struct k_sem *sem)
 #define ESB_DIR_UP    0x80
 #define ESB_DIR_DOWN  0x40
 
+/*
+ * Display syncs the slave cannot apply yet.
+ *
+ * The master sends one content sync (command 0) per screen change and counts the radio-level
+ * delivery as success: sync_ack 2 is the network core's ESB ack, not the slave's verdict. The
+ * slave refuses a content sync whose phone data it does not hold yet: the phone reached the
+ * master first ("slave recv wrong up/down package"), or this lens is still receiving the chunks
+ * ("slave recv up/down recving"). The vendor code then counted the sync as consumed, so the slave
+ * kept showing the old page until the next screen change; the master's heartbeat (command 12)
+ * carries the same state but does not redraw.
+ *
+ * The latest refused content sync is kept and replayed when phone data finishes arriving on this
+ * lens (esb_sync_phone_data_ready(), from set_esb_recv_state / set_esb_up_recv_state) and before
+ * every later packet from the master, until the slave applies it, a newer content sync
+ * supersedes it, or it is older than DEFERRED_SYNC_TIMEOUT_MS, when it is dropped with an error.
+ */
+#define DEFERRED_SYNC_MAX        256 /* a sync carries the page: 251 bytes from the network core */
+#define DEFERRED_SYNC_TIMEOUT_MS 3000
+
+static K_MUTEX_DEFINE(esb_sync_lock);
+/* from the kernel heap at the first refusal: a static buffer moves the RAM layout, which the
+ * boot is sensitive to (see the layout note in the commit) */
+static uint8_t *deferred_sync;
+static size_t deferred_sync_len;
+static int64_t deferred_sync_since;
+static bool deferred_sync_replaying;
+
+/* in place of data_pkg->package_id++ where the slave refuses a sync */
+static void esb_sync_refused(struct GlassesState *gs, const uint8_t *data, size_t len, uint8_t cmd)
+{
+	gs->sync.package_id++;
+	if (cmd != 0) {
+		return;
+	}
+	if (len > DEFERRED_SYNC_MAX) {
+		G1_LOG_ERR("display sync of %d bytes refused and not kept\n", len);
+		return;
+	}
+	if (!deferred_sync) {
+		deferred_sync = k_malloc(DEFERRED_SYNC_MAX);
+		if (!deferred_sync) {
+			G1_LOG_ERR("display sync refused and not kept: no memory\n");
+			return;
+		}
+	}
+	if (!deferred_sync_replaying) {
+		deferred_sync_since = k_uptime_get();
+	}
+	memmove(deferred_sync, data, len); /* data is deferred_sync itself during a replay */
+	deferred_sync_len = len;
+}
+
+/* where the slave applies a sync: a newer content sync supersedes a kept one */
+static void esb_sync_applied(uint8_t cmd)
+{
+	if (cmd == 0 && !deferred_sync_replaying) {
+		deferred_sync_len = 0;
+	}
+}
+
+/* with esb_sync_lock held */
+static void esb_sync_replay(struct GlassesState *gs)
+{
+	uint8_t *pkt = deferred_sync; /* replayed in place: a refusal keeps it where it is */
+	size_t len = deferred_sync_len;
+	uint8_t last_id = gs->sync.package_id;
+
+	if (len == 0 || deferred_sync_replaying) {
+		return;
+	}
+	deferred_sync_len = 0;
+	if (k_uptime_get() - deferred_sync_since > DEFERRED_SYNC_TIMEOUT_MS) {
+		G1_LOG_ERR("display sync dropped: its phone data (up %d, down %d) never reached this lens\n",
+			   pkt[3], pkt[4]);
+		return;
+	}
+	deferred_sync_replaying = true;
+	/* one before the kept package, so that it is not taken for a repeat */
+	gs->sync.package_id = ((const struct esb_sync_pkt *)&pkt[11])->package_id - 1;
+	local_esbs_ipc_service_recv(gs, pkt, len);
+	deferred_sync_replaying = false;
+	if (deferred_sync_len) {
+		gs->sync.package_id = last_id; /* refused again: kept, package count as before */
+	} else {
+		G1_LOG(0, "slave applied a deferred display sync\n");
+	}
+}
+
+/* the slave's ESB endpoint: a kept sync first, then the packet */
+static int esb_sync_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
+{
+	int ret;
+
+	k_mutex_lock(&esb_sync_lock, K_FOREVER);
+	esb_sync_replay(gs);
+	ret = local_esbs_ipc_service_recv(gs, data, len);
+	k_mutex_unlock(&esb_sync_lock);
+	return ret;
+}
+
+void esb_sync_phone_data_ready(void)
+{
+	if (deferred_sync_len == 0) {
+		return;
+	}
+	/* if the ESB endpoint holds the lock, its next packet replays the sync */
+	if (k_mutex_lock(&esb_sync_lock, K_MSEC(20)) == 0) {
+		esb_sync_replay(GLOBAL_STATE);
+		k_mutex_unlock(&esb_sync_lock);
+	}
+}
+
 /* the vendor main.c is longer: from here on, line numbers follow it (the logs print __LINE__) */
 #line 707
 static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
@@ -187,18 +299,18 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
 	if (data_pkg->screen_id == 9 || data_pkg->screen_id == 11 || data_pkg->screen_id == 10) {
 		if ((buf[0] & ESB_DIR_MASK) == ESB_DIR_UP) {
 			if (gs->esb_up_recving) {
-				data_pkg->package_id++;
+				esb_sync_refused(gs, data, len, cmd);
 				G1_LOG(0, "slave recv up recving\n");
 				return 0;
 			}
 		} else if ((buf[0] & ESB_DIR_MASK) == ESB_DIR_DOWN && gs->esb_down_recving) {
-			data_pkg->package_id++;
+			esb_sync_refused(gs, data, len, cmd);
 			G1_LOG(0, "slave recv down recving\n");
 			return 0;
 		}
 	} else if (data_pkg->screen_id == 0x10 && gs->esb_up_recving) {
 		G1_LOG(0, "slave even ai recv down recving\n");
-		data_pkg->package_id++;
+		esb_sync_refused(gs, data, len, cmd);
 		return 0;
 	}
 
@@ -210,19 +322,19 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
 			    (new_data_pkg->screen_id == 0x10 && GLOBAL_STATE->dash_buf->type >= 6 &&
 			     GLOBAL_STATE->dash_buf->type <= 9)) {
 				if (gs->esb_up_id != data[3] && gs->esb_up_snapshot[0x200] != data[3]) {
-					data_pkg->package_id++;
+					esb_sync_refused(gs, data, len, cmd);
 					G1_LOG(0, "slave recv wrong up package\n");
 					return 0;
 				}
 			} else if (gs->esb_down_id != data[4] && gs->esb_down_snapshot[0x200] != data[4]) {
-				data_pkg->package_id++;
+				esb_sync_refused(gs, data, len, cmd);
 				G1_LOG(0, "slave recv wrong down package\n");
 				return 0;
 			}
 		}
 	}
 
-	gs->esb_hdr.cmd = data[0] & ESB_CMD_MASK;
+	gs->esb_hdr.cmd = data[0] & ESB_CMD_MASK; esb_sync_applied(cmd);
 	gs->esb_arg1 = data[1];
 	gs->esb_arg2 = data[2];
 	set_date(UNALIGNED_GET((const uint32_t *)&data[7]));
@@ -1248,7 +1360,7 @@ static struct GlassesState *init_context(void)
 	s->ipc_ep[1].recv_cb = local_esbm_ipc_service_recv;
 	s->ipc_ep[2].id = 4;
 	s->ipc_ep[2].name = "cpunet-esbs";
-	s->ipc_ep[2].recv_cb = local_esbs_ipc_service_recv;
+	s->ipc_ep[2].recv_cb = esb_sync_recv;
 	s->ipc_ep[3].id = 5;
 	s->ipc_ep[3].name = "cpunet-esbs-ctrl";
 	s->ipc_ep[3].recv_cb = ipc_ep3_recv_stub;
