@@ -135,9 +135,6 @@ static void draw_stocks(const struct dash_view *v)
 		dg_label_right(it->price[0] ? it->price : "-", x + 407 - dots, y0, 132, DG_WHITE);
 		dg_label_right(it->change_rate[0] ? it->change_rate : "-", x + 446 - dots, y0 + 34,
 			       93, DG_WHITE);
-		if (s > 0) {
-			dg_fill(x, y + 96 * s - 17, x + 535, y + 96 * s - 17, DG_LINE);
-		}
 	}
 	if (pages >= 2) {
 		/* stock_create_page_dots (0x505208): x 559 in the frame, 12 px apart */

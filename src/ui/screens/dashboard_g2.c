@@ -980,13 +980,9 @@ static void tile_stocks(const struct tile_data *t)
 		label(t->stock[s].company, x, y0 + 34, 194);
 		label_right(t->stock[s].change[0] ? t->stock[s].change : "-", x + 235, y0 + 34, 80);
 	}
-	/* the grey lines between them */
-	if (t->n >= 2) {
-		dg_fill(x, y + 79, x + 311, y + 79, DG_LINE);
-	}
-	if (t->n >= 3) {
-		dg_fill(x, y + 175, x + 311, y + 175, DG_LINE);
-	}
+	/* (The G2's code makes a grey line of 312 x 1 between two stocks, at y + 79 and y + 175;
+	 * firmware 2.3.2.14 does not draw them: neither its pictures nor its GPU command lists
+	 * have them, on the tile or on the page.) */
 }
 
 /* calendar (0x505ba0): an event is its title, its place when it has one, its time */
