@@ -26,9 +26,10 @@
  * last message said fTextEnd; EVENT SCROLL when the user slides.
  * The page exits on the app's EXIT, a double click, another app's page, and the G2's timers:
  * 10 s without a message of the app; 5 s after a wake-up without ENTER, then the "trouble
- * understanding" notice for 3 s; 3 s after a PROMPT (10 s in duplex mode); 60 s after the
- * last character of an answer. Every exit pushes CTRL EXIT, except after a skill that hands
- * over to Translate or the teleprompter.
+ * understanding" notice for 3 s (a wake-up without the phone: "Bluetooth disconnected" for
+ * 3 s); 3 s after a PROMPT (10 s in duplex mode); 60 s after the last character of an answer,
+ * unless the user has slid since. Every exit pushes CTRL EXIT, except after a skill that
+ * hands over to Translate or the teleprompter.
  *
  * Runs on the master: the page is the hub's, replicated to the left lens by the hub. Requests
  * come on the BLE work thread; the page's events (system work queue) and the deadlines, the
