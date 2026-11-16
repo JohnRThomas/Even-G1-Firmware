@@ -27,6 +27,7 @@
 #include "comm/ble/report.h"
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_onboarding.h"
+#include "comm/g2/svc_teleprompter.h"
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 #include "ui/screen_task.h"
@@ -510,7 +511,11 @@ void sys_pages_idle(void)
 	if (p & PEND_DASHBOARD) {
 		dashboard_open();
 	}
-	if (p & PEND_APP) {
+	if (p & PEND_APP && sp.start_app == SID_TELEPROMPTER) {
+		/* its start shows a notice without the phone: not an event, which waits for
+		 * the phone's link */
+		teleprompter_menu_start();
+	} else if (p & PEND_APP) {
 		report_event_to_phone(REPORT_EVENT_MENU_START | sp.start_app);
 	}
 	if (p & PEND_SILENT) {

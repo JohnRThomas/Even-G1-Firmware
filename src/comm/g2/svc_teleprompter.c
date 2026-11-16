@@ -54,9 +54,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <zephyr/kernel.h>
-#include "comm/ble/report.h"
 #include "comm/g2/pb_limit.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_teleprompter.h"
 #include "drivers/mic/dmic.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
@@ -268,19 +268,21 @@ static const struct hub_container_def tp_page[] = {
 
 /*
  * The G2's file list (0x5747b8, 0x57415c): the heading at (12, 0); five rows of 40 px from
- * y 56, each a 24 x 24 file icon 12 px in and the name 8 px after it, at most 500 px wide and
- * ending in "..." beyond that; the row in focus white and outlined (1 px, radius 6) around
- * the icon and the name with 12 px at both sides, the others at 0x444444 with their icon at
- * a fifth of its brightness. The icon is the G1's note sheet (20 x 26), in the middle of the
- * G2 icon's box.
+ * y 56, each a 24 x 24 file icon 12 px inside the row's border and the name 8 px after it, at
+ * most 500 px wide and ending in "..." beyond that; the row in focus white and outlined (the
+ * border: 1 px, radius 6) around the icon and the name with 12 px at both sides, the others
+ * at 0x444444 with their icon at a fifth of its brightness. The icon is the G1's note sheet
+ * (20 x 26), in the middle of the G2 icon's box.
  */
 #define LIST_ROWS  5
 #define LIST_Y     56
 #define ROW_H      40
+#define ROW_BORDER 1
 #define ROW_PAD    12
 #define ROW_GAP    8
 #define ICON_BOX   24
-#define NAME_X     (ROW_PAD + ICON_BOX + ROW_GAP)
+#define ICON_X     (ROW_BORDER + ROW_PAD)
+#define NAME_X     (ICON_X + ICON_BOX + ROW_GAP)
 #define NAME_W     500
 #define ICON_ID    0x3b /* resource_manger_get(4, ...): the G1's note icon */
 #define ICON_BYTES 260  /* 20 x 26 at 4 bpp */
@@ -942,7 +944,7 @@ static int list_show(void)
 		 .h = (LIST_ROWS - 1) * ROW_H + HUB_LINE_H},
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_FRAME,
-		 .border_width = 1,
+		 .border_width = ROW_BORDER,
 		 .border_color = 15,
 		 .border_radius = 6,
 		 .h = ROW_H},
@@ -972,13 +974,13 @@ static int list_show(void)
 		len += name_put(&view_buf[len], &tp.files[i], &width);
 		if (sel) {
 			c[2].y = LIST_Y + k * ROW_H;
-			c[2].w = NAME_X + width + ROW_PAD;
+			c[2].w = NAME_X + width + ROW_PAD + ROW_BORDER;
 		}
 		if (icon != NULL) {
 			c[n++] = (struct hub_container_def){
 				.kind = HUB_KIND_IMAGE,
 				.id = C_FILE + k,
-				.x = ROW_PAD + (ICON_BOX - iw) / 2,
+				.x = ICON_X + (ICON_BOX - iw) / 2,
 				.y = LIST_Y + k * ROW_H + (ROW_H - ih) / 2,
 				.w = iw,
 				.h = ih,
@@ -1794,19 +1796,12 @@ static void tp_tick(struct ble_context *ctx)
 	}
 }
 
-/*
- * The Teleprompt entry of the glasses' menu, or the long press of the pad that has the
- * teleprompter as its shortcut (ui/sys_pages.c, ui/screen_task.c; a G2's
- * RequestDisplayStartUp(6)): the teleprompter starts without a script of the app, in
- * tp_tick().
- */
-static void tp_report(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+/* ui/sys_pages.c, ui/screen_task.c: the start is tp_tick()'s (menu_start()) */
+void teleprompter_menu_start(void)
 {
-	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_TELEPROMPTER)) {
-		atomic_or(&tp.ev, EV_MENU);
-		link_kick();
-	}
+	atomic_or(&tp.ev, EV_MENU);
+	link_kick();
 }
 
 G2_SERVICE_DEFINE(teleprompter, .sid = SID_TELEPROMPTER, .handle = handle_teleprompter,
-		  .event = tp_report, .tick = tp_tick);
+		  .tick = tp_tick);

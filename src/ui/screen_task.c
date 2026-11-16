@@ -31,6 +31,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_settings.h"
+#include "comm/g2/svc_teleprompter.h"
 #include "ui/sys_menu.h"
 #include "ui/sys_pages.h"
 #include "ui/screens/dashboard.h"
@@ -674,6 +675,11 @@ static bool shortcut_start(uint8_t bar)
 		/* the list of the kept notifications, as from the menu (not over an app's
 		 * page: there the long press stays the page's) */
 		report_event_to_phone(REPORT_EVENT_MENU_START | SID_NOTIFICATION);
+		return true;
+	}
+	if (app == SHORTCUT_TELEPROMPT) {
+		/* its file list, or without the phone its notice */
+		teleprompter_menu_start();
 		return true;
 	}
 	if (app < ARRAY_SIZE(shortcut_service) && shortcut_service[app] != 0) {
