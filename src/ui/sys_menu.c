@@ -44,12 +44,12 @@ enum {
 	ID_CHECKS = 249,
 };
 
-#define VIEW_ROWS  5  /* visible rows (a list viewport of 250 px) */
-#define ROW_H      50 /* ROM 0x7c8144 */
-#define FG_LINE_H  29 /* line height of the menu's font (HUB_FONT_FG29) */
-#define ROWS_TOP   30 /* y of the first row's label: frame pad 19 + border 1 + label y 10 */
-#define EYE_DX     16 /* the frame's x on the left lens (role 2) */
-#define SUB_ROWS   8  /* options of an entry (menu_enter_submenu: "truncate to 8") */
+#define VIEW_ROWS 5  /* visible rows (a list viewport of 250 px) */
+#define ROW_H     50 /* ROM 0x7c8144 */
+#define FG_LINE_H 29 /* line height of the menu's font (HUB_FONT_FG29) */
+#define ROWS_TOP  30 /* y of the first row's label: frame pad 19 + border 1 + label y 10 */
+#define EYE_DX    16 /* the frame's x on the left lens (role 2) */
+#define SUB_ROWS  8  /* options of an entry (menu_enter_submenu: "truncate to 8") */
 
 static K_MUTEX_DEFINE(lock);
 
@@ -490,7 +490,8 @@ static uint8_t panel_level(int percent)
 static uint8_t brightness_step(void)
 {
 	const struct jbd_panel_context *p = &get_dashboard_state()->panel;
-	int percent = p->app_brightness != 0 && panel_level(p->app_brightness) == p->panel_brightness_level
+	int percent = p->app_brightness != 0 &&
+				      panel_level(p->app_brightness) == p->panel_brightness_level
 			      ? p->app_brightness
 			      : (p->panel_brightness_level * 100 + 21) / 42;
 
@@ -562,7 +563,13 @@ static void brightness_open(void)
 		 .y = 86,
 		 .w = 24,
 		 .h = 119},
-		{.kind = HUB_KIND_IMAGE, .id = ID_BR_SUN, .eye_dx = EYE_DX, .x = 2, .y = 90, .w = 20, .h = 26},
+		{.kind = HUB_KIND_IMAGE,
+		 .id = ID_BR_SUN,
+		 .eye_dx = EYE_DX,
+		 .x = 2,
+		 .y = 90,
+		 .w = 20,
+		 .h = 26},
 		{.kind = HUB_KIND_IMAGE,
 		 .id = ID_BR_BARS,
 		 .eye_dx = EYE_DX,
