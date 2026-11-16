@@ -804,7 +804,7 @@ void dashboard_news_push(uint8_t event, uint8_t value)
 }
 
 /* The events of `mask` have ended more than 15 minutes ago: off the list, the others move up
- * (Calendar_expire_update 0x507bxx: "calendar expire mask"). */
+ * (Calendar_expire_update 0x507d94: "calendar expire mask"). */
 static void calendar_expire(uint32_t mask)
 {
 	uint8_t n = 0;
@@ -858,6 +858,10 @@ void dashboard_peer_rx(const uint8_t *data, size_t len)
 		memcpy(&v, &data[1], sizeof(v));
 		if (v.tile >= MAX(dash.layout.count, 1)) {
 			v.tile = 0;
+		}
+		if (memcmp(&v, &view, sizeof(v)) == 0) {
+			/* the view it has (the right lens repeats it) */
+			return;
 		}
 		if (v.page == DASH_PAGE_QUICKLIST) {
 			/* the ticks as the right lens shows them */
