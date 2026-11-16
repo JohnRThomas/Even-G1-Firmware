@@ -15,19 +15,19 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 
 ## Dashboard: main page (`src/ui/screens/dashboard_g2.c`)
 
-### Watch face (layout 1, the G2's default)
+### Watch face
 
 | # | Element | G2 | Ours | To close |
 |---|---|---|---|---|
-| 1 | Clock digits | Its own 62-px digit font: each digit an 18 x 21 grid of 2 x 2 px dots, 3 px apart (53 x 62 px), 12 px between the two digits | Same grid, size, places and dots, but the segment shapes are the G1 clock font's (39-px font sampled onto the grid): corners, "1", "4", "7" differ | The G2 digit font |
+| 1 | Clock digits (layout 1, clock style 0) | Its own 62-px digit font: each digit an 18 x 21 grid of 2 x 2 px dots, 3 px apart (53 x 62 px), 12 px between the two digits | Same grid, size, places and dots, but the segment shapes are the G1 clock font's (39-px font sampled onto the grid): corners, "1", "4", "7" differ | The G2 digit font |
 | 2 | Date | 19-px font at (0, 1): "Sun 14" with caps 14 px high | The G1's 26-px text font at (0, 0): larger and about 5 px taller | A small font; the G1 has no text font under 26 px |
 | 3 | Glasses battery | 31 x 10 icon at (169, 5): a "G" and five bars, lit in 20 % steps, the rest dim | Same shape and steps, drawn with rectangles; the "G" is our own stroke drawing | The G2 icons |
 | 4 | Ring battery | Second icon beside the glasses one when a ring is paired | Not drawn: the G1 has no ring support | Ring support |
-| 5 | Complication icons | 24 x 24: weather (16 kinds), bell, Bluetooth-off | The G1's 20 x 20 / 20 x 26 icons, centred in the 24 x 24 box | The G2 icons |
-| 6 | Complication texts | 19-px font, temperature as "22℃" | G1 26-px font, temperature as "22°C" | A small font with ℃ / ℉ |
-| 7 | Complication choice | The saved watch face picks the left and right complication (temperature, sunset, next rain, notifications, heart rate, steps, calories, SpO2, sleep) | Always temperature (left) and unread count (right), the G2's default | Read the watch face's cfg from the layout file (`svc_dashboard_ext.c` checks it but does not use it) |
-| 8 | Other watch faces | Layouts 2 (digital, rows), 3 (dot-matrix hands), 4 (world clocks) and clock style 1 | Layout 1 only | Build them |
-| 9 | Watch face side | Left, centre or right as the layout says | Left with a widget, centred without | Honour the layout's position |
+| 5 | Complication icons | 24 x 24: weather (16 kinds), bell, Bluetooth-off, sunset / sunrise, rain cloud / umbrella, heart, steps, calories, SpO2, sleep | The G1's 20 x 20 / 20 x 26 icons where it has one (weather, bell, Bluetooth-off, the heavy-rain icon as the rain cloud), centred in the 24 x 24 box; our own 16-px line drawings for the others | The G2 icons |
+| 6 | Complication texts | 19-px font, temperature as "22℃" | G1 26-px font, temperature as "22°C"; in layout 1 a left text that would run into the right complication is cut with "..." | A small font with ℃ / ℉ |
+| 8 | Clock style 1 (layout 1) and layout 2 | "HH:MM" in a 30-px digit font (layout 2 with clock type 0: a 32-px one), the colon a glyph of the font | Both in the G1's one 32-px digit font; the colon two 4 x 4 dots, 6 px from the digits | The G2 clock fonts |
+| 8a | Watch face 3 | Two 26 x 26 dot-matrix icons with the hour and the minute hand, the time, date and weather line in its 19-px font, the date at y 226 above the weather line | The two faces are our own drawing (twelve dim dots, the hand four white dots); the G1's 26-px font, so the date stands at y 220 above the weather line | The G2 icons and font |
+| 8b | Watch face 4 | Up to three world clocks: hand icons, city and time, date or UTC offset in a 12-px font | Shown as the built-in face (layout 1, stacked digits, temperature and unread count): its three lines a clock do not fit in the G1's 26-px font | A small font |
 
 ### Tiles
 
@@ -35,53 +35,74 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 |---|---|---|---|---|
 | 10 | Tile dots | Inactive dots 0x222222 at opacity 150 (about level 1) | Level 1 of 15 | Nothing; check on glasses |
 | 11 | Tile frame | 1 px, radius 6, LVGL's anti-aliased corners | 1 px, radius 6, hard-edged corners | Grey corner pixels |
-| 12 | Other tiles | All widgets of the layout, reached by a slide | Only the first widget's tile shows | Tile paging |
+| 12 | Tile paging | A slide up / down brings the next / previous tile in front; at the last tile the tiles bounce | "Next" is the tap on the left bar and "previous" the triple tap (entry 50); past the last tile "next" goes back to the first, since the triple tap is an awkward gesture | A swipe |
 | 13 | Animations | Fade-in 250 ms; tile slide 390 ms with an end bounce; expand 352 → 576 px in 250 ms | Instant | Animations (cosmetic) |
-| 14 | Behind another app | Borders and white text dim to 0x333333 | Not dimmed | Dim when an app overlays the dashboard |
+| 14 | Behind another app | The dashboard stays on the display under the menu (a 212-px panel on the left) with its borders and white text dimmed to 0x333333 | The dashboard is not drawn at all under the menu: the menu is a hub page that takes the whole display, and the dashboard comes back when it closes | Draw the menu over the (dimmed) dashboard |
 
 ### Widget tiles
 
 | # | Widget | G2 | Ours | To close |
 |---|---|---|---|---|
 | 15 | All | Its own Latin font (line 27, baseline 5) with kerning | The G1's 26-px font, about 4 % wider and without kerning: long texts are cut ("...") or wrap a little earlier; glyphs differ | The G2 font (or its metrics: `CONFIG_HUB_G2_METRICS`) |
-| 16 | Stock | Three stocks a page, the page following the expanded view; trend arrows 24 x 24 | The first three; the G1's 20 x 20 arrows; at most four stocks kept | Stock paging; keep more stocks |
-| 17 | Calendar | Calendar, map-pin and clock icons beside title, place and time | Calendar and pin icons are the G1's; no clock icon beside the time (the G1 has none) | A clock icon |
-| 18 | Calendar | "No calendar" vs "No upcoming events" decided by the app's calendar permission flag | Decided by the schedule state the app sent | Keep the permission flag |
-| 19 | News | Publish time right-aligned on the source line ("09:41", or "11/14" before today) | No time: our news records do not keep it; the source takes the whole line | Keep `reportTime` |
+| 16 | Stock | Trend arrows 24 x 24 | The G1's 20 x 20 arrows | The G2 icons |
+| 17 | Calendar | Calendar, map-pin and clock icons beside title, place and time | Calendar and pin icons are the G1's; the clock is our own drawing | The G2 icons |
+| 17a | Calendar | An event is dropped 15 minutes after its end; the check runs after every 3601 ticks of a dashboard that stays up | The same rule, the period taken as 55.4 s (65 ticks a second, the rate the auto-close time implies) | Measure the tick on glasses |
 | 20 | News | Loading: an animated spinner (25 frames) | "Loading..." text | A spinner |
 | 21 | QuickList | Check icons (ring / check mark), empty-list icon (list sheet) | Ring and check mark drawn by us; empty list shows the G1 quick note icon | The G2 icons |
-| 22 | QuickList | A task with a due time shows a second line ("Today, 09:00") | No time line: the task store keeps no times | Keep the tasks' times |
-| 23 | Health | Icons for steps, calories, sleep, heart rate, SpO2 | The G1 has none: "Sleep", "Heart", "SpO2" written instead, steps and calories labels start at x 0 instead of 32 | Health icons |
+| 23 | Health | Icons for steps, calories, sleep, heart rate, SpO2 | Our own 16-px drawings at the G2's places | The G2 icons |
+| 23a | Health | The unit after the heart rate is a text of its language tables | "bpm" (the English text was not read out of the G2 image) | Read the G2's text |
+
+## Dashboard: the widgets' pages (`src/ui/screens/dashboard_pages.c`)
+
+A click on a tile opens the widget as a page in the 576 x 288 focus frame, at the G2's places.
+Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
+
+| # | Page | G2 | Ours | To close |
+|---|---|---|---|---|
+| 30 | All | The frame grows from the tile (352 → 576 px in 250 ms) and shrinks back; an input during an animation waits | Instant | Animations (cosmetic) |
+| 31 | All | A swipe down / up is "next" / "previous"; at an end nothing moves (or a rubber band of 32 px) | "Next" is the tap on the left bar, "previous" the triple tap (entry 50); at an end (the last page of quotes or of health, the bottom of a text, the last task) "next" goes back to the start | A swipe |
+| 32 | Calendar, article | A swipe scrolls by the lines its distance covers | A tap scrolls four lines (112 px) | A swipe |
+| 33 | Stocks | The page of quotes slides (250 ms) | Instant; the chart is plotted as the G2 plots it, from the same points | Animation (cosmetic) |
+| 34 | Calendar | Keeps 175 bytes of a title, 282 of a place, 63 of a time | 64, 64 and 32 bytes | More RAM (8 events) |
+| 35 | Health | "AVG" and the units of the sleep time and the heart rate are texts of its language tables | "AVG", "h", "m", "bpm" (the English texts were not read out of the G2 image) | Read the G2's texts |
+| 36 | Health, insights | An icon by the insight's kind (it has a heart-rate and a temperature icon); a line of up to 255 bytes | Our drawing of the metric the insight is about (the flat-trend arrow for productivity and temperature); 159 bytes | The G2 icons; more RAM |
+| 37 | News list | The end item shows a spinner while the app is asked for newer news, then "No updates" or, after 600 ticks, "Something went wrong" | "Updating news" as text; "Something went wrong" after 10 s; "No updates" is never shown (what tells the G2 so was not traced) | A spinner; trace the "no updates" answer |
+| 38 | News list | A 1-px scroll bar (white at half opacity); the frame of the card in focus fades | No scroll bar; instant | Cosmetic |
+| 39 | News article | Keeps 7049 bytes of the text; opens by growing out of its card (300 ms) | 2047 bytes (five articles: 10 KB of RAM; the G2's size would take 35 KB); instant | More RAM |
+| 40 | QuickList | Past either end of a long list a "Loading" row with a spinner shows while the app sends more tasks | The app is asked at the same moments (within five rows of an end, 20 tasks or more), no row is shown; past the last task the frame goes back to the first | A loading row |
+| 41 | QuickList | Keeps 200 bytes of a title; the frame and the scroll bar fade (100 / 250 ms) | 127 bytes; instant, the scroll bar always shown while the list is longer than the page | More RAM (40 tasks); cosmetic |
+| 42 | QuickList | Tasks ticked while the phone is away are kept and reported when it is back | Reported at the page's closing only; without the phone the report is lost (the tasks still leave the list) | Keep the report |
 
 ## Input, menu and system pages (`src/ui/input.c`, `sys_menu.c`, `sys_pages.c`, `hub/hub_question.c`)
 
 | # | Element | G2 | Ours | To close |
 |---|---|---|---|---|
-| 24 | Slides | The touch bar is a slider: a slide forward (page event 0x44: next, down) and back (0x45: previous, up), with distance and speed | No slider: the left bar's tap is the slide forward where the page has something to slide through, three taps on either bar are the slide back; every slide is one step (28 px of text, one row) | G1 hardware |
-| 25 | Double click | Reported at the second tap's release | Reported 300 ms after it, once no third tap followed (the triple tap must not also be a double click) | Another gesture for the slide back |
-| 26 | Slide forward on a text that fits its box | The page's owner (an EvenHub app) gets SCROLL_BOTTOM | The left bar's tap is a click there (source: left bar), as the suite's `evenhub_text_events` claims; SCROLL_TOP comes with the triple tap | Decide which the left tap should be on such a page (`HUB_CF_SLIDES`) |
-| 27 | Menu rows | A 24 x 24 icon before each launcher entry (dim, white in focus) | No icons: the G1 has none; the names stand where a G2 has them (x 63) | Menu icons |
-| 28 | Menu marks | Icons: chevron on a row that opens a level, check mark on the option in force, an animated spinner on the one asked for, an arrow in the row that leads back | The font's ">", "✓", "..." and "<" in their places | Icons |
-| 29 | Menu movement | The list scrolls in 200 ms, a picked row grows and shrinks for 150 ms, a sub level slides in over 250 ms | Instant | Animations (cosmetic) |
-| 30 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
-| 31 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
-| 32 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
-| 33 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's scroll mode; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
-| 34 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
-| 35 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
-| 36 | Close question | An 18 x 18 arrow icon left of the option in focus | The font's ">" | The icon |
-| 37 | System hint | A 24 x 24 icon before the text (the long-press hint's: a hand under a menu) | Text only, the pill as wide as the text | Hint icons |
-| 38 | Shortcut question | Its own page (app 0x118), layout not read | The close question's layout with the title "Close A / and open B?" | Read `scf_rebuild_content` (2.3.2.14 0x615b14) |
-| 39 | Legal page | Model names and regulatory marks, scrolled by a slide | Four lines of the G1's own text | The G1's regulatory text |
+| 50 | Slides | The touch bar is a slider: a slide forward (page event 0x44: next, down) and back (0x45: previous, up), with distance and speed | No slider: the left bar's tap is the slide forward where the page has something to slide through, three taps on either bar are the slide back; every slide is one step (28 px of text, one row) | G1 hardware |
+| 51 | Double click | Reported at the second tap's release | Reported 300 ms after it, once no third tap followed (the triple tap must not also be a double click) | Another gesture for the slide back |
+| 52 | Slide forward on a text that fits its box | The page's owner (an EvenHub app) gets SCROLL_BOTTOM | The left bar's tap is a click there (source: left bar), as the suite's `evenhub_text_events` claims; SCROLL_TOP comes with the triple tap | Decide which the left tap should be on such a page (`HUB_CF_SLIDES`) |
+| 53 | Menu rows | A 24 x 24 icon before each launcher entry (dim, white in focus) | No icons: the G1 has none; the names stand where a G2 has them (x 63) | Menu icons |
+| 54 | Menu marks | Icons: chevron on a row that opens a level, check mark on the option in force, an animated spinner on the one asked for, an arrow in the row that leads back | The font's ">", "✓", "..." and "<" in their places | Icons |
+| 55 | Menu movement | The list scrolls in 200 ms, a picked row grows and shrinks for 150 ms, a sub level slides in over 250 ms | Instant | Animations (cosmetic) |
+| 56 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
+| 57 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
+| 58 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
+| 59 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's scroll mode; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
+| 60 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
+| 61 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
+| 62 | Close question | An 18 x 18 arrow icon left of the option in focus | The font's ">" | The icon |
+| 63 | System hint | A 24 x 24 icon before the text (the long-press hint's: a hand under a menu) | Text only, the pill as wide as the text | Hint icons |
+| 64 | Shortcut question | Its own page (app 0x118), layout not read | The close question's layout with the title "Close A / and open B?" | Read `scf_rebuild_content` (2.3.2.14 0x615b14) |
+| 65 | Legal page | Model names and regulatory marks, scrolled by a slide | Four lines of the G1's own text | The G1's regulatory text |
 
 ## Not compared yet
 
-- The expanded widget pages (`dashboard_expand`, news detail, stock chart, health pages) and the
-  other G2-style pages (notifications, Even AI, teleprompter, navigation, translate,
+- The other G2-style pages (notifications, Even AI, teleprompter, navigation, translate,
   conversate, terminal, QuickNote).
+- The widgets' pages against reference renders: `dash_ref.py` renders the main page only, so
+  their places come from the decompiled layout code alone.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
-  grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots)
-  need a look on hardware.
+  grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
+  ticked tasks, scroll bars) need a look on hardware.
 
 Known differences in text layout for all G2-style pages (fonts, line breaking, scrolling, CJK,
 emoji) are in `ai_helpers/fw2/g2fw/notes/rendering_spec.md`, part (b).

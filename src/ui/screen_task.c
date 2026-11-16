@@ -1024,7 +1024,7 @@ static void hub_gesture(uint8_t event, uint8_t bar)
  * handlers): a double click on the main page closes the dashboard (page event 0x48 ->
  * Dashboard_Fadeout_Anim_Start 0x500ac4); a click, a slide and, inside a widget's page, the
  * double click are the page's (ui/screens/dashboard_g2.c), and each starts the auto-close
- * time again (0x4ad1b4). The input layer's "previous" gesture, where it has one, is
+ * time again (0x4ad1b4). The triple tap, the G1's slide back (ui/input.h), is
  * DASH_G_PREV.
  */
 static void dashboard_screen_gesture(enum page_gesture g)
@@ -1033,10 +1033,11 @@ static void dashboard_screen_gesture(enum page_gesture g)
 		sys_page_dashboard_long_press();
 	} else if (g == PAGE_BACK && !dashboard_page_open()) {
 		dashboard_close_asked = true;
-	} else if (g == PAGE_CLICK || g == PAGE_NEXT || g == PAGE_BACK) {
+	} else if (g == PAGE_CLICK || g == PAGE_NEXT || g == PAGE_PREV || g == PAGE_BACK) {
 		dashboard_used_ms = k_uptime_get();
 		dashboard_gesture(g == PAGE_CLICK  ? DASH_G_CLICK
 				  : g == PAGE_NEXT ? DASH_G_NEXT
+				  : g == PAGE_PREV ? DASH_G_PREV
 						   : DASH_G_BACK);
 	}
 }
