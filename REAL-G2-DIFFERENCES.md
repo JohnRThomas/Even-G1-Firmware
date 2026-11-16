@@ -53,10 +53,31 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 | 22 | QuickList | A task with a due time shows a second line ("Today, 09:00") | No time line: the task store keeps no times | Keep the tasks' times |
 | 23 | Health | Icons for steps, calories, sleep, heart rate, SpO2 | The G1 has none: "Sleep", "Heart", "SpO2" written instead, steps and calories labels start at x 0 instead of 32 | Health icons |
 
+## Input, menu and system pages (`src/ui/input.c`, `sys_menu.c`, `sys_pages.c`, `hub/hub_question.c`)
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| 24 | Slides | The touch bar is a slider: a slide forward (page event 0x44: next, down) and back (0x45: previous, up), with distance and speed | No slider: the left bar's tap is the slide forward where the page has something to slide through, three taps on either bar are the slide back; every slide is one step (28 px of text, one row) | G1 hardware |
+| 25 | Double click | Reported at the second tap's release | Reported 300 ms after it, once no third tap followed (the triple tap must not also be a double click) | Another gesture for the slide back |
+| 26 | Slide forward on a text that fits its box | The page's owner (an EvenHub app) gets SCROLL_BOTTOM | The left bar's tap is a click there (source: left bar), as the suite's `evenhub_text_events` claims; SCROLL_TOP comes with the triple tap | Decide which the left tap should be on such a page (`HUB_CF_SLIDES`) |
+| 27 | Menu rows | A 24 x 24 icon before each launcher entry (dim, white in focus) | No icons: the G1 has none; the names stand where a G2 has them (x 63) | Menu icons |
+| 28 | Menu marks | Icons: chevron on a row that opens a level, check mark on the option in force, an animated spinner on the one asked for, an arrow in the row that leads back | The font's ">", "✓", "..." and "<" in their places | Icons |
+| 29 | Menu movement | The list scrolls in 200 ms, a picked row grows and shrinks for 150 ms, a sub level slides in over 250 ms | Instant | Animations (cosmetic) |
+| 30 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
+| 31 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
+| 32 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
+| 33 | Feature menu: an option picked | The menu stays on the option with a spinner until the app answers (time-out 6 s) | The same, with "..." for the spinner, for the apps that register entries; today no app registers entries of its own (teleprompter, navigation, translate, conversate, terminal and EvenHub show the fixed rows only) | The apps' entries (`sys_menu_set_app_items()`) |
+| 34 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
+| 35 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
+| 36 | Close question | An 18 x 18 arrow icon left of the option in focus | The font's ">" | The icon |
+| 37 | System hint | A 24 x 24 icon before the text (the long-press hint's: a hand under a menu) | Text only, the pill as wide as the text | Hint icons |
+| 38 | Shortcut question | Its own page (app 0x118), layout not read | The close question's layout with the title "Close A / and open B?" | Read `scf_rebuild_content` (2.3.2.14 0x615b14) |
+| 39 | Legal page | Model names and regulatory marks, scrolled by a slide | Four lines of the G1's own text | The G1's regulatory text |
+
 ## Not compared yet
 
 - The expanded widget pages (`dashboard_expand`, news detail, stock chart, health pages) and the
-  other G2-style pages (notifications, menu, Even AI, teleprompter, navigation, translate,
+  other G2-style pages (notifications, Even AI, teleprompter, navigation, translate,
   conversate, terminal, QuickNote).
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots)

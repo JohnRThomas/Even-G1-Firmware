@@ -30,8 +30,9 @@
  *
  * Not here: the overview picture (576 x 188, an LZ4 block of up to 60000 bytes, more than
  * this hardware's heap takes: its fragments are acknowledged and counted, the second view
- * says "Loading map"); navigation started from the glasses' menu (pushes 1 and 4, the location and mode lists) and
- * the menu's entries over the map (pushes 18 and 20); the compass (pushes 15 to 17).
+ * says "Loading map"); navigation started from the glasses' menu (pushes 1 and 4, the location and mode lists);
+ * the compass (pushes 15 to 17). The glasses' menu over the route has the travel mode (push
+ * 18, answered by 19) and "End session" (push 20).
  *
  * Runs on the master (the hub's pages are the master's). The page's events and the time-outs
  * are handled on the BLE work thread (navigation_tick()), so that the service's state and its
@@ -62,7 +63,9 @@ enum nav_cmd {
 	NAV_EXIT = 12,          /* APP_REQUEST_EXIT */
 	NAV_NOTIFY_EXIT = 13,   /* OS_NOTIFY_EXIT */
 	NAV_VIEW_CHANGED = 14,  /* OS_NOTIFY_REVIEW_CHANGED */
+	NAV_SWITCH_REQ = 18,    /* OS_NOTIFY_REQUEST_SWITCH_TRANSPORT_METHOD */
 	NAV_SWITCH_RSP = 19,    /* APP_RESPONSE_SWITCH_TRANSPORT_METHOD */
+	NAV_END_REQ = 20,       /* OS_NOTIFY_REQUEST_END_SESSION */
 };
 
 /* envelope fields of the sub-messages */
@@ -70,6 +73,7 @@ enum nav_cmd {
 #define F_LIST       4  /* LocationList_msg {1 listNum, 2 locationName, 3 locationIconIndex} */
 #define F_BASIC      5  /* basic_info_msg */
 #define F_VIEW       9  /* view_info_msg {1 viewIndex} */
+#define F_SWITCH     11 /* switch_transport_method_info_msg {1 method: 1 walking, 2 cycling} */
 #define F_SWITCH_RSP 12 /* switch_transport_method_response_info_msg {1 status} */
 
 /* basic_info_msg {1 directionSignIndex, 2 distance, 3 roadName, 4 spendTime, 5 remainDistance,
@@ -327,12 +331,36 @@ enum nav_state { /* the G2's navigation_ui_state values in brackets */
 #define EV_GONE    BIT(2) /* closed by someone else (another page, the system) */
 #define EV_COVERED BIT(3) /* something else took the panel */
 #define EV_QUIT    BIT(4) /* the close question's YES */
+#define EV_M_END   BIT(5) /* the glasses' menu: "End session" */
+#define EV_M_MODE  BIT(6) /* ... a travel mode (nav_want) */
 
 enum timer {
 	T_BEAT, /* nothing was handed to the page for BEAT_MS */
 	T_END,  /* the end page's time is over */
+	T_MENU, /* the app did not answer the menu's travel mode */
 	T_TIMERS
 };
+
+/*
+ * The route's entries in the glasses' menu (ui/sys_menu.h; a G2's menu_set_custom from
+ * navigation_ui_rebuild_map_page_from_cache 0x567b28): "Travel mode" with its two methods and
+ * "End session". A method picked is asked of the app (18) and shown as waiting until its
+ * answer (19) or the menu's loading time-out; "End session" only asks (20): the page stays
+ * until the app ends the route (navigation_state_cb 0x5678e4).
+ */
+#define MENU_MS 6000 /* the menu's loading time-out (RAM 0x20003a38) */
+enum { ITEM_MODE = 1, ITEM_END = 2 };
+static const char *const nav_modes[] = {"Walking", "Cycling"};
+static struct sys_menu_item nav_menu[] = {
+	{.name = "Travel mode",
+	 .options = nav_modes,
+	 .option_count = ARRAY_SIZE(nav_modes),
+	 .id = ITEM_MODE,
+	 .checked = SYS_MENU_NONE,
+	 .pending = SYS_MENU_NONE},
+	{.name = "End session", .id = ITEM_END},
+};
+static uint8_t nav_want; /* the method picked: 0 walking, 1 cycling */
 
 static struct {
 	atomic_t ev;
@@ -456,6 +484,23 @@ static void nav_event(const struct hub_event *e)
 	link_kick();
 }
 
+static void nav_menu_pick(uint8_t id, int option)
+{
+	if (id == ITEM_MODE) {
+		nav_want = (uint8_t)option;
+	}
+	atomic_or(&nav.ev, id == ITEM_MODE ? EV_M_MODE : EV_M_END);
+	link_kick();
+}
+
+/* the travel mode's entry: the method in force and the one asked for */
+static void nav_menu_mode(uint8_t checked, uint8_t pending)
+{
+	nav_menu[0].checked = checked;
+	nav_menu[0].pending = pending;
+	sys_menu_update(SID_NAVIGATION);
+}
+
 /* the page with `text` at the top and nothing else */
 static int open_page(const char *text, size_t len)
 {
@@ -466,9 +511,10 @@ static int open_page(const char *text, size_t len)
 	if (hub_owner() == SID_NAVIGATION) {
 		return hub_rebuild(SID_NAVIGATION, c, ARRAY_SIZE(c));
 	}
-	/* the glasses' menu over the route: its fixed rows ("Close" comes as the close
-	 * question's YES, ui/sys_menu.h); the route's own entries are not here yet */
-	sys_menu_set_app_items(SID_NAVIGATION, NULL, 0, 0, NULL);
+	/* the glasses' menu over the route ("Close" comes as the close question's YES) */
+	nav_menu[0].checked = SYS_MENU_NONE;
+	nav_menu[0].pending = SYS_MENU_NONE;
+	sys_menu_set_app_items(SID_NAVIGATION, nav_menu, ARRAY_SIZE(nav_menu), 0, nav_menu_pick);
 	return hub_open_containers(SID_NAVIGATION, c, ARRAY_SIZE(c), 0, nav_event);
 }
 
@@ -905,10 +951,18 @@ static void handle_navigation(struct ble_context *ctx, struct link_msg *msg, uin
 		leave();
 		return;
 	case NAV_SWITCH_RSP:
-		/* the answer to a travel mode picked in the glasses' menu, which this firmware
-		 * does not have: acknowledged, nothing is pending (0x5a4f78) */
-		if (pb_get_bytes(msg->payload, msg->len, F_SWITCH_RSP, &len) == NULL) {
+		/* the answer to a travel mode picked in the glasses' menu: acknowledged;
+		 * status 0: the method asked for is in force, else the switch is undone
+		 * (0x5a4f78) */
+		sub = pb_get_bytes(msg->payload, msg->len, F_SWITCH_RSP, &len);
+		if (sub == NULL) {
 			return;
+		}
+		if (nav_menu[0].pending != SYS_MENU_NONE) {
+			nav_menu_mode(pb_get_varint(sub, len, 1, 0) == 0 ? nav_menu[0].pending
+									 : nav_menu[0].checked,
+				      SYS_MENU_NONE);
+			nav.armed &= ~BIT(T_MENU);
 		}
 		break;
 	case NAV_HEARTBEAT:
@@ -960,6 +1014,18 @@ static void navigation_tick(struct ble_context *ctx)
 	if (ev & (EV_CLICK | EV_INPUT)) {
 		beat();
 		was &= ~BIT(T_BEAT);
+	}
+	if (ev & EV_M_END) {
+		push(NAV_END_REQ, F_EXT, 0);
+	}
+	if ((ev & EV_M_MODE) && nav_menu[0].pending == SYS_MENU_NONE) {
+		nav_menu_mode(nav_menu[0].checked, nav_want);
+		push(NAV_SWITCH_REQ, F_SWITCH, nav_want + 1);
+		arm(T_MENU, MENU_MS);
+	}
+	if (was & BIT(T_MENU)) {
+		/* "navigation: menu loading timeout": the method stays as it was */
+		nav_menu_mode(nav_menu[0].checked, SYS_MENU_NONE);
 	}
 	if ((ev & EV_CLICK) && nav.state == NAV_MAP) {
 		nav.view_b = !nav.view_b;
