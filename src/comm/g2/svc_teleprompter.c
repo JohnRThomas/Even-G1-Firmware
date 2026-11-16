@@ -416,9 +416,10 @@ static void tp_event(const struct hub_event *e);
 /*
  * The teleprompter's entries in the glasses' menu (ui/sys_menu.h; a G2's menu_set_custom
  * 0x572ff8, 0x573024): "Scroll mode" with the three modes, the one in force marked, and over
- * a script "End session". A mode picked is asked of the app (OS_REQUEST_MODE_SWITCH 168,
- * teleprompt_menu_cb 0x573148) and waits for its answer (169) or SWITCH_MS. The file list's
- * menu has the scroll mode only, and no "Display off".
+ * a script "End session", in the menu's fourth row (after "Brightness"). A mode picked is
+ * asked of the app (OS_REQUEST_MODE_SWITCH 168, teleprompt_menu_cb 0x573148) and waits for
+ * its answer (169) or SWITCH_MS. The file list's menu has the scroll mode only, and no
+ * "Display off".
  */
 static const char *const tp_modes[] = {"AI", "Manual", "Auto"};
 static struct sys_menu_item tp_menu[] = {
@@ -428,7 +429,7 @@ static struct sys_menu_item tp_menu[] = {
 	 .id = 1,
 	 .checked = SYS_MENU_NONE,
 	 .pending = SYS_MENU_NONE},
-	{.name = "End session", .id = 2},
+	{.name = "End session", .id = 2, .pos = 4},
 };
 static uint8_t tp_want; /* the mode picked */
 
@@ -930,13 +931,13 @@ static int list_show(void)
 		 .x = ROW_PAD,
 		 .w = HUB_CANVAS_W - ROW_PAD,
 		 .h = HUB_LINE_H,
-		 .text = {TXT_SELECT, tp.file_n != 0 ? sizeof(TXT_SELECT) - 1 : 0}},
+		 .text = {tp.file_n != 0 ? TXT_SELECT : NULL}},
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_NAMES,
 		 .flags = HUB_CF_NOWRAP | HUB_CF_LEVELS,
 		 .line_space = ROW_H - HUB_LINE_H,
 		 .x = NAME_X,
-		 .y = LIST_Y + (ROW_H - HUB_LINE_H) / 2,
+		 .y = LIST_Y + (ROW_H - HUB_LINE_H + 1) / 2,
 		 .w = NAME_W,
 		 .h = (LIST_ROWS - 1) * ROW_H + HUB_LINE_H},
 		{.kind = HUB_KIND_TEXT,
