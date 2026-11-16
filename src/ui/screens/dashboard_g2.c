@@ -964,8 +964,6 @@ static void tile_calendar(const struct tile_data *t)
 		placeholder(BMP_CALENDAR, "No calendar", "Please link you calendar in the app", 8);
 		return;
 	}
-	/* the frame clips what does not fit */
-	dg_clip(BOX_Y, BOX_Y + BOX_H - 1);
 	for (int e = 0; e < t->n; e++) {
 		/* the first event at the top; the others 50 px below the one before */
 		int top = e == 0 ? 0 : y + 50;
@@ -987,7 +985,6 @@ static void tile_calendar(const struct tile_data *t)
 		label(t->event[e].time, box_x + tx, BOX_Y + ty, 287);
 		y = top + (loc ? 62 : 32);
 	}
-	dg_clip(0, HUB_CANVAS_H - 1);
 }
 
 /* news (News_Widget_init_Reflash 0x5080d8): an article is its source with its time at the
@@ -1242,6 +1239,8 @@ static void draw(const struct view *v)
 		dg_fill(dots_x, y, dots_x + 3, y + 3, i == v->tile ? DG_WHITE : 1);
 	}
 	dg_frame(tile_x, 0, tile_x + TILE_W - 1, HUB_CANVAS_H - 1, DG_WHITE);
+	/* a widget's box clips what does not fit in its 256 rows */
+	dg_clip(BOX_Y, BOX_Y + BOX_H - 1);
 	switch (v->widget) {
 	case 0:
 		tile_news(&v->t);
