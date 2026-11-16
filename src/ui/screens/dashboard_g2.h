@@ -51,7 +51,7 @@ void dg_begin(void);
 /* Only the rows y0..y1 are drawn from now on (a scrolled page's window). */
 void dg_clip(int y0, int y1);
 void dg_fill(int x0, int y0, int x1, int y1, uint8_t g);
-/* a 1-px frame, its corners rounded with radius 6 */
+/* a 1-px frame, its corners rounded with radius 6 and anti-aliased as a G2's */
 void dg_frame(int x0, int y0, int x1, int y1, uint8_t g);
 /* an icon (a G1 bitmap id or DG_SHAPE + shape) centred in the 24 x 24 box at (x, y) */
 void dg_icon(int id, int x, int y, uint8_t g);

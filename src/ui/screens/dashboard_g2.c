@@ -109,9 +109,13 @@ void dg_fill(int x0, int y0, int x1, int y1, uint8_t g)
 
 void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
 {
-	/* the quarter circle of radius 6: the inset of each row from the corner */
-	static const uint8_t inset[] = {6, 3, 2, 1, 1, 0};
-	const int r = 6;
+	/* The corner of a 1-px line of radius 6 as a G2 draws it (LVGL's anti-aliased arc): the
+	 * grey levels of its 5 x 5 pixels, the straight edges begin after them. */
+	static const uint8_t corner[5][5] = {
+		{0, 0, 0, 5, 12},  {0, 1, 12, 11, 4}, {0, 12, 8, 0, 0},
+		{5, 11, 0, 0, 0},  {12, 4, 0, 0, 0},
+	};
+	const int r = ARRAY_SIZE(corner);
 
 	for (int x = x0 + r; x <= x1 - r; x++) {
 		px(x, y0, g);
@@ -122,16 +126,16 @@ void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
 		px(x1, y, g);
 	}
 	for (int i = 0; i < r; i++) {
-		int d = inset[i];
+		for (int k = 0; k < r; k++) {
+			uint8_t v = (uint8_t)((corner[i][k] * g + 7) / 15);
 
-		px(x0 + d, y0 + i, g);
-		px(x1 - d, y0 + i, g);
-		px(x0 + d, y1 - i, g);
-		px(x1 - d, y1 - i, g);
-		px(x0 + i, y0 + d, g);
-		px(x1 - i, y0 + d, g);
-		px(x0 + i, y1 - d, g);
-		px(x1 - i, y1 - d, g);
+			if (v != 0) {
+				px(x0 + k, y0 + i, v);
+				px(x1 - k, y0 + i, v);
+				px(x0 + k, y1 - i, v);
+				px(x1 - k, y1 - i, v);
+			}
+		}
 	}
 }
 
