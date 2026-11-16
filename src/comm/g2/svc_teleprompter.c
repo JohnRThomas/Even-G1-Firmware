@@ -1455,7 +1455,8 @@ static void page_data(const uint8_t *m, uint32_t len)
  * .14 0x5b1fc8). Its mode, if it is one, is the global mode from now on. The files are for
  * the file list alone, while no script is the app's: they replace the ones shown, the first
  * in focus; a list without a file ends the teleprompter with its notice. In every other
- * state the list is not kept: the file list asks for it when it opens.
+ * state the list is not kept: the file list asks for it when it opens. (A list that comes
+ * while the teleprompter is closed was refused, taken(); it gets here for its mode.)
  */
 static void file_list(const uint8_t *m, uint32_t len)
 {
@@ -1503,7 +1504,8 @@ static void file_list(const uint8_t *m, uint32_t len)
  * ones it knows; a START not while a page leaves; the heartbeat only with a page that stays
  * (teleprompt_action_heartbeat 0x5ac82c); the global mode (command 5, firmware 2.3.2.14) only
  * over the file list with no script of the app, and only a mode there is
- * (teleprompt_action_global_mode_update .14 0x5b2700, teleprompt_global_mode_set .14 0x5b16e4).
+ * (teleprompt_action_global_mode_update .14 0x5b2700, teleprompt_global_mode_set .14 0x5b16e4);
+ * the file list only while the teleprompter is up or about to be.
  * `v`: field 1 of the command's message.
  */
 static bool taken(uint32_t cmd, uint32_t v)
@@ -1516,6 +1518,11 @@ static bool taken(uint32_t cmd, uint32_t v)
 	case TP_GLOBAL_MODE:
 		return tp.ui == UI_MENU && !tp.session && v <= MODE_AUTO;
 	case TP_FILE_LIST:
+		/* the G2 has a place for the list from the app's START or its page's start to
+		 * the page's exit (teleprompt_file_list_alloc .14 0x5b5754 in 0x5b193c and
+		 * 0x5b3c94, freed at "Teleprompt display exit"); without it the list is
+		 * refused (teleprompt_file_list_update .14 0x5b57e0, "file list unavailable") */
+		return tp.ui != UI_NONE || tp.start || tp.session;
 	case TP_PAGE_DATA:
 	case TP_AI_SYNC:
 	case TP_SCROLL_SYNC:
@@ -1641,8 +1648,12 @@ static void handle_teleprompter(struct ble_context *ctx, struct link_msg *msg, u
 	/* answered first: what the command leads to is pushed after it, as the G2's page
 	 * does it */
 	reply_result(msg, TP_COMM_RESP, magic, F_RESP, 1, ok ? 0 : ERR_FAIL);
-	if (ok) {
+	if (ok || cmd == TP_FILE_LIST) {
+		/* a refused list still leaves its mode (teleprompt_action_file_list sets it
+		 * before it looks for the list's place) */
 		act(cmd, m, len);
+	}
+	if (ok) {
 		beat(); /* every message taken restarts the watchdog (0x5a7bb4) */
 	}
 }
