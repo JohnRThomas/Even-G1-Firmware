@@ -134,6 +134,7 @@ static const struct pb_limit nav_limits[] = {
 #define TXT_START     "Starting Navigate"
 #define TXT_LOST      "Connection lost. To continue please\nreconnect your glasses to the app."
 #define TXT_SELECT    "Select destination:"
+#define TXT_HOW       "How are you getting there?"
 #define TXT_NONE                                                                                   \
 	"Add destinations to your favorites in the app\nfor direct access on your glasses"
 #define TXT_ROUTE_TO  "Loading %s route to\n"
@@ -181,7 +182,8 @@ enum nav_container {
 	C_HEAD,
 	C_NAMES,
 	C_FRAME,
-	C_ICON, /* and the next LIST_ROWS - 1 */
+	C_OWN,  /* and the next: the names that stand a pixel off the others */
+	C_ICON = C_OWN + 2, /* and the next LIST_ROWS - 1 */
 };
 #define B_COUNT 5 /* containers of the second view */
 
@@ -221,7 +223,7 @@ enum nav_container {
  * inside the row and the name 8 px after it, the row in focus white and outlined (1 px,
  * radius 10) around both, the others at 0x444444 with a dimmed icon. The list has its
  * heading at (0, 0) and five rows from y 60, a name at most 490 px wide and ending in "..."
- * beyond that; the two modes stand at (16, 56) without a heading.
+ * beyond that; the two modes stand at (16, 56) under their heading at (16, 16).
  */
 #define LIST_ROWS 5
 #define LIST_Y    60
@@ -232,6 +234,7 @@ enum nav_container {
 #define ROW_GAP   8
 #define NAME_X    (ROW_PAD + NAV_ICON_W + ROW_GAP)
 #define NAME_W    490
+#define NAME_DY   7 /* a name's line below its row's top */
 #define ICON_DIM  6 /* grey of an icon out of focus (opacity 100 of 255; the modes' 90) */
 
 /* ---- map transfers ---- */
@@ -511,7 +514,8 @@ static void places_drop(void)
 }
 
 /* no entries of navigation's in the glasses' menu, which then has no "Display off" either
- * (menu_set_custom(0, 0, 8, 1), 0x56d340) */
+ * (menu_set_custom(0, 0, 8, 1): when the page starts, 0x5a9336, and when the route's page gives
+ * way, 0x56d340) */
 static void menu_bare(void)
 {
 	sys_menu_set_app_items(SID_NAVIGATION, NULL, 0, SYS_MENU_NO_DISPLAY_OFF, NULL);
@@ -1047,8 +1051,8 @@ static void handle_map(struct link_msg *msg, uint32_t cmd, uint32_t magic)
 /* ---- the location list and the travel modes ---- */
 
 /* a place's name as its row shows it: what fits NAME_W, ending in "..." when it is cut (the
- * label's LV_LABEL_LONG_DOT); a control character is a blank (the rows' text takes the bytes
- * 0x10..0x1f as grey levels). Returns its bytes, *width its px. */
+ * label's LV_LABEL_LONG_DOT); a control character is a blank (a line break would be a row).
+ * Returns its bytes, *width its px. */
 static size_t name_put(char *out, const char *name, size_t n, int *width)
 {
 	for (size_t i = 0; i < n; i++) {
@@ -1076,9 +1080,14 @@ static enum nav_icon place_icon(uint8_t index)
 
 /*
  * The rows' page as it is now: the location list's from place_top on under its heading, or
- * the two travel modes. Built anew for every change: the outline of the row in focus moves
- * and follows its name's width. The names' container takes the input: a click picks the row
- * in focus, the slides move the focus.
+ * the two travel modes under theirs. Built anew for every change: the outline of the row in
+ * focus moves and follows its name's width. The names' container takes the input: a click
+ * picks the row in focus, the slides move the focus.
+ *
+ * A name stands 7 px below its row's top, and what is in the row in focus a pixel further
+ * right and down, by the outline's width. The list's first place stands a pixel higher than
+ * the others (a G2 lays a row's name out once, when it builds the row, and builds that one
+ * with the outline).
  */
 static int rows_show(bool modes)
 {
@@ -1086,19 +1095,22 @@ static int rows_show(bool modes)
 	uint8_t n = modes ? ARRAY_SIZE(nav_modes) : nav.place_n;
 	uint8_t top = modes ? 0 : nav.place_top;
 	uint8_t sel = modes ? nav.mode_sel : nav.place_sel;
-	struct hub_container_def c[3 + LIST_ROWS] = {
+	struct hub_container_def c[3 + 2 + LIST_ROWS] = {
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_HEAD,
 		 .flags = HUB_CF_NOWRAP,
-		 .w = HUB_CANVAS_W,
+		 .x = modes ? MODE_X : 0,
+		 .y = modes ? MODE_X : 0,
+		 .w = HUB_CANVAS_W - MODE_X,
 		 .h = HUB_LINE_H,
-		 .text = {modes ? NULL : TXT_SELECT}},
+		 .text = {modes ? TXT_HOW : TXT_SELECT}},
 		{.kind = HUB_KIND_TEXT,
 		 .id = C_NAMES,
-		 .flags = HUB_CF_NOWRAP | HUB_CF_LEVELS | HUB_CF_CAPTURE | HUB_CF_SLIDES,
+		 .flags = HUB_CF_NOWRAP | HUB_CF_CAPTURE | HUB_CF_SLIDES,
 		 .line_space = ROW_H - HUB_LINE_H,
+		 .level = HUB_LEVEL_DIM,
 		 .x = x0 + NAME_X,
-		 .y = y0 + (ROW_H - HUB_LINE_H + 1) / 2,
+		 .y = y0 + NAME_DY,
 		 .w = NAME_W,
 		 .h = (LIST_ROWS - 1) * ROW_H + HUB_LINE_H},
 		{.kind = HUB_KIND_TEXT,
@@ -1109,32 +1121,52 @@ static int rows_show(bool modes)
 		 .x = x0,
 		 .h = ROW_H},
 	};
-	char text[LIST_ROWS * (FIELD_MAX + 5)];
+	char text[LIST_ROWS * (FIELD_MAX + 4)];
+	char own[2][FIELD_MAX + 3];
 	uint8_t *px = k_malloc(LIST_ROWS * NAV_ICON_LEN);
-	size_t len = 0;
+	size_t len = 0, o = 0;
 	uint8_t count = 3;
 	int width, err;
 
 	for (int k = 0, i = top; k < LIST_ROWS && i < n; k++, i++) {
 		const char *name = modes ? nav_modes[i] : nav.places[i].name;
+		size_t name_len = modes ? strlen(name) : nav.places[i].len;
 		enum nav_icon icon = modes ? NAV_ICON_WALK + i : place_icon(nav.places[i].icon);
+		bool focus = i == sel, first = !modes && i == 0;
 
 		if (k != 0) {
 			text[len++] = '\n';
 		}
-		text[len++] = (char)(0x10 + (i == sel ? 15 : HUB_LEVEL_DIM));
-		len += name_put(&text[len], name, modes ? strlen(name) : nav.places[i].len,
-				&width);
-		if (i == sel) {
+		if (focus || first) {
+			/* a line of its own, a pixel off the others' */
+			c[count++] = (struct hub_container_def){
+				.kind = HUB_KIND_TEXT,
+				.id = C_OWN + o,
+				.flags = HUB_CF_NOWRAP,
+				.level = focus ? 15 : HUB_LEVEL_DIM,
+				.x = x0 + NAME_X + focus,
+				.y = y0 + k * ROW_H + NAME_DY + focus - first,
+				.w = NAME_W,
+				.h = HUB_LINE_H,
+				.text = {own[o], name_put(own[o], name, name_len, &width)},
+			};
+			if (c[count - 1].text.len == 0) {
+				c[count - 1].text.s = NULL;
+			}
+			o++;
+		} else {
+			len += name_put(&text[len], name, name_len, &width);
+		}
+		if (focus) {
 			c[2].y = y0 + k * ROW_H;
-			c[2].w = NAME_X + width + ROW_PAD;
+			c[2].w = NAME_X + width + ROW_PAD + 2;
 		}
 		if (px != NULL) {
-			nav_art_icon(&px[k * NAV_ICON_LEN], icon, i == sel ? 15 : ICON_DIM);
+			nav_art_icon(&px[k * NAV_ICON_LEN], icon, focus ? 15 : ICON_DIM);
 			c[count++] = (struct hub_container_def){
 				.kind = HUB_KIND_IMAGE,
 				.id = C_ICON + k,
-				.x = x0 + ROW_PAD,
+				.x = x0 + ROW_PAD + focus,
 				.y = y0 + k * ROW_H + (ROW_H - NAV_ICON_W) / 2,
 				.w = NAV_ICON_W,
 				.h = NAV_ICON_W,
@@ -1359,7 +1391,7 @@ static void started(enum nav_state state)
 	atomic_clear(&nav.ev);
 	map_clear();
 	places_drop();
-	sys_menu_clear_app_items(SID_NAVIGATION);
+	menu_bare();
 	nav.state = state;
 	nav.armed = 0;
 	nav.view_b = false;
@@ -1717,9 +1749,16 @@ static void navigation_tick(struct ble_context *ctx)
 	if ((ev & (EV_FWD | EV_REV)) && (nav.state == NAV_LIST || nav.state == NAV_MODE)) {
 		rows_move(ev & EV_FWD ? 1 : -1);
 	}
-	if ((ev & EV_BACK) && nav.state == NAV_MODE && rows_show(false) == 0) {
-		/* "double click, back to location list": the place stays in focus */
-		nav.state = NAV_LIST;
+	if ((ev & EV_BACK) && nav.state == NAV_MODE) {
+		/* "double click, back to location list": the place stays in focus, in the
+		 * third row where the list has two places before and after it */
+		nav.place_top = nav.place_sel < 2 ? 0
+				: nav.place_sel < nav.place_n - 2
+					  ? nav.place_sel - 2
+					  : MAX(nav.place_n - LIST_ROWS, 0);
+		if (rows_show(false) == 0) {
+			nav.state = NAV_LIST;
+		}
 	}
 	if ((was & BIT(T_CLOCK)) && nav.state == NAV_MAP) {
 		clock_draw();
