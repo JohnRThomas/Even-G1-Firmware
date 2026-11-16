@@ -75,7 +75,13 @@ int init_dmic_msgq(void)
 
 int clean_dmic_msgq(void)
 {
-	int ret = k_msgq_cleanup(&dmic_msgq);
+	int ret;
+
+	/* nothing is left for the BLE work thread to take from the freed buffer */
+	if (dmic_msgq.buffer_start != NULL) {
+		k_msgq_purge(&dmic_msgq);
+	}
+	ret = k_msgq_cleanup(&dmic_msgq);
 
 	if (ret) {
 		G1_LOG_ERR("dmic cleanup failed\n");
