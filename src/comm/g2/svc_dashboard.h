@@ -29,7 +29,8 @@ struct dash_layout {
 	uint8_t face;    /* watch face layout 1..4 */
 	uint8_t align;   /* layouts 2..4: alignIndex 0 left, 1 middle, 2 right */
 	uint8_t clock;   /* layouts 1, 2: clockType */
-	uint8_t date;    /* layout 2: dateEn */
+	uint8_t date;    /* layouts 2, 3: dateEn */
+	uint8_t temp;    /* layout 3: temperatureEn */
 	uint8_t n_comp;  /* complications: layout 1 left and right, layout 2 up to three rows */
 	uint8_t comp[3]; /* watchfaceComponentList: 0 none, 1 temperature, 2 sunset, 3 next rain,
 			  * 4 notifications, 5 heart rate, 6 steps, 7 calories, 8 SpO2, 9 sleep */
@@ -116,6 +117,7 @@ struct dash_weather {
 	uint8_t sunset;    /* sunsetSelect: not 0 the sunset, 0 the sunrise */
 	char rain[32];     /* rainfallProbabilityHintString */
 	char sun[32];      /* sunsetStringHint */
+	char status[32];   /* weatherStatusString ("Cloudy"), watch face 3's weather line */
 };
 const struct dash_weather *dashboard_weather(void);
 /* rScheduleWidget.scheduleAuthority: the app may read the phone's calendar */

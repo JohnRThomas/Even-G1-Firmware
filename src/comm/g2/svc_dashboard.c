@@ -307,6 +307,7 @@ static void apply_weather(const uint8_t *m, uint32_t len)
 	dash.weather.sunset = pb_get_varint(m, len, 8, 0) != 0;
 	pb_get_string(m, len, 7, dash.weather.rain, sizeof(dash.weather.rain));
 	pb_get_string(m, len, 9, dash.weather.sun, sizeof(dash.weather.sun));
+	pb_get_string(m, len, 5, dash.weather.status, sizeof(dash.weather.status));
 	redraw();
 }
 

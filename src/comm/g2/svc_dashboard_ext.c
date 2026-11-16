@@ -43,8 +43,8 @@
  *
  * The dashboard draws from the layout (ui/screens/dashboard_g2.c): where the watch face
  * stands, the tiles and their order, and of the watch face layouts 1 and 2 with their clock
- * style and complications. Layouts 3 and 4 (dot-matrix hands, world clocks) are checked as a
- * G2 checks them and drawn as the built-in face.
+ * style and complications, and layout 3. Layout 4 (world clocks) is checked as a G2 checks it
+ * and drawn as the built-in face.
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -247,6 +247,9 @@ static bool watchface_ok(const uint8_t *m, uint32_t len, struct dash_layout *l)
 		l->date = v[2];
 		l->n_comp = (uint8_t)n;
 		memcpy(l->comp, list, n);
+	} else if (kind == 3) {
+		l->date = v[1];
+		l->temp = v[2];
 	}
 	return true;
 }

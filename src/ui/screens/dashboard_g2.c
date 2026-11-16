@@ -1,7 +1,7 @@
 /*
  * The dashboard's main page as a G2 draws it, on the whole 576 x 288 canvas (firmware 2.3.0.24:
- * dashboard init 0x501444, its geometry 0x4ff5d6, watch face layout 1 0x5d4a0c and 2 0x5d5f94,
- * the widget tiles 0x5043b8, 0x505ba0, 0x5080d8, 0x510a20, 0x5138bc;
+ * dashboard init 0x501444, its geometry 0x4ff5d6, watch face layouts 1 0x5d4a0c, 2 0x5d5f94
+ * and 3 0x5d6f28, the widget tiles 0x5043b8, 0x505ba0, 0x5080d8, 0x510a20, 0x5138bc;
  * ai_helpers/fw2/g2fw/notes/pages_part_watchfaces.md and pages_part_widgets.md):
  *
  *   the watch face, 200 px wide, on the side the layout says: the date, the glasses battery,
@@ -16,6 +16,7 @@
  * signature of all of it): the screen task asks every display tick.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <zephyr/sys/crc.h>
 #include "main.h"
@@ -673,6 +674,7 @@ struct view {
 	uint8_t linked;
 	struct dash_layout layout;
 	struct comp comp[3];
+	char line[48]; /* watch face 3: the weather line */
 	uint8_t widget;
 	uint8_t tile;
 	uint8_t tiles;
@@ -894,8 +896,8 @@ static void view_get(struct view *v)
 	v->battery = gs->battery_info[0];
 	v->linked = link_active();
 	v->layout = *dashboard_layout();
-	/* the watch faces drawn are 1 and 2: another one shows as the built-in face */
-	if (v->layout.face != 1 && v->layout.face != 2) {
+	/* the watch faces drawn are 1 to 3: the world clocks (4) show as the built-in face */
+	if (v->layout.face < 1 || v->layout.face > 3) {
 		v->layout.face = 1;
 		v->layout.clock = 0;
 		v->layout.n_comp = 2;
@@ -904,6 +906,17 @@ static void view_get(struct view *v)
 	}
 	for (int i = 0; i < MIN(v->layout.n_comp, ARRAY_SIZE(v->comp)); i++) {
 		comp_get(v->layout.comp[i], &v->comp[i]);
+	}
+	if (v->layout.face == 3 && v->layout.temp) {
+		/* its weather line (0x5d6e04): "Cloudy 22°C", a dash without the text */
+		struct comp c;
+
+		comp_get(1, &c);
+		snprintf(v->line, sizeof(v->line), "-");
+		if (dashboard_weather()->status[0] && c.text[0] != '-') {
+			snprintf(v->line, sizeof(v->line), "%s %s", dashboard_weather()->status,
+				 c.text);
+		}
 	}
 	v->widget = dashboard_tile(&v->tile, &v->tiles);
 }
@@ -1219,6 +1232,55 @@ static void face_2(const struct view *v)
 	}
 }
 
+/* A dot-matrix clock face 26 x 26 at (x, y), our own drawing of what the G2 has as icons:
+ * twelve dim dots around, and white dots from the middle out to position `at` (0: twelve
+ * o'clock, clockwise). */
+static void hand_icon(int x, int y, int at)
+{
+	/* the twelve positions, 11 px from the middle */
+	static const int8_t rim[12][2] = {{0, -11}, {6, -10}, {10, -6}, {11, 0},  {10, 6},  {6, 10},
+					  {0, 11},  {-6, 10}, {-10, 6}, {-11, 0}, {-10, -6}, {-6, -10}};
+
+	for (int i = 0; i < 12; i++) {
+		dg_fill(x + 12 + rim[i][0], y + 12 + rim[i][1], x + 13 + rim[i][0],
+			y + 13 + rim[i][1], DIM);
+	}
+	for (int k = 0; k <= 3; k++) {
+		int dx = rim[at][0] * k / 3, dy = rim[at][1] * k / 3;
+
+		dg_fill(x + 12 + dx, y + 12 + dy, x + 13 + dx, y + 13 + dy, DG_WHITE);
+	}
+}
+
+/* layout 3 (0x5d6f28): two dot-matrix faces with the hour and the minute hand, the time in
+ * text, at the bottom the date and the weather in grey and the battery */
+static void face_3(const struct view *v)
+{
+	const uint8_t grey = 5; /* 0x555555 */
+	int align = v->layout.align;
+	bool weather = v->layout.temp && v->linked;
+	char time[8];
+	int x = placed(align, 58);
+
+	hand_icon(x, 6, atoi(v->hour) % 12);
+	hand_icon(x + 32, 6, atoi(v->minute) / 5);
+	snprintf(time, sizeof(time), "%s:%s", v->hour, v->minute);
+	put(time, strlen(time), placed(align, dg_text_w(time)), 40);
+	if (!v->linked) {
+		icon(BMP_BT_OFF, placed(align, 24), 64);
+	}
+	if (v->layout.date) {
+		/* at 226 above the weather line, 246 without it (220 here: the G1's font is
+		 * taller than the G2's 19 px) */
+		dg_put(v->date, strlen(v->date), placed(align, dg_text_w(v->date)),
+		       weather ? 220 : 246, grey);
+	}
+	if (weather) {
+		dg_put(v->line, strlen(v->line), placed(align, dg_text_w(v->line)), 246, grey);
+	}
+	battery(placed(align, 31), 276, v->battery);
+}
+
 /* ---- drawing ---- */
 
 /* dashboard_layout_apply_geo (0x4ff5d6): with widgets the watch face stands on the left and
@@ -1247,7 +1309,9 @@ static void draw(const struct view *v)
 		return;
 	}
 	geometry(v);
-	if (v->layout.face == 2) {
+	if (v->layout.face == 3) {
+		face_3(v);
+	} else if (v->layout.face == 2) {
 		face_2(v);
 	} else {
 		face_1(v);
