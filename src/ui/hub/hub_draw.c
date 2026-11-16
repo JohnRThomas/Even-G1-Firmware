@@ -116,43 +116,55 @@ static void flush(const struct hub_rect *r)
 			       gui_screen_x_offset() + HUB_CANVAS_W + 1, r->y1 - 1);
 }
 
-/* one-pixel outline, quarter circles of radius r in the corners (midpoint circle); x1 / y1
- * inclusive */
+/* the square root of v, rounded down */
+static int isqrt(uint32_t v)
+{
+	uint32_t root = 0;
+
+	for (uint32_t bit = 1u << 30; bit != 0; bit >>= 2) {
+		if (v >= root + bit) {
+			v -= root + bit;
+			root = (root >> 1) + bit;
+		} else {
+			root >>= 1;
+		}
+	}
+	return (int)root;
+}
+
+/*
+ * One-pixel outline, quarter circles of radius r in the corners; x1 / y1 inclusive. The
+ * corners are anti-aliased as a G2's (LVGL's arcs): a pixel of the corner's r x r square is
+ * covered by as much of the ring between r - 1 and r around the corner's centre as its own
+ * centre's distance says (the ring taken 1/16 px smaller, which fits best). Measured against
+ * frames of the firmware 2.3.2.14 this is right to two grey levels for the radii its pages use
+ * (4, 6 and 10).
+ */
 static void outline(int x0, int y0, int x1, int y1, uint8_t grey, int r)
 {
-	int cx0, cx1, cy0, cy1;
-	int x, y = 0, err;
-
 	r = MIN(r, MIN(x1 - x0, y1 - y0) / 2);
-	cx0 = x0 + r;
-	cx1 = x1 - r;
-	cy0 = y0 + r;
-	cy1 = y1 - r;
-	x = r;
-	err = 1 - r;
-	for (int i = cx0; i <= cx1; i++) {
+	for (int i = x0 + r; i <= x1 - r; i++) {
 		px(i, y0, grey, OPAQUE);
 		px(i, y1, grey, OPAQUE);
 	}
-	for (int i = cy0; i <= cy1; i++) {
+	for (int i = y0 + r; i <= y1 - r; i++) {
 		px(x0, i, grey, OPAQUE);
 		px(x1, i, grey, OPAQUE);
 	}
-	while (r > 0 && x >= y) {
-		px(cx0 - x, cy0 - y, grey, OPAQUE);
-		px(cx0 - y, cy0 - x, grey, OPAQUE);
-		px(cx1 + x, cy0 - y, grey, OPAQUE);
-		px(cx1 + y, cy0 - x, grey, OPAQUE);
-		px(cx0 - x, cy1 + y, grey, OPAQUE);
-		px(cx0 - y, cy1 + x, grey, OPAQUE);
-		px(cx1 + x, cy1 + y, grey, OPAQUE);
-		px(cx1 + y, cy1 + x, grey, OPAQUE);
-		y++;
-		if (err < 0) {
-			err += 2 * y + 1;
-		} else {
-			x--;
-			err += 2 * (y - x) + 1;
+	for (int i = 0; i < r; i++) {
+		for (int k = 0; k < r; k++) {
+			/* in 1/16 px */
+			int dx = 16 * (r - k) - 8, dy = 16 * (r - i) - 8;
+			int d = isqrt((uint32_t)(dx * dx + dy * dy));
+			int a = CLAMP(16 * r + 7 - d, 0, 16) - CLAMP(16 * r - 9 - d, 0, 16);
+
+			a = (a * OPAQUE + 8) / 16;
+			if (a != 0) {
+				px(x0 + k, y0 + i, grey, a);
+				px(x1 - k, y0 + i, grey, a);
+				px(x0 + k, y1 - i, grey, a);
+				px(x1 - k, y1 - i, grey, a);
+			}
 		}
 	}
 }
