@@ -1140,6 +1140,8 @@ static int placed(int align, int w)
  * each bottom corner */
 static void face_1(const struct view *v)
 {
+	int room = FACE_W - 32; /* what the left complication's text may take */
+
 	put(v->date, strlen(v->date), face_x, 0);
 	battery(face_x + 169, 5, v->battery);
 	if (v->layout.clock == 0) {
@@ -1153,15 +1155,18 @@ static void face_1(const struct view *v)
 		icon(BMP_BT_OFF, face_x, 262);
 		return;
 	}
-	if (v->layout.comp[0] != 0) {
-		icon(v->comp[0].icon, face_x, 262);
-		put(v->comp[0].text, strlen(v->comp[0].text), face_x + 32, 259);
-	}
 	if (v->layout.comp[1] != 0) {
 		int w = dg_text_w(v->comp[1].text);
 
 		put(v->comp[1].text, strlen(v->comp[1].text), face_x + FACE_W - w, 259);
 		icon(v->comp[1].icon, face_x + FACE_W - w - 32, 262);
+		room -= w + 32 + 8;
+	}
+	if (v->layout.comp[0] != 0) {
+		/* (the G1's wider font: a long text of the app's is cut before it runs into
+		 * the right complication) */
+		icon(v->comp[0].icon, face_x, 262);
+		label(v->comp[0].text, face_x + 32, 259, MAX(room, 0));
 	}
 }
 
