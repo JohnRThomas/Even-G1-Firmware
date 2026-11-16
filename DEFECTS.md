@@ -57,10 +57,14 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
 These fail on every seed, as their `known_failure` marks in `tests/reg/ref` on branch `testing` say, and were
 reproduced as marked on 2026-11-15:
 
-- **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`:** `component_init()` gives up before `aw93203_init()`
-  when the PMIC does not answer (`src/main.c`). Fix commits: none on any branch (checked 2026-11-15).
-- **`hw_fault_pmic_nak_master_mid`:** `component_init()` gives up before the panel init when the PMIC does not
-  answer (`src/main.c`). Fix commits: none on any branch (checked 2026-11-15).
+- **`hw_fault_pmic_nak_master`, `hw_fault_pmic_nak_slave`, `hw_fault_pmic_nak_master_mid`:** `component_init()`
+  returns as soon as `fuel_gauge_init()` (or the charger init) fails ("Could not initialise fuel gauge.",
+  `src/main.c:1337`), before `power_for_panel()`, the SPI and panel init, `aw93203_init()` and `app_list_init()`.
+  On the lens whose PMIC does not answer, the touch controller is never configured (its taps are lost) and the
+  app list is never set up. That lens cannot switch its panel on in any case (BUCK2 and LDSW1 are the PMIC's), so
+  the skipped panel init is not something a user sees, and the tests' claims that this lens shows the dashboard
+  or clears its panel after a reset are test issues, not part of this defect. Fix commits: none on any branch
+  (checked 2026-11-15).
 - **`hw_fault_touch_nak_master`:** the master resets itself when its touch controller NAKs at boot (HCI poll
   timeout, then `system_reboot_delayed`). Fix commits: `e8a8c735`, already in this branch's history: the
   ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
