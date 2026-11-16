@@ -1046,7 +1046,7 @@ static void wake(void)
 	ai.asked = false;
 	ai.speed = ai.cfg_speed & 0xf0;
 	ai.duplex = ai.cfg_duplex;
-	if (link_active()) {
+	if (link_authenticated()) {
 		mic_acquire(SID_EVEN_AI);
 		ai.mode = M_CTRL;
 		ai.sub = ST_WAKE_UP;
