@@ -259,7 +259,8 @@ static void when_text(const char *stamp, char *out, size_t size)
 
 enum np_mode {
 	NP_CLOSED,
-	NP_PAGE,
+	NP_PAGE,    /* the hub's page is ours */
+	NP_OVERLAY, /* the card lies over an app's page, as the hub's overlay */
 };
 
 /* what another thread asked for (np.todo) */
@@ -341,12 +342,15 @@ static void dots(uint8_t *px, uint8_t count, uint8_t index)
 	}
 }
 
+/* the container with this id among the C_COUNT of a card */
+#define SLOT(c, id_) ((c)[(id_) - C_COVER])
+
 /*
- * The page's containers for the card np.index, or for the empty box; np.msg and np.shown
+ * The containers for the card np.index, or for the empty box: c[0 .. C_COUNT - 1], each id at
+ * its place, the ones this card does not have empty and of no size; np.msg and np.shown
  * follow. when and dot_px: room for the time's text and the dots, used by the definitions.
- * Returns their number.
  */
-static uint8_t build(struct hub_container_def *c, char *when, size_t when_size, uint8_t *dot_px)
+static void build(struct hub_container_def *c, char *when, size_t when_size, uint8_t *dot_px)
 {
 	static const uint8_t sep_px[SEP_H] = {[0 ... SEP_H - 1] = 0xf0};
 	const struct notif_msg *m = &np.msg;
@@ -354,40 +358,43 @@ static uint8_t build(struct hub_container_def *c, char *when, size_t when_size, 
 	bool title, sub;
 	const uint8_t *icon;
 	int iw, ih, lines, body_y, body_h, h, y;
-	uint8_t n = 0;
 
+	for (int i = 0; i < C_COUNT; i++) {
+		c[i] = (struct hub_container_def){.kind = HUB_KIND_TEXT, .id = C_COVER + i};
+	}
 	np.index = MIN(np.index, MAX(count, 1) - 1);
 	np.shown = notification_get(np.index, &np.msg);
 	if (!np.shown) {
 		/* ID_NOTIFICATIONS_EMPTY in a box of the cards' width and largest height */
-		c[n++] = frame(0, CARD_H_MAX);
-		c[n++] = LABEL(C_BODY, 0, EMPTY_Y, CARD_W, LINE_H, HUB_CF_CENTER,
-			       "No notifications");
-		return n;
+		SLOT(c, C_CARD) = frame(0, CARD_H_MAX);
+		SLOT(c, C_BODY) = LABEL(C_BODY, 0, EMPTY_Y, CARD_W, LINE_H, HUB_CF_CENTER,
+					"No notifications");
+		return;
 	}
 	/* the title is left out when it only repeats the app's name; the message moves up
 	 * when neither title nor subtitle is there */
 	title = m->title[0] != '\0' && strcmp(m->title, m->display_name) != 0;
 	sub = m->subtitle[0] != '\0';
 	lines = MAX(text_lines(m->message, COL_W), 1);
-	body_y = PAD + (title || sub ? ROW_Y - PAD + BODY_DY : ROW_Y - PAD);
+	body_y = title || sub ? ROW_Y + BODY_DY : ROW_Y;
 	body_h = lines > BODY_LINES ? BODY_H_MAX : lines * LINE_H;
 	h = MIN(body_y + body_h + PAD, CARD_H_MAX);
 	y = CARD_MID - h / 2;
 
-	c[n++] = frame(y, h);
+	SLOT(c, C_CARD) = frame(y, h);
 	if (resource_manger_get(4, icon_of(m->app_identifier), &iw, &ih, &icon, NULL) == 0) {
 		/* centred in the G2's icon box */
-		c[n++] = (struct hub_container_def){
+		SLOT(c, C_ICON) = (struct hub_container_def){
 			.kind = HUB_KIND_IMAGE, .id = C_ICON, .eye_dx = EYE_DX,
 			.x = CARD_X + PAD + (ICON_BOX - iw) / 2, .y = y + PAD + (ICON_BOX - ih) / 2,
 			.w = iw, .h = ih, .img_w = iw, .img_h = ih, .pixels = icon,
 		};
 	}
-	c[n++] = LABEL(C_NAME, COL_X, y + PAD, NAME_W, LABEL_H, HUB_CF_DOTS, m->display_name);
+	SLOT(c, C_NAME) =
+		LABEL(C_NAME, COL_X, y + PAD, NAME_W, LABEL_H, HUB_CF_DOTS, m->display_name);
 	when_text(m->date, when, when_size);
-	c[n] = LABEL(C_TIME, TIME_X, y + PAD, TIME_W, LABEL_H, HUB_CF_RIGHT, when);
-	c[n++].level = HUB_LEVEL_DIM;
+	SLOT(c, C_TIME) = LABEL(C_TIME, TIME_X, y + PAD, TIME_W, LABEL_H, HUB_CF_RIGHT, when);
+	SLOT(c, C_TIME).level = HUB_LEVEL_DIM;
 	if (title && sub) {
 		int tw = text_width(m->title), sw = text_width(m->subtitle);
 
@@ -401,35 +408,53 @@ static uint8_t build(struct hub_container_def *c, char *when, size_t when_size, 
 		} else if (tw > HALF_W) {
 			tw = BOTH_W - sw;
 		}
-		c[n++] = LABEL(C_TITLE, COL_X, y + ROW_Y, tw, LABEL_H, HUB_CF_DOTS, m->title);
-		c[n++] = (struct hub_container_def){
+		SLOT(c, C_TITLE) =
+			LABEL(C_TITLE, COL_X, y + ROW_Y, tw, LABEL_H, HUB_CF_DOTS, m->title);
+		SLOT(c, C_SEP) = (struct hub_container_def){
 			.kind = HUB_KIND_IMAGE, .id = C_SEP, .eye_dx = EYE_DX,
 			.x = CARD_X + COL_X + tw + SEP_X, .y = y + ROW_Y + SEP_Y,
 			.w = 1, .h = SEP_H, .img_w = 1, .img_h = SEP_H, .pixels = sep_px,
 		};
-		c[n++] = LABEL(C_SUB, COL_X + tw + SEP_W, y + ROW_Y, sw, LABEL_H, HUB_CF_DOTS,
-			       m->subtitle);
+		SLOT(c, C_SUB) = LABEL(C_SUB, COL_X + tw + SEP_W, y + ROW_Y, sw, LABEL_H,
+				       HUB_CF_DOTS, m->subtitle);
 	} else if (title || sub) {
-		c[n++] = LABEL(C_TITLE, COL_X, y + ROW_Y, COL_W, LABEL_H, HUB_CF_DOTS,
-			       title ? m->title : m->subtitle);
+		SLOT(c, C_TITLE) = LABEL(C_TITLE, COL_X, y + ROW_Y, COL_W, LABEL_H, HUB_CF_DOTS,
+					 title ? m->title : m->subtitle);
 	}
-	c[n++] = LABEL(C_BODY, COL_X, y + body_y, COL_W, body_h, HUB_CF_DOTS, m->message);
+	SLOT(c, C_BODY) = LABEL(C_BODY, COL_X, y + body_y, COL_W, body_h, HUB_CF_DOTS, m->message);
 	dots(dot_px, count, np.index);
-	c[n++] = (struct hub_container_def){
+	SLOT(c, C_DOTS) = (struct hub_container_def){
 		.kind = HUB_KIND_IMAGE, .id = C_DOTS, .eye_dx = EYE_DX, .y = DOTS_Y,
 		.w = DOT, .h = DOTS_H, .img_w = DOT, .img_h = DOTS_H, .pixels = dot_px,
 	};
-	return n;
 }
 
 static void on_event(const struct hub_event *e);
+
+/* the card lies over an app's page still: the menu's gesture takes the overlay away
+ * (ui/sys_pages.c) without a word to it */
+static bool overlay_up(void)
+{
+	char name[2];
+
+	return hub_overlay_up() && hub_get_name(hub_owner(), C_CARD, name, sizeof(name)) >= 0;
+}
+
+/* the page, or the card over an app's page, is up */
+static bool is_open(void)
+{
+	if (np.mode == NP_OVERLAY && !overlay_up()) {
+		np.mode = NP_CLOSED;
+	}
+	return np.mode != NP_CLOSED;
+}
 
 /* the page closes dispTime seconds after this, when a notification opened it (0x571888) */
 static void rearm(void)
 {
 	uint8_t stay = get_dashboard_state()->message_stay_time;
 
-	if (np.mode != NP_CLOSED && np.timed && !np.covered) {
+	if (is_open() && np.timed && !np.covered) {
 		k_work_reschedule(&np.close, K_SECONDS(stay ? stay : STAY_DEFAULT_S));
 	} else {
 		k_work_cancel_delayable(&np.close);
@@ -444,33 +469,61 @@ static bool show(void)
 	struct hub_container_def c[C_COUNT];
 	uint8_t dot_px[DOTS_H * DOT / 2];
 	char when[32];
-	uint8_t n = build(c, when, sizeof(when), dot_px);
 	uint8_t owner = hub_owner();
+	uint8_t mode = is_open() ? np.mode : NP_CLOSED;
+	uint8_t n = 0;
 	int err;
 
-	if (np.mode == NP_PAGE) {
-		err = hub_rebuild(OWNER, c, n);
-	} else if (owner == HUB_OWNER_NONE && gs->dashboard_mode == SCREEN_DASHBOARD) {
-		/* over the dashboard, which comes back after it */
-		err = sys_page_open_over_dashboard(OWNER, c, n, on_event);
-		np.over_dashboard = err == 0;
-	} else if (owner == HUB_OWNER_NONE ||
-		   /* the apps of a G2's foreground layer, and the glasses' own pages, give
-		    * their place to it; so does a page of the dashboard */
-		   owner == SID_MENU || owner == SID_EVEN_AI || owner == SID_DASHBOARD ||
-		   owner >= HUB_OWNER_APP_FIRST) {
-		np.over_dashboard = false;
-		err = hub_open_containers(OWNER, c, n, 0, on_event);
+	build(c, when, sizeof(when), dot_px);
+	if (mode == NP_OVERLAY) {
+		/* the same many containers in the card's place: the overlay stays */
+		err = hub_trim(owner, C_COUNT);
+		if (err == 0 && hub_append(owner, c, C_COUNT) != 0) {
+			/* no room for this card: empty ones for the overlay to take away */
+			for (int i = 0; i < C_COUNT; i++) {
+				c[i] = (struct hub_container_def){.id = C_COVER + i};
+			}
+			hub_append(owner, c, C_COUNT);
+			hub_overlay_close();
+			err = -ENOMEM;
+		}
+	} else if (mode == NP_CLOSED && owner != HUB_OWNER_NONE && owner != SID_MENU &&
+		   owner != SID_EVEN_AI && owner != SID_DASHBOARD && owner < HUB_OWNER_APP_FIRST) {
+		/* an app of a G2's background layer goes on under it (page event 0x42): the
+		 * card over its page, on the black of the G2 page's rows 0 .. 197 */
+		SLOT(c, C_COVER).flags = HUB_CF_OPAQUE;
+		SLOT(c, C_COVER).w = HUB_CANVAS_W;
+		SLOT(c, C_COVER).h = CARD_H_MAX;
+		err = hub_overlay_open(c, C_COUNT, on_event);
+		mode = NP_OVERLAY;
 	} else {
-		err = -EBUSY;
+		/* a page of its own: only the containers this card has */
+		for (int i = 0; i < C_COUNT; i++) {
+			if (c[i].w != 0) {
+				c[n++] = c[i];
+			}
+		}
+		if (mode == NP_PAGE) {
+			err = hub_rebuild(OWNER, c, n);
+		} else if (owner == HUB_OWNER_NONE && gs->dashboard_mode == SCREEN_DASHBOARD) {
+			/* over the dashboard, which comes back after it */
+			err = sys_page_open_over_dashboard(OWNER, c, n, on_event);
+			np.over_dashboard = err == 0;
+		} else {
+			/* from a dark display; and the apps of a G2's foreground layer, the
+			 * glasses' own pages and a page of the dashboard give their place */
+			np.over_dashboard = false;
+			err = hub_open_containers(OWNER, c, n, 0, on_event);
+		}
+		mode = NP_PAGE;
 	}
 	if (err) {
-		if (np.mode == NP_PAGE && hub_owner() != OWNER) {
+		if (np.mode == NP_OVERLAY || hub_owner() != OWNER) {
 			np.mode = NP_CLOSED;
 		}
 		return false;
 	}
-	np.mode = NP_PAGE;
+	np.mode = mode;
 	np.covered = false;
 	return true;
 }
@@ -479,11 +532,13 @@ static void close_page(void)
 {
 	k_work_cancel_delayable(&np.close);
 	if (np.mode == NP_PAGE) {
-		np.mode = NP_CLOSED;
 		if (hub_close(OWNER) == 0 && np.over_dashboard) {
 			sys_page_closed_back();
 		}
+	} else if (is_open()) {
+		hub_overlay_close();
 	}
+	np.mode = NP_CLOSED;
 }
 
 /* msg_notif_timer_mgr_process_timeout (0x571822): RequestDisplayStop(4) */
@@ -522,7 +577,7 @@ static void arrived(void)
 	if (!gs->message_mode || gs->dashboard_mode == SCREEN_SET_IMU_PITCH) {
 		return;
 	}
-	if (np.mode != NP_CLOSED) {
+	if (is_open()) {
 		/* not under the menu, which a new page would take away */
 		if (!np.covered) {
 			np.index = 0;
@@ -548,7 +603,7 @@ static void arrived(void)
 static void open_list(void)
 {
 	np.timed = false;
-	if (np.mode == NP_CLOSED) {
+	if (!is_open()) {
 		if (!may_start()) {
 			return;
 		}
@@ -567,7 +622,7 @@ static void np_work_fn(struct k_work *work)
 	}
 	if (todo & TODO_ARRIVED) {
 		arrived();
-	} else if ((todo & TODO_CHANGED) && np.mode != NP_CLOSED && !np.covered) {
+	} else if ((todo & TODO_CHANGED) && is_open() && !np.covered) {
 		/* the phone took one back, or changed it: the card at the same place */
 		show();
 	}
@@ -608,7 +663,8 @@ static void on_event(const struct hub_event *e)
 		k_work_cancel_delayable(&np.close);
 		return;
 	}
-	if (np.mode == NP_CLOSED) {
+	if (!is_open()) {
+		k_work_cancel_delayable(&np.close);
 		return;
 	}
 	switch (e->type) {

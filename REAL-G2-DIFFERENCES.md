@@ -94,6 +94,28 @@ Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
 | 64 | Shortcut question | Its own page (app 0x118), layout not read | The close question's layout with the title "Close A / and open B?" | Read `scf_rebuild_content` (2.3.2.14 0x615b14) |
 | 65 | Legal page | Model names and regulatory marks, scrolled by a slide | Four lines of the G1's own text | The G1's regulatory text |
 
+## Notifications (`src/ui/screens/ui_notification.c`)
+
+The card and the list of a G2's notification app (app 4), from its layout code (page init
+0x571034, card fill 0x570894, list 0x56f5f8, time text 0x56e95c; notes
+`ai_helpers/fw2/g2fw/notes/pages_part_notif.md`). Checked against those positions in the
+simulator, on both lenses; not against a picture rendered from the G2's own assets.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| N1 | App icon | 30 x 30, one of 29 designs chosen by the app's identifier (89 apps: mail, calendar, phone, messages and 24 brands such as WhatsApp, Slack, Instagram) | The G1's five 20 x 20 icons (message, call, missed call, mail, calendar), centred in the 30 x 30 box; the G2's mail, calendar, phone and message apps get theirs, every other app the message icon (the G2's icon of an unknown app) | The G2 icons |
+| N2 | Texts | Its foreground font (line 29, baseline 23) | The G1's 26-px glyphs on the G2 font's advances and kerning (`CONFIG_HUB_G2_METRICS`): lines break where a G2's do, the letters differ | The G2 font |
+| N3 | Card frame | 1 px, radius 6, anti-aliased corners | 1 px, radius 6, hard-edged corners | Grey corner pixels |
+| N4 | Paging | The next card slides in over 250 ms (ease in-out), the dot window scrolls in 200 ms; at either end the card bounces by 80 px | The next card replaces the shown one at once; nothing moves at the ends | Animations (cosmetic) |
+| N5 | Dismiss | The card fades out in 250 ms, its dot in 200 ms, then the list slides | Instant | Animations (cosmetic) |
+| N6 | Next / previous | Slides on the touch bar | Next: a tap on the left bar. Previous: the hub's "up" key, which no gesture of the G1's bars gives yet | A gesture for "previous" in the input layer |
+| N7 | Kept texts | Title and subtitle 63 bytes, message 511, app identifier 63 | Title and subtitle 31 bytes, message 255, app identifier 31 (the record of the lens-to-lens sync): a long title ends earlier; three lines of message always fit | A larger record |
+| N8 | Over the dashboard | The card lies over the dashboard, which stays up (dimmed) below row 197 | The dashboard makes way and comes back when the card closes; the app is told that it closed and opened | `sys_pages.c`: hold the dashboard's reports back for the notification page as for the menu; draw the dashboard under it |
+| N9 | Over an app | The card over the app's page, which is dimmed to 0x333333 and goes on | The same, as the hub's overlay, but the page is not dimmed; no card over a page of more than six containers or without room for the texts; the app-sync notice names no foreground app meanwhile | Dimming and a second page in the hub |
+| N10 | Menu over the card | The menu takes the notification's place | The menu lies over the card, which stays visible beside it and closes when the menu goes | `sys_pages.c`: close the notification page before the menu opens |
+| N11 | Time text | In the glasses' language (its string table) | English; "Now", "…m ago", "…h ago", "Yesterday" also in French, German, Spanish and Italian (the G1's words); weekdays in the G1's languages | The G2's string table |
+| N12 | Over the silent-mode, onboarding and position pages | The card comes up when the app's "do not disturb" is off | Kept, not shown: these screens do not give way to a page | Make them hub pages |
+
 ## Not compared yet
 
 - The other G2-style pages (notifications, Even AI, teleprompter, navigation, translate,
