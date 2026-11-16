@@ -1535,7 +1535,7 @@ int main(void)
 				s->pending &= ~BIT(1);
 			} else if (s->pending & BIT(2)) {
 				dmic_stream_start();
-				s->pending &= ~BIT(2);
+				s->pending &= ~BIT(2); if (dmic_stream_take_restart()) { s->pending |= BIT(2); }
 			} else if (s->pending & BIT(3)) {
 				erase_dfu_flash();
 				s->pending &= ~BIT(3);

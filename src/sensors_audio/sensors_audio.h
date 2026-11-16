@@ -68,6 +68,8 @@ int dmic_stream_stop(void);
 #endif
 int dmic_stream_pause(int pause);
 int dmic_stream_start(void);
+void dmic_stream_start_while_busy(void);
+bool dmic_stream_take_restart(void);
 int erase_audio_buffer(void);
 
 /* audio_stream.c */
