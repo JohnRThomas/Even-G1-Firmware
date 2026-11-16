@@ -44,8 +44,7 @@ defect turns up under other seeds. Not yet checked on a 1.6.7 build. Run from th
 - **Fails at:** at seed 955390103, the first run-out (22.1 to 25.1 s,
   `expect(display(S, settles_to("a1d54ca83354")), display(M, shows(...)), within=3)`): the slave goes from the
   hourglass (ec2c62092c9f) straight to blank (63a497994321: a black frame at 22.6 s, its panel switched off at
-  23.55 s) and never shows the bell (a1d54ca83354) it should keep for 3.6 s. Kept run on the testing checkout:
-  `ai_helpers/scratch/g1seeds/runs/b/g1reg-countdown-ij8qhoxm`.
+  23.55 s) and never shows the bell (a1d54ca83354) it should keep for 3.6 s.
 - **What goes wrong:** the bell and the clear race. The same race goes the other way at seeds 31337 and 271828 of
   earlier builds: there the bell stays up to the end of the run after the cancel, on the master alone or on both
   lenses. ESB is healthy throughout: the race is in the bell's display and removal, not the radio.
