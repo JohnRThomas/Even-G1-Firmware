@@ -665,7 +665,11 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 			      /* the upload of a watchface layout closes it too (a G2:
 			       * RequestDisplayExit in handle_request_upgrade_pb_file 0x519b4a) */
 			      display_start_blocked() ||
+			      /* (not while a widget's page is open: 0x4ad7e4 counts only with no
+			       * widget expanded; the gesture that closes the page starts the time
+			       * again) */
 			      (state->dashboard_auto_close != DASHBOARD_AUTO_CLOSE_NEVER &&
+			       !dashboard_page_open() &&
 			       k_uptime_get() - dashboard_used_ms >=
 				       (int64_t)state->dashboard_auto_close * MSEC_PER_SEC));
 		if (auto_close) {
@@ -1023,7 +1027,7 @@ static void hub_gesture(uint8_t event, uint8_t bar)
  * time again (0x4ad1b4). The input layer's "previous" gesture, where it has one, is
  * DASH_G_PREV.
  */
-static void dashboard_page_gesture(enum page_gesture g)
+static void dashboard_screen_gesture(enum page_gesture g)
 {
 	if (g == PAGE_LONG_PRESS) {
 		sys_page_dashboard_long_press();
@@ -1229,7 +1233,7 @@ void screen_gesture(uint8_t event, uint8_t bar)
 		hub_gesture(event, bar);
 		break;
 	case SCREEN_DASHBOARD:
-		dashboard_page_gesture(g);
+		dashboard_screen_gesture(g);
 		break;
 	case SCREEN_RASTER_HEIGHT:
 		/* the dashboard shown for a position setting: closed as the dashboard is */
