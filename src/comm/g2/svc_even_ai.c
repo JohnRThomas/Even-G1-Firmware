@@ -165,6 +165,9 @@ enum ai_layout {
 #define LEVEL_ANSWER    0x1f
 #define GAP_ANSWER      4
 #define GAP_DIALOG      8
+/* where a G2's entry has its icon (32 px and 4 px of space): six spaces of its font */
+#define ICON_SPACE      "      "
+#define ICON_CHARS      (sizeof(ICON_SPACE) - 1)
 
 static void on_event(const struct hub_event *e);
 
@@ -350,6 +353,7 @@ enum ai_mode {
 #define D_ANSWER   BIT(1)
 #define D_NEXT     BIT(2) /* a dialog follows */
 #define D_TRIMMED  BIT(3) /* the answer has lost its start, and its level code with it */
+#define D_ICON     BIT(4) /* the answer is an entry with an icon: its text starts 36 px in */
 
 struct dialog {
 	uint8_t parts;
@@ -808,13 +812,15 @@ static void put(bool answer, bool replace, const char *s, uint32_t n)
 		for (int i = 0; i < ai.dialogs; i++) {
 			at += span(&ai.d[i]);
 		}
-		at -= *chars;
+		/* (an entry's text stays where its icon puts it) */
+		h = d->parts & D_ICON ? MIN(ICON_CHARS, *chars) : 0;
+		at -= *chars - h;
 		/* (from character 0 the window would go to the top: relayout() sees to it) */
 		ai.scrolled |= at == 0;
 		hub_put_text(SID_EVEN_AI, ID_DIALOG, at, s, n);
-		ai.text_bytes -= *bytes;
-		*bytes = 0;
-		*chars = 0;
+		ai.text_bytes -= *bytes - h;
+		*bytes = h;
+		*chars = h;
 		ai.ends_nl = false;
 	} else if (n > 0) {
 		hub_append_text(SID_EVEN_AI, ID_DIALOG, s, n);
@@ -957,9 +963,9 @@ static void flush(void)
 /*
  * An entry that is shown at once, a notice or a skill's result (even_ai_add_answer 0x4fd748
  * with new_dialog): the answer of the newest dialog if that has none, else a dialog of its
- * own.
+ * own. `icon`: a G2 shows it with an icon, the text beside it.
  */
-static void entry(const char *s, uint32_t n)
+static void entry(const char *s, uint32_t n, bool icon)
 {
 	flush();
 	if (show_layout(L_DIALOG) != 0) {
@@ -967,6 +973,10 @@ static void entry(const char *s, uint32_t n)
 	}
 	if (ai.dialogs == 0 || (ai.d[ai.dialogs - 1].parts & D_ANSWER)) {
 		new_dialog();
+	}
+	if (icon) {
+		put(true, false, ICON_SPACE, ICON_CHARS);
+		ai.d[ai.dialogs - 1].parts |= D_ICON;
 	}
 	put(true, false, s, n);
 }
@@ -978,7 +988,7 @@ static void prompt_entry(uint32_t type)
 	const char *s = prompts[i].id ? get_string(prompts[i].id) : prompts[i].text;
 
 	anim_idle();
-	entry(s, strlen(s));
+	entry(s, strlen(s), type != PROMPT_TROUBLE);
 }
 
 /*
@@ -1247,9 +1257,10 @@ static void ctrl(uint32_t status)
 /*
  * EvenAIAskInfo {4 text}: the question as recognised so far, typed out in grey. A new text
  * takes the place of what is shown, as far as that went, and is typed on from there. After an
- * ANALYSE or an ENTER a text that does not repeat the question so far is put behind it. The question is the newest dialog's until that has an answer, then
- * the next dialog's. No session is needed, only the page; the 60 s it starts close nothing
- * (deadline()).
+ * ANALYSE or an ENTER a text that does not repeat the question so far is put behind it. The
+ * question is the newest dialog's until that has an answer, then the next dialog's. It is
+ * shown whenever the page is up, also before the ENTER that answers a wake-up; the 60 s it
+ * starts close nothing (deadline()).
  */
 static void ask(const uint8_t *m, uint32_t len)
 {
@@ -1515,7 +1526,8 @@ static bool skill(const uint8_t *m, uint32_t len)
 		return false;
 	}
 	anim_idle();
-	entry(t.s, t.n);
+	/* the brightness result has its text below the icon and a level bar */
+	entry(t.s, t.n, id != SKILL_BRIGHTNESS);
 	return true;
 }
 
