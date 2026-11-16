@@ -49,7 +49,8 @@ enum {
 #define FG_LINE_H 29 /* line height of the menu's font (HUB_FONT_FG29) */
 #define ROWS_TOP  30 /* y of the first row's label: frame pad 19 + border 1 + label y 10 */
 #define EYE_DX    16 /* the frame's x on the left lens (role 2) */
-#define SUB_ROWS  8  /* options of an entry (menu_enter_submenu: "truncate to 8") */
+/* options of an entry (menu_fill_items_from_nodes 0x45e58c takes 39; a language list has 20) */
+#define SUB_ROWS  (SYS_MENU_ROWS_MAX - 1)
 
 static K_MUTEX_DEFINE(lock);
 
@@ -403,9 +404,10 @@ static void fill_rows(void)
 	fm.row[k++] = ROW_BACK;
 	for (int i = 0; i < MIN(it->option_count, SUB_ROWS); i++) {
 		fm.names[k] = it->options[i];
-		fm.marks[k] = i == it->pending   ? SYS_MENU_MARK_BUSY
-			      : i == it->checked ? SYS_MENU_MARK_CHECK
-						 : SYS_MENU_MARK_NONE;
+		fm.marks[k] = i == it->pending ? SYS_MENU_MARK_BUSY
+			      : (it->multi ? (it->checked >> i) & 1 : i == it->checked)
+				      ? SYS_MENU_MARK_CHECK
+				      : SYS_MENU_MARK_NONE;
 		fm.row[k++] = i;
 	}
 	fm.rows = k;
@@ -884,7 +886,7 @@ static sys_menu_pick_cb menu_click(uint8_t *id, int *option)
 		}
 		/* "item already checked, ignore single click"; one that waits for its answer
 		 * is not asked for again */
-		if (row == it->checked || it->pending != SYS_MENU_NONE) {
+		if ((!it->multi && row == it->checked) || it->pending != SYS_MENU_NONE) {
 			return NULL;
 		}
 		*id = it->id;

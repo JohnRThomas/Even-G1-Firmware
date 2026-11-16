@@ -30,6 +30,7 @@
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_onboarding.h"
 #include "comm/g2/svc_navigation.h"
+#include "comm/g2/svc_speech.h"
 #include "comm/g2/svc_teleprompter.h"
 #include "comm/g2/svc_terminal.h"
 #include "ui/hub/hub.h"
@@ -546,6 +547,10 @@ void sys_pages_idle(void)
 		navigation_menu_start();
 	} else if (p & PEND_APP && sp.start_app == SID_TERMINAL) {
 		terminal_menu_start();
+	} else if (p & PEND_APP &&
+		   (sp.start_app == SID_TRANSLATE || sp.start_app == SID_CONVERSATE)) {
+		/* the same for Translate and Conversate */
+		speech_menu_start(sp.start_app);
 	} else if (p & PEND_APP) {
 		report_event_to_phone(REPORT_EVENT_MENU_START | sp.start_app);
 	}

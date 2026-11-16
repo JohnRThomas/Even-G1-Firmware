@@ -2,6 +2,7 @@ target_sources(app PRIVATE
   nav_art.c
   pb_limit.c
   service.c
+  speech_art.c
   svc_app_sync.c
   svc_case.c
   svc_dashboard.c

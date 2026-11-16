@@ -32,6 +32,7 @@
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_settings.h"
 #include "comm/g2/svc_navigation.h"
+#include "comm/g2/svc_speech.h"
 #include "comm/g2/svc_teleprompter.h"
 #include "comm/g2/svc_terminal.h"
 #include "ui/sys_menu.h"
@@ -732,6 +733,11 @@ static bool shortcut_start(uint8_t bar)
 	if (app == SHORTCUT_TERMINAL) {
 		/* "Connecting to host", or without the phone its notice */
 		terminal_menu_start();
+		return true;
+	}
+	if (app == SHORTCUT_TRANSLATE || app == SHORTCUT_CONVERSATE) {
+		/* its page that asks the app for a session, or without the phone its notice */
+		speech_menu_start(shortcut_service[app]);
 		return true;
 	}
 	if (app < ARRAY_SIZE(shortcut_service) && shortcut_service[app] != 0) {

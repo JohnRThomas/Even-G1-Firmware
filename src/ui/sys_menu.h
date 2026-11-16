@@ -35,7 +35,7 @@
 #include <stdint.h>
 #include "ui/hub/hub.h"
 
-#define SYS_MENU_ROWS_MAX 20   /* rows of one level */
+#define SYS_MENU_ROWS_MAX 21   /* rows of one level: the way back and 20 options */
 #define SYS_MENU_NAME_MAX 31   /* bytes of a name that are shown (the G2's item text) */
 #define SYS_MENU_NONE     0xff /* sys_menu_item.checked / .pending: no option */
 
@@ -47,7 +47,7 @@
 struct sys_menu_item {
 	const char *name;
 	const char *const *options; /* NULL: the entry itself is what is picked */
-	uint8_t option_count;       /* the options it opens (a sub level), at most 8 */
+	uint8_t option_count;       /* the options it opens (a sub level), at most 20 */
 	uint8_t id;                 /* the callback's id */
 	uint8_t checked;            /* the option that is in force: it carries the mark */
 	uint8_t pending;            /* the option asked for and not yet answered: "..." */
@@ -55,6 +55,10 @@ struct sys_menu_item {
 	 * (after "Display off", before "Brightness"). "End session" of a G2 is row 4, after
 	 * "Brightness" (a G2's menu item +0x1d) */
 	uint8_t pos;
+	/* the options are switches (a G2's switch submenu, menu_submenu_set_switch 0x463d16):
+	 * checked is a bit mask of the ones that are on, and one that is on is picked like any
+	 * other */
+	uint8_t multi;
 };
 
 /* The user picked entry `id` (option -1) or its option `option`; system work queue. */
