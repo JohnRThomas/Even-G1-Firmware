@@ -58,7 +58,7 @@ int enqueue_bt_data(void *data, uint8_t len)
 		BLE_PRINTK("enqueue_bt_data drop package! \n");
 	}
 	msg.len = len;
-	memcpy(msg.data, data, sizeof(msg.data));
+	memcpy(msg.data, data, MIN(len, sizeof(msg.data)));
 	err = k_msgq_put(&nus_data_msgq, &msg, K_NO_WAIT);
 	if (err) {
 		BLE_PRINTK("enqueue_bt_data failed !\n");
