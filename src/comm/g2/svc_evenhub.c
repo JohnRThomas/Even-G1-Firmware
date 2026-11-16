@@ -27,6 +27,7 @@
 #include "comm/g2/service.h"
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
+#include "ui/sys_menu.h"
 
 enum eh_cmd {
 	EH_CREATE = 0,
@@ -453,6 +454,10 @@ static void hub_event(const struct hub_event *e)
 	case HUB_EVT_SCROLL_TOP:
 	case HUB_EVT_SCROLL_BOTTOM:
 		push_container(e);
+		break;
+	case HUB_EVT_EXIT_NOTIFY:
+		/* the glasses' menu, "Close": page event 0x4f, evenhub_request_exit */
+		page_end();
 		break;
 	default: /* double click, long press and its release */
 		push_sys(e->type, touch_source(e));
@@ -913,6 +918,11 @@ static uint32_t build_page(struct eh_page *pg, bool create)
 		}
 	}
 	image_drop();
+	if (create) {
+		/* the glasses' menu over the page: its fixed rows (ui/sys_menu.h); the page's
+		 * own MenuObject entries are not shown yet */
+		sys_menu_set_app_items(SID_EVENHUB, NULL, 0, 0, NULL);
+	}
 	err = create ? hub_open_containers(SID_EVENHUB, pg->c, pg->n, 0, on_event)
 		     : hub_rebuild(SID_EVENHUB, pg->c, pg->n);
 	if (err == 0 && eh.asking) {

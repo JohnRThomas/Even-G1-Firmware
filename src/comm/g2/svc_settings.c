@@ -34,6 +34,7 @@
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 #include "ui/screens/ui_bitmap.h"
+#include "ui/sys_menu.h"
 
 /* Firmware version string reported to the phone app for both lenses. It is the value the G2 layer
  * has reported since it was written and does not follow the build's VERSION file. */
@@ -563,15 +564,19 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_brightness(gs, v, len);
 		break;
 	case SET_Y:
-		/* {1 yCoordinateLevel}: the height, 0..12 as on a G2 */
+		/* {1 yCoordinateLevel}: the height, 0..12 as on a G2; a display that the
+		 * menu's "Display off" switched off comes back ("menu is off, wake up screen",
+		 * 0x44480a) */
 		gs->panel.height_level = (uint8_t)MIN(val, PANEL_HEIGHT_LEVEL_MAX);
 		storage_commit_request(0, 0);
+		sys_menu_display_wake();
 		show_setting_display(gs);
 		break;
 	case SET_X:
 		/* {1 xCoordinateLevel}: the distance, 0..2 as on a G2 */
 		gs->panel.distance_level = (uint8_t)MIN(val, PANEL_DISTANCE_LEVEL_MAX);
 		storage_commit_request(0, 0);
+		sys_menu_display_wake();
 		show_setting_display(gs);
 		break;
 	case SET_HEAD_UP:

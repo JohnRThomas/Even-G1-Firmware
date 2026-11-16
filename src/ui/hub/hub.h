@@ -194,6 +194,10 @@ struct hub_container_def {
 /* the time-out watches the phone: only hub_keepalive() restarts it, the owner's changes do
  * not (an app whose session the phone keeps alive with heartbeats) */
 #define HUB_PF_WATCHDOG     0x0002
+/* a page without a capturing container whose owner moves through its content itself: it hears
+ * the slides as SCROLL_BOTTOM (forward) and SCROLL_TOP (back) events of no container, and the
+ * left bar's tap is the slide forward on it, not a click */
+#define HUB_PF_SLIDES       0x0004
 /* high 16 bits: the page closes after this many seconds without a change by its owner or
  * hub_keepalive() (0 = never); the owner gets SYSTEM_EXIT with HUB_EXIT_TIMEOUT */
 #define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)
@@ -216,6 +220,11 @@ enum hub_event_type {
 	HUB_EVT_SYSTEM_EXIT = 7, /* the page was closed by someone else than its owner */
 	HUB_EVT_LONG_PRESS = 9,
 	HUB_EVT_LONG_PRESS_RELEASE = 10,
+	/* not an EvenHub value: the system asks the owner to end its app, as the user's YES to
+	 * its close question does (a G2's SYSTEM_EXIT_NOTIFY, page event 0x4f: the feature
+	 * menu's "Close"). Only an owner that takes part in the feature menu gets it
+	 * (ui/sys_menu.h); hub_question_event() answers it with HUB_Q_YES. */
+	HUB_EVT_EXIT_NOTIFY = 11,
 };
 
 enum hub_exit_reason { /* hub_event.reason of the exit events and of FOREGROUND_ENTER */
@@ -311,14 +320,21 @@ int hub_trim(uint8_t owner, uint8_t n);
  * glasses' menu over an app). While it is there its callback gets the touch input (its
  * capturing container is the one that captures), and the page's owner sees it as something
  * that covers the page: FOREGROUND_EXIT when it comes, FOREGROUND_ENTER when it goes. A new
- * page, or the page rebuilt or closed, takes it away; its callback then gets SYSTEM_EXIT.
+ * page, the page rebuilt or closed, and containers added to it or taken from it by its owner
+ * (hub_append(), hub_trim()) take the overlay away; its callback then gets SYSTEM_EXIT.
+ * HUB_OVL_QUIET: the owner is told nothing, and the overlay stays when the owner rebuilds or
+ * reopens its page (the display switched off over an app that goes on); c must then stay
+ * valid for as long as the overlay is up.
  * hub_overlay_open(): 0, -ENOENT (no page), -EBUSY (an overlay is up), or hub_open()'s errors.
  */
-int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb);
+#define HUB_OVL_QUIET 0x01
+int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb, uint8_t flags);
 int hub_overlay_close(void);
 bool hub_overlay_up(void);
 /* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */
 int hub_close(uint8_t owner);
+/* Sends the owner of the open page HUB_EVT_EXIT_NOTIFY; 0 or -ENOENT (the page is not its). */
+int hub_exit_notify(uint8_t owner);
 /* Owner of the open page, HUB_OWNER_NONE without one. */
 uint8_t hub_owner(void);
 /* Restarts the page's HUB_PF_TIMEOUT; 0 or -ENOENT. */
@@ -379,6 +395,9 @@ int hub_scroll_by(uint8_t owner, uint8_t id, int px);
 int hub_set_level(uint8_t owner, uint8_t id, uint8_t level);
 /* Wrapped lines of the text and how many whole ones the container shows at once (pages = ceil). */
 int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows);
+/* Width in px of one line of text in a font (enum hub_font), as a container lays it out: for
+ * the boxes that a G2 sizes by their text. Any thread. */
+int hub_text_width(uint8_t font, const char *text, size_t len);
 
 /*
  * List: replaces the items (<= HUB_LIST_MAX_ITEMS, within the container's cap); an item

@@ -43,6 +43,7 @@
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
 #include "ui/hub/hub_question.h"
+#include "ui/sys_menu.h"
 
 /* commandId values the three share, and Conversate's own */
 enum speech_cmd {
@@ -641,7 +642,8 @@ static void lines_show(uint8_t id, const struct lines *l, uint16_t from, bool al
 static void on_event(const struct hub_event *e)
 {
 	if (e->type == HUB_EVT_CLICK || e->type == HUB_EVT_DOUBLE_CLICK ||
-	    e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
+	    e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT ||
+	    e->type == HUB_EVT_EXIT_NOTIFY) {
 		k_msgq_put(&sp_events, e, K_NO_WAIT);
 		link_kick();
 	}
@@ -653,6 +655,9 @@ static int page_show(const struct speech_svc *d, const struct hub_container_def 
 	if (hub_owner() == d->sid) {
 		return hub_rebuild(d->sid, c, n);
 	}
+	/* the glasses' menu over the app: its fixed rows ("Close" comes as the close
+	 * question's YES, ui/sys_menu.h); the app's own entries are not here yet */
+	sys_menu_set_app_items(d->sid, NULL, 0, 0, NULL);
 	return hub_open_containers(d->sid, c, n, 0, on_event);
 }
 
@@ -706,6 +711,8 @@ static void begin_exit(enum exit_reason why, uint32_t code)
 	const char *s = d->saved;
 	uint32_t ms = NOTICE_MS;
 
+	/* no menu over the end notice */
+	sys_menu_clear_app_items(d->sid);
 	if (why == EXIT_TIMEOUT) {
 		s = sp.ui == UI_MENU ? NULL : TXT_LOST;
 		ms = NOTICE_LONG;

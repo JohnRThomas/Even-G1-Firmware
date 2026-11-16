@@ -4,7 +4,9 @@
  * - the menu (a G2's app 3, menu_page.c): the app's list of apps (service 0x03) or the G2's
  *   built-in one, opened by "click, then long press" from an idle display or over the
  *   dashboard; a click starts the entry in focus, a double click or the gesture again closes
- *   it. The hub moves the focus: the left bar's tap goes to the next entry, wrapping.
+ *   it. The slides move the focus (the left bar's tap forward, three taps back), wrapping at
+ *   both ends. It is drawn by the menu's view (ui/sys_menu.h); over an app that has a menu of
+ *   its own the gesture opens that one instead (sys_menu_gesture()).
  * - the legal page (app 0x109, legal_regulatory.c), opened by ten clicks, closed by a double
  *   click.
  * - the hint "tap then long press" (app 0x113, system_hint.c) that the dashboard shows at the
@@ -12,8 +14,8 @@
  *
  * The hub holds one page and the dashboard is a screen of its own, so a page "over" the
  * dashboard is the dashboard making way and coming back when the page closes; the phone is
- * not told of that (sys_page_dashboard_event()). For the same reason the menu does not open
- * over another app's hub page: it would end that app.
+ * not told of that (sys_page_dashboard_event()). Over another app's hub page a page of these
+ * is the hub's overlay: the app's page goes on under it.
  *
  * The pages' events come on the system work queue; what a page starts when it closes is left
  * to the screen task (sys_pages_idle()), which runs it once nothing is displayed.
@@ -27,14 +29,12 @@
 #include "ui/hub/hub.h"
 #include "ui/screen_ids.h"
 #include "ui/screen_task.h"
+#include "ui/sys_menu.h"
 #include "ui/sys_pages.h"
 
 #define OWNER_LEGAL (HUB_OWNER_APP_FIRST + 9)  /* the G2's app 0x109 */
 #define OWNER_HINT  (HUB_OWNER_APP_FIRST + 10) /* 0x113 */
 
-/* the menu closes by itself after this long without a gesture (a G2 dims its display; no
- * time of the menu's own was found) */
-#define MENU_TIMEOUT_S  30
 /* system_hint.c: gone after 4000 ms or at any click */
 #define HINT_TIMEOUT_S  4
 /* dashboard_lp_hint_on_long_press: the window of the two long presses */
@@ -159,11 +159,25 @@ static void menu_pick(int index)
 	closed(then, true);
 }
 
+/* the slides move the focus (Menu_ReflashEventHandler 0x462b68: 0x44 down, 0x45 up); true if
+ * the event was one */
+static bool menu_slide(const struct hub_event *e)
+{
+	if (e->type != HUB_EVT_SCROLL_BOTTOM && e->type != HUB_EVT_SCROLL_TOP) {
+		return false;
+	}
+	sys_menu_view_move(e->type == HUB_EVT_SCROLL_BOTTOM ? 1 : -1);
+	return true;
+}
+
 static void menu_event(const struct hub_event *e)
 {
+	if (menu_slide(e)) {
+		return;
+	}
 	switch (e->type) {
 	case HUB_EVT_CLICK:
-		menu_pick(e->index);
+		menu_pick(sys_menu_view_sel());
 		break;
 	case HUB_EVT_DOUBLE_CLICK:
 		/* page event 0x48: RequestDisplayStop(3) */
@@ -172,25 +186,29 @@ static void menu_event(const struct hub_event *e)
 		break;
 	case HUB_EVT_SYSTEM_EXIT:
 	case HUB_EVT_ABNORMAL_EXIT:
-		/* its time is over, or another page took its place */
-		closed(0, e->reason == HUB_EXIT_TIMEOUT);
+		/* another page took its place */
+		closed(0, false);
 		break;
 	default:
 		break;
 	}
 }
 
-/* over another app's page the menu is the hub's overlay (the page goes on under it, covered):
- * a pick ends that app for the entry's, a double click or the gesture again takes it away */
+/* over the page of an app that has no menu of its own the launcher is the hub's overlay (the
+ * page goes on under it, covered): a pick ends that app for the entry's, a double click or
+ * the gesture again takes it away */
 static void menu_overlay_event(const struct hub_event *e)
 {
-	int index = e->index;
+	int index = sys_menu_view_sel();
 
+	if (menu_slide(e)) {
+		return;
+	}
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 		hub_overlay_close();
 		if (index < 0 || index >= MENU_ITEMS_MAX || sp.apps[index] == e->owner) {
-			/* the app under it: it is running already */
+			/* the app under it: "... is already running" */
 			break;
 		}
 		/* "send reStart command to both" (0x4678a4): the app under it ends, the entry's
@@ -206,43 +224,40 @@ static void menu_overlay_event(const struct hub_event *e)
 	}
 }
 
-#define MENU_OVERLAY_ID 250 /* no app's container id */
-
 static void menu_open(bool overlay)
 {
-	struct hub_str items[MENU_ITEMS_MAX];
-	/* a G2's menu: a frame of 196 x 288 at the left edge, 1 px white, radius 6 */
-	struct hub_container_def c = {
-		.kind = HUB_KIND_LIST,
-		.id = overlay ? MENU_OVERLAY_ID : 1,
-		.flags = HUB_CF_CAPTURE | (overlay ? HUB_CF_OPAQUE : 0),
-		.w = 212,
-		.h = HUB_CANVAS_H,
-		.border_width = 1,
-		.border_color = 15,
-		.border_radius = 6,
-		.padding = 12,
-		.items = items,
-	};
+	/* the open menu's names: the view keeps the pointers */
+	static const char *names[MENU_ITEMS_MAX];
 	const uint16_t *apps;
 	uint8_t n = menu_app_list(&apps);
+	uint8_t count = 0;
 
 	/* the app's list ("use ext menu items"), else the built-in one */
 	for (int i = 0; i < (n ? n : ARRAY_SIZE(menu_entries)); i++) {
 		for (int k = 0; k < ARRAY_SIZE(menu_entries); k++) {
 			if (n == 0 ? k == i : menu_entries[k].app == apps[i]) {
-				sp.apps[c.item_count] = menu_entries[k].app;
-				items[c.item_count++] = (struct hub_str){menu_entries[k].name, 0};
+				sp.apps[count] = menu_entries[k].app;
+				names[count++] = menu_entries[k].name;
 				break;
 			}
 		}
 	}
 	if (overlay) {
-		hub_overlay_open(&c, 1, menu_overlay_event);
+		sys_menu_view_open(HUB_OWNER_NONE, names, NULL, count, 0, false, menu_overlay_event);
 		return;
 	}
-	if (open_page(SID_MENU, &c, HUB_PF_TIMEOUT(MENU_TIMEOUT_S), menu_event, true) == 0 &&
-	    sp.over_dashboard) {
+	/* a page of its own; no time of its own closes a G2's menu (its tick, 0x464ad8 event
+	 * 4, only looks after an entry that waits for its app's answer) */
+	sp.over_dashboard = screen() == SCREEN_DASHBOARD;
+	if (sys_menu_view_open(SID_MENU, names, NULL, count, 0, false, menu_event) != 0) {
+		sp.over_dashboard = false;
+		return;
+	}
+	if (screen() != SCREEN_DASHBOARD) {
+		/* a dashboard that was asked for and is not up yet gives its place to the page */
+		get_dashboard_state()->dashboard_ts->dashboard_hold = 0;
+	}
+	if (sp.over_dashboard) {
 		/* "menu opened on dashboard, disable long press hint for this session" */
 		sp.hint_off = true;
 	}
@@ -265,14 +280,16 @@ void sys_page_menu_gesture(void)
 		closed(0, true);
 		return;
 	}
-	if (hub_overlay_up()) {
-		hub_overlay_close();
-		return;
-	}
 	if (owner != HUB_OWNER_NONE) {
-		/* over an app's page (the background layer): the menu over it, the page goes on
-		 * covered (0x45db64) */
-		if (owner < HUB_OWNER_APP_FIRST) {
+		/* over an app's page (the background layer, 0x45db64): its own menu if it has
+		 * one (the menu's INIT, 0x464ad8: "use custom menu items"), else the launcher,
+		 * each over the page, which goes on covered */
+		if (sys_menu_gesture()) {
+			return;
+		}
+		if (hub_overlay_up()) {
+			hub_overlay_close();
+		} else if (owner < HUB_OWNER_APP_FIRST) {
 			menu_open(true);
 		}
 		return;
@@ -316,13 +333,22 @@ void sys_page_legal(void)
 		.text = HUB_S("Legal & Regulatory\nEven Realities G1\n"
 			      "Regulatory marks: see the temples\nand the Even Realities app"),
 	};
-	uint8_t s = screen();
+	uint8_t owner = hub_owner();
 
-	/* RequestDisplayStartUp(0x109) from the input manager (0x4df68e); not over another
-	 * app's hub page, which it would end */
-	if (hub_owner() != HUB_OWNER_NONE ||
-	    (s != SCREEN_IDLE && s != SCREEN_WAIT_HEAD_DOWN && s != SCREEN_DASHBOARD)) {
+	/* RequestDisplayStartUp(0x109) from the input manager (0x4df68e), whatever is
+	 * displayed: over an app's page it lies as the hub's overlay (the app goes on under
+	 * it), a page of these glasses' own gives way, and so does a notification */
+	if (owner == OWNER_LEGAL || onboarding_running() || screen() == SCREEN_ONBOARDING ||
+	    screen() == SCREEN_DO_NOT_DISTURB) {
 		return;
+	}
+	if (owner != HUB_OWNER_NONE && owner != SID_MENU && owner != OWNER_HINT) {
+		sys_menu_legal_over(&c);
+		return;
+	}
+	sys_pages_close();
+	if (screen() == SCREEN_NOTIFICATION || screen() == SCREEN_NEW_MESSAGE) {
+		get_dashboard_state()->stay_time_left_s = 0;
 	}
 	open_page(OWNER_LEGAL, &c, 0, legal_event, false);
 }
@@ -381,11 +407,6 @@ void sys_page_dashboard_long_press(void)
 }
 
 /* ---- the screen's side ---- */
-
-void sys_pages_touched(void)
-{
-	hub_keepalive(SID_MENU);
-}
 
 void sys_pages_close(void)
 {

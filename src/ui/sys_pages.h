@@ -17,8 +17,6 @@ void sys_page_legal(void);
 /* A long press on the dashboard: the second one within 10 s shows the hint that the menu is
  * opened by a click then a long press. Input thread. */
 void sys_page_dashboard_long_press(void);
-/* A gesture went to the hub page in front: one of these pages stays up for its time again. */
-void sys_pages_touched(void);
 /*
  * A page of the dashboard's own over it (a widget's page): the dashboard makes way without a
  * report and comes back, again without one, after sys_page_closed_back() (the owner closed

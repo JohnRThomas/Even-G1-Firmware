@@ -64,6 +64,11 @@ void hub_question_close(uint8_t owner)
  * ends the app */
 enum hub_question_answer hub_question_event(uint8_t owner, const struct hub_event *e)
 {
+	if (e->type == HUB_EVT_EXIT_NOTIFY) {
+		/* the feature menu's "Close": the YES without the question */
+		hub_question_close(owner);
+		return HUB_Q_YES;
+	}
 	if (!hub_question_up(owner)) {
 		return HUB_Q_NONE;
 	}

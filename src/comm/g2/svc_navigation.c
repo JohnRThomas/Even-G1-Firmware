@@ -46,6 +46,7 @@
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
 #include "ui/hub/hub_question.h"
+#include "ui/sys_menu.h"
 
 enum nav_cmd {
 	NAV_HEARTBEAT = 0,      /* APP_SEND_HEARTBEAT_CMD */
@@ -465,6 +466,9 @@ static int open_page(const char *text, size_t len)
 	if (hub_owner() == SID_NAVIGATION) {
 		return hub_rebuild(SID_NAVIGATION, c, ARRAY_SIZE(c));
 	}
+	/* the glasses' menu over the route: its fixed rows ("Close" comes as the close
+	 * question's YES, ui/sys_menu.h); the route's own entries are not here yet */
+	sys_menu_set_app_items(SID_NAVIGATION, NULL, 0, 0, NULL);
 	return hub_open_containers(SID_NAVIGATION, c, ARRAY_SIZE(c), 0, nav_event);
 }
 

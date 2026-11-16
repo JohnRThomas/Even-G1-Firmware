@@ -27,6 +27,8 @@ static struct {
 static struct {
 	hub_event_cb cb;
 	uint8_t n;
+	/* HUB_OVL_QUIET: the definition, put over the page again when its owner replaces it */
+	const struct hub_container_def *keep;
 } ovl;
 
 #define LOCK()   k_mutex_lock(&hub_lock, K_FOREVER)
@@ -271,8 +273,8 @@ static int store_image(struct hub_cont *c, const uint8_t *px, uint16_t w, uint16
 
 /* OPEN (or APPEND to the page's containers), then the content of every new container
  * (hub_lock held) */
-static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
-		     uint8_t op)
+static int put_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		    uint8_t op)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
 	struct hub_op_hdr h = {.op = op, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
@@ -285,12 +287,6 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 	}
 	if (owner == HUB_OWNER_NONE) {
 		return -EINVAL;
-	}
-	if (op != HUB_OP_APPEND && ovl.n != 0) {
-		/* a new page, or the page rebuilt: the overlay has gone with the old one */
-		post_page(ovl.cb, owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_REPLACED);
-		ovl.cb = NULL;
-		ovl.n = 0;
 	}
 	err = make_recs(c, n, recs);
 	if (err == 0) {
@@ -326,6 +322,50 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 	}
 	hub.alive_ms = k_uptime_get();
 	hub_sync_kick();
+	return 0;
+}
+
+/* the overlay has gone with the page's containers, or goes now (hub_lock held) */
+static void overlay_drop(uint8_t owner, uint8_t reason, bool trim)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_TRIM, .a = ovl.n};
+
+	if (ovl.n == 0) {
+		return;
+	}
+	if (trim) {
+		hub_emit(&h, NULL, 0);
+	}
+	post_page(ovl.cb, owner, HUB_EVT_SYSTEM_EXIT, reason);
+	ovl.cb = NULL;
+	ovl.n = 0;
+	ovl.keep = NULL;
+}
+
+/*
+ * A page's containers (OPEN: all of them, a new page or the open one rebuilt; APPEND: more of
+ * them), by its owner. The overlay is the page's last containers: it goes with the old ones,
+ * except a HUB_OVL_QUIET one over a page whose owner only replaces it, which is put over the
+ * new containers at once; and it goes before the owner adds containers, which would lie over
+ * it (hub_lock held).
+ */
+static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		     uint8_t op)
+{
+	bool same = owner == hub_page.owner;
+	int err;
+
+	if (op == HUB_OP_APPEND) {
+		overlay_drop(owner, HUB_EXIT_REPLACED, true);
+	}
+	err = put_page(owner, c, n, flags, op);
+	if (err || ovl.n == 0) {
+		return err;
+	}
+	if (!same || ovl.keep == NULL ||
+	    put_page(owner, ovl.keep, ovl.n, flags, HUB_OP_APPEND) != 0) {
+		overlay_drop(owner, HUB_EXIT_REPLACED, false);
+	}
 	return 0;
 }
 
@@ -402,6 +442,8 @@ int hub_trim(uint8_t owner, uint8_t n)
 
 	LOCK();
 	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
+		/* the owner's last containers are under the overlay's */
+		overlay_drop(owner, HUB_EXIT_REPLACED, true);
 		err = hub_emit(&h, NULL, 0);
 	}
 	UNLOCK();
@@ -412,16 +454,12 @@ static void close_page(void)
 {
 	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
 
-	if (ovl.n != 0) {
-		post_page(ovl.cb, hub_page.owner, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
-		ovl.cb = NULL;
-		ovl.n = 0;
-	}
+	overlay_drop(hub_page.owner, HUB_EXIT_SYSTEM, false);
 	hub_emit(&h, NULL, 0);
 	hub.cb = NULL;
 }
 
-int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb)
+int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb cb, uint8_t flags)
 {
 	uint8_t owner;
 	int err;
@@ -432,12 +470,15 @@ int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb 
 		UNLOCK();
 		return owner == HUB_OWNER_NONE ? -ENOENT : -EBUSY;
 	}
-	err = open_page(owner, c, n, hub_page.flags, HUB_OP_APPEND);
+	err = put_page(owner, c, n, hub_page.flags, HUB_OP_APPEND);
 	if (err == 0) {
 		ovl.cb = cb;
 		ovl.n = n;
-		/* the page is covered */
-		post_page(hub.cb, owner, HUB_EVT_FOREGROUND_EXIT, 0);
+		ovl.keep = flags & HUB_OVL_QUIET ? c : NULL;
+		if (ovl.keep == NULL) {
+			/* the page is covered */
+			post_page(hub.cb, owner, HUB_EVT_FOREGROUND_EXIT, 0);
+		}
 	}
 	UNLOCK();
 	return err;
@@ -455,11 +496,14 @@ int hub_overlay_close(void)
 		return -ENOENT;
 	}
 	h.a = ovl.n;
+	hub_emit(&h, NULL, 0);
+	if (ovl.keep == NULL) {
+		/* the page is in front again */
+		post_page(hub.cb, owner, HUB_EVT_FOREGROUND_ENTER, 0);
+	}
 	ovl.cb = NULL;
 	ovl.n = 0;
-	hub_emit(&h, NULL, 0);
-	/* the page is in front again */
-	post_page(hub.cb, owner, HUB_EVT_FOREGROUND_ENTER, 0);
+	ovl.keep = NULL;
 	UNLOCK();
 	return 0;
 }
@@ -490,6 +534,19 @@ int hub_close(uint8_t owner)
 		post_page(cb, was, HUB_EVT_SYSTEM_EXIT, HUB_EXIT_SYSTEM);
 	}
 	return 0;
+}
+
+int hub_exit_notify(uint8_t owner)
+{
+	hub_event_cb cb = NULL;
+
+	LOCK();
+	if (owner != HUB_OWNER_NONE && hub_page.owner == owner) {
+		cb = hub.cb;
+	}
+	UNLOCK();
+	post_page(cb, owner, HUB_EVT_EXIT_NOTIFY, 0);
+	return cb != NULL ? 0 : -ENOENT;
 }
 
 uint8_t hub_owner(void)
@@ -704,6 +761,15 @@ int hub_text_info(uint8_t owner, uint8_t id, uint16_t *lines, uint16_t *rows)
 	return err;
 }
 
+int hub_text_width(uint8_t font, const char *text, size_t len)
+{
+	struct hub_cont c = {.font = MIN(font, HUB_FONT_FG29), .flags = HUB_CF_NOWRAP, .level = 15};
+	struct hub_line l = {0};
+
+	hub_wrap(&c, text, MIN(len, UINT16_MAX), INT16_MAX, 0, &l, 1);
+	return l.width;
+}
+
 int hub_set_list(uint8_t owner, uint8_t id, const struct hub_str *items, uint8_t count,
 		 uint8_t selected)
 {
@@ -862,16 +928,22 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		UNLOCK();
 		return false;
 	}
-	for (int i = 0; i < hub_page.n; i++) {
+	/* under an overlay the page's own containers take no input */
+	for (int i = ovl.n ? hub_page.n - ovl.n : 0; i < hub_page.n; i++) {
 		if (hub_page.c[i].flags & HUB_CF_CAPTURE) {
 			c = &hub_page.c[i];
 		}
 	}
-	if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c != NULL && slides(c)) {
+	if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT &&
+	    (c != NULL ? slides(c) : ovl.n == 0 && (hub_page.flags & HUB_PF_SLIDES))) {
 		key = HUB_KEY_DOWN;
 	}
 	type = types[key];
 	step = key == HUB_KEY_DOWN ? 1 : key == HUB_KEY_UP ? -1 : 0;
+	if (c == NULL && step && ovl.n == 0 && (hub_page.flags & HUB_PF_SLIDES)) {
+		/* a page that moves through its content itself */
+		type = step > 0 ? HUB_EVT_SCROLL_BOTTOM : HUB_EVT_SCROLL_TOP;
+	}
 	if (c != NULL) {
 		e.id = c->id;
 		e.kind = c->kind;

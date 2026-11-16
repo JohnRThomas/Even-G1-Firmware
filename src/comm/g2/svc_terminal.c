@@ -37,6 +37,7 @@
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
 #include "ui/hub/hub_question.h"
+#include "ui/sys_menu.h"
 
 enum term_cmd {
 	T_OPEN = 1,
@@ -382,6 +383,11 @@ static int base(uint8_t which)
 			t.over_n = 0;
 		}
 		return 0;
+	}
+	if (!page_up()) {
+		/* the glasses' menu over Terminal: its fixed rows ("Close" comes as the close
+		 * question's YES, ui/sys_menu.h); the agent filter is not here yet */
+		sys_menu_set_app_items(SID_TERMINAL, NULL, 0, 0, NULL);
 	}
 	err = page_up() ? hub_rebuild(SID_TERMINAL, c, 2)
 			: hub_open_containers(SID_TERMINAL, c, 2, 0, on_event);

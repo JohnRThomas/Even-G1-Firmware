@@ -45,6 +45,7 @@
 #include "drivers/mic/dmic.h"
 #include "ui/hub/hub.h"
 #include "ui/hub/hub_question.h"
+#include "ui/sys_menu.h"
 
 enum tp_cmd { /* TelepromptCommandId */
 	TP_CONTROL = 1,
@@ -657,6 +658,9 @@ static void display_start(void)
 		mic_release(SID_TELEPROMPTER);
 		return;
 	}
+	/* the glasses' menu over the script: its fixed rows ("Close" comes as the close
+	 * question's YES, ui/sys_menu.h); the script's own entries are not here yet */
+	sys_menu_set_app_items(SID_TELEPROMPTER, NULL, 0, 0, NULL);
 	atomic_clear(&tp.ev);
 	tp.ui = UI_MAIN;
 	tp.top = 0;

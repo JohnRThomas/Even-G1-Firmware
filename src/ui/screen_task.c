@@ -989,7 +989,6 @@ static void hub_gesture(uint8_t event, uint8_t bar)
 {
 	enum hub_lens lens = bar == INPUT_BAR_LEFT ? HUB_LENS_LEFT : HUB_LENS_RIGHT;
 
-	sys_pages_touched();
 	switch (event) {
 	case INPUT_SINGLE_CLICK:
 		hub_input(HUB_KEY_TAP, lens);
