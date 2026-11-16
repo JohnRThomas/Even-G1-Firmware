@@ -1096,21 +1096,26 @@ static size_t clock_text(char *out, size_t size)
 
 /* a page of Conversate while it is put together */
 #define CV_PAGE_ICONS (1 + CV_ROWS)
+#define CV_PAGE_TEXT  (CV_PAGE_ICONS * (128 + 4)) /* the buttons' labels: a title and its dots */
 struct cv_page {
 	/* the main page has most: the mark, the clock, five buttons, an outline, the lines */
 	struct hub_container_def c[2 + 2 * CV_PAGE_ICONS + 2];
 	uint8_t n;
 	uint8_t icons;
-	/* the icons' pixels and after them the mark's, from the kernel heap; NULL: none of them
-	 * is drawn */
+	uint16_t text; /* bytes of the labels' texts so far */
+	/* the icons' pixels, after them the mark's and the labels' texts, from the kernel heap;
+	 * NULL: no picture is drawn and a label is the hub's to cut */
 	uint8_t *px;
 };
+#define CV_PAGE_MARK (CV_PAGE_ICONS * SPEECH_ICON_LEN)
+#define CV_PAGE_TXT  (CV_PAGE_MARK + SPEECH_MARK_LEN)
 
 static void cv_page_begin(struct cv_page *p)
 {
 	p->n = 0;
 	p->icons = 0;
-	p->px = k_malloc(CV_PAGE_ICONS * SPEECH_ICON_LEN + SPEECH_MARK_LEN);
+	p->text = 0;
+	p->px = k_malloc(CV_PAGE_TXT + CV_PAGE_TEXT);
 }
 
 static int cv_page_end(struct cv_page *p)
@@ -1119,6 +1124,78 @@ static int cv_page_end(struct cv_page *p)
 
 	k_free(p->px);
 	return err;
+}
+
+/*
+ * A label of one line that is at most `max` px wide and ends in dots when its text is wider
+ * (LVGL's LV_LABEL_LONG_DOT on a label with a largest width: a button's label, a card's
+ * headline). A control character is a blank. A text wider than max is the first line of the
+ * text wrapped at max (after a break character, or where it is full), with "..." from the
+ * letter on that line that the dots' room at the label's end starts in, or in the place of the
+ * line's last letter when it ends before that (so the G2's "...far too long for it..."). The
+ * label goes to the page as container `id` at (x, y); returns its width in px: of that line as
+ * it was before the dots.
+ */
+static int label_put(struct cv_page *p, uint8_t id, uint16_t x, uint16_t y, int max, uint8_t level,
+		     const char *s, size_t n)
+{
+	size_t line = 0, full = 0, cut = 0, next, len = n;
+	char *out;
+	int width = MIN(hub_text_width(HUB_FONT_BG27, s, n), max), room;
+
+	p->c[p->n] = (struct hub_container_def){
+		.kind = HUB_KIND_TEXT,
+		.id = id,
+		.flags = HUB_CF_DOTS,
+		.level = level,
+		.x = x,
+		.y = y,
+		.w = max,
+		.h = ROW_H,
+		.text = str_of(s, n),
+	};
+	if (p->px == NULL || p->text + n + 3 > CV_PAGE_TEXT) {
+		p->n++;
+		return width;
+	}
+	out = (char *)p->px + CV_PAGE_TXT + p->text;
+	for (size_t i = 0; i < n; i++) {
+		out[i] = (uint8_t)s[i] < 0x20 ? ' ' : s[i];
+	}
+	if (hub_text_width(HUB_FONT_BG27, out, n) > max) {
+		room = max - hub_text_width(HUB_FONT_BG27, "...", 3);
+		for (size_t i = 0; i < n; i = next) {
+			for (next = i + 1; next < n && (out[next] & 0xc0) == 0x80; next++) {
+			}
+			if (hub_text_width(HUB_FONT_BG27, out, next) > max) {
+				break;
+			}
+			full = next;
+			/* LVGL's break characters (lv_text_is_break_char) */
+			if (strchr(" ,.;:-_)]}", out[i]) != NULL) {
+				line = next;
+			}
+			/* the last letter that begins before the dots' room, a blank at the
+			 * line's end apart */
+			if (out[i] != ' ' && hub_text_width(HUB_FONT_BG27, out, i) <= room) {
+				cut = i;
+			}
+		}
+		line = line != 0 ? line : full;
+		width = hub_text_width(HUB_FONT_BG27, out, line);
+		while (cut >= line && cut > 0) {
+			/* a letter of the next line: back to this line's last */
+			do {
+				cut--;
+			} while (cut > 0 && ((out[cut] & 0xc0) == 0x80 || out[cut] == ' '));
+		}
+		memcpy(&out[cut], "...", 3);
+		len = cut + 3;
+	}
+	p->c[p->n].flags = HUB_CF_NOWRAP;
+	p->c[p->n++].text = str_of(out, len);
+	p->text += len;
+	return width;
 }
 
 static void icon_put(struct cv_page *p, uint8_t id, uint16_t x, uint16_t y, enum speech_icon icon,
@@ -1153,20 +1230,11 @@ static void icon_put(struct cv_page *p, uint8_t id, uint16_t x, uint16_t y, enum
 static void button_put(struct cv_page *p, uint8_t id, uint16_t y, enum speech_icon icon,
 		       const char *s, size_t len, bool focus)
 {
-	int w = MIN(hub_text_width(HUB_FONT_BG27, s, len), CV_LABEL_W);
+	int w;
 
 	icon_put(p, id + C_ICON_OF, CV_ICON_X, y + CV_ICON_DY, icon, focus ? 15 : CV_ICON_DIM);
-	p->c[p->n++] = (struct hub_container_def){
-		.kind = HUB_KIND_TEXT,
-		.id = id,
-		.flags = HUB_CF_DOTS,
-		.level = focus ? 15 : HUB_LEVEL_DIM,
-		.x = CV_LABEL_X,
-		.y = y + CV_LABEL_DY,
-		.w = CV_LABEL_W,
-		.h = ROW_H,
-		.text = str_of(s, len),
-	};
+	w = label_put(p, id, CV_LABEL_X, y + CV_LABEL_DY, CV_LABEL_W, focus ? 15 : HUB_LEVEL_DIM, s,
+		      len);
 	if (focus) {
 		p->c[p->n++] = (struct hub_container_def){
 			.kind = HUB_KIND_TEXT,
@@ -1233,7 +1301,7 @@ static int cv_main_draw(void)
 	cv_page_begin(&p);
 	cv.clock_w = hub_text_width(HUB_FONT_BG27, clock, n);
 	if (p.px != NULL) {
-		p.c[p.n++] = mark_def(p.px + CV_PAGE_ICONS * SPEECH_ICON_LEN,
+		p.c[p.n++] = mark_def(p.px + CV_PAGE_MARK,
 				      CV_STATUS_R - cv.clock_w - 28, 12, CV_ICON_DIM, false);
 	}
 	p.c[p.n++] = (struct hub_container_def){
@@ -1382,16 +1450,8 @@ static int cv_cue_draw(void)
 
 	cv_page_begin(&p);
 	icon_put(&p, C_TOP + C_ICON_OF, CV_ICON_X, 9, SPEECH_ICON_CUE + q->type - 1, 15);
-	p.c[p.n++] = (struct hub_container_def){
-		.kind = HUB_KIND_TEXT,
-		.id = C_TITLE,
-		.flags = HUB_CF_DOTS,
-		.x = CV_CARD_X,
-		.y = 7,
-		.w = cv.card_auto ? 400 : CV_CARD_W,
-		.h = ROW_H,
-		.text = str_of(q->text, q->title_len),
-	};
+	label_put(&p, C_TITLE, CV_CARD_X, 7, cv.card_auto ? 400 : CV_CARD_W, 15, q->text,
+		  q->title_len);
 	if (cv.card_auto) {
 		p.c[p.n++] = (struct hub_container_def){
 			.kind = HUB_KIND_TEXT,
