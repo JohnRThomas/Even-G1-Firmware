@@ -131,7 +131,7 @@ void get_demo_image_source_from_flash(void)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						memcpy(get_dashboard_state()->panel.panel_buffer[y], line_buf, LINE_BYTES);
+						if (y < PANEL_FB_ROWS) { memcpy(get_dashboard_state()->panel.panel_buffer[y], line_buf, LINE_BYTES); }
 					}
 				}
 			}
@@ -241,7 +241,7 @@ void get_demo_image_source(uint32_t idx)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						memcpy(get_dashboard_state()->panel.panel_buffer[y], line_buf, LINE_BYTES);
+						if (y < PANEL_FB_ROWS) { memcpy(get_dashboard_state()->panel.panel_buffer[y], line_buf, LINE_BYTES); }
 					}
 				}
 			}
