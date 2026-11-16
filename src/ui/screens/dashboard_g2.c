@@ -47,6 +47,7 @@
 #define ROW_H      DG_ROW_H
 #define PITCH      DG_PITCH
 #define TDY        1 /* the G1's glyphs sit 1 px higher than the G2's */
+#define DATE_Y     -4 /* the date of layout 1: its capitals from row 2 down, as the G2's */
 #define CLOCK_FONT 2 /* the G1's 39-px clock digits */
 #define SMALL_FONT 1 /* ... and its 32-px ones */
 #define DIM        DG_DIM
@@ -265,9 +266,10 @@ static void dot_digit(char c, int x, int y)
 	}
 	sw = b8.x1 - b8.x0 + 1;
 	sh = b8.y1 - b8.y0 + 1;
-	/* a narrower digit ('1') takes fewer columns, centred in the cell */
+	/* a narrower digit ('1') takes fewer columns, a column left of the cell's middle: the
+	 * G2's '1' stands in columns 5 to 10 */
 	cols = CLAMP(((b.x1 - b.x0 + 1) * DOT_COLS + sw / 2) / sw, 1, DOT_COLS);
-	col0 = (DOT_COLS - cols) / 2;
+	col0 = MAX((DOT_COLS - cols) / 2 - 1, 0);
 	for (int gy = 0; gy < DOT_ROWS; gy++) {
 		int sy = b8.y0 + (2 * gy + 1) * sh / (2 * DOT_ROWS);
 
@@ -525,8 +527,14 @@ static int para_centre(const char *s, int x, int y, int width, int pitch)
 
 void dg_placeholder(int icon, const char *l1, const char *l2, int gap, int x, int y, int w, int h)
 {
+	/* a second line that fits the box in the G2's font and is up to this much too wide in the
+	 * G1's stays one line, as on a G2 ("Add your favorite stocks in the app" in the tile) */
+	const int slack = 24;
 	int w1 = dg_text_w(l1);
-	int n2 = l2 ? dg_para(l2, 0, 0, w, 3, ROW_H, false, 0) : 0;
+	int over = l2 && !strchr(l2, '\n') ? dg_text_w(l2) - w : 0;
+	int x2 = over > 0 && over <= slack ? x - (over + 1) / 2 : x;
+	int w2 = over > 0 && over <= slack ? w + over + 1 : w;
+	int n2 = l2 ? dg_para(l2, 0, 0, w2, 3, ROW_H, false, 0) : 0;
 	int bh = ROW_H + (n2 ? gap + n2 * ROW_H : 0);
 	int top = y + (h - bh) / 2;
 	int ix = x + (w - (24 + 8 + w1)) / 2;
@@ -534,7 +542,7 @@ void dg_placeholder(int icon, const char *l1, const char *l2, int gap, int x, in
 	dg_icon(icon, ix, top + (ROW_H - 24) / 2, DG_WHITE);
 	dg_put(l1, strlen(l1), ix + 32, top, DG_WHITE);
 	if (n2) {
-		para_centre(l2, x, top + ROW_H + gap, w, ROW_H);
+		para_centre(l2, x2, top + ROW_H + gap, w2, ROW_H);
 	}
 }
 
@@ -998,8 +1006,9 @@ static void tile_calendar(const struct tile_data *t)
 		/* the first event at the top; the others 50 px below the one before */
 		int top = e == 0 ? 0 : y + 50;
 		bool loc = t->event[e].location[0] != '\0';
-		int ty = top + (loc ? 60 : 32);
-		/* the G2 puts the time of the later events at x 28 */
+		/* the G2 puts the time of a later event at x 28, and under a place 4 px lower
+		 * than the first event's (y + 0x72 against 60) */
+		int ty = top + (!loc ? 32 : e == 0 ? 60 : 64);
 		int tx = e == 0 ? 32 : 28;
 
 		if (top >= BOX_H) {
@@ -1013,7 +1022,9 @@ static void tile_calendar(const struct tile_data *t)
 		}
 		icon(DG_SHAPE + SH_CLOCK, box_x, BOX_Y + ty + 2);
 		label(t->event[e].time, box_x + tx, BOX_Y + ty, 287);
-		y = top + (loc ? 62 : 32);
+		/* what the next event counts from: 32 or 62 after the first event, the time's
+		 * icon (2 px under its text) after a later one */
+		y = e == 0 ? (loc ? 62 : 32) : ty + 2;
 	}
 }
 
@@ -1077,8 +1088,11 @@ static void tile_quicklist(const struct tile_data *t)
 	int y = 0;
 
 	if (t->state != TILE_LIST) {
-		placeholder(BMP_NOTE, "No tasks", "You can ask Even AI to remind\nyou of any tasks",
-			    4);
+		/* its first row is 28 high with the text 1 px down: the block stands 1 px lower
+		 * than the other widgets' */
+		dg_placeholder(BMP_NOTE, "No tasks",
+			       "You can ask Even AI to remind\nyou of any tasks", 4, box_x, BOX_Y + 1,
+			       BOX_W, BOX_H);
 		return;
 	}
 	for (int i = 0; i < t->n; i++) {
@@ -1174,7 +1188,7 @@ static void face_1(const struct view *v)
 {
 	int room = FACE_W - 32; /* what the left complication's text may take */
 
-	put(v->date, strlen(v->date), face_x, 0);
+	put(v->date, strlen(v->date), face_x, DATE_Y);
 	battery(face_x + 169, 5, v->battery);
 	if (v->layout.clock == 0) {
 		clock_pair(v->hour, face_x + DIGIT_X, HOUR_Y);
