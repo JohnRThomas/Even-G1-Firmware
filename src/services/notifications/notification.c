@@ -3,8 +3,10 @@
  * 0x4a5612, _RemoveNotification 0x4a58ae): the right lens keeps up to MSG_NORMAL_NUM
  * notifications, the oldest first; an eleventh drops the oldest. One stays until the wearer
  * clicks it away on its card, the phone takes it back (action 2) or the list is cleared:
- * being shown does not remove it. The left lens keeps none: it is shown the right lens's
- * page (ui/screens/ui_notification.c, a hub page) and its count.
+ * being shown does not remove it. The right lens's list is the one that is shown
+ * (ui/screens/ui_notification.c, a hub page, on both lenses) and counted; the left lens
+ * files what reaches it too, which is what its ANCS client's updates and removals are
+ * checked against (push_message()), and answers with the right lens's count.
  *
  * Behind the kept ones the array holds the queue of the lens-to-lens sync
  * (comm/esb/esb_tx.c, sync_push_message): what one lens alone received (the ANCS client's
