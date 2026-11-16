@@ -244,7 +244,7 @@ enum {
 #define CON_Y     17
 #define CON_ROWS  8
 #define CON_W     538
-#define VIEW_CAP  1024 /* bytes of the lines shown */
+#define VIEW_CAP  1056 /* bytes of the lines shown, of a query's options */
 #define BAR_TRACK 212 /* the scroll area less LVGL's 6 px at either end */
 #define BAR_MIN   8
 #define SICON     16
@@ -374,7 +374,10 @@ static const struct hub_container_def con_c[] = {
 #define FG_H       29
 #define OPT_PITCH  31 /* "Send" and "Cancel", "Yes" and "Cancel" */
 #define OPTS_H     76 /* the two of them under their line */
-#define VOICE_ROWS 5 /* lines of a dictation in view (the G2's panel: 216 px at most) */
+/* lines of a dictation in view: the G2's panel is 216 px at most, over its hint or over Send
+ * and Cancel */
+#define VOICE_ROWS 5
+#define SEND_ROWS  4
 #define QUERY_MAX  266
 
 /* ---- state ---- */
@@ -420,8 +423,8 @@ enum op {
 #define TITLE_KEEP 96 /* bytes kept of a session's title: a row shows 500 px */
 #define AGENT_KEEP 32 /* of an agent's name: the menu shows 31 */
 #define ASR_KEEP   512
-#define ASK_KEEP   256
-#define OPT_KEEP   64
+#define ASK_KEEP   384
+#define OPT_KEEP   129 /* an option whole (128 bytes) */
 
 struct session {
 	uint32_t id;
@@ -1321,7 +1324,7 @@ enum {
 static void voice_box(uint8_t mode)
 {
 	const char *text = t.asr_len != 0 ? td->asr : mode == VB_RECORD ? TXT_LISTENING : "";
-	uint16_t rows = MIN(fg_lines(text, BOX_TEXT_W), VOICE_ROWS);
+	uint16_t rows = MIN(fg_lines(text, BOX_TEXT_W), mode == VB_ASK ? SEND_ROWS : VOICE_ROWS);
 
 	if (t.over_kind == OV_VOICE && t.over != 0 && rows == t.over_rows && mode == t.over_mode) {
 		/* the same box: its text */
@@ -1336,6 +1339,8 @@ static void voice_box(uint8_t mode)
 		 "Send", mode == VB_RECORD);
 	t.over_mode = mode;
 }
+
+#define ARROW_CAP (OPTIONS_MAX * 6 + 2) /* a line end for each line before the arrow */
 
 /* a query's options, the one in focus white, and the arrow's column beside them: their lines,
  * and `top`, the first one in view when they are more than `fit` (the option in focus and the
@@ -1353,12 +1358,13 @@ static size_t query_options(char *arrow, uint16_t *rows, uint16_t fit, uint16_t 
 			arrow[alen++] = '>';
 			end = *rows + lines + (i + 1 < t.n_options);
 		}
-		for (int k = 0; k < lines && i < t.sel; k++) {
+		for (int k = 0; k < lines && i < t.sel && alen < ARROW_CAP - 2; k++) {
 			arrow[alen++] = '\n';
 		}
 		*rows += lines;
 		len += snprintf(&td->view[len], sizeof(td->view) - len, "%s%c%s", i ? "\n" : "",
 				LV(i == t.sel ? 15 : GREY_OFF), td->option[i]);
+		len = MIN(len, sizeof(td->view) - 1);
 	}
 	arrow[alen] = '\0';
 	*top = end > fit ? MIN(end, *rows) - fit : 0;
@@ -1384,7 +1390,7 @@ static void query_scroll(uint16_t top)
 
 static void query_box(void)
 {
-	char arrow[OPTIONS_MAX * 4 + 2];
+	char arrow[ARROW_CAP];
 	uint16_t opt_rows, opt_h, top, ask_rows, h, y;
 	size_t len = query_options(arrow, &opt_rows, QUERY_FIT, &top);
 	struct hub_container_def c[5];
@@ -1416,7 +1422,7 @@ static void query_box(void)
 /* the focus moves to another option of the query: the app is told (0x62168a) */
 static void query_select(uint8_t sel)
 {
-	char arrow[OPTIONS_MAX * 4 + 2];
+	char arrow[ARROW_CAP];
 	uint16_t rows, top;
 	size_t len;
 
