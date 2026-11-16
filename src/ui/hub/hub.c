@@ -11,6 +11,7 @@
 #include "ui/gui/gui.h"
 #include "ui/screen_ids.h"
 #include "ui/hub/hub_internal.h"
+#include "ui/hub/hub_question.h"
 
 K_MUTEX_DEFINE(hub_lock);
 struct hub_page hub_page;
@@ -969,6 +970,11 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 	/* the overlay's input, while it is there */
 	cb = ovl.n != 0 ? ovl.cb : hub.cb;
 	UNLOCK();
+	if (step && e.id == HUB_QUESTION_OPTS_ID) {
+		/* the close question moves its focus itself (hub_question.h) */
+		hub_question_slide(e.owner, step);
+		return true;
+	}
 	if (type >= 0) {
 		post_event(cb, type, &e);
 	}

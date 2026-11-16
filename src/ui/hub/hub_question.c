@@ -12,7 +12,7 @@
 
 /* the hub's ids of the question's containers: none of an app's */
 #define Q_BOX  252
-#define Q_OPTS 253
+#define Q_OPTS HUB_QUESTION_OPTS_ID
 
 #define BOX_H     156 /* ROM 0x7c82a0 */
 #define TITLE_TOP 16  /* 0x7c8290 */
@@ -103,11 +103,20 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 	return 2;
 }
 
-enum hub_question_answer hub_question_input(uint8_t owner, const struct hub_event *e)
+void hub_question_slide(uint8_t owner, int step)
 {
 	char opts[HUB_QUESTION_OPTS];
 	uint8_t sel = q_sel;
 
+	/* the focus moves, not beyond the ends (system_close_update_selection 0x4ee534) */
+	q_sel = step > 0;
+	if (q_sel != sel) {
+		hub_set_text(owner, Q_OPTS, opts, opts_text(opts));
+	}
+}
+
+enum hub_question_answer hub_question_input(uint8_t owner, const struct hub_event *e)
+{
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 		return q_sel == 1 ? HUB_Q_YES : HUB_Q_NO;
@@ -115,12 +124,6 @@ enum hub_question_answer hub_question_input(uint8_t owner, const struct hub_even
 		return HUB_Q_NO;
 	case HUB_EVT_SCROLL_BOTTOM:
 	case HUB_EVT_SCROLL_TOP:
-		/* a slide moves the focus, not beyond the ends (0x4ee534) */
-		q_sel = e->type == HUB_EVT_SCROLL_BOTTOM;
-		if (q_sel != sel) {
-			hub_set_text(owner, Q_OPTS, opts, opts_text(opts));
-		}
-		return HUB_Q_TAKEN;
 	case HUB_EVT_LONG_PRESS:
 	case HUB_EVT_LONG_PRESS_RELEASE:
 		return HUB_Q_TAKEN;
