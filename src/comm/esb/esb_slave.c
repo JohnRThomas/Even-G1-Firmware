@@ -247,51 +247,6 @@ static void slave_display_thread(void *p1, void *p2, void *p3)
 			k_sem_give(&state->dashboard_position_sem);
 			show_not_disturb_bitmap(1);
 			break;
-		case 7:
-			switch (state->sync_data[0]) {
-			case 0:
-				update_temp_task_status(state, 5, 2);
-				trigger_screen_state_change("BLE:wakeup:new-unread_msg", state, 1);
-				break;
-			case 1:
-				msg_busy = 1;
-				clear_timeout_message(0);
-				set_msg_timeout_flag();
-				mark_cur_message_read();
-				notification_show_signalled();
-				update_temp_task_status(state, 4, 2);
-				trigger_screen_state_change("IMU:wakeup:uncomplete msg", state, 1);
-				break;
-			case 2:
-				g_arrMsgContent_count();
-				if (get_dashboard_state()->unread_msg_num) {
-					set_msg_show_state(6);
-				} else {
-					set_msg_show_state(0);
-				}
-				break;
-			case MSG_SIGNAL_KEEP:
-				notification_keep_shown();
-				break;
-			case 3:
-				new_msg_signal_received = 1;
-				if (get_dashboard_state()->message_mode &&
-				    count_unread_messages() &&
-				    get_dashboard_state()->dashboard_mode != 4) {
-					update_temp_task_status(get_dashboard_state(), 4, 2);
-					trigger_screen_state_change("IMU:wakeup:new-notification",
-								    get_dashboard_state(), 1);
-					set_msg_timeout_flag();
-				}
-				handle_msg_touch_key();
-				k_sem_give(&get_dashboard_state()->sem_2);
-				set_cur_message_state();
-				break;
-			default:
-				break;
-			}
-			k_sem_give(&state->sem_2);
-			break;
 		default:
 			break;
 		}

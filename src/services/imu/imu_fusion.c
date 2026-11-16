@@ -333,8 +333,7 @@ static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll)
 		gs->esb_arg2 = gs->panel.panel_brightness_level;
 		if (sync->screen_id == 1) {
 			sync_to_slave(gs, 8, NULL, 0);
-		} else if ((!gs->message_mode || cur_message_show_state() != 1) &&
-			   !get_dashboard_startup_mode() && !gs->dashboard_ts->dashboard_hold) {
+		} else if (!get_dashboard_startup_mode() && !gs->dashboard_ts->dashboard_hold) {
 			sync_to_slave(gs, 1, NULL, 0);
 		}
 		if (!gs->message_mode && !get_dashboard_startup_mode() &&

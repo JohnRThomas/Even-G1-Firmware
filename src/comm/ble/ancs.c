@@ -616,23 +616,6 @@ static int request_ancs_attr_ext(void)
 	return err;
 }
 
-/* Rewrites an ANCS date "yyyyMMddTHHmmSS" in place as "MM-dd HH:mm". */
-static void format_ancs_date(uint8_t *s)
-{
-	s[0] = s[4];
-	s[1] = s[5];
-	s[2] = '-';
-	s[3] = s[6];
-	s[4] = s[7];
-	s[5] = ' ';
-	s[6] = s[9];
-	s[7] = s[10];
-	s[8] = ':';
-	s[9] = s[11];
-	s[10] = s[12];
-	s[11] = 0;
-}
-
 static void recv_ble_data(void)
 {
 	struct notif_msg data;
@@ -662,7 +645,6 @@ static void recv_ble_data(void)
 			strncpy(data.app_identifier, "com.apple.mobilephone_missed",
 				sizeof(data.app_identifier));
 		}
-		format_ancs_date(data.date);
 		notification_from_ancs(&data);
 	}
 }

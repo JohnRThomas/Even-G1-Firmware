@@ -277,7 +277,7 @@ static void sync_push_message(void)
 		default:
 			break;
 		}
-	} else if (!msg_busy) {
+	} else {
 		switch (item->sync_state) {
 		case 0:
 			push_msg_syncing = 1;
@@ -309,19 +309,6 @@ static void msg_sync_thread(void *p1, void *p2, void *p3)
 			continue;
 		}
 		sync_push_message();
-		if (get_dashboard_state()->is_master == 1 && slave_msg_key_pending) {
-			sync_message_signal_to_slave(3);
-			if (get_dashboard_state()->message_mode && count_unread_messages() &&
-			    get_dashboard_state()->dashboard_mode != 4) {
-				update_temp_task_status(get_dashboard_state(), 4, 2);
-				trigger_screen_state_change("IMU:wakeup:new-notification",
-							    get_dashboard_state(), 1);
-				set_msg_timeout_flag();
-			}
-			slave_msg_key_pending = 0;
-			handle_msg_touch_key();
-			set_cur_message_state();
-		}
 		k_msleep(200);
 	}
 }

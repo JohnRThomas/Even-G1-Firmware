@@ -26,7 +26,6 @@
 
 uint8_t screen_switch_busy;
 struct k_mutex screen_payload_mutex;
-static uint8_t last_msg_screen;
 static uint32_t date_ts;
 static int date_idx;
 static int date_cnt;
@@ -179,23 +178,6 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3)
 			k_mutex_lock(&screen_payload_mutex, K_FOREVER);
 			screen = state->dashboard_mode;
 			switch (state->dashboard_mode) {
-			case 4: {
-				uint8_t retry = 0x33;
-
-				while (state->esb_screen_id != state->dashboard_mode && --retry) {
-					k_msleep(10);
-				}
-				data = (uint8_t *)get_message_by_index(get_cur_show_msg_idx());
-				len = sizeof(struct notif_msg);
-				if (take_msg_timeout_flag() ||
-				    get_dashboard_state()->unread_msg_num != last_msg_screen) {
-					last_msg_screen = get_dashboard_state()->unread_msg_num;
-					changed = 1;
-				} else if (!changed) {
-					refresh = false;
-				}
-				break;
-			}
 			case 7:
 				len = sizeof(struct bitmap_show_info);
 				data = (uint8_t *)state->bitmap_info;

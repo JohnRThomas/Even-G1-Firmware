@@ -24,7 +24,6 @@
 
 #define ESB_CMD_MASK 0x3f
 
-uint8_t slave_msg_key_pending;
 static uint8_t esbm_last_seq;
 int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 {
@@ -99,14 +98,6 @@ int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 			return 0;
 		}
 		exit_running_task_keep_status(GLOBAL_STATE, 0);
-		if (new_data_pkg->arg[0] && GLOBAL_STATE->sync.screen_id == 4) {
-			expire_cur_message();
-			if (GLOBAL_STATE->sync.unread_msg_num) {
-				set_msg_show_state(6);
-			} else {
-				set_msg_show_state(0);
-			}
-		}
 		if (GLOBAL_STATE->imu.mode == 2) {
 			get_dashboard_startup_mode();
 		}
@@ -190,14 +181,6 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 
 	switch (((const struct esb_hdr *)data)->cmd) {
 	case 4:
-		if (GLOBAL_STATE->sync.screen_id == 4) {
-			expire_cur_message();
-			if (GLOBAL_STATE->sync.unread_msg_num) {
-				set_msg_show_state(6);
-			} else {
-				set_msg_show_state(0);
-			}
-		}
 		atomic_or(&close_app_flags, BIT(1));
 		exit_running_task(gs, 1);
 		if (gs->imu.mode == 2) {
@@ -222,8 +205,6 @@ int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		show_not_disturb_bitmap(1);
 		break;
 	case 10:
-		slave_msg_key_pending = 1;
-		break;
 	case 11:
 		break;
 	case 12:

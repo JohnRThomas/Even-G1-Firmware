@@ -1,6 +1,5 @@
 /*
- * Message timeout / sync state and the screen state machine run by
- * ble_msg_dispatch_thread (screen_task_dispatch and the
+ * The screen state machine run by ble_msg_dispatch_thread (screen_task_dispatch and the
  * process_for_* screen handlers).
  */
 #include <string.h>
@@ -12,7 +11,6 @@
 #include "comm/ble/ble.h"
 #include "ui/display_thread.h"
 #include "main.h"
-#include "services/notifications/notify.h"
 #include "services/production_test/production_test.h"
 #include "services/storage/storage.h"
 #include "ui/screens/ui.h"
@@ -25,7 +23,6 @@
 #include "drivers/mic/dmic.h"
 #include "services/power/charger_box.h"
 #include "ui/screens/ui_raster_height.h"
-#include "ui/screens/ui_notification.h"
 #include "services/storage/setting_store.h"
 #include "comm/g2/svc_onboarding.h"
 #include "ui/hub/hub.h"
@@ -39,20 +36,16 @@
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui_bitmap.h"
 
-uint8_t msg_busy;
-uint8_t new_msg_signal_received;
 atomic_t dashboard_flags;
 atomic_t close_app_flags;
 
 static K_THREAD_STACK_DEFINE(screen_task_stack, 0x800);
 static struct k_thread screen_task_thread_data;
-static uint8_t msg_timeout_flag;
 
 /* the dashboard (master): when it was last opened, clicked or slid on (its auto-close time
- * counts from there), a double click asks for its end, a notification lies over it */
+ * counts from there), a double click asks for its end */
 static int64_t dashboard_used_ms;
 static bool dashboard_close_asked;
-static bool dashboard_under;
 static bool dashboard_running;
 /* the dashboard that follows the "Silent Mode off" page is due then (0: none) */
 static int64_t dashboard_due_ms;
@@ -62,138 +55,12 @@ static bool head_up_taken;
 #define BAR_NONE 0xff
 static uint8_t long_bar = BAR_NONE;
 
-void set_msg_timeout_flag(void)
-{
-	k_uptime_get();
-	if (count_unread_messages()) {
-		msg_timeout_flag = 1;
-	}
-}
-
-uint8_t take_msg_timeout_flag(void)
-{
-	uint8_t ret = msg_timeout_flag;
-
-	if (ret) {
-		msg_timeout_flag = 0;
-	}
-	return ret;
-}
-
-/*
- * The message shown is closed without having been read: it counts as unread again, so that
- * it stays among the kept ones and does not come up again by itself. On both lenses (the
- * slave: MSG_SIGNAL_KEEP).
- */
-void notification_keep_shown(void)
-{
-	uint8_t idx = get_cur_show_msg_idx();
-	struct notif_msg *m;
-
-	if (idx < count_messages()) {
-		m = get_message_by_index(idx);
-		if (m->read) {
-			m->read = 0;
-			m->start_show_time = 0;
-		}
-	}
-	get_dashboard_state()->unread_msg_num = count_unread_messages();
-}
-
-int sync_message_signal_to_slave(uint8_t signal)
-{
-	int64_t start = k_uptime_get();
-	uint8_t data[2] = {0};
-	int ret;
-
-	data[0] = signal;
-	ret = sync_to_slave(get_dashboard_state(), 7, data, 1);
-	if (get_dashboard_state()->sync_ack != 2) {
-		G1_LOG_ERR("%s failed !", __func__);
-	} else {
-		G1_LOG_INF("%s successfully !", __func__);
-	}
-	if (start + 3000 < k_uptime_get()) {
-		G1_LOG_ERR("retry sync_to_slave failed !");
-	}
-	return ret;
-}
-
-static void check_showing_message(void)
-{
-	while (get_msg_show_state() == 5 && cur_message_show_state() == 2) {
-		G1_LOG_INF("[csh_debug_msg] check showing msg timeout \n");
-		if (sync_message_signal_to_slave(2) >= 3000) {
-			continue;
-		}
-		g_arrMsgContent_count();
-		if (get_dashboard_state()->unread_msg_num) {
-			set_msg_show_state(6);
-		} else {
-			set_msg_show_state(0);
-			return;
-		}
-	}
-}
-
-static uint32_t get_msg_stay_time(int type, uint32_t def)
-{
-	switch (type) {
-	case 11:
-		return 31536000;
-	case 12:
-		return 1;
-	default:
-		return def;
-	}
-}
-
-void handle_msg_touch_key(void)
-{
-	k_uptime_get();
-	G1_LOG_INF("[csh_debug_msg] set touch key flag get_msg_show_state() %d\n",
-		   get_msg_show_state());
-	if (get_msg_show_state() == 2 || get_msg_show_state() == 4) {
-		g_arrMsgContent_count();
-		get_dashboard_state()->stay_time_left_s =
-			get_msg_stay_time(get_dashboard_state()->display_mode,
-					  get_dashboard_state()->message_stay_time);
-	}
-	get_dashboard_state()->unread_msg_num = count_unread_messages();
-	if (get_dashboard_state()->unread_msg_num) {
-		clear_timeout_message(1);
-		mark_cur_message_read();
-		msg_timeout_flag = 1;
-	} else {
-		set_msg_show_state(0);
-		if (get_dashboard_state()->dashboard_mode != 1 &&
-		    get_dashboard_state()->imu.mode == 2) {
-			trigger_screen_state_change("IMU:wakeup:dashboard", get_dashboard_state(),
-						    1);
-		}
-		if (get_dashboard_state()->is_master == 1) {
-			get_dashboard_state()->stay_time_left_s = 0;
-		}
-	}
-}
-
 /*
  * Screen / task state machine run by ble_msg_dispatch_thread
  * (state->dashboard_mode is the current screen id).
  */
 #define SCREEN_CHANGED 0xb      /* the screen id changed: dispatch again */
 #define TASK_EXITED    (-1)     /* the task finished: back to idle */
-
-static void msg_led_update(void)
-{
-	if (cur_message_show_state() == 1) {
-		set_msg_show_state(5);
-	} else if (get_dashboard_state()->unread_msg_num) {
-		set_msg_show_state(6);
-	} else {
-		set_msg_show_state(0);
-	}
-}
 
 static void clear_dashboard_flag(void)
 {
@@ -211,13 +78,6 @@ static void clear_dashboard_flag(void)
 
 /* DFU in progress (local or reported by the box) */
 #define IS_DFU(state) ((state)->work_mode == 1 || get_dashboard_state()->work_mode == 8)
-
-/* stop the task on both sides */
-static void task_stop(struct GlassesState *state)
-{
-	sync_to_slave(state, 8, NULL, 0);
-	update_persist_task_status_to_idle(state);
-}
 
 /* ---- the dashboard's start and end (master) ---- */
 
@@ -304,7 +164,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 	struct msg_status *persist = state->task_status;
 	int cnt;
 	int i;
-	bool next_msg;
 	bool show;
 	bool coming;
 	bool blocked;
@@ -323,8 +182,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 		state->dashboard_mode = 0;
 		state->task_status->task = 0;
 		state->task_status->status = 1;
-		msg_led_update();
-		take_msg_timeout_flag();
 		if (!coming) {
 			i = 100;
 			while (state->suspend_state != 1) {
@@ -339,12 +196,10 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 			state->task_status->task, persist->status, state->dashboard_mode);
 	}
 	cnt = 0;
-	msg_busy = 0;
 	while (1) {
 		if (IS_DFU(state)) {
 			break;
 		}
-		next_msg = false;
 		if (state->display_mode == DISPLAY_MODE_SILENT ||
 		    (state->is_master == 1 && !is_ble_device_bound())) {
 			/* nothing starts in silent mode or without a phone bound, and nothing is
@@ -404,31 +259,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 						}
 						continue;
 					}
-					if (ctx->mode == 2) {
-						if (get_dashboard_state()->suspend_state != 5 &&
-						    is_message_showing()) {
-							set_particle_pending();
-							if (state->is_master == 1) {
-								sync_message_signal_to_slave(1);
-								clear_timeout_message(0);
-								set_msg_timeout_flag();
-								mark_cur_message_read();
-								update_temp_task_status(state, 4,
-											2);
-								trigger_screen_state_change(
-									"IMU:wakeup:uncomplete msg",
-									state, 1);
-							} else if (state->dashboard_mode != 4) {
-								/* not the master: wait until the
-								 * master switches the screen */
-								cnt++;
-								k_sleep(K_MSEC(50));
-								continue;
-							}
-							G1_LOG_ERR("goto message show task !\n");
-							return SCREEN_CHANGED;
-						}
-					}
 					/* the dashboard was asked for (dashboard_open(); on the
 					 * slave: by the master) */
 					show = state->dashboard_ts->dashboard_hold != 0;
@@ -457,57 +287,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 									    state, 1);
 						return SCREEN_CHANGED;
 					}
-					if (state->message_mode) {
-						if (cur_message_show_state() == 1 ||
-						    get_msg_show_state() == 1) {
-							set_particle_pending();
-							if (state->is_master == 1) {
-								sync_message_signal_to_slave(1);
-								clear_timeout_message(0);
-								set_msg_timeout_flag();
-								mark_cur_message_read();
-								update_temp_task_status(state, 4,
-											2);
-								trigger_screen_state_change(
-									"IMU:wakeup:uncomplete msg",
-									state, 1);
-								return SCREEN_CHANGED;
-							}
-							if (state->dashboard_mode == 4) {
-								G1_LOG_INF(
-									"goto message show task !");
-								return SCREEN_CHANGED;
-							}
-							next_msg = true;
-						}
-
-						if (!next_msg && state->message_mode) {
-							next_msg = true;
-						}
-					}
-					if ((!next_msg) && (get_msg_show_state() == 1)) {
-						if (state->is_master == 1) {
-							sync_message_signal_to_slave(0);
-							update_temp_task_status(state, 5, 2);
-							trigger_screen_state_change(
-								"BLE:wakeup:new-unread_msg", state,
-								1);
-							G1_LOG_ERR(
-								"goto new message come on task master!\r\n\n");
-							return SCREEN_CHANGED;
-						}
-						if (state->dashboard_mode == 5) {
-							G1_LOG_ERR(
-								"goto new message come on task slave!\r\n\n");
-							return SCREEN_CHANGED;
-						}
-					}
-
-					if (state->message_mode && state->dashboard_mode == 4) {
-						trigger_screen_state_change(
-							"BLE:wakeup:next-unread_msg", state, 1);
-						break;
-					}
 				}
 			}
 		}
@@ -521,101 +300,6 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 		ctx->set_cb(ctx, 0x26);
 	}
 	return 0;
-}
-
-static int process_for_message_show(struct GlassesState *state, struct imu_ctx *ctx,
-				    const char **reason)
-{
-	uint16_t wait = 1000;
-	/* it lies over the dashboard, which comes back after it */
-	bool under = dashboard_under;
-	uint32_t arrivals;
-	int cnt;
-
-	dashboard_under = false;
-	while (get_dashboard_state()->unread_msg_num &&
-	       get_msg_sync_state(get_dashboard_state()->unread_msg_num - 1) != 4) {
-		wait--;
-		k_sleep(K_MSEC(1));
-		if (!wait) {
-			break;
-		}
-	}
-	cnt = 0;
-	state->unknown_task_count = 0;
-	set_msg_show_state(4);
-	state->stay_time_left_s =
-		get_msg_stay_time(state->display_mode, get_dashboard_state()->message_stay_time);
-	arrivals = notification_arrivals();
-	while (1) {
-		/* a new notification while one is shown is shown in its place for the whole
-		 * display time again (MessageNotify_ui_event_handler 0x4f8f98, FUN_00571888) */
-		if (state->is_master == 1 && state->message_mode &&
-		    notification_arrivals() != arrivals) {
-			arrivals = notification_arrivals();
-			mark_cur_message_read();
-			notification_restart_shown();
-			state->stay_time_left_s = get_msg_stay_time(
-				state->display_mode, get_dashboard_state()->message_stay_time);
-		}
-		if ((!state->message_mode
-			     ? ctx->mode == 1 || !state->stay_time_left_s
-			     : cur_message_show_state() == 2 || !state->stay_time_left_s) &&
-		    state->display_mode == 10) {
-			if (state->dashboard_mode == 6) {
-				if (get_dashboard_state()->message_mode &&
-				    get_dashboard_state()->is_master == 1) {
-					get_dashboard_state()->last_sync_ts -= 1000;
-				}
-				if (state->is_master == 1) {
-					sync_canvas_to_slave(state);
-					if (state->dashboard_ts->exit_pending) {
-						state->dashboard_ts->exit_pending = 0;
-					}
-				}
-				k_sleep(K_MSEC(500));
-				get_dashboard_state()->dashboard_ts->dashboard_on = 1;
-				update_temp_task_status(get_dashboard_state(), 6, 2);
-				return SCREEN_CHANGED;
-			}
-			sync_to_slave(state, 8, NULL, 0);
-			if (state->is_master == 1) {
-				update_persist_task_status_to_idle(state);
-				if (under) {
-					dashboard_open();
-				}
-			} else if (state->dashboard_mode == 4) {
-				k_sleep(K_MSEC(50));
-				continue;
-			}
-			set_msg_show_state(5);
-			if (state->is_master == 1) {
-				k_sleep(K_MSEC(500));
-			}
-			if (get_msg_show_state() == 4) {
-				continue;
-			}
-			TASK_EXIT("imu-trigger-off-imm");
-		}
-		if (IS_DFU(state) || get_dashboard_state()->display_mode == 12) {
-			update_persist_task_status_to_idle(state);
-			set_msg_show_state(5);
-			TASK_EXIT("imu-trigger-off-imm");
-		}
-		if (state->dashboard_mode != 4) {
-			if (state->dashboard_mode == 0) {
-				TASK_EXIT("imu-trigger-off-imm");
-			}
-			return SCREEN_CHANGED;
-		}
-		cnt++;
-		if (state->message_mode && state->is_master == 1 && cnt % 20 == 0 &&
-		    state->stay_time_left_s != 0 && state->stay_time_left_s < 30) {
-			state->stay_time_left_s--;
-		}
-
-		k_sleep(K_MSEC(50));
-	}
 }
 
 static int dashboard_goto_persist_task(struct GlassesState *state)
@@ -640,7 +324,6 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 		dashboard_running = true;
 		dashboard_used_ms = k_uptime_get();
 		dashboard_close_asked = false;
-		dashboard_under = false;
 	}
 	while (1) {
 		if (IS_DFU(state)) {
@@ -730,28 +413,9 @@ static int dashboard_show(struct GlassesState *state, struct imu_ctx *ctx, const
 			}
 			G1_LOG_ERR("sync exit dashboard fail!\n");
 		}
-		if (state->dashboard_mode == 4) {
-			dmic_stream_stop();
-			dashboard_under = true;
-			if (state->is_master == 2) {
-				k_msleep(150);
-			}
-			G1_LOG_INF(
-				"goto message show task becasse screen id is E_ID_SCREEN_ANCS_NOTIFICATION!");
-			return SCREEN_CHANGED;
-		}
 		if (state->suspend_state == 1) {
 			k_sleep(K_MSEC(50));
 			return 0;
-		}
-		if (msg_timeout_flag && count_messages()) {
-			dmic_stream_stop();
-			set_particle_pending();
-			set_msg_show_state(6);
-			dashboard_under = true;
-			update_temp_task_status(state, 4, 2);
-			trigger_screen_state_change("display msg by touch", state, 1);
-			return SCREEN_CHANGED;
 		}
 		get_dashboard_state();
 		k_sleep(K_MSEC(50));
@@ -847,10 +511,9 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
 }
 
 /*
- * The hub's page (ui/hub/hub.h), until it closes or silent mode or a DFU hides it; a new
- * notification covers it, unless the app asked for running apps to be left alone
- * (avoidDisturbEnable). A hidden page that stays open comes back from idle. In the case and
- * off the head the page stays as it is: only the panels are off (system/monitor.c).
+ * The hub's page (ui/hub/hub.h), until it closes or silent mode or a DFU hides it. A hidden
+ * page that stays open comes back from idle. In the case and off the head the page stays as
+ * it is: only the panels are off (system/monitor.c).
  */
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
@@ -867,14 +530,6 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 			hub_screen_leave();
 			return SCREEN_CHANGED;
 		}
-		if (state->is_master == 1 && get_msg_show_state() == 1 && hub_interruptible() &&
-		    !notification_avoid_disturb()) {
-			hub_screen_leave();
-			sync_message_signal_to_slave(0);
-			update_temp_task_status(state, SCREEN_NEW_MESSAGE, 2);
-			trigger_screen_state_change("hub:new-unread_msg", state, 1);
-			return SCREEN_CHANGED;
-		}
 		/* the screen refresh thread opens the screen on the display thread; a slave's only
 		 * does it on a sync round of the master: make sure the page gets drawn */
 		if (hub_draw_pending() && state->suspend_state == 0 &&
@@ -883,74 +538,6 @@ static int process_for_hub(struct GlassesState *state, const char **reason)
 			display_reflash_screen(SCREEN_HUB);
 		}
 		k_sleep(K_MSEC(50));
-	}
-}
-
-/* screen 5: a new notification came in; show it until it times out or the user acts */
-static int process_for_new_message_come_on(struct GlassesState *state, struct imu_ctx *ctx,
-					   const char **reason)
-{
-	int cnt;
-	uint32_t msg_id;
-	uint32_t id;
-
-	state->stay_time_left_s =
-		get_msg_stay_time(state->display_mode, get_dashboard_state()->message_stay_time);
-	set_msg_show_state(2);
-	cnt = 0;
-	msg_id = 0;
-	if (get_dashboard_state()->unread_msg_num) {
-		msg_id = get_message_by_index(get_dashboard_state()->unread_msg_num - 1)->recv_time;
-	}
-	while (1) {
-		if (IS_DFU(state) || get_dashboard_state()->display_mode == 12) {
-			update_persist_task_status_to_idle(state);
-			TASK_EXIT("message:imu-trigger-off-imm");
-		}
-		if (state->is_master == 1 && get_dashboard_state()->unread_msg_num) {
-			id = get_message_by_index(get_dashboard_state()->unread_msg_num - 1)
-				     ->recv_time;
-			if (msg_id != id) {
-				state->stay_time_left_s =
-					get_msg_stay_time(state->display_mode,
-							  get_dashboard_state()->message_stay_time);
-				msg_id = id;
-			}
-		}
-		if (state->dashboard_mode != 5) {
-			G1_LOG_ERR("goto next screen, new screen %d !\r\n\n",
-				   state->dashboard_mode);
-			return SCREEN_CHANGED;
-		}
-		if (ctx->mode == 2 || state->display_mode == 11) {
-			set_particle_pending();
-			if (state->dashboard_mode == 5 && state->is_master == 1) {
-				sync_message_signal_to_slave(1);
-				clear_timeout_message(0);
-				set_msg_timeout_flag();
-				mark_cur_message_read();
-				update_temp_task_status(state, 4, 2);
-				trigger_screen_state_change("IMU:wakeup:new-notification", state,
-							    1);
-				G1_LOG_ERR("goto new message come on task master!\r\n\n");
-				return SCREEN_CHANGED;
-			}
-		}
-		if (!state->stay_time_left_s) {
-			task_stop(state);
-			set_msg_show_state(6);
-			TASK_EXIT("new-msg-timeout-goto-idle");
-		}
-		k_sleep(K_MSEC(50));
-		cnt++;
-		if (state->is_master == 1 && cnt % 20 == 0 && state->stay_time_left_s) {
-			state->stay_time_left_s--;
-		}
-		if (!state->stay_time_left_s) {
-			task_stop(state);
-			set_msg_show_state(6);
-			TASK_EXIT("new-msg-timeout-goto-idle");
-		}
 	}
 }
 
@@ -1039,27 +626,6 @@ static void dashboard_screen_gesture(enum page_gesture g)
 				  : g == PAGE_NEXT ? DASH_G_NEXT
 				  : g == PAGE_PREV ? DASH_G_PREV
 						   : DASH_G_BACK);
-	}
-}
-
-/*
- * A gesture on a shown notification (the G2's notification page, MessageNotify_Reflash
- * EventHandler 0x4f8e88): a click removes the message shown and goes to the next kept one,
- * or closes the display after the last; a double click closes the display and keeps the
- * message. (A G2's slide goes through the kept ones; this screen shows one message at a
- * time and has nothing to slide: either bar's tap is the click.)
- */
-static void notification_gesture(struct GlassesState *state, enum page_gesture g)
-{
-	if (g == PAGE_CLICK) {
-		/* the message sync thread drops it on both lenses and shows the next
-		 * (comm/esb/esb_tx.c, handle_msg_touch_key()) */
-		slave_msg_key_pending = 1;
-	} else if (g == PAGE_BACK) {
-		/* kept on both lenses, and its display time is over */
-		sync_message_signal_to_slave(MSG_SIGNAL_KEEP);
-		notification_keep_shown();
-		state->stay_time_left_s = 0;
 	}
 }
 
@@ -1242,10 +808,6 @@ void screen_gesture(uint8_t event, uint8_t bar)
 			state->raster_height_cfg[0] = 0;
 		}
 		break;
-	case SCREEN_NOTIFICATION:
-	case SCREEN_NEW_MESSAGE:
-		notification_gesture(state, g);
-		break;
 	case SCREEN_SET_IMU_PITCH:
 		/* the head-up calibration page (a G2's 0x46d1d8): a click takes the head's
 		 * pitch as the zero position, a double click closes the page; both are the
@@ -1271,24 +833,11 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 
 	do {
 		memset(state->ui.buf, 0, sizeof(state->ui.buf));
-		clear_timeout_message(0);
-		if (state->is_master == 1) {
-			check_showing_message();
-		}
-		if (state->dashboard_mode != 4) {
-			msg_busy = 0;
-		}
 		if (!state->screen_on && is_task_running(state) == 1) {
 			trigger_screen_state_change("BLE:wakeup:running_task", state, 1);
 		}
 		screen = state->dashboard_mode;
 		switch (screen) {
-		case 5:
-			ret = process_for_new_message_come_on(state, ctx, &reason);
-			break;
-		case 4:
-			ret = process_for_message_show(state, ctx, &reason);
-			break;
 		case 6:
 			ret = process_for_DASHBOARD_show(state, ctx, &reason);
 			break;
@@ -1328,9 +877,6 @@ int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx)
 	if (ret == TASK_EXITED) {
 		trigger_screen_state_change(reason, state, 0);
 		k_msleep(150);
-		if (get_msg_show_state() == 1) {
-			msg_led_update();
-		}
 	}
 	return 0;
 }

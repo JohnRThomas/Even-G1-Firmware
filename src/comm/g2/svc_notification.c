@@ -14,10 +14,12 @@
  */
 #include <string.h>
 #include <zephyr/sys/util.h>
+#include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_notification.h"
 #include "services/notifications/notify.h"
 #include "services/notifications/whitelist.h"
+#include "ui/screens/ui_notification.h"
 
 enum notif_cmd {
 	NOTIF_CTRL = 1,
@@ -142,4 +144,15 @@ void notification_report_not_whitelisted(const char *app_id, const char *name)
 	}
 }
 
-G2_SERVICE_DEFINE(notification, .sid = SID_NOTIFICATION, .handle = handle_notification);
+/* glasses events routed here (service.c): the "Notifications" entry of the glasses' menu
+ * (ui/sys_pages.c; a G2's menu_inject_event 0x460698 starts app 4, which opens on the list
+ * without a closing time: MessageNotify_common_data_handler 0x4f8cf4) */
+static void notification_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+{
+	if (len >= 2 && pkt[1] == (REPORT_EVENT_MENU_START | SID_NOTIFICATION)) {
+		notification_list_open();
+	}
+}
+
+G2_SERVICE_DEFINE(notification, .sid = SID_NOTIFICATION, .handle = handle_notification,
+		  .event = notification_event);

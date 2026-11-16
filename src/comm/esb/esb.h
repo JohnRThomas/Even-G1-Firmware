@@ -11,7 +11,6 @@
 #include "system/glasses_state.h"
 
 /* esb_rx.c: IPC endpoint receive callbacks */
-extern uint8_t slave_msg_key_pending; /* the slave reported a key press on a message */
 int esb_master_recv(struct GlassesState *gs, const uint8_t *data, size_t len);
 int esb_slave_recv(struct GlassesState *gs, const uint8_t *data, size_t len);
 int esb_ctrl_recv(struct GlassesState *gs, const uint8_t *data, size_t len);

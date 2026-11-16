@@ -38,6 +38,7 @@
 #include "drivers/mic/dmic.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
+#include "ui/screens/ui_notification.h"
 
 enum ai_cmd {
 	AI_CTRL = 1,
@@ -673,8 +674,8 @@ static void skill_ui_text(struct text *t, const uint8_t *m, uint32_t len)
 /*
  * EvenAISkillInfo {2 skillId, 3 skillParam, 4 text, 6 fTextEnd}: shown only after a question,
  * by skill (0x4f92b6): BRIGHTNESS and AUTO_BRIGHTNESS show the text and are complete at once;
- * NOTIFICATION with param 1 ends Even AI for the notifications (this firmware has no list
- * page to open), with param 2 shows the text and is complete; NAVIGATE, CONVERSATE and
+ * NOTIFICATION with param 1 ends Even AI for the list of the notifications, with param 2
+ * shows the text and is complete; NAVIGATE, CONVERSATE and
  * QUICKLIST with param 0 show the text as an answer; TRANSLATE_CTRL and TELEPROMPT show
  * nothing and hand over to that app (no EXIT); the others show nothing. Returns true when the
  * stream is complete now (EVENT STREAM_COMPLETE).
@@ -703,6 +704,7 @@ static bool skill(const uint8_t *m, uint32_t len)
 		if (param == 1) {
 			atomic_or(&ai.pending, P_EXIT);
 			link_kick();
+			notification_list_open();
 			return false;
 		}
 		return param == 2 && answer(t.s, t.n);

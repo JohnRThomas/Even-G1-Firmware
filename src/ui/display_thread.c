@@ -16,11 +16,9 @@
 #include "drivers/display/panel.h"
 #include "services/production_test/production_test.h"
 #include "ui/screens/ui.h"
-#include "ui/screens/ui_new_message.h"
 #include "ui/screens/ui_bitmap.h"
 #include "ui/screens/ui_onboarding.h"
 #include "ui/screens/ui_raster_height.h"
-#include "ui/screens/ui_notification.h"
 #include "ui/screens/ui_set_imu_pitch.h"
 #include "drivers/display/jbd013_cmd.h"
 #include "ui/hub/hub.h"
@@ -70,10 +68,6 @@ int ui_task_handler(struct GlassesState *gs, int screen_id, void *ctx, int event
 		return ui_bitmap_task(panel, ctx, event);
 	case 6:
 		return ui_DashBoard_task(panel, ctx, event);
-	case 4:
-		return ui_ancs_notificaton_task(panel, ctx, event);
-	case 5:
-		return ui_new_message_come_on_task(panel, ctx, event);
 	case 14:
 		return ui_onboarding_task(panel, ctx, event);
 	case 15:
@@ -384,9 +378,6 @@ int display_close_screen(int screen_id)
 	data[1] = screen_id;
 	if (screen_id != 0) {
 		G1_LOG_ERR("display_close_screen %d\n", screen_id);
-		if (screen_id == 4) {
-			set_hide_icon_on_exit();
-		}
 		display_thread_boost_priority();
 		display_close(data, sizeof(data));
 		k_yield();

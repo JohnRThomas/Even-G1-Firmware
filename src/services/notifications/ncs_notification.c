@@ -146,9 +146,6 @@ int parse_ncs_notification(const char *json, size_t len, struct notif_msg *msg)
 	memset(msg, 0, sizeof(*msg));
 	json_scan_init(&s, at, len - (size_t)(at - json));
 	notif_scan(&s, msg);
-	if (strcmp(msg->app_identifier, "com.android.phone_incall") == 0) {
-		msg->start_show_time = get_date();
-	}
 	msg->recv_time = get_date();
 	dump_ancs("#device-receiver", msg);
 	return 0;
