@@ -359,7 +359,6 @@ enum mark { /* what a mark's container shows */
 #define EV_REV     BIT(7) /* the slide back */
 #define EV_END     BIT(8) /* the glasses' menu: "End session" */
 #define EV_MENU    BIT(9) /* the launcher's entry or the shortcut: the file list */
-#define EV_ASK     BIT(10) /* the close question came or went */
 
 static struct {
 	atomic_t ev;
@@ -517,12 +516,18 @@ static void push(uint32_t cmd, uint32_t field, uint32_t a, uint32_t b)
 }
 
 /* The teleprompter's containers: its page when none is up, else in the place of the ones
- * that are (the page's flags stay: it hears the slides). */
+ * that are (the page's flags stay: it hears the slides). What lay over the old ones (the
+ * glasses' menu, the close question) goes with them, without a word to the page. */
 static int page_put(const struct hub_container_def *c, uint8_t n)
 {
-	return tp.ui == UI_NONE ? hub_open_containers(SID_TELEPROMPTER, c, n, HUB_PF_SLIDES,
-						       tp_event)
-				: hub_rebuild(SID_TELEPROMPTER, c, n);
+	int err = tp.ui == UI_NONE
+			  ? hub_open_containers(SID_TELEPROMPTER, c, n, HUB_PF_SLIDES, tp_event)
+			  : hub_rebuild(SID_TELEPROMPTER, c, n);
+
+	if (err == 0) {
+		tp.covered = false;
+	}
+	return err;
 }
 
 /* ---- the line cache (teleprompt_line_cache.c) ---- */
@@ -761,7 +766,7 @@ static void bar(void)
 		memset(&view_buf[y], 0xff, TP_THUMB_H);
 	}
 	hub_image_begin(SID_TELEPROMPTER, C_BAR, TP_BAR_W, h);
-	hub_image_data(SID_TELEPROMPTER, C_BAR, 0, view_buf, h);
+	hub_image_data(SID_TELEPROMPTER, C_BAR, 0, (const uint8_t *)view_buf, h);
 	hub_image_end(SID_TELEPROMPTER, C_BAR);
 }
 
@@ -789,7 +794,8 @@ static void mark(int at, enum mark kind)
 		memcpy(&view_buf[y * sizeof(rows[0])], rows[kind], sizeof(rows[0]));
 	}
 	hub_image_begin(SID_TELEPROMPTER, id, MARK_W, MARK_H);
-	hub_image_data(SID_TELEPROMPTER, id, 0, view_buf, sizeof(rows[0]) * MARK_H);
+	hub_image_data(SID_TELEPROMPTER, id, 0, (const uint8_t *)view_buf,
+		       sizeof(rows[0]) * MARK_H);
 	hub_image_end(SID_TELEPROMPTER, id);
 }
 
@@ -821,7 +827,8 @@ static void clock_draw(void)
  */
 static void title(void)
 {
-	static const char *const letter[] = {[MODE_AI] = "", [MODE_MANUAL] = "M", [MODE_AUTO] = "A"};
+	static const char *const letter[] = {
+		[MODE_AI] = "", [MODE_MANUAL] = "M", [MODE_AUTO] = "A"};
 	bool folded = tp.shown && tp.paused;
 	bool up = tp.shown && !tp.paused;
 	bool hint = up && tp.hint;
@@ -1056,7 +1063,7 @@ static void tp_event(const struct hub_event *e)
 		link_kick();
 		return;
 	case HUB_Q_NO:
-		atomic_or(&tp.ev, EV_ASK);
+		/* the title bar's mark follows the question (tp_tick()) */
 		link_kick();
 		return;
 	case HUB_Q_TAKEN:
@@ -1077,12 +1084,11 @@ static void tp_event(const struct hub_event *e)
 	case HUB_EVT_DOUBLE_CLICK:
 		/* the close question, over the script and over the list (0x573e66 ->
 		 * 0x4eee94(1, 6), .14 0x579314): nothing is sent */
-		if (tp.ui != UI_MAIN && tp.ui != UI_MENU) {
-			return;
+		if (tp.ui == UI_MAIN || tp.ui == UI_MENU) {
+			hub_question_open(SID_TELEPROMPTER);
+			link_kick();
 		}
-		hub_question_open(SID_TELEPROMPTER);
-		bit = EV_ASK;
-		break;
+		return;
 	case HUB_EVT_ABNORMAL_EXIT:
 	case HUB_EVT_SYSTEM_EXIT:
 		bit = EV_GONE;
