@@ -99,8 +99,7 @@ marked "adapted" need a closer look than the others. The 2.0.0 commits are named
   (reached from the phone: file upload, then dashboard command 0x16) and `get_demo_image_source()` (production
   test) copied a row for every line of the BMP's height into `panel_buffer[y]`, a table of 200 rows. Fix
   commits: `2fe44487` here; on 2.0.0 the row bound in "Name the frame buffer geometry and share the fade
-  loops". **Still open on every branch:** the width is not checked, and a BMP wider than 640 px overflows the
-  0x50-byte read buffer and the line buffer in both functions.
+  loops". The width is still not checked on any branch: see "To do" below.
 - **Audio packets are read from freed memory after a microphone stop.** `clean_dmic_msgq()` freed the queue's
   buffer with messages still counted as queued; `send_dmic_msg()` then sent up to 10 stale packets. Fix
   commits: `7e4811da` here; on 2.0.0 the `k_msgq_purge()` in "Speech apps as a G2 serves them".
@@ -116,3 +115,22 @@ marked "adapted" need a closer look than the others. The 2.0.0 commits are named
   missing second event".
 - **A whitelist entry whose id or name is not a string** had its NULL `valuestring` passed to `strncpy()`.
   Fix commits: `bbeb36f8` here; 2.0.0 replaced cJSON there.
+
+## To do
+
+Open defects of the G1 line that nobody has fixed here yet. Whoever takes one: fix it here (the G1 line's fixes start on
+1.6.7), carry it over to the new layout on 1.7.0, check whether 2.0.0 still has the code, and move the entry up
+to the lists above with its fix commits.
+
+- [ ] **A picture wider than the panel overflows two heap buffers.** `get_demo_image_source_from_flash()` and
+  `get_demo_image_source()` (`src/notify/demo_image.c`; on 1.7.0 `src/ui/screens/demo_image.c`) take the width
+  from the BMP header without a check. `bytes = (width + 7) / 8` bytes of each row are read into the 0x50-byte
+  buffer from `malloc(0x50)`, which holds one row of at most 640 px, and `pixelto4bithex_for_flash()` /
+  `pixelto4bithex()` write one panel byte for every two pixels into the 320-byte `line_buf`. A BMP wider than
+  640 px overruns both. The first function is reached from the phone (a file upload to the picture area, then
+  dashboard command 0x16); the app's own 576 x 136 pictures stay inside. The rows are bounded since `2fe44487`;
+  the width needs the same. Found 2026-11-15 by reading the code; not reproduced. 2.0.0 has had a fix since that
+  evening, for the one function it still has (`get_demo_image_source()`): "The demo picture reader refuses a BMP
+  wider than the panel" refuses a width outside 1..640 before the row loop and ties the read buffer to the line
+  buffer with a `BUILD_ASSERT`; it was built, not tested. What is left to do is to bring that check to both
+  functions here and on 1.7.0.
