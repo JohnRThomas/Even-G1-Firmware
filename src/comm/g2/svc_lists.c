@@ -63,6 +63,11 @@ enum note_cmd {
 	NOTE_DRAFT_VOICE_CONTROL = 168,
 };
 
+#define NOTE_ID_LEN             16 /* bytes of a noteId */
+#define NOTE_PAGE_LINES_MAX     9  /* NoteDetailPage.pageLineCount */
+#define NOTE_CTRL_MAX           5  /* NoteCtrlCmd: START 1 ... DETAIL_INVALID 5 */
+#define NOTE_ERR_PB             5  /* eErrorCode PB_ERROR */
+#define NOTE_ERR_LENGTH         11 /* eErrorCode INVALID_LENGTH */
 #define NOTE_UPDATE_FULL        1
 #define NOTE_BATCH_OK           0 /* NoteBatchStatus: a batch, more may follow */
 #define NOTE_CTRL_CLEAR_ALL     3
@@ -751,10 +756,64 @@ void note_draft_key(bool down)
 }
 
 /*
+ * A note's head (command 2, NoteDetailMeta {1 noteId, 5 totalPages, 6 totalLines, 7 errorCode,
+ * 8 requestId}) or one of its pages (command 3, NoteDetailPage {1 noteId, 2 pageId,
+ * 3 pageLineCount, 4 pageText, 7 errorCode}). A G2 takes them only for the note that is open
+ * in its Note app's detail view: the one it asked for, or that note pushed again. These
+ * glasses have no Note app, so no note is ever open and each is refused as a G2 refuses one
+ * for another note: FAIL (note_parse_detail_meta 0x57f5ca -> note_data_detail_begin 0x5170b0
+ * "note detail meta ignored: not the open note"; note_parse_detail_page 0x57f760 ->
+ * note_detail_page_belongs 0x517430 "note detail page dropped"; 0x57e21c makes the refusal
+ * FAIL). The checks a G2 makes before that, in its order: a noteId of 16 bytes
+ * (INVALID_LENGTH), the app's own errorCode (acknowledged with that code), at most 9 lines a
+ * page (INVALID_LENGTH).
+ */
+static uint32_t note_detail(uint32_t cmd, const uint8_t *m, uint32_t len)
+{
+	uint32_t app_err = pb_get_varint(m, len, 7, 0) & 0xff;
+	uint32_t id_len;
+
+	pb_get_bytes(m, len, 1, &id_len);
+	if (id_len != NOTE_ID_LEN) {
+		return NOTE_ERR_LENGTH;
+	}
+	if (app_err != 0) {
+		return app_err;
+	}
+	if (cmd == NOTE_DETAIL_PAGE && pb_get_varint(m, len, 3, 0) > NOTE_PAGE_LINES_MAX) {
+		return NOTE_ERR_LENGTH;
+	}
+	return RESULT_FAIL;
+}
+
+/*
+ * NoteControl {1 cmd, 2 entry, 4 noteId} (note_parse_control 0x57f8e4): CLEAR_ALL empties the
+ * list; REFRESH only waits for the app's next list; DETAIL_INVALID closes the detail of its
+ * note if that one is open, which none is here, and wants a noteId of 16 bytes; a command the
+ * G2 does not know is NOT_SUPPORT.
+ */
+static uint32_t note_control(const uint8_t *m, uint32_t len)
+{
+	uint32_t ctrl = pb_get_varint(m, len, 1, 0);
+	uint32_t id_len;
+
+	if (ctrl == 0 || ctrl > NOTE_CTRL_MAX) {
+		return RESULT_NOT_SUPPORT;
+	}
+	if (ctrl == NOTE_CTRL_CLEAR_ALL) {
+		notes.n = 0;
+	}
+	pb_get_bytes(m, len, 4, &id_len);
+	return ctrl == NOTE_CTRL_MAX && id_len != NOTE_ID_LEN ? NOTE_ERR_LENGTH : 0;
+}
+
+/*
  * NoteDataPackage: each command of the app (list 3, detail meta 4 and page 5, control 6,
  * draft ASR result 13, network status 16) is acknowledged with NOTE_COMM_RESP, field 12
- * NoteCommResp {1 ackedCommand, 2 errorCode}. A note's detail is taken and not shown: the
- * glasses ask for one from their note pages, which this hardware has no way to.
+ * NoteCommResp {1 ackedCommand, 2 errorCode} (note_parse_rx_package 0x57fc68,
+ * note_complete_rx_package 0x57e172): NOT_SUPPORT for a command the G2 does not know,
+ * PB_ERROR for one that comes without its own message. The app's own NOTE_COMM_RESP and a
+ * message whose command or magic does not fit 8 bits get no answer (0x57fbbc).
  */
 static void handle_note(struct ble_context *ctx, struct link_msg *msg, uint32_t cmd, uint32_t magic)
 {
@@ -763,29 +822,35 @@ static void handle_note(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 	uint32_t len;
 	const uint8_t *m = cmd_msg(msg, fields, sizeof(fields), cmd, &len);
 
-	switch (cmd) {
-	case NOTE_LIST_ITEM:
-		note_list(m, len);
-		break;
-	case NOTE_CONTROL:
-		if (pb_get_varint(m, len, 1, 0) == NOTE_CTRL_CLEAR_ALL) {
-			notes.n = 0;
-		}
-		break;
-	case NOTE_DRAFT_ASR_RESULT:
-		if (draft.open) {
-			draft_text(m, len);
-		} else {
-			err = RESULT_FAIL;
-		}
-		break;
-	case NOTE_DETAIL_META:
-	case NOTE_DETAIL_PAGE:
-	case NOTE_NETWORK_STATUS:
-		break;
-	default:
+	if (cmd == NOTE_COMM_RESP || !g2_header_fits(cmd, magic)) {
+		return;
+	}
+	if (cmd == 0 || cmd >= sizeof(fields)) {
 		err = RESULT_NOT_SUPPORT;
-		break;
+	} else if (m == NULL) {
+		err = NOTE_ERR_PB;
+	} else {
+		switch (cmd) {
+		case NOTE_LIST_ITEM:
+			note_list(m, len);
+			break;
+		case NOTE_DETAIL_META:
+		case NOTE_DETAIL_PAGE:
+			err = note_detail(cmd, m, len);
+			break;
+		case NOTE_CONTROL:
+			err = note_control(m, len);
+			break;
+		case NOTE_DRAFT_ASR_RESULT:
+			if (draft.open) {
+				draft_text(m, len);
+			} else {
+				err = RESULT_FAIL;
+			}
+			break;
+		default: /* NOTE_NETWORK_STATUS: nothing here shows it */
+			break;
+		}
 	}
 	respond(msg, NOTE_COMM_RESP, magic, 12, cmd, err);
 }
