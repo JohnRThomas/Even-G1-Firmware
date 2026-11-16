@@ -151,6 +151,10 @@ enum hub_kind {
  * such a container a page shows what is under it as it is (the system hint, the brightness
  * page). The container itself hides nothing: see HUB_CF_OPAQUE. */
 #define HUB_CF_DIM_UNDER  0x2000
+/* text: the bytes 0x01..0x08 in it add 2 px each (2..16) of space below the line they stand
+ * in (the space between two paragraphs; none after the text's last line). They count as
+ * characters. For pages of built-in owners, as HUB_CF_LEVELS. */
+#define HUB_CF_GAPS       0x4000
 
 enum hub_font { /* hub_container_def.font: the G2's two text styles */
 	HUB_FONT_BG27 = 0, /* line height 27, baseline 22 below the line's top */
@@ -189,7 +193,10 @@ struct hub_container_def {
 	uint8_t level; /* text, the selected item of a list: grey 1..15; 0 = white (15) */
 	uint8_t item_h; /* list: height of a row; 0 = HUB_ITEM_H */
 	int8_t eye_dx; /* px added to x on the left lens (the G2's per-eye shifts) */
-	uint16_t item_w; /* list: width of an item's box; 0 = its text's + 24 */
+	/* list: width of an item's box; 0 = its text's + 24. Text: the width its lines wrap at
+	 * when that is not the box's inner width (a column narrower than the box, which leaves
+	 * the scroll bar a place of its own); 0 = w - 2 * padding */
+	uint16_t item_w;
 	uint16_t img_w; /* image: size of pixels[] (<= HUB_IMAGE_MAX_W x _H) */
 	uint16_t img_h;
 	uint16_t x, y, w, h;

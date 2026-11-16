@@ -168,10 +168,14 @@ struct hub_line {
 	uint16_t end;   /* where the next line starts */
 	uint16_t chars; /* characters before start (for the dimmed part) */
 	uint16_t width; /* px */
+	uint16_t gap;   /* HUB_CF_GAPS: px of space above the line, of all lines before it */
 	uint8_t level;  /* HUB_CF_LEVELS: grey level at start */
 };
 int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
 	     struct hub_line *lines, int max);
+/* The same; *gap gets the px of HUB_CF_GAPS space in the text's height (0 without the flag). */
+int hub_wrap_gap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
+		 struct hub_line *lines, int max, int *gap);
 int hub_wrap_width(const struct hub_cont *c);
 /* Lines of a text container's text and, scroll_max, the px it can scroll at most (G2 rule). */
 int hub_text_lines(const struct hub_cont *c, int *scroll_max);

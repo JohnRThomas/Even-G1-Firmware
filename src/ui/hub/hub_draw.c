@@ -340,12 +340,12 @@ static uint16_t next_line(const struct hub_cont *c, const char *s, uint16_t len,
 	return i;
 }
 
-int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
-	     struct hub_line *lines, int max)
+int hub_wrap_gap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
+		 struct hub_line *lines, int max, int *gap)
 {
 	uint16_t pos = 0, chars = 0;
 	uint8_t level = c->level;
-	int n = 0;
+	int n = 0, above = 0, below = 0;
 
 	while (pos < len) {
 		struct hub_line *l = NULL;
@@ -362,8 +362,10 @@ int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, i
 					       .end = end,
 					       .chars = chars,
 					       .width = w,
+					       .gap = above,
 					       .level = level};
 		}
+		below = 0;
 		for (; pos < end; pos++) {
 			uint8_t b = s[pos];
 
@@ -371,10 +373,25 @@ int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, i
 			if ((c->flags & HUB_CF_LEVELS) && b >= 0x10 && b < 0x20) {
 				level = b - 0x10;
 			}
+			if ((c->flags & HUB_CF_GAPS) && b >= 1 && b <= 8) {
+				below += 2 * b;
+			}
 		}
+		/* the space below a line is above the next one */
+		above += below;
 		n++;
 	}
+	if (gap != NULL) {
+		/* none below the last line, unless a line end makes it the last but one */
+		*gap = len && (s[len - 1] == '\n' || s[len - 1] == '\r') ? above : above - below;
+	}
 	return n;
+}
+
+int hub_wrap(const struct hub_cont *c, const char *s, uint16_t len, int width, int first,
+	     struct hub_line *lines, int max)
+{
+	return hub_wrap_gap(c, s, len, width, first, lines, max, NULL);
 }
 
 int hub_pitch(const struct hub_cont *c)
@@ -384,6 +401,9 @@ int hub_pitch(const struct hub_cont *c)
 
 int hub_wrap_width(const struct hub_cont *c)
 {
+	if (c->kind == HUB_KIND_TEXT && c->item_w != 0) {
+		return c->item_w;
+	}
 	return MAX(c->w - 2 * c->pad, 1);
 }
 
@@ -396,26 +416,27 @@ int hub_rows(const struct hub_cont *c)
  * Height of a text of `lines` lines as an LVGL label has it (lv_text_get_size): a line more
  * after a final line end, one line for an empty text, no line space after the last.
  */
-static int text_height(const struct hub_cont *c, int lines)
+static int text_height(const struct hub_cont *c, int lines, int gap)
 {
 	if (c->len && (c->buf[c->len - 1] == '\n' || c->buf[c->len - 1] == '\r')) {
 		lines++;
 	}
-	return MAX(lines, 1) * hub_pitch(c) - c->line_space;
+	return MAX(lines, 1) * hub_pitch(c) - c->line_space + gap;
 }
 
 /* px a text of `lines` lines can be scrolled: until its end is at the box's inner bottom */
-static int max_scroll(const struct hub_cont *c, int lines)
+static int max_scroll(const struct hub_cont *c, int lines, int gap)
 {
-	return MAX(text_height(c, lines) - (c->h - 2 * (c->bw + c->pad)), 0);
+	return MAX(text_height(c, lines, gap) - (c->h - 2 * (c->bw + c->pad)), 0);
 }
 
 int hub_text_lines(const struct hub_cont *c, int *scroll_max)
 {
-	int lines = hub_wrap(c, c->buf, c->len, hub_wrap_width(c), 0, NULL, 0);
+	int gap;
+	int lines = hub_wrap_gap(c, c->buf, c->len, hub_wrap_width(c), 0, NULL, 0, &gap);
 
 	if (scroll_max != NULL) {
-		*scroll_max = max_scroll(c, lines);
+		*scroll_max = max_scroll(c, lines, gap);
 	}
 	return lines;
 }
@@ -543,12 +564,17 @@ static void draw_text(const struct hub_cont *c, struct hub_rect *box)
 	uint16_t dim = c->flags & HUB_CF_DIM ? UINT16_MAX : c->dim;
 	int scroll = tail ? 0 : c->scroll;
 	int rows = c->flags & HUB_CF_DOTS ? hub_rows(c) : INT_MAX;
-	int total, limit, first, most;
+	int total, limit, first, most, gap = 0;
 
+	if (c->flags & HUB_CF_GAPS) {
+		/* lines stand lower by the space above them: the first one shown is at most
+		 * that much earlier */
+		hub_wrap_gap(c, c->buf, c->len, width, 0, NULL, 0, &gap);
+	}
 	for (;;) {
-		first = tail ? -1 : MAX(scroll - inset, 0) / pitch;
-		total = hub_wrap(c, c->buf, c->len, width, first, lines, MAX_LINES);
-		most = max_scroll(c, total);
+		first = tail ? -1 : MAX(scroll - inset - gap, 0) / pitch;
+		total = hub_wrap_gap(c, c->buf, c->len, width, first, lines, MAX_LINES, &gap);
+		most = max_scroll(c, total, gap);
 		/* hub_scroll() may put any line at the top, the last one at most */
 		limit = MAX(most, (total - 1) * pitch);
 		if (tail || scroll <= limit) {
@@ -560,11 +586,11 @@ static void draw_text(const struct hub_cont *c, struct hub_rect *box)
 		scroll = most;
 		first = MAX(total - MAX_LINES, 0);
 	}
-	box_of(c, text_height(c, total), box);
+	box_of(c, text_height(c, total, gap), box);
 	draw.clip.y0 = MAX(draw.clip.y0, box->y0);
 	for (int i = first; i < MIN(MIN(total, rows), first + MAX_LINES); i++) {
 		const struct hub_line *l = &lines[tail ? i % MAX_LINES : i - first];
-		int y = box->y0 + inset - scroll + i * pitch;
+		int y = box->y0 + inset - scroll + i * pitch + l->gap;
 		int x = box->x0 + inset;
 
 		if (c->flags & HUB_CF_CENTER) {
