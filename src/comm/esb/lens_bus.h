@@ -36,7 +36,7 @@ enum lens_bus_type {
  * left, see lens_bus_on_room()) or -ENOMEM (no memory, and nothing queued whose leaving
  * would free some).
  *
- * The queue holds a few messages (about two of the largest). A LENS_BUS_PHONE_MSG is
+ * The queue holds a few messages (eight, or the largest and 2 KB). A LENS_BUS_PHONE_MSG is
  * refused a little earlier than the other types, which keeps places free for them while a
  * burst of phone messages waits at its sender.
  */
