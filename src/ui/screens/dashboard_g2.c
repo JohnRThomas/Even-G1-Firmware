@@ -914,7 +914,7 @@ static void view_get(struct view *v)
 		comp_get(1, &c);
 		snprintf(v->line, sizeof(v->line), "-");
 		if (dashboard_weather()->status[0] && c.text[0] != '-') {
-			snprintf(v->line, sizeof(v->line), "%s %s", dashboard_weather()->status,
+			snprintf(v->line, sizeof(v->line), "%s %.15s", dashboard_weather()->status,
 				 c.text);
 		}
 	}
@@ -1259,7 +1259,7 @@ static void face_3(const struct view *v)
 	const uint8_t grey = 5; /* 0x555555 */
 	int align = v->layout.align;
 	bool weather = v->layout.temp && v->linked;
-	char time[8];
+	char time[sizeof(v->hour) + sizeof(v->minute)];
 	int x = placed(align, 58);
 
 	hand_icon(x, 6, atoi(v->hour) % 12);
