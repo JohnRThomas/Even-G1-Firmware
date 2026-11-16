@@ -38,7 +38,8 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 | 10 | Tile dots | Inactive dots 0x222222 at opacity 150 (about level 1) | Level 1 of 15 | Nothing; check on glasses |
 | 12 | Tile paging | A slide up / down brings the next / previous tile in front; at the last tile the tiles bounce | "Next" is the tap on the left bar and "previous" the triple tap (entry 50); past the last tile "next" goes back to the first, since the triple tap is an awkward gesture | A swipe |
 | 13 | Animations | Fade-in 250 ms; tile slide 390 ms with an end bounce; expand 352 → 576 px in 250 ms | Instant | Animations (cosmetic) |
-| 14 | Behind another app | The dashboard stays on the display, its borders and white text dimmed to 0x333333 (level 3): beside the menu (a 212-px panel on the left), below a notification card (from row 198), around the close and the shortcut question, above Even AI's listening frame and the QuickNote card | The dashboard is not drawn at all then: these are hub pages that take the whole display, and the dashboard comes back when they close | Draw them over the (dimmed) dashboard |
+| 14 | Behind another app | The dashboard stays on the display, darkened (0x4ab90c, 0x4ab78a): borders, white text and the white tile dot recoloured to 0x333333 (level 3), images at a quarter of their opacity, the grey tile dots unchanged: beside the menu, below a notification (card or list), around a question, above Even AI's listening frame and the QuickNote card. Not darkened under the system hint and the brightness page | The same picture behind the menu, the notification card and list (darkened) and the long-press hint (not darkened), on both lenses, following the clock and the widgets' data: the hub draws the dashboard's main page under such a page (`HUB_PF_BACKDROP`, `HUB_CF_DIM_UNDER`). Levels as the G2's frames (white 3, the frame's corners 2 / 1, grey dots 1); the G1's icons and our drawings are darkened as text is (white to 3, the unlit grey to 1), not as images. A widget's page that was open shows as the main page (it closes when the dashboard makes way). Even AI's frame and the QuickNote card still come up on black | Keep a widget's page open under a page; `sys_page_open_over_dashboard()` for the Even AI and note pages |
+| 14a | Behind another app: the change | The dashboard darkens in place, the page fades in over it (250 ms), and brightens in place when it has gone | The dashboard's screen closes and the page's opens, and back: the display stays on, but is black for about 0.1 s before the page and 0.2 s before the dashboard is back (the dashboard fades out first, as when it closes), and the left lens draws the page's parts as the lens bus brings them (0.15 s). When the page's owner starts another app instead (a menu entry), the display goes off in between as before | One screen for the dashboard and the page over it |
 
 ### Widget tiles
 
@@ -86,8 +87,8 @@ Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
 | 54 | Menu marks | Icons: chevron on a row that opens a level, check mark on the option in force, an animated spinner on the one asked for, an arrow in the row that leads back | The font's ">", "✓", "..." and "<" in their places | Icons |
 | 55 | Menu movement | The list scrolls in 200 ms, a picked row grows and shrinks for 150 ms, a sub level slides in over 250 ms | Instant | Animations (cosmetic) |
 | 56 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
-| 57 | Menu over an app | The page under it is dimmed to 50 % | Not dimmed | Dimming in the hub renderer |
-| 58 | Menu over the dashboard | The dashboard stays, dimmed, beside the menu | The dashboard gives way and comes back when the menu closes | Draw the menu over the dashboard screen |
+| 57 | Menu, question or notification over an app | The app's page under it at half its brightness (root opacity 0x7F, page event 0x42: white at level 7, the grey 0x444444 at 2), and it goes on; not under the system hint and the brightness page. Seen over the navigation and the teleprompter pages | The same: the page's containers are drawn at half their grey levels while such a page lies over them (`HUB_CF_DIM_UNDER`) | Nothing |
+| 58 | Menu entry picked over the dashboard | The dashboard stays the app in the background (the page manager's layers, 0x45db64): the list of notifications that the menu starts lies over the darkened dashboard (seen with the list started directly; the emulator's menu starts nothing without a phone) | The dashboard under the menu closes when an entry is picked (the app is told so): the list then comes up on black. Opened by a notification or by the pad's shortcut it lies over the dashboard | Keep the dashboard under the entry's app when that is a foreground app |
 | 59 | Feature menu: the apps' entries | Teleprompter: scroll mode, end session. Navigation: travel mode, end session. Translate: language. Conversate: interface, translation, end session. Terminal: view options. EvenHub: the page's own menu | Navigation's two and the teleprompter's two; the others show the fixed rows only ("Display off", "Brightness", "Close") | Register the rest (`sys_menu_set_app_items()`) |
 | 60 | Display off | Fades out in 250 ms and powers the panel down | A black page over the app's, the panel stays powered | Panel power from the hub's screen |
 | 61 | Brightness page | A 24 x 24 sun icon over the level's bars | The G1's 20 x 26 sun icon in its place | The G2 icon |
@@ -116,8 +117,7 @@ stand on the same pixels.
 | N5 | Dismiss | The card fades out in 250 ms, its dot in 200 ms, then the list slides | Instant | Animations (cosmetic) |
 | N6 | Next / previous | Slides on the touch bar | Next: a tap on the left bar. Previous: the triple tap (entry 50) | A swipe |
 | N7 | Kept texts | Title and subtitle 63 bytes, message 511, app identifier 63 | Title and subtitle 31 bytes, message 255, app identifier 31 (the record of the lens-to-lens sync): a long title ends earlier; three lines of message always fit | A larger record |
-| N8 | Over the dashboard | The card lies over the dashboard: rows 0 to 197 are black around the card, below them the dashboard stays up, everything in it dimmed to 0x333333 (level 3) | The dashboard makes way and comes back when the card closes (the app is not told: for it the dashboard stays in the background) | Draw the dimmed dashboard under the card |
-| N9 | Over an app | The card over the app's page, which is dimmed to 0x333333 and goes on | The same, as the hub's overlay, but the page is not dimmed; no card over a page of more than six containers or without room for the texts; the app-sync notice names no foreground app meanwhile | Dimming and a second page in the hub |
+| N9 | Over an app | The card over the app's page, which is shown at half its brightness below row 198 and goes on | The same, as the hub's overlay; no card over a page of more than six containers or without room for the texts; the app-sync notice names no foreground app meanwhile | A second page in the hub |
 | N11 | Time text | In the glasses' language (its string table) | English; "Now", "…m ago", "…h ago", "Yesterday" also in French, German, Spanish and Italian (the G1's words); weekdays in the G1's languages | The G2's string table |
 | N12 | Over the silent-mode, onboarding and position pages | The card comes up when the app's "do not disturb" is off | Kept, not shown: these screens do not give way to a page | Make them hub pages |
 
@@ -153,7 +153,7 @@ were placed by the layout code alone.
 | T5 | Moving the view | Every move is an animated scroll of 200 to 400 ms; the app's sync within 10 lines too | The lines are replaced at once | Animations (cosmetic) |
 | T6 | A slide on the script | Moves the view by the slide's length (doubled for a fast one), to whole lines | A slide has no length here (entry 50): forward and back each move a screen less one line; in PAGINATION mode a screen, as on a G2 | A swipe |
 | T7 | Scroll bar | Track 0x444444 at half opacity, thumb and track with rounded ends (radius 1) | Track at grey level 2 of 15, square ends | Nothing; check the level on glasses |
-| T8 | Under the close question, the menu or a notification | The page is dimmed to half | Not dimmed (entries 57, N9); the pause mark takes the mode mark's place under the close question, as on a G2 | Dimming in the hub renderer |
+| T8 | Under the close question, the menu or a notification | The page is dimmed to half | The same (entry 57); the pause mark takes the mode mark's place under the close question, as on a G2 | Nothing |
 | T9 | The page appears | Fades in over 250 ms when its first lines are in; a notice fades in and out over 250 ms, the page fades out before the app's close notice | Instant; the notices stay for the same time in all | Animations (cosmetic) |
 | T10 | File list: the file icon | 24 x 24: a sheet with three lines and a folded corner; a fifth as bright out of focus | The G1's 20 x 26 note-sheet icon in the middle of that box; grey level 3 of 15 out of focus | The G2 icon |
 | T11 | File list: the row in focus | The focus fades from row to row over 200 ms, the list scrolls animated and bounces by 30 px at its ends; outline with anti-aliased corners | Instant, nothing moves at the ends; hard-edged corners | Animations (cosmetic) |
@@ -189,6 +189,10 @@ gave the places of the images.
 - Teleprompter: the file list (focus on several rows), a script in manual and in AI mode,
   the paused script, the menu over the script and over the list (entries T1 to T16 say what
   differs).
+- What stays behind a page: the dashboard beside the menu and below a notification's card
+  (darkened: the same grey levels), under the system hint (as it is); an app's page at half its
+  levels around the close question, beside the feature menu and below a card (the G2's frames of
+  the navigation and teleprompter pages).
 
 ## Not compared yet
 
