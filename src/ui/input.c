@@ -9,6 +9,12 @@
  * mode, the arbitration between the bars, nothing while both bars are down, what blocks
  * input, and then what the event does on the screen that is up (screen_gesture(),
  * ui/screen_task.c).
+ *
+ * The G1's bars sense taps and holds, no movement. For the two page events a G2 makes of its
+ * slides the G1 has stand-ins (ui/input.h): the left bar's tap is the slide forward (0x44) on
+ * a page that has something to slide through, and three taps on either bar, a count a G2
+ * does nothing with, are the slide back (0x45). Because of the triple tap a double click is
+ * known only when its run of taps is over, TAP_GAP_MS after the second release.
  */
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -121,11 +127,25 @@ static void bar_released(uint32_t now, bool tap)
 		if (bar.taps < UINT8_MAX) {
 			bar.taps++;
 		}
-		if (bar.taps == 2) {
-			bar_report(INPUT_DOUBLE_CLICK, now);
-		}
 	}
 	bar.held = false;
+}
+
+/*
+ * What a run of taps is once no further tap followed it. A G2's controller reports the double
+ * click at the second release and of the taps up to the ninth nothing more (0x51c074): here
+ * the run of three is the G1's triple click, the stand-in for the slide back a G1 bar cannot
+ * sense, so the double click has to wait for the run's end too.
+ */
+static uint8_t taps_event(uint8_t taps)
+{
+	if (taps == 1) {
+		return INPUT_SINGLE_CLICK;
+	}
+	if (taps == 3) {
+		return INPUT_TRIPLE_CLICK;
+	}
+	return taps >= DECA_TAPS ? INPUT_DECA_CLICK : INPUT_DOUBLE_CLICK;
 }
 
 static void touch_thread(void *p1, void *p2, void *p3)
@@ -160,14 +180,9 @@ static void touch_thread(void *p1, void *p2, void *p3)
 		touch = aw9320x_wearing;
 		aw9320x_wearing = UNKNOWN;
 
-		/* the sequence is over: one tap is a click, ten or more the deca click; two
-		 * were the double click at the second release, three to nine nothing more */
+		/* the sequence is over */
 		if (!bar.down && bar.taps && now - bar.release_ms >= TAP_GAP_MS) {
-			if (bar.taps == 1) {
-				bar_report(INPUT_SINGLE_CLICK, now);
-			} else if (bar.taps >= DECA_TAPS) {
-				bar_report(INPUT_DECA_CLICK, now);
-			}
+			bar_report(taps_event(bar.taps), now);
 			bar.taps = 0;
 		}
 		if (touch == IN_EAR) {
@@ -190,7 +205,11 @@ static void touch_thread(void *p1, void *p2, void *p3)
 			}
 		} else if (now - bar.press_ms >= LONG_PRESS_MS) {
 			/* the hold report of a G2's controller carries the tap count: 2, a tap
-			 * and this hold, is the click then long press (0x51c074) */
+			 * and this hold, is the click then long press (0x51c074); after more
+			 * taps their double click, which a G2 has reported by now, comes first */
+			if (bar.taps >= 2) {
+				bar_report(INPUT_DOUBLE_CLICK, now);
+			}
 			bar_report(bar.taps == 1 ? INPUT_CLICK_THEN_LONG_PRESS : INPUT_LONG_PRESS,
 				   now);
 			bar.held = true;
@@ -259,6 +278,8 @@ enum page_gesture input_page_gesture(uint8_t event, uint8_t which, bool slides)
 	switch (event) {
 	case INPUT_SINGLE_CLICK:
 		return which == INPUT_BAR_LEFT && slides ? PAGE_NEXT : PAGE_CLICK;
+	case INPUT_TRIPLE_CLICK:
+		return PAGE_PREV;
 	case INPUT_DOUBLE_CLICK:
 		return PAGE_BACK;
 	case INPUT_LONG_PRESS:

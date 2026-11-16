@@ -14,12 +14,20 @@
  * 0x4df1d6). A G2's touch controller makes them; here the touch thread of each lens does:
  *   PRESS / RELEASE          the bar touched and let go
  *   SINGLE_CLICK             TAP_GAP_MS after a tap that no other touch followed
- *   DOUBLE_CLICK             at the second tap's release
+ *   DOUBLE_CLICK             TAP_GAP_MS after a run of two taps, or of four to nine (a G2's
+ *                            controller reports it at the second tap's release and nothing
+ *                            more for the taps up to the ninth; here the run has to be over
+ *                            first, to tell it from the triple click)
+ *   TRIPLE_CLICK             TAP_GAP_MS after a run of exactly three taps: the G1's own
  *   LONG_PRESS               once, when a touch has lasted LONG_PRESS_MS
  *   CLICK_THEN_LONG_PRESS    instead, when that touch began within TAP_GAP_MS of one tap
- *   DECA_CLICK               after a run of ten or more taps (the run's first two were a
- *                            DOUBLE_CLICK; three to nine give nothing more)
- * A G2's slides (UPROLL 4, DOWNROLL 5) have no input here: the G1's bars sense no movement.
+ *   DECA_CLICK               after a run of ten or more taps
+ * A G2's slides (input events 4 and 5, with a distance and a speed) have no input of their
+ * own: the G1's bars sense no movement. The two page events a G2 makes of them have G1
+ * stand-ins instead (enum page_gesture below): the left bar's tap for 0x44 (forward: the
+ * next entry, down), the triple click of either bar for 0x45 (back: the previous entry, up).
+ * A G2 does nothing with three taps but the double click of the first two, so the triple
+ * click takes nothing away from it.
  */
 enum input_event {
 	INPUT_SINGLE_CLICK = 0,
@@ -29,6 +37,7 @@ enum input_event {
 	INPUT_RELEASE = 14,
 	INPUT_CLICK_THEN_LONG_PRESS = 17,
 	INPUT_DECA_CLICK = 18, /* 0x1010 on a G2 */
+	INPUT_TRIPLE_CLICK = 19, /* no G2 event: the G1's stand-in for the slide back */
 };
 
 /* the G2's device types (0x4df23c) */
@@ -46,9 +55,9 @@ enum input_bar {
  *   click (10)                     tap, right bar; tap, left bar  PAGE_CLICK
  *                                  on a page with nothing to slide
  *   slide forward (0x44: next,     tap, left bar, on a page       PAGE_NEXT
- *   down)                          that slides
- *   slide back (0x45: previous,    none: what a page slides       -
- *   up)                            through wraps around
+ *   down; input event 4)           that slides
+ *   slide back (0x45: previous,    triple tap, either bar         PAGE_PREV
+ *   up; input event 5)
  *   double click (0x48: back,      double tap, either bar         PAGE_BACK
  *   close)
  *   long press (8) and its         a bar held 800 ms, let go      PAGE_LONG_PRESS,
@@ -60,12 +69,14 @@ enum input_bar {
  *
  * A hub page applies the same rule itself (ui/hub/hub.h, hub_input()): the left bar's tap
  * moves on in the container that takes the input when that has something to move through (a
- * list's selection), and is a click otherwise.
+ * list's selection, a text longer than its box), and is a click otherwise; the triple tap
+ * moves back in it.
  */
 enum page_gesture {
 	PAGE_NONE,
 	PAGE_CLICK,
 	PAGE_NEXT,
+	PAGE_PREV,
 	PAGE_BACK,
 	PAGE_LONG_PRESS,
 	PAGE_RELEASE,

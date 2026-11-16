@@ -7,7 +7,6 @@
 #include <zephyr/kernel.h>
 #include "system/logging.h"
 #include "main.h"
-#include "comm/ble/report.h"
 #include "system/monitor.h"
 #include "ui/gui/gui.h"
 #include "ui/screen_ids.h"
@@ -817,6 +816,24 @@ int hub_image_end(uint8_t owner, uint8_t id)
 
 /* ---- input ---- */
 
+/*
+ * The left bar's tap on the container that takes the input is the G2's slide forward when the
+ * container has something to slide through: a list's items, a text that is longer than its
+ * box, and a container that asks for the slides (HUB_CF_SLIDES).
+ */
+static bool slides(const struct hub_cont *c)
+{
+	int max = 0;
+
+	if (c->flags & HUB_CF_SLIDES) {
+		return true;
+	}
+	if (c->kind == HUB_KIND_TEXT) {
+		hub_text_lines(c, &max);
+	}
+	return c->kind == HUB_KIND_LIST ? c->item_count != 0 : max > 0;
+}
+
 bool hub_input(enum hub_key key, enum hub_lens lens)
 {
 	static const int8_t types[] = {
@@ -850,6 +867,9 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 			c = &hub_page.c[i];
 		}
 	}
+	if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c != NULL && slides(c)) {
+		key = HUB_KEY_DOWN;
+	}
 	type = types[key];
 	step = key == HUB_KEY_DOWN ? 1 : key == HUB_KEY_UP ? -1 : 0;
 	if (c != NULL) {
@@ -859,19 +879,16 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 			struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = c->id};
 			int to = c->selected + step;
 
+			/* the focus moves, without an event and not beyond the list's ends
+			 * (common_list_inject_event 0x4f40c8) */
 			e.index = c->selected;
-			/* the left touch bar moves the selection, from the last item to the first
-			 */
-			if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT && c->item_count) {
-				to = (c->selected + 1) % c->item_count;
-				type = -1;
-			}
-			if (to != c->selected && to >= 0 && to < c->item_count) {
+			if (step && to >= 0 && to < c->item_count) {
 				h.a = to;
 				hub_emit(&h, NULL, 0);
 			}
 		} else if (c->kind == HUB_KIND_TEXT && step) {
-			/* the end of the text is reported: SCROLL_TOP / SCROLL_BOTTOM */
+			/* the text moves; at its end, or with nothing to move, the owner hears
+			 * of the end instead: SCROLL_TOP / SCROLL_BOTTOM (0x4f620c) */
 			type = scroll_by(c, step * HUB_SCROLL_STEP);
 			type = type > 0 ? type : -1;
 		}
@@ -884,52 +901,6 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		post_event(cb, type, &e);
 	}
 	return true;
-}
-
-/* input.c key types 1 tap, 2 double tap, 4 long press, 5 / 6 its end; G1 event codes */
-static const struct {
-	uint8_t key_type;
-	uint8_t g1_event;
-	uint8_t key;
-} key_map[] = {
-	{1, 0x01, HUB_KEY_TAP},          {2, 0x00, HUB_KEY_DOUBLE_TAP},
-	{4, 0x17, HUB_KEY_LONG_PRESS},   {5, 0x18, HUB_KEY_LONG_RELEASE},
-	{6, 0x18, HUB_KEY_LONG_RELEASE},
-};
-
-bool hub_take_key(int key_type)
-{
-	if (!hub.shown) {
-		return false;
-	}
-	for (int i = 0; i < ARRAY_SIZE(key_map); i++) {
-		if (key_map[i].key_type != key_type) {
-			continue;
-		}
-		if (on_master()) {
-			return hub_input(key_map[i].key, HUB_LENS_RIGHT);
-		}
-		/* the slave's gesture reaches the master as its G1 event */
-		report_event_to_phone(key_map[i].g1_event);
-		return true;
-	}
-	return false;
-}
-
-bool hub_take_forwarded(uint8_t g1_event)
-{
-	if (!hub.shown) {
-		return false;
-	}
-	for (int i = 0; i < ARRAY_SIZE(key_map); i++) {
-		if (key_map[i].g1_event == g1_event) {
-			if (on_master()) {
-				hub_input(key_map[i].key, HUB_LENS_LEFT);
-			}
-			return true;
-		}
-	}
-	return false;
 }
 
 /* ---- screen ---- */

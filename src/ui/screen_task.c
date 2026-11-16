@@ -994,6 +994,10 @@ static void hub_gesture(uint8_t event, uint8_t bar)
 	case INPUT_SINGLE_CLICK:
 		hub_input(HUB_KEY_TAP, lens);
 		break;
+	case INPUT_TRIPLE_CLICK:
+		/* the G1's slide back (ui/input.h) */
+		hub_input(HUB_KEY_UP, lens);
+		break;
 	case INPUT_DOUBLE_CLICK:
 		hub_input(HUB_KEY_DOUBLE_TAP, lens);
 		break;

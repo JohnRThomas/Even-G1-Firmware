@@ -128,6 +128,10 @@ enum hub_kind {
 #define HUB_CF_SCROLLBAR  0x0200 /* text: the G2's scroll bar while the text overflows the box */
 #define HUB_CF_SEL_BORDER 0x0400 /* list: the selected item is outlined (1 px white, radius 10) */
 #define HUB_CF_OPAQUE     0x0800 /* the box is blackened first: it hides what is under it */
+/* a capturing text that takes the slides whether its text scrolls or not: the left bar's tap
+ * is always the slide forward on it (a page that moves a focus of its own by the SCROLL_TOP /
+ * SCROLL_BOTTOM events) */
+#define HUB_CF_SLIDES     0x1000
 
 enum hub_font { /* hub_container_def.font: the G2's two text styles */
 	HUB_FONT_BG27 = 0, /* line height 27, baseline 22 below the line's top */
@@ -247,18 +251,27 @@ struct hub_page_def {
 };
 
 /*
- * Input mapping on the master while the page is on the panel:
- *   tap (either lens)         CLICK on the capturing container (a list: its selected item)
- *   tap on the left lens      a capturing list moves its selection to the next item instead
- *                             (HUB_KEY_DOWN; after the last item to the first, the touch bar
- *                             has no way back up); no event
- *   double tap                DOUBLE_CLICK (the page stays: the owner decides)
- *   long press / release      LONG_PRESS / LONG_PRESS_RELEASE
- * The G2's swipes are HUB_KEY_DOWN / HUB_KEY_UP of hub_input() (the touch bar has no gesture
- * for them): a capturing list moves its selection by one item, without wrapping and without an
- * event; a capturing text scrolls by HUB_SCROLL_STEP px, and at its end / top, or when all of
- * it shows, the owner gets SCROLL_BOTTOM / SCROLL_TOP instead (common_text_inject_event
- * 0x4f620c).
+ * Input mapping on the master while the page is on the panel (the G2's page events in
+ * brackets; ui/input.h has the whole table of the G1's gestures):
+ *   tap, right bar            CLICK (10) on the capturing container (a list: its selected
+ *                             item)
+ *   tap, left bar             the G2's slide forward (0x44, HUB_KEY_DOWN) when the capturing
+ *                             container has something to slide through: a list with items, a
+ *                             text longer than its box, a HUB_CF_SLIDES container. A CLICK
+ *                             otherwise
+ *   triple tap, either bar    the G2's slide back (0x45, HUB_KEY_UP)
+ *   double tap                DOUBLE_CLICK (0x48; the page stays: the owner decides)
+ *   long press / release      LONG_PRESS (8) / LONG_PRESS_RELEASE (0x4a)
+ * The G1's bars sense no slide, hence the two stand-ins: the left bar's tap goes forward (the
+ * next item, down), and three taps, which a G2 ignores, go back (the previous item, up).
+ * What the slides do is the G2's: a capturing list moves its selection by one item, without
+ * wrapping and without an event (common_list_inject_event 0x4f40c8); a capturing text scrolls
+ * by HUB_SCROLL_STEP px, and at its end / top, or when all of it shows, the owner gets
+ * SCROLL_BOTTOM / SCROLL_TOP instead (common_text_inject_event 0x4f620c); a page without a
+ * capturing container does nothing with them. One case of a G2 has no G1 input: the slide
+ * forward on a capturing text that fits its box (a G2 reports SCROLL_BOTTOM), where the left
+ * bar's tap stays the click it is on every page with nothing to slide through; a page of the
+ * glasses' own that wants it sets HUB_CF_SLIDES.
  * Events of a page without a capturing container carry id 0 and kind HUB_KIND_NONE.
  * While the glasses are not worn (get_wearing_state() 0: wear detection on and off the head,
  * or in the case) a gesture is dropped, as a G2 drops it (SVC_Settings_InputEventCheck
@@ -399,27 +412,14 @@ enum hub_key {
 	HUB_KEY_DOUBLE_TAP,
 	HUB_KEY_LONG_PRESS,
 	HUB_KEY_LONG_RELEASE,
-	HUB_KEY_DOWN, /* the G2's swipes: the next item / scroll down, */
-	HUB_KEY_UP, /* the previous item / scroll up */
+	HUB_KEY_DOWN, /* the G2's slides: forward (0x44), the next item / scroll down, */
+	HUB_KEY_UP, /* and back (0x45), the previous item / scroll up */
 };
 /*
  * A touch gesture while the page is on the panel (master only). Returns true when the page
  * took it: the caller then does nothing else with it.
  */
 bool hub_input(enum hub_key key, enum hub_lens lens);
-/*
- * The touch bar's gesture of this lens (input.c key types 1 tap, 2 double, 4 long press,
- * 5 / 6 release): the master hands it to hub_input(), the slave reports it as its G1 event
- * so that it reaches the master. True when the hub page took it.
- */
-bool hub_take_key(int key_type);
-/*
- * A G1 event code that reached the master's event path (services_event()) while the page is
- * on the panel: the master's own gestures go to hub_input() directly, so these are the
- * slave's (0x01 tap, 0x00 double tap, 0x17 / 0x18 long press / release). True when taken.
- */
-bool hub_take_forwarded(uint8_t g1_event);
-
 /* ---- screen (screen_task.c, display_thread.c, screen_dispatch.c) ---- */
 /* A page waits for its screen: process_for_IDLE() opens SCREEN_HUB. */
 bool hub_screen_wanted(void);
