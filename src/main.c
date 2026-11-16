@@ -255,6 +255,38 @@ void esb_sync_phone_data_ready(void)
 	}
 }
 
+/* The PMIC's regulators, charger and fuel gauge. False when a part of it does not answer. */
+static bool pmic_init(const struct device *regulators, const struct device *charger)
+{
+	int ret = -1;
+
+	if (!device_is_ready(regulators)) {
+		printk("pmic regulator not ready.\n");
+		return false;
+	}
+	printk("pmic regulator %s is ready to use.\n", regulators->name);
+	if (!device_is_ready(charger)) {
+		printk("Charger device not ready.\n");
+		return false;
+	}
+	/* the first read of the battery may come before the PMIC answers on the bus */
+	for (int try = 0; try < 3 && ret < 0; try++) {
+		if (try) {
+			k_msleep(20);
+		}
+		ret = fuel_gauge_init(charger);
+	}
+	if (ret < 0) {
+		printk("Could not initialise fuel gauge.\n");
+		return false;
+	}
+	if (npm1300_charger_init(charger) < 0) {
+		printk("Could not initialise charger.\n");
+		return false;
+	}
+	return true;
+}
+
 /* the vendor main.c is longer: from here on, line numbers follow it (the logs print __LINE__) */
 #line 707
 static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
@@ -1436,29 +1468,20 @@ static void component_init(struct GlassesState *s)
 		}
 	}
 
-	if (!device_is_ready(regulators)) {
-		printk("pmic regulator not ready.\n");
-		return;
-	}
-	printk("pmic regulator %s is ready to use.\n", regulators->name);
-	if (!device_is_ready(charger)) {
-		printk("Charger device not ready.\n");
-		return;
-	}
-	if (fuel_gauge_init(charger) < 0) {
-		printk("Could not initialise fuel gauge.\n");
-		return;
-	}
-	if (npm1300_charger_init(charger) < 0) {
-		printk("Could not initialise charger.\n");
-		return;
-	}
-	printk("Initialise charger.\n");
-	printk("PMIC device ok\n");
-	dump_pmic_state();
-	if (is_old_board()) {
-		printk("Old board, need to restrain Vterm to 4.2V\n");
-		change_termination_voltage();
+	/*
+	 * A PMIC that does not answer costs the battery readings and the charger set-up, and
+	 * the panel its supplies (BUCK2 and LDSW1 are the PMIC's outputs); the rest of the
+	 * lens is brought up all the same: the touch bar, the app list and the panel's bus,
+	 * so that a lens with a dead or late PMIC still takes gestures (DEFECTS.md).
+	 */
+	if (pmic_init(regulators, charger)) {
+		printk("Initialise charger.\n");
+		printk("PMIC device ok\n");
+		dump_pmic_state();
+		if (is_old_board()) {
+			printk("Old board, need to restrain Vterm to 4.2V\n");
+			change_termination_voltage();
+		}
 	}
 	power_for_panel();
 	ret = s->spi.init_cb(&s->spi);
@@ -1476,6 +1499,7 @@ static void component_init(struct GlassesState *s)
 	aw9320x_diff_get(&s->aw_diff);
 	set_pt_level(NCS_MEM->pt_level);
 }
+#line 1926
 
 int main(void)
 {
