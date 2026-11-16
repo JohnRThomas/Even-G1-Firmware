@@ -75,3 +75,45 @@ reproduced as marked on 2026-11-15:
   ping waits for `bt_is_ready()`, uses `bt_hci_cmd_send_sync()` and reboots after three failures
   (`src/threads/threads.c:2880`). The reproduction was on the 1.6.6 image (built from `main`), which lacks
   it; 1.6.6 is released and gets no fixes. Recheck on a 1.6.7 build.
+
+## Fixed on 2.0.0 only: found by reading its commits, not reproduced
+
+Branch 2.0.0 fixed these in code this branch still has. Each was confirmed by reading the code here on
+2026-11-15; none was reproduced in a test, and none is fixed on this branch. The 2.0.0 commits are named by
+their subject (`git log 2.0.0 --grep=...`): their hashes change when 2.0.0 is rebased.
+
+- **The notification list is indexed with "none shown".** `g_curShowMsgIdx` is 0xff while the list is empty,
+  and `src/notify/notification.c` uses it as an index into the 20-slot `g_arrMsgContent` (`set_cur_message_state`,
+  `mark_cur_message_read`, `set_msg_show_state`, `cur_message_show_state`, `pull_message`); slot 255 lies about
+  108 KB past the array, and `set_msg_show_state(0)` writes there at every boot. `get_message_by_index()`,
+  `set_msg_sync_state()`, `get_msg_sync_state()` and `parse_message_type()` take any index:
+  `src/dashboard/dashboard.c:70` passes `unread_msg_num - 1` (255 for an empty list), and `src/main.c:1160`
+  passes a byte of the other lens's ESB packet and copies 218 bytes to the slot. Fix on 2.0.0: "Notifications:
+  no access past the message array while none is shown"; it applies here almost as it is.
+- **A picture taller than the panel is copied past the row table.** `get_demo_image_source_from_flash()`
+  (`src/notify/demo_image.c:134`, reached from the phone: file upload, then dashboard command 0x16) and
+  `get_demo_image_source()` (line 244, production test) copy a row for every line of the BMP's height into
+  `panel_buffer[y]`, a table of 200 rows. The width is not checked either: a BMP wider than 640 px overflows
+  the 0x50-byte read buffer and the line buffer. The app's 576 x 136 pictures stay inside. Fix on 2.0.0: the
+  row bound in "Name the frame buffer geometry and share the fade loops", for the production-test function only
+  (2.0.0 deleted the other); the width check exists on no branch.
+- **Audio packets are read from freed memory after a microphone stop.** `clean_dmic_msgq()`
+  (`src/sensors_audio/dmic_audio.c:75`) calls `k_msgq_cleanup()`, which frees the buffer and keeps the count of
+  queued messages; `send_dmic_msg()` then dequeues up to 10 stale packets from the freed block and sends them.
+  Fix on 2.0.0: `k_msgq_purge()` before the cleanup, in "Speech apps as a G2 serves them".
+- **A microphone start asked for while a stream winds down is dropped.** `main()` clears the request bit only
+  after `dmic_stream_start()` returns (`src/main.c:1513`), and `request_dmic_stream_start()` does nothing while
+  the bit is set; the phone still gets its 0xC9 answer. Fix on 2.0.0: "Microphone: an owner for the stream"
+  clears the bit before the call; here that also needs a guard against a start while the stream runs
+  (`src/ble/ble_proto.c:2955` asks without looking at the stop state).
+- **`enqueue_bt_data()` reads 256 bytes whatever the length.** `src/ble/ble_nus.c:61` copies
+  `sizeof(msg.data)`; two callers pass 3-byte stack arrays (`src/sensors_audio/dmic_audio.c:340`,
+  `src/threads/threads.c:1055`). Only `len` bytes are used later. 2.0.0 lost the defect with the queue's
+  rewrite ("Delete the G1 command dispatcher, its bridge and the debug console"); here it is `MIN(len, ...)`.
+- **A calendar page keeps an event that was removed.** `DashBoard_Reflash()` (`src/dashboard/dashboard.c:1193`)
+  returns when a page has no second event without clearing its area, so the old one stays until the page or
+  the display mode changes. Fix on 2.0.0: the `gui_area_clear()` in "Dashboard screen: five news articles,
+  clear a page's missing second event".
+- **A whitelist entry whose id or name is not a string.** `src/notify/whitelist.c:273` and `:420` pass
+  `valuestring` to `strncpy()` after checking only that the item exists; for a number it is NULL. 2.0.0
+  replaced cJSON there; here it is a `cJSON_IsString()` check, as `ncs_notification.c` already has.
