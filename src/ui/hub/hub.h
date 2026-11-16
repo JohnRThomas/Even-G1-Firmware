@@ -17,8 +17,9 @@
  * 0x4f4c0a, list common_list_create 0x4f3284, image common_image_create 0x4f1c52; LVGL 9.3).
  * Containers are drawn in the order of the definition, later ones over earlier ones; each is
  * clipped to its own box (x, y, w, h: border and padding included) and to the canvas, never by
- * another container. Under them the canvas is black, or shows the dashboard (HUB_PF_BACKDROP). Border widths and the padding are pixels on all four sides; the border is
- * drawn inside the box, over the content.
+ * another container. Under them the canvas is black, or shows the dashboard (HUB_PF_BACKDROP).
+ * Border widths and the padding are pixels on all four sides; the border is drawn inside the
+ * box, over the content.
  * - Text: the first line's top left is (x + border + padding, y + border + padding - scroll),
  *   lines wrap at w - 2 * padding (LVGL's rules: lv_text_get_next_line, 0x492ffc) and follow
  *   each other at the font's line height plus line_space; every line that reaches into the box
@@ -30,6 +31,17 @@
  *   HUB_CF_SEL_BORDER), the others at HUB_LEVEL_DIM; an item too long ends in "...". The window
  *   moves by the G2's rule (common_list_inject_event 0x4f40c8).
  * - Image: pixel for pixel from the container's top-left corner, at any x.
+ *
+ * What a page lies over. A G2 keeps what a foreground app covers on the display, darkened; so
+ * does the hub, in the frame buffer it draws into (no copy is kept: what is under a rectangle is
+ * drawn again with it):
+ * - the dashboard: a page with HUB_PF_BACKDROP has the dashboard's main page behind its
+ *   containers, as it would show now (the clock, the tile in front, its data: the hub looks
+ *   every display tick). Open such a page with sys_page_open_over_dashboard() (ui/sys_pages.h),
+ *   which also has the dashboard come back after it.
+ * - HUB_CF_DIM_UNDER on a container darkens all that is under it: the dashboard, and the page's
+ *   containers before it (an overlay's or a question's first container: the app's page under
+ *   them). HUB_CF_OPAQUE on a container makes its own box black first.
  *
  * Memory. A page's containers and content are one block of the kernel heap (k_malloc(),
  * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
@@ -461,6 +473,9 @@ bool hub_input(enum hub_key key, enum hub_lens lens);
 bool hub_screen_wanted(void);
 /* The hub screen is on this lens's panel. */
 bool hub_shown(void);
+/* The open page, or without one the page that closed last, lies over the dashboard
+ * (HUB_PF_BACKDROP). */
+bool hub_over_dashboard(void);
 /* A new notification may cover the page (no HUB_PF_NO_INTERRUPT). */
 bool hub_interruptible(void);
 /*

@@ -697,7 +697,7 @@ static bool covered(const struct hub_rect *region)
 /* the open page lies over the dashboard, which shows behind it */
 static bool has_backdrop(void)
 {
-	return hub_page.owner != HUB_OWNER_NONE && (hub_page.flags & HUB_PF_BACKDROP);
+	return hub_page.owner != HUB_OWNER_NONE && hub_over_dashboard();
 }
 
 static void hub_draw(bool full)
@@ -767,7 +767,8 @@ static void hub_draw(bool full)
 		clear(&region);
 		if (backdrop && !covered(&region)) {
 			dashboard_backdrop_draw(region.x0 - canvas.x0, region.y0,
-						region.x1 - 1 - canvas.x0, region.y1 - 1, veil >= 0);
+						region.x1 - 1 - canvas.x0, region.y1 - 1,
+						veil >= 0);
 		}
 		for (int j = 0; j < hub_page.n; j++) {
 			draw.half = j < veil;

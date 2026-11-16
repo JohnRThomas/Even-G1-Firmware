@@ -189,8 +189,11 @@ static void blit(const uint8_t *data, int w, int h, int x, int y, uint8_t g)
 		for (int c = 0; c < w; c++) {
 			uint8_t v = c & 1 ? row[c / 2] & 0x0f : row[c / 2] >> 4;
 
+			if (v != 0 && g != DG_WHITE) {
+				v = (uint8_t)((v * g + round) / 15);
+			}
 			if (v != 0) {
-				px(x + c, y + r, g == DG_WHITE ? v : (uint8_t)((v * g + round) / 15));
+				px(x + c, y + r, v);
 			}
 		}
 	}
@@ -746,6 +749,9 @@ static uint8_t drawn_widget = DASH_NO_WIDGET;
 static uint32_t drawn_gen;
 static uint8_t drawn_page;
 
+/* what is read is for the picture behind a hub page (dashboard_backdrop_now()) */
+static bool behind;
+
 static void copy(char *dst, size_t size, const char *src)
 {
 	snprintf(dst, size, "%s", src);
@@ -855,9 +861,12 @@ static void kilo_text(char *out, size_t size, float v)
 static void comp_get(uint8_t code, struct comp *c)
 {
 	struct GlassesState *gs = get_dashboard_state();
-	struct db_info *db = &gs->ui.db;
 	const struct dash_weather *wx = dashboard_weather();
-	bool weather = db->weather_icon != 0 && db->weather_icon != 0xff;
+	/* The weather: the dashboard's screen shows the copy its sync round carries (the same on
+	 * both lenses); behind a hub page there is no such round: what this lens has stored. */
+	uint8_t icon = behind ? gs->dashboard_ts->weather_icon : gs->ui.db.weather_icon;
+	int8_t temp = behind ? (int8_t)gs->dashboard_ts->temperature : gs->ui.db.temperature;
+	bool weather = icon != 0 && icon != 0xff;
 	float v;
 
 	c->icon = 0;
@@ -865,10 +874,10 @@ static void comp_get(uint8_t code, struct comp *c)
 	switch (code) {
 	case 1: /* temperature: without weather the sunny icon and a dash (16: sunny in the
 		 * G1's numbering, which svc_dashboard.c stores) */
-		c->icon = weather_icon_to_bitmap(weather ? db->weather_icon : 16);
+		c->icon = weather_icon_to_bitmap(weather ? icon : 16);
 		if (weather) {
 			bool celsius = gs->dashboard_ts->temp_unit == 0;
-			int t = celsius ? db->temperature : db->temperature * 9 / 5 + 32;
+			int t = celsius ? temp : temp * 9 / 5 + 32;
 
 			snprintf(c->text, sizeof(c->text), "%d%s", t,
 				 celsius ? "\xc2\xb0"
@@ -1459,7 +1468,12 @@ void dashboard_g2_draw(bool force)
 
 uint32_t dashboard_backdrop_now(void)
 {
-	return view_now(false);
+	uint32_t sig;
+
+	behind = true;
+	sig = view_now(false);
+	behind = false;
+	return sig;
 }
 
 void dashboard_backdrop_draw(int x0, int y0, int x1, int y1, bool dim)

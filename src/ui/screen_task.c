@@ -166,13 +166,16 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 	int cnt;
 	int i;
 	bool show;
-	bool coming;
+	bool coming = false;
 	bool blocked;
 
 	clear_dashboard_flag();
 	if (!is_persist_task_active(state, state->dashboard_mode)) {
-		/* unless the dashboard comes next, the display goes off first */
-		coming = state->dashboard_ts->dashboard_hold != 0;
+		/* unless the dashboard comes next, or a page that lies over the dashboard which
+		 * has just made way for it (the dashboard goes on behind the page, as a G2's
+		 * stays under a foreground app), the display goes off first */
+		coming = state->dashboard_ts->dashboard_hold != 0 ||
+			 (hub_screen_wanted() && hub_over_dashboard());
 		if (!coming) {
 			trigger_screen_state_change("goto idle1", state, 0);
 			if (get_dashboard_state()->is_master == 2 &&
@@ -213,6 +216,12 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx)
 		} else if (state->is_master == 1) {
 			idle_dashboard_starts(state, ctx);
 			sys_pages_idle();
+		}
+		if (coming && state->dashboard_ts->dashboard_hold == 0 && !hub_screen_wanted()) {
+			/* what the display stayed on for does not come any more (the page closed
+			 * before its screen opened): it goes off after all */
+			coming = false;
+			trigger_screen_state_change("goto idle1", state, 0);
 		}
 		if (!blocked && !is_in_box() &&
 		    !(state->display_mode == 12 &&
@@ -516,15 +525,45 @@ static int process_for_set_imu_pitch(struct GlassesState *state, const char **re
  * page that stays open comes back from idle. In the case and off the head the page stays as
  * it is: only the panels are off (system/monitor.c).
  */
+/*
+ * The hub's page has closed. Where it lay over the dashboard and the dashboard comes back, the
+ * display stays on for it, as it stays on a G2: the right lens has the dashboard asked for at
+ * once (ui/sys_pages.c; the page's owner says so a moment after it closed the page), the left
+ * lens hears of that from the right one, or else of the display going off. True: the dashboard
+ * is asked for.
+ */
+static bool dashboard_back_after_page(struct GlassesState *state)
+{
+	int polls = state->is_master == 1 ? 4 : 20;
+
+	if (IS_DFU(state) || state->display_mode == 12 || !hub_over_dashboard()) {
+		return false;
+	}
+	while (hub_owner() == HUB_OWNER_NONE && state->dashboard_mode == SCREEN_HUB &&
+	       state->screen_on && state->dashboard_ts->dashboard_hold == 0 && polls-- > 0) {
+		if (state->is_master != 1 || !sys_pages_dashboard_back()) {
+			k_msleep(25);
+		}
+	}
+	return hub_owner() == HUB_OWNER_NONE && state->dashboard_mode == SCREEN_HUB &&
+	       state->dashboard_ts->dashboard_hold != 0;
+}
+
 static int process_for_hub(struct GlassesState *state, const char **reason)
 {
 	int64_t kicked = 0;
+	bool back;
 
 	hub_screen_enter();
 	while (1) {
 		if (IS_DFU(state) || hub_owner() == HUB_OWNER_NONE || state->display_mode == 12) {
+			back = dashboard_back_after_page(state);
 			hub_screen_leave();
 			update_persist_task_status_to_idle(state);
+			if (back) {
+				/* the idle screen opens the dashboard, the display on */
+				return SCREEN_CHANGED;
+			}
 			TASK_EXIT("hub:closed");
 		}
 		if (state->dashboard_mode != SCREEN_HUB) {

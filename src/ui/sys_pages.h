@@ -40,6 +40,10 @@ void sys_pages_close(void);
 /* Nothing is displayed: starts what a closed page left to start (the entry picked in the
  * menu, the dashboard a page lay over). Screen task. */
 void sys_pages_idle(void);
+/* The page that has just closed lay over the dashboard, which comes back: has it asked for
+ * now (what sys_pages_idle() would do once nothing is displayed), so that the display need not
+ * go off in between. False: nothing of that is due. Screen task. */
+bool sys_pages_dashboard_back(void);
 /* The menu or a page opened over the dashboard lies over it: the dashboard still counts as
  * running. Any thread. */
 bool sys_page_over_dashboard(void);

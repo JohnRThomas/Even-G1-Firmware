@@ -1024,6 +1024,12 @@ bool hub_shown(void)
 	return hub.shown;
 }
 
+bool hub_over_dashboard(void)
+{
+	/* (a closed page's flags stay until the next one opens) */
+	return hub_page.flags & HUB_PF_BACKDROP;
+}
+
 bool hub_interruptible(void)
 {
 	return !(hub_page.flags & HUB_PF_NO_INTERRUPT);

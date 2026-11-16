@@ -69,7 +69,7 @@ static const struct {
 };
 
 /* what idle starts next (sp.pending) */
-#define PEND_DASHBOARD BIT(0)
+#define PEND_DASHBOARD BIT(0) /* (bit 0: sys_pages_dashboard_back()) */
 #define PEND_APP       BIT(1) /* sp.start_app: an app's service starts it */
 #define PEND_SILENT    BIT(2)
 #define PEND_CLOSED    BIT(3) /* the dashboard's "closed" report that was held back */
@@ -545,6 +545,15 @@ void sys_pages_idle(void)
 	if (p & PEND_SILENT) {
 		silent_mode_toggle();
 	}
+}
+
+bool sys_pages_dashboard_back(void)
+{
+	if (!atomic_test_and_clear_bit(&sp.pending, 0)) {
+		return false;
+	}
+	dashboard_open();
+	return true;
 }
 
 void sys_pages_drop_starts(void)
