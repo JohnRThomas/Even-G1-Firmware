@@ -5,7 +5,6 @@
 #ifndef G1_DRIVERS_MIC_DMIC_H_
 #define G1_DRIVERS_MIC_DMIC_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <zephyr/sys/atomic.h>
 
@@ -22,8 +21,6 @@ uint8_t dmic_get_stop_state(void);
 int dmic_stream_stop(void);
 int dmic_stream_pause(int pause);
 int dmic_stream_start(void);
-void dmic_stream_start_while_busy(void);
-bool dmic_stream_take_restart(void);
 int erase_audio_buffer(void);
 
 #endif /* G1_DRIVERS_MIC_DMIC_H_ */

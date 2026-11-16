@@ -539,9 +539,6 @@ int request_dmic_stream_start(void)
 	if (!(get_dashboard_state()->pending & BIT(2))) {
 		get_dashboard_state()->pending |= BIT(2);
 		k_sem_give(&get_dashboard_state()->main_sem);
-	} else {
-		/* main() is still in the last stream: kept if that one is ending */
-		dmic_stream_start_while_busy();
 	}
 	return 0;
 }

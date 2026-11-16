@@ -58,10 +58,6 @@ atomic_t audio_stream_recording;
 static uint32_t audio_flash_offset = AUDIO_FLASH_START;
 uint8_t dmic_send_pending;                        /* set when the BLE rx thread was kicked */
 static uint8_t dmic_stop_state = 1;          /* 1 = stop, 2 = paused */
-/* main() is inside dmic_stream_start() for a whole stream and takes no new start meanwhile.
- * A start asked for after that stream was told to stop is kept and run when it has ended. */
-static bool dmic_stop_seen; /* the stream in dmic_stream_start() was told to stop */
-static bool dmic_restart;   /* a start was asked for after that */
 
 struct dmic_msg {
 	uint8_t data[DMIC_MSG_SIZE];
@@ -79,13 +75,7 @@ static int init_dmic_msgq(void)
 
 static int clean_dmic_msgq(void)
 {
-	int ret;
-
-	/* nothing is left for the BLE work thread to take from the freed buffer */
-	if (dmic_msgq.buffer_start != NULL) {
-		k_msgq_purge(&dmic_msgq);
-	}
-	ret = k_msgq_cleanup(&dmic_msgq);
+	int ret = k_msgq_cleanup(&dmic_msgq);
 
 	if (ret) {
 		G1_LOG_ERR("dmic cleanup failed\n");
@@ -206,32 +196,12 @@ uint8_t dmic_get_stop_state(void)
 
 int dmic_stream_stop(void)
 {
-	dmic_restart = false; /* the last word counts: a stop takes back a kept start */
 	if ((dmic_stop_state != 1) &&
 	    (get_pt_test_mode() == 1 || get_dashboard_state()->is_master == 1)) {
 		dmic_stop_state = 1;
-		dmic_stop_seen = true;
 	}
 
 	return 0;
-}
-
-/* request_dmic_stream_start() while main() has not finished the last stream: the start is
- * kept if that stream is ending, and dropped (as before) if it is starting or running */
-void dmic_stream_start_while_busy(void)
-{
-	if (dmic_stop_seen) {
-		dmic_restart = true;
-	}
-}
-
-/* main(), after dmic_stream_start() has returned: true if it is to run again */
-bool dmic_stream_take_restart(void)
-{
-	bool restart = dmic_restart;
-
-	dmic_restart = false;
-	return restart;
 }
 
 int dmic_stream_pause(int pause)
@@ -296,8 +266,6 @@ int dmic_stream_start(void)
 	struct pcm_stream_cfg stream;
 	struct dmic_cfg cfg;
 
-	dmic_stop_seen = false;
-	dmic_restart = false;
 	if (get_dashboard_state()->module_mask & DMIC_MODULE_ON) {
 		G1_LOG_INF("DMIC sample\n");
 		if (!device_is_ready(dmic_dev)) {

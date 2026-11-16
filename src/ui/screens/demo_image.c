@@ -135,13 +135,8 @@ void get_demo_image_source_from_flash(void)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						/* a picture taller than the panel: its rows past
-						 * the last one are dropped */
-						if (y < PANEL_FB_ROWS) {
-							memcpy(get_dashboard_state()
-								       ->panel.panel_buffer[y],
-							       line_buf, LINE_BYTES);
-						}
+						memcpy(get_dashboard_state()->panel.panel_buffer[y],
+						       line_buf, LINE_BYTES);
 					}
 				}
 			}
@@ -248,13 +243,8 @@ static void get_demo_image_source(uint32_t idx)
 					}
 					if (line_buf) {
 						line_idx = 0;
-						/* a picture taller than the panel: its rows past
-						 * the last one are dropped */
-						if (y < PANEL_FB_ROWS) {
-							memcpy(get_dashboard_state()
-								       ->panel.panel_buffer[y],
-							       line_buf, LINE_BYTES);
-						}
+						memcpy(get_dashboard_state()->panel.panel_buffer[y],
+						       line_buf, LINE_BYTES);
 					}
 				}
 			}

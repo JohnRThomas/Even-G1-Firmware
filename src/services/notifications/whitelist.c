@@ -257,14 +257,12 @@ int parse_app_white_list_json(const char *json)
 				continue;
 			}
 			id = cJSON_GetObjectItem(single, "id");
-			/* missing, or not a string: valuestring is NULL */
-			if (!cJSON_IsString(id)) {
+			if (id == NULL) {
 				BLE_PRINTK("appIdJson is NULL !\n");
 				continue;
 			}
 			name = cJSON_GetObjectItem(single, "name");
-			/* missing, or not a string: valuestring is NULL */
-			if (!cJSON_IsString(name)) {
+			if (name == NULL) {
 				BLE_PRINTK("appNameJson is NULL !\n");
 				continue;
 			}
@@ -392,14 +390,12 @@ int is_the_same_whitelist_app(const char *json)
 			continue;
 		}
 		id = cJSON_GetObjectItem(single, "id");
-		/* missing, or not a string: valuestring is NULL */
-		if (!cJSON_IsString(id)) {
+		if (id == NULL) {
 			BLE_PRINTK("appIdJson is NULL !\n");
 			continue;
 		}
 		name = cJSON_GetObjectItem(single, "name");
-		/* missing, or not a string: valuestring is NULL */
-		if (!cJSON_IsString(name)) {
+		if (name == NULL) {
 			BLE_PRINTK("appNameJson is NULL !\n");
 			continue;
 		}

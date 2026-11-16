@@ -13,7 +13,6 @@
 #include "comm/ble/proto.h"
 #include "comm/ble/proto_internal.h"
 #include "comm/ble/report.h"
-#include "comm/esb/esb.h"
 #include "util/date.h"
 #include "services/production_test/production_test.h"
 #include "ui/screens/dashboard.h"
@@ -147,9 +146,6 @@ void set_esb_up_recv_state(uint8_t a, uint8_t b)
 {
 	get_dashboard_state()->esb_up_recving = b;
 	get_dashboard_state()->esb_up_id = a;
-	if (!b) {
-		esb_sync_phone_data_ready();
-	}
 }
 
 int set_esb_recv_state(uint8_t a, uint8_t b, int sel)
@@ -159,9 +155,6 @@ int set_esb_recv_state(uint8_t a, uint8_t b, int sel)
 	} else {
 		get_dashboard_state()->esb_down_recving = b;
 		get_dashboard_state()->esb_down_id = a;
-		if (!b) {
-			esb_sync_phone_data_ready();
-		}
 	}
 	return 0;
 }
