@@ -47,7 +47,8 @@ enum onboarding_cmd {
 
 static struct {
 	bool running; /* START_UP .. FINISH */
-	uint8_t worn; /* the wear state last told: 0, 1, or WEAR_EVENT_NONE before the first */
+	uint8_t worn; /* the wear state last seen: 0, 1, or WEAR_EVENT_NONE before the first */
+	bool tell; /* wear detection was switched on: the state is to be told */
 } ob;
 
 bool onboarding_running(void)
@@ -140,21 +141,58 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 	reply_send(msg, &w);
 }
 
-/* the monitor's wear and case events: the wear state pushed while the onboarding runs */
-static void onboarding_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+static void push_wear(bool worn)
 {
 	struct pb_writer w;
-	uint8_t worn = pkt[1] == WEAR_EVENT_WORN;
 
-	if (!ob.running || worn == ob.worn) {
-		return;
-	}
-	ob.worn = worn;
 	put_wear(&w, link_next_seq(), worn);
 	if (!w.err) {
 		link_notify(SID_ONBOARDING, w.buf, w.len);
 	}
 }
 
+/*
+ * The monitor's wear and case events: a change of the wear state is pushed while the
+ * onboarding runs and wear detection is on. With the switch off a G2 senses the wear state
+ * all the same and tells the app nothing (WearDetect_HandleStatusChange 0x4ade02 calls
+ * onboarding_notify_wear_status_to_app 0x487a36 only with the switch on).
+ */
+static void onboarding_event(struct ble_context *ctx, const uint8_t *pkt, uint16_t len)
+{
+	uint8_t worn = pkt[1] == WEAR_EVENT_WORN;
+
+	if (worn == ob.worn) {
+		return;
+	}
+	ob.worn = worn;
+	if (ob.running && get_dashboard_state()->check_mode) {
+		push_wear(worn);
+	}
+}
+
+/* Wear detection was switched on: a G2 applies the wear state it holds anew
+ * (WearDetect_SetEnable 0x4add6a), which tells the app of a running onboarding. */
+void onboarding_wear_detection_on(void)
+{
+	/* told on the next tick: the caller's reply is being written (one send buffer) */
+	ob.tell = true;
+}
+
+static void onboarding_tick(struct ble_context *ctx)
+{
+	uint8_t evt = get_wear_state_event();
+
+	if (!ob.tell) {
+		return;
+	}
+	ob.tell = false;
+	if (!ob.running || evt == WEAR_EVENT_NONE || is_master() != 1 ||
+	    !get_dashboard_state()->check_mode) {
+		return;
+	}
+	ob.worn = evt == WEAR_EVENT_WORN;
+	push_wear(ob.worn);
+}
+
 G2_SERVICE_DEFINE(onboarding, .sid = SID_ONBOARDING, .handle = handle_onboarding,
-		  .event = onboarding_event);
+		  .event = onboarding_event, .tick = onboarding_tick);

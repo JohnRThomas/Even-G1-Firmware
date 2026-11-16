@@ -10,4 +10,8 @@
  * both-bars hold and the menu gesture off. Any thread. */
 bool onboarding_running(void);
 
+/* Wear detection went from off to on: the app of a running onboarding is told the wear
+ * state. The phone link's thread. */
+void onboarding_wear_detection_on(void);
+
 #endif /* G2_SVC_ONBOARDING_H_ */

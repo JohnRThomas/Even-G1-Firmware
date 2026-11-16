@@ -22,6 +22,7 @@
 #include "comm/ble/report.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_settings.h"
+#include "comm/g2/svc_onboarding.h"
 #include "drivers/display/jbd_panel.h"
 #include "services/imu/imu_fusion.h"
 #include "services/notifications/notify.h"
@@ -577,8 +578,14 @@ static void apply_setting(struct ble_context *ctx, uint32_t field, const uint8_t
 		set_head_up(gs, v, len);
 		break;
 	case SET_WEAR:
-		/* {1 wearDetectionSwitch}: off, the glasses count as worn */
-		gs->check_mode = val != 0;
+		/* {1 wearDetectionSwitch}: off, the glasses count as worn; a change applies
+		 * the wear state anew (WearDetect_SetEnable 0x4add6a) */
+		if (gs->check_mode != (val != 0)) {
+			gs->check_mode = val != 0;
+			if (gs->check_mode) {
+				onboarding_wear_detection_on();
+			}
+		}
 		storage_commit_request(0, 0);
 		break;
 	case SET_SILENT:

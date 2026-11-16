@@ -138,10 +138,9 @@ int netcore_ctrl_recv(struct GlassesState *gs, const uint8_t *data, size_t len)
 		memcpy(&esb_tx_count, &data[1], 4);
 		memcpy(&esb_tx_fail_count, &data[5], 4);
 		memcpy(&esb_rx_count, &data[9], 4);
+		/* the wear sense as it is measured, also with wear detection off: the switch
+		 * decides what not being worn does (system/monitor.c), not what is sensed */
 		memcpy(&esb_signal, &data[13], 4);
-		if (!gs->check_mode) {
-			esb_signal = 70;
-		}
 		G1_LOG(1, "IPC_RESP_CPUNET_ESB_PACKAGES %d %d %d %d\n", esb_tx_count,
 		       esb_tx_fail_count, esb_rx_count, esb_signal);
 		break;

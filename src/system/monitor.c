@@ -114,9 +114,15 @@ static void low_speed_peripheral_dispatch_thread_for_test(void *p1, void *p2, vo
 /* monitor passes (a second each) of a low wear sense before the glasses count as taken off */
 #define UNWEAR_PASSES 3
 
+/*
+ * Whether the glasses count as worn. As on a G2 the wear sense runs whatever the
+ * wear-detection switch says, and the switch decides what not being worn does: off, the
+ * display and the input go on as on a head (WearDetect_HandleStatusChange 0x4ade02,
+ * SVC_Settings_InputEventCheck 0x46f178). What is sensed is get_wear_state_event().
+ */
 uint8_t get_wearing_state(void)
 {
-	return is_wearing;
+	return is_wearing || !get_dashboard_state()->check_mode;
 }
 
 uint8_t get_wear_state_event(void)
@@ -203,12 +209,12 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report)
 	 * is back when the glasses are taken out and put on (a G2's
 	 * Async_GraphicsDev_Deinit_Force / _Init_Force: the case 0x4c00aa, the wear state
 	 * WearDetect_HandleStatusChange 0x4ade02). Wear detection switched off counts as
-	 * worn (comm/ipc/netcore_link.c).
+	 * worn (get_wearing_state()).
 	 */
 	if (in_box) {
 		want = lid_closed ? 6 : 5;
 	} else {
-		want = is_wearing ? 0 : 4;
+		want = get_wearing_state() ? 0 : 4;
 	}
 	if (want != 0) {
 		if (mode != want) {
@@ -358,13 +364,13 @@ static void check_disp_onboarding(int force)
 	uint8_t data[3];
 	int64_t ts;
 
-	if (force != 0 || !is_wearing ||
+	if (force != 0 || !get_wearing_state() ||
 	    (is_ble_device_bound() && !get_dashboard_state()->onboarding->action)) {
 		if (get_dashboard_state()->is_master == 1) {
 			onboarding_deactivate();
 		}
 	} else {
-		if ((is_wearing && get_dashboard_state()->task_status->task == 0 &&
+		if ((get_wearing_state() && get_dashboard_state()->task_status->task == 0 &&
 		     get_dashboard_state()->dashboard_mode == 0 &&
 		     get_dashboard_state()->is_master == 1) &&
 		    !is_ble_device_bound()) {
