@@ -68,19 +68,19 @@
 #define LB_DATA_FIRST (LB_FRAME_MAX - LB_HDR_LEN - LB_FIRST_LEN)
 #define LB_DATA_NEXT  (LB_FRAME_MAX - LB_HDR_LEN)
 
-#define LB_NET_SLOTS     4 /* LENS_LINK_SLOTS */
-#define LB_WINDOW        8
-#define LB_TXQ_MAX       8
+#define LB_NET_SLOTS       4 /* LENS_LINK_SLOTS */
+#define LB_WINDOW          8
+#define LB_TXQ_MAX         8
 /* the largest message and 2 KB: two blocks of the file service (4.2 KB) fit as well */
-#define LB_TXQ_BYTES     (LENS_BUS_MSG_MAX + 2048)
+#define LB_TXQ_BYTES       (LENS_BUS_MSG_MAX + 2048)
 /* what LENS_BUS_PHONE_MSG leaves free of the queue */
 #define LB_TXQ_SPARE       2
 #define LB_TXQ_SPARE_BYTES 512
-#define LB_RXQ_LEN       6
-#define LB_TICK_MS       20
-#define LB_RTO_MS        300
-#define LB_STALL_MS      2000
-#define LB_STALL_DOWN_MS 500
+#define LB_RXQ_LEN         6
+#define LB_TICK_MS         20
+#define LB_RTO_MS          300
+#define LB_STALL_MS        2000
+#define LB_STALL_DOWN_MS   500
 
 #define LB_STACK_SIZE 2048 /* the receive callbacks run on it (hub operations) */
 #define LB_PRIORITY   (-11)

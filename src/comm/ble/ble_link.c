@@ -78,7 +78,7 @@ BUILD_ASSERT(FRAME_PAYLOAD_MAX <= 2 * 4200);
 #define PEER_QUEUE_WAIT_MS   2000
 
 /* a mirrored phone message: {pipe, seq, sid, flags} and the payload */
-#define MIRROR_HDR_LEN 4
+#define MIRROR_HDR_LEN        4
 /* master: the memory the phone messages waiting for the lens bus may take. Two file blocks
  * fit the bus's own queue, so this is a burst of six of them with the bus at a standstill,
  * or some hundred messages of the usual size (a stock quote is about 150 bytes). */
@@ -421,7 +421,8 @@ static void queue_msg(enum link_pipe pipe, const struct frame_msg *m)
 		rx_queued_bytes -= sizeof(*msg);
 		k_spin_unlock(&rx_lock, key);
 		k_free(msg);
-		G1_LOG_ERR("phone rx sid 0x%02x seq %d: not cut to size, dropped\n", m->sid, m->seq);
+		G1_LOG_ERR("phone rx sid 0x%02x seq %d: not cut to size, dropped\n", m->sid,
+			   m->seq);
 		return;
 	}
 	k_fifo_put(&rx_fifo, msg);
@@ -577,8 +578,9 @@ static void mirror_hold(struct link_msg *msg)
 		return;
 	}
 	if (mirror_held_bytes + size > MIRROR_HOLD_BYTES_MAX) {
-		G1_LOG_ERR("phone sid 0x%02x seq %d not mirrored: %u bytes wait for the left lens\n",
-			   msg->sid, msg->seq, (unsigned int)mirror_held_bytes);
+		G1_LOG_ERR(
+			"phone sid 0x%02x seq %d not mirrored: %u bytes wait for the left lens\n",
+			msg->sid, msg->seq, (unsigned int)mirror_held_bytes);
 		k_free(msg);
 		return;
 	}
