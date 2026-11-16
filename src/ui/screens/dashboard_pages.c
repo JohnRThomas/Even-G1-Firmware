@@ -46,16 +46,10 @@
 
 static int64_t news_asked_ms; /* the right lens: when the app was asked for newer news */
 static int16_t ql_scroll;     /* the quicklist's rows scrolled, px */
-static uint8_t ql_open[DASH_QL_BYTES]; /* the right lens: the ticks when the page opened */
 
 static void frame(void)
 {
 	dg_frame(0, 0, W - 1, H - 1, DG_WHITE);
-}
-
-static bool bit(const uint8_t *mask, int i)
-{
-	return mask[i / 8] & BIT(i % 8);
 }
 
 /* n page dots in a column at x, around the row cy: 4 x 4, `pitch` apart, the current one
@@ -542,7 +536,7 @@ static void draw_quicklist(const struct dash_view *v)
 	y = QL_Y - ql_scroll;
 	for (int i = 0; i < count; i++) {
 		int h = ql_row(i, &lines, due, sizeof(due));
-		bool done = bit(v->done, i);
+		bool done = quicklist_done(i);
 		uint8_t g = done ? QL_DONE : DG_WHITE;
 
 		if (y < QL_Y + QL_H && y + h > QL_Y) {
@@ -651,19 +645,21 @@ static void leave(struct dash_view *v)
  * list, on the left lens too (the view's `done` names them, its ql_seq says that it is due). */
 static void quicklist_close(struct dash_view *v)
 {
-	int count = quicklist_count();
-
-	for (int i = 0; i < count; i++) {
-		if (bit(v->done, i) != bit(ql_open, i)) {
-			quicklist_report(i);
-		}
-		if (!bit(v->done, i) || bit(ql_open, i)) {
-			v->done[i / 8] &= ~BIT(i % 8);
-		}
-	}
-	quicklist_report_end();
+	memset(v->done, 0, sizeof(v->done));
+	quicklist_report(v->done);
 	quicklist_remove(v->done);
 	v->ql_seq++;
+}
+
+/* the tasks' ticks into the view, for the left lens */
+static void quicklist_ticks(struct dash_view *v)
+{
+	memset(v->done, 0, sizeof(v->done));
+	for (int i = 0; i < quicklist_count(); i++) {
+		if (quicklist_done(i)) {
+			v->done[i / 8] |= BIT(i % 8);
+		}
+	}
 }
 
 void dashboard_page_enter(uint8_t widget)
@@ -691,13 +687,7 @@ void dashboard_page_enter(uint8_t widget)
 		v->index = MIN(v->stock_page, stock_pages() - 1);
 		break;
 	case DASH_PAGE_QUICKLIST:
-		memset(v->done, 0, sizeof(v->done));
-		for (int i = 0; i < quicklist_count(); i++) {
-			if (quicklist_done(i)) {
-				v->done[i / 8] |= BIT(i % 8);
-			}
-		}
-		memcpy(ql_open, v->done, sizeof(ql_open));
+		quicklist_ticks(v);
 		break;
 	default:
 		break;
@@ -865,21 +855,20 @@ void dashboard_page_gesture(uint8_t g)
 		} else if (g == DASH_G_CLICK) {
 			/* quicklist_toggle_item_completion (0x50fdb4) */
 			v->index = MIN(v->index, n - 1);
-			v->done[v->index / 8] ^= BIT(v->index % 8);
-			quicklist_set_done(v->index, bit(v->done, v->index));
+			quicklist_set_done(v->index, !quicklist_done(v->index));
+			quicklist_ticks(v);
 			commit(0);
 		} else {
-			bool last = v->index >= n - 1;
-
-			step(v, g, n);
-			/* near an end of a long list the app is asked for the tasks beyond it
-			 * (quicklist_need_data_request 0x50e2a4: 20 tasks or more, the focus
-			 * within five rows of the end), and at a slide past the last one */
-			if (n >= 20 && g == DASH_G_PREV && v->index + 1 < 5) {
-				quicklist_request(1);
-			} else if (n >= 20 && g == DASH_G_NEXT && (last || n - v->index - 1 < 5)) {
+			/* near an end of a long list the app is asked for the tasks beyond it,
+			 * before the frame moves (quicklist_need_data_request 0x50e2a4: 20 tasks
+			 * or more, the task in focus among the last / first five) */
+			v->index = MIN(v->index, n - 1);
+			if (n >= 20 && g == DASH_G_NEXT && n - v->index - 1 < 5) {
 				quicklist_request(2);
+			} else if (n >= 20 && g == DASH_G_PREV && v->index + 1 < 5) {
+				quicklist_request(1);
 			}
+			step(v, g, n);
 			commit(0);
 		}
 		break;

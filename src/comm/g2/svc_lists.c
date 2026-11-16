@@ -375,6 +375,7 @@ struct ql_item {
 	int64_t ts;      /* its due time (UTC s); 0: none */
 	uint16_t order;  /* the app's index */
 	uint8_t done;
+	uint8_t app_done; /* ... as the app sent it: a tick of the glasses makes them differ */
 	uint8_t ts_type; /* eQuicklistTsType: 0 date and time, 1 date, 2 time */
 	char text[QL_TEXT];
 };
@@ -426,6 +427,7 @@ static void quicklist_item(const uint8_t *m, uint32_t len, void *arg)
 	if (it != NULL) {
 		it->order = pb_get_varint(m, len, 2, 0);
 		it->done = pb_get_varint(m, len, 3, 0) != 0;
+		it->app_done = it->done;
 		it->ts = (int64_t)pb_get_varint(m, len, 4, 0);
 		it->ts_type = (uint8_t)pb_get_varint(m, len, 7, 0);
 		get_title(m, len, 5, it->text, sizeof(it->text));
@@ -532,16 +534,24 @@ int64_t quicklist_time(uint8_t i, uint8_t *type)
 	return i < ql_n ? ql[i].ts : 0;
 }
 
-void quicklist_report(uint8_t i)
+void quicklist_report(uint8_t *mask)
 {
-	if (i < ql_n && ql_out.n < QL_MAX && !atomic_get(&ql_out.ready)) {
+	if (atomic_get(&ql_out.ready)) {
+		/* the last report has not gone yet */
+		return;
+	}
+	for (int i = 0; i < ql_n; i++) {
+		if (ql[i].done == ql[i].app_done) {
+			continue;
+		}
 		ql_out.uid[ql_out.n] = ql[i].uid;
 		ql_out.done[ql_out.n++] = ql[i].done;
+		if (ql[i].done) {
+			mask[i / 8] |= BIT(i % 8);
+		} else {
+			ql[i].app_done = 0;
+		}
 	}
-}
-
-void quicklist_report_end(void)
-{
 	if (ql_out.n > 0) {
 		atomic_set(&ql_out.ready, 1);
 		link_kick();

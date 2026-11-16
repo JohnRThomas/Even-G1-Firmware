@@ -19,10 +19,10 @@ bool quicklist_done(uint8_t i);
 void quicklist_set_done(uint8_t i, bool done);
 const char *quicklist_text(uint8_t i);
 int64_t quicklist_time(uint8_t i, uint8_t *type);
-/* The quicklist page closes (the right lens): task i was ticked or unticked in it, for each
- * such task, then quicklist_report_end(): the app is told (MULT_ITEMS MODIFY). */
-void quicklist_report(uint8_t i);
-void quicklist_report_end(void);
+/* The quicklist page closes (the right lens): the app is told of the tasks ticked or unticked
+ * on the glasses (MULT_ITEMS MODIFY); the ticked ones are added to `mask` (bit i: task i),
+ * for quicklist_remove(). */
+void quicklist_report(uint8_t *mask);
 /* The tasks named in `mask` (bit i: task i) leave the list. */
 void quicklist_remove(const uint8_t *mask);
 /* Asks the app for the tasks before the first one (1 UPDATE_DATA_UP) or after the last
