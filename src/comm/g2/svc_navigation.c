@@ -1104,6 +1104,8 @@ static size_t name_put(char *out, const char *name, size_t n, int *width)
 		}
 	}
 	line = line != 0 ? line : full;
+	/* the label keeps the width of that line as it was before the dots */
+	*width = hub_text_width(HUB_FONT_BG27, out, line);
 	while (cut >= line && cut > 0) {
 		/* a letter of the next line: back to this line's last */
 		do {
@@ -1111,7 +1113,6 @@ static size_t name_put(char *out, const char *name, size_t n, int *width)
 		} while (cut > 0 && ((out[cut] & 0xc0) == 0x80 || out[cut] == ' '));
 	}
 	memcpy(&out[cut], "...", 3);
-	*width = hub_text_width(HUB_FONT_BG27, out, cut + 3);
 	return cut + 3;
 }
 
