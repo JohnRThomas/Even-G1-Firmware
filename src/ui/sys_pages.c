@@ -45,8 +45,10 @@
 /* dashboard_lp_hint_on_long_press: the window of the two long presses */
 #define HINT_WINDOW_MS  10000
 
-/* the menu's entries: the G2's built-in table (ROM 0x6cbb64), in its order */
+/* the menu's entries: the G2's built-in table (ROM 0x6cbb64; ten entries since firmware
+ * 2.3.2.14, whose last is ID_MENU_NOTE "QuickNote", app 0x113), in its order */
 #define APP_SILENT_MODE 266
+#define APP_NOTE        275
 static const struct {
 	uint16_t app;
 	const char *name;
@@ -60,6 +62,7 @@ static const struct {
 	{SID_DASHBOARD, "Dashboard"},
 	{APP_SILENT_MODE, "Silent Mode"},
 	{SID_TERMINAL, "Terminal"},
+	{APP_NOTE, "QuickNote"},
 };
 
 /* what idle starts next (sp.pending) */
@@ -203,8 +206,10 @@ static void menu_pick(int index)
 		__fallthrough;
 	default:
 		/* an app's start is its service's: Even AI wakes the app up; the others take
-		 * the event when they have a start of their own on the glasses */
-		sp.start_app = (uint8_t)sp.apps[index];
+		 * the event when they have a start of their own on the glasses (the note
+		 * service has none yet: "QuickNote" closes the menu, as a G2's does while the
+		 * phone is away) */
+		sp.start_app = sp.apps[index] == APP_NOTE ? SID_NOTE : (uint8_t)sp.apps[index];
 		then = PEND_APP;
 		break;
 	}
