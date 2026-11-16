@@ -1,4 +1,5 @@
 target_sources(app PRIVATE
+  nav_art.c
   pb_limit.c
   service.c
   svc_app_sync.c

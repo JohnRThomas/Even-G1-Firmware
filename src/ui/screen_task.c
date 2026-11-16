@@ -31,6 +31,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_settings.h"
+#include "comm/g2/svc_navigation.h"
 #include "comm/g2/svc_teleprompter.h"
 #include "ui/sys_menu.h"
 #include "ui/sys_pages.h"
@@ -684,14 +685,15 @@ static uint8_t quicknote_bar = BAR_NONE;
 /*
  * The long press of the pad the app gave a shortcut (firmware 2.3.2.14: the idle start
  * 0x467134, shortcut_decide 0x46bab4 over a page): its app starts as from the menu.
- * Pages this firmware has no start of its own for (the quicklist, the notes and navigation
- * from the glasses) count as no shortcut.
+ * Pages this firmware has no start of its own for (the quicklist and the notes from the
+ * glasses) count as no shortcut.
  */
 static const uint8_t shortcut_service[] = {
 	[SHORTCUT_EVEN_AI] = SID_EVEN_AI,
 	[SHORTCUT_CONVERSATE] = SID_CONVERSATE,
 	[SHORTCUT_TRANSLATE] = SID_TRANSLATE,
 	[SHORTCUT_TELEPROMPT] = SID_TELEPROMPTER,
+	[SHORTCUT_NAVIGATE] = SID_NAVIGATION,
 	[SHORTCUT_TERMINAL] = SID_TERMINAL,
 };
 
@@ -719,6 +721,11 @@ static bool shortcut_start(uint8_t bar)
 	if (app == SHORTCUT_TELEPROMPT) {
 		/* its file list, or without the phone its notice */
 		teleprompter_menu_start();
+		return true;
+	}
+	if (app == SHORTCUT_NAVIGATE) {
+		/* its start page, or without the phone its notice */
+		navigation_menu_start();
 		return true;
 	}
 	if (app < ARRAY_SIZE(shortcut_service) && shortcut_service[app] != 0) {
