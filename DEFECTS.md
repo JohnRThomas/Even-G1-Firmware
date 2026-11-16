@@ -24,7 +24,7 @@ line that still has it. "none" means no branch had a fix when the column was las
 
 | # | Defect | 1.6.7 | 2.0.0 | Status | Fix commits |
 |---|---|---|---|---|---|
-| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | yes | fixed for 1.6.7 on `fix/esb-slave-sync`; open on 2.0.0 | `345601f7` (1.6.7 source layout) |
+| 1 | The slave drops a display sync that arrives before the phone data; nothing resends it | yes | unclear | fixed for 1.6.7 on `fix/esb-slave-sync`; 2.0.0 being checked | `345601f7` (1.6.7 source layout) |
 | 2 | "Worn" is reported without evidence when wear detection is off | yes | yes | expected behaviour open | none |
 | 3 | The countdown bell races its clear (stays up, or never shows on the slave) | yes | no countdown | open | none |
 | 4 | A controller ping at boot that never completes reboots the master | fixed | fixed | found on the released 1.6.6 only | `e8a8c735` (both lines), `5f6ddda5` (2.0.0) |
@@ -74,8 +74,12 @@ into it yet):
   slave drops it with an error log.
 - Verified on 1.6.7: both images boot, and with the fix the whole probe test passes on 3 of 3
   seeds. 1,020 B of app flash. The vendor line numbers in the logs are unchanged.
-- 2.0.0 needs the same change in `src/comm/esb/esb_rx.c`. Its refusal path is simpler (only the
-  down-package id check), so the commit does not cherry-pick as is.
+- 2.0.0 may not have this defect in this form. Its slave still refuses a content sync whose
+  down id it does not hold (`src/comm/esb/esb_rx.c:73`). But `esb_down_id` is no longer set from
+  phone data: only onboarding (`src/comm/esb/esb_slave.c:203`, `src/ui/screens/ui_onboarding.c:97`),
+  the bitmap screen (`src/ui/screens/ui_bitmap.c:126`) and the monitor (`src/system/monitor.c:388`)
+  set it. Whether one of those can still lose a sync is being checked (2026-11-15) before any
+  port; `345601f7` would not cherry-pick as is.
 
 ## 2. "Worn" is reported without evidence when wear detection is off
 
