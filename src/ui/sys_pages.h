@@ -23,9 +23,11 @@ void sys_page_legal(void);
  * opened by a click then a long press. Input thread. */
 void sys_page_dashboard_long_press(void);
 /*
- * A page of the dashboard's own over it (a widget's page): the dashboard makes way without a
- * report and comes back, again without one, after sys_page_closed_back() (the owner closed
- * the page). 0, -EBUSY (no dashboard up, or a page is), or hub_open()'s errors.
+ * A page over the dashboard (a notification, a widget's page): the dashboard makes way without
+ * a report and comes back, again without one, after sys_page_closed_back() (the owner closed
+ * the page). While the page is up the dashboard shows behind its containers (HUB_PF_BACKDROP,
+ * ui/hub/hub.h), darkened if one of them has HUB_CF_DIM_UNDER. 0, -EBUSY (no dashboard up, or a
+ * page is), or hub_open()'s errors.
  */
 int sys_page_open_over_dashboard(uint8_t owner, const struct hub_container_def *c, uint8_t n,
 				 hub_event_cb cb);

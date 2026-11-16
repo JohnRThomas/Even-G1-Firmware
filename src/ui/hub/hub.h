@@ -17,7 +17,7 @@
  * 0x4f4c0a, list common_list_create 0x4f3284, image common_image_create 0x4f1c52; LVGL 9.3).
  * Containers are drawn in the order of the definition, later ones over earlier ones; each is
  * clipped to its own box (x, y, w, h: border and padding included) and to the canvas, never by
- * another container. Border widths and the padding are pixels on all four sides; the border is
+ * another container. Under them the canvas is black, or shows the dashboard (HUB_PF_BACKDROP). Border widths and the padding are pixels on all four sides; the border is
  * drawn inside the box, over the content.
  * - Text: the first line's top left is (x + border + padding, y + border + padding - scroll),
  *   lines wrap at w - 2 * padding (LVGL's rules: lv_text_get_next_line, 0x492ffc) and follow
@@ -132,6 +132,13 @@ enum hub_kind {
  * is always the slide forward on it (a page that moves a focus of its own by the SCROLL_TOP /
  * SCROLL_BOTTOM events) */
 #define HUB_CF_SLIDES     0x1000
+/* what lies under the container is darkened, as a G2 darkens what a foreground app (the menu, a
+ * notification, a question, Even AI) covers: the page's containers before it are drawn at half
+ * their grey levels (the root opacity 0x7F a G2's app page gets with page event 0x42), and the
+ * dashboard behind the page (HUB_PF_BACKDROP) with its white at 0x333333 (0x4ab90c). Without
+ * such a container a page shows what is under it as it is (the system hint, the brightness
+ * page). The container itself hides nothing: see HUB_CF_OPAQUE. */
+#define HUB_CF_DIM_UNDER  0x2000
 
 enum hub_font { /* hub_container_def.font: the G2's two text styles */
 	HUB_FONT_BG27 = 0, /* line height 27, baseline 22 below the line's top */
@@ -198,6 +205,12 @@ struct hub_container_def {
  * the slides as SCROLL_BOTTOM (forward) and SCROLL_TOP (back) events of no container, and the
  * left bar's tap is the slide forward on it, not a click */
 #define HUB_PF_SLIDES       0x0004
+/* the page lies over the dashboard, which stays on the display behind it: the dashboard's main
+ * page as it shows now is drawn under the page's containers (darkened when one of them has
+ * HUB_CF_DIM_UNDER) and follows its changes, on both lenses. For a page that is opened while the
+ * dashboard is up and gives the display back to it: sys_page_open_over_dashboard()
+ * (ui/sys_pages.h) sets it. */
+#define HUB_PF_BACKDROP     0x0008
 /* high 16 bits: the page closes after this many seconds without a change by its owner or
  * hub_keepalive() (0 = never); the owner gets SYSTEM_EXIT with HUB_EXIT_TIMEOUT */
 #define HUB_PF_TIMEOUT(s)   ((uint32_t)(s) << 16)

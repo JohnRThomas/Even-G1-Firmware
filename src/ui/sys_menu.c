@@ -146,9 +146,10 @@ static int names_width(const char *const *names, uint8_t n)
 	return w;
 }
 
-/* text_w: the width the view is sized for (0: its own names') */
+/* text_w: the width the view is sized for (0: its own names'); page_flags: the HUB_PF_* of a
+ * page of its own */
 static int view_open(uint8_t owner, const char *const *names, const uint8_t *marks, uint8_t n,
-		     uint8_t sel, bool custom, int text_w, hub_event_cb cb)
+		     uint8_t sel, bool custom, int text_w, uint32_t page_flags, hub_event_cb cb)
 {
 	char labels[LABELS_CAP], subs[MARKS_CAP], checks[MARKS_CAP];
 	struct hub_container_def c[5] = {0};
@@ -177,14 +178,13 @@ static int view_open(uint8_t owner, const char *const *names, const uint8_t *mar
 		label_w = frame_w + 16 - 96;
 		label_x = 63;
 	}
-	if (overlay) {
-		/* the page's root: black, 16 px wider than the frame, the same on both lenses */
-		c[k++] = (struct hub_container_def){.kind = HUB_KIND_TEXT,
-						    .id = ID_ROOT,
-						    .flags = HUB_CF_OPAQUE,
-						    .w = frame_w + 16,
-						    .h = HUB_CANVAS_H};
-	}
+	/* the page's root: black, 16 px wider than the frame, the same on both lenses; beside
+	 * it the app's page or the dashboard under the menu shows, darkened */
+	c[k++] = (struct hub_container_def){.kind = HUB_KIND_TEXT,
+					    .id = ID_ROOT,
+					    .flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
+					    .w = frame_w + 16,
+					    .h = HUB_CANVAS_H};
 	c[k++] = (struct hub_container_def){.kind = HUB_KIND_TEXT,
 					    .id = ID_FRAME,
 					    .border_width = 1,
@@ -230,19 +230,19 @@ static int view_open(uint8_t owner, const char *const *names, const uint8_t *mar
 		err = hub_overlay_open(c, k, cb, 0);
 		owner = hub_owner();
 	} else {
-		err = hub_open_containers(owner, c, k, 0, cb);
+		err = hub_open_containers(owner, c, k, page_flags, cb);
 	}
 	mv.owner = err ? HUB_OWNER_NONE : owner;
 	return err;
 }
 
 int sys_menu_view_open(uint8_t owner, const char *const *names, const uint8_t *marks, uint8_t n,
-		       uint8_t sel, bool custom, hub_event_cb cb)
+		       uint8_t sel, bool custom, uint32_t page_flags, hub_event_cb cb)
 {
 	int err;
 
 	k_mutex_lock(&lock, K_FOREVER);
-	err = view_open(owner, names, marks, n, sel, custom, 0, cb);
+	err = view_open(owner, names, marks, n, sel, custom, 0, page_flags, cb);
 	k_mutex_unlock(&lock);
 	return err;
 }
@@ -442,7 +442,7 @@ static void menu_open(void)
 {
 	fm.level = 0;
 	fill_rows();
-	if (view_open(HUB_OWNER_NONE, fm.names, fm.marks, fm.rows, 0, true, menu_text_width(),
+	if (view_open(HUB_OWNER_NONE, fm.names, fm.marks, fm.rows, 0, true, menu_text_width(), 0,
 		      menu_event) == 0) {
 		fm.up = UP_MENU;
 	}

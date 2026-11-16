@@ -22,10 +22,10 @@
  * its five notification icons; a G2's slide and fade animations are left out
  * (REAL-G2-DIFFERENCES.md).
  *
- * Where it comes up: from a dark display as the hub's page; over the dashboard, which makes
- * way and comes back after it (ui/sys_pages.h); in the place of the menu, Even AI or one of
- * the glasses' own pages (a G2's other foreground apps); and over the page of any other app,
- * which goes on under it, as the hub's overlay.
+ * Where it comes up: from a dark display as the hub's page; over the dashboard, which shows
+ * darkened below it and comes back after it (ui/sys_pages.h); in the place of the menu, Even
+ * AI or one of the glasses' own pages (a G2's other foreground apps); and over the page of any
+ * other app, which goes on under it, darkened too, as the hub's overlay.
  *
  * Everything here runs on the system work queue (the hub's events, the closing time, and
  * what other threads ask for through notification_page_changed() / notification_list_open()),
@@ -92,7 +92,7 @@
  * glasses' other overlays (ui/sys_menu.c: 236 and up), which overlay_up() must not take for
  * the card */
 enum {
-	C_COVER = 226, /* blackens what the G2's page root hides: rows 0 .. 197 */
+	C_COVER = 226, /* what the G2's page root hides: rows 0 .. 197 black, the rest darkened */
 	C_CARD,
 	C_ICON,
 	C_NAME,
@@ -384,6 +384,11 @@ static void build(struct hub_container_def *c, char *when, size_t when_size, uin
 	for (int i = 0; i < C_COUNT; i++) {
 		c[i] = (struct hub_container_def){.kind = HUB_KIND_TEXT, .id = C_COVER + i};
 	}
+	/* the G2 page's root: black from row 0 to 197, whatever the card's height; below it
+	 * the app's page or the dashboard under the notification shows, darkened */
+	SLOT(c, C_COVER).flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER;
+	SLOT(c, C_COVER).w = HUB_CANVAS_W;
+	SLOT(c, C_COVER).h = CARD_H_MAX;
 	np.index = MIN(np.index, MAX(count, 1) - 1);
 	np.shown = notification_get(np.index, &np.msg);
 	if (!np.shown) {
@@ -524,10 +529,7 @@ static bool show(void)
 	} else if (mode == NP_CLOSED && owner != HUB_OWNER_NONE && owner != SID_MENU &&
 		   owner != SID_EVEN_AI && owner != SID_DASHBOARD && owner < HUB_OWNER_APP_FIRST) {
 		/* an app of a G2's background layer goes on under it (page event 0x42): the
-		 * card over its page, on the black of the G2 page's rows 0 .. 197 */
-		SLOT(c, C_COVER).flags = HUB_CF_OPAQUE;
-		SLOT(c, C_COVER).w = HUB_CANVAS_W;
-		SLOT(c, C_COVER).h = CARD_H_MAX;
+		 * card over its page */
 		err = hub_overlay_open(c, C_COUNT, on_event, 0);
 		mode = NP_OVERLAY;
 	} else {

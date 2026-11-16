@@ -17,6 +17,7 @@
 #include "ui/display_thread.h"
 #include "ui/gui/gui.h"
 #include "ui/hub/hub_internal.h"
+#include "ui/screens/dashboard_g2.h"
 
 /* lines that reach into a box of the canvas's height, the cut ones at both ends included */
 #define MAX_LINES   (HUB_CANVAS_H / HUB_LINE_H + 2)
@@ -38,6 +39,9 @@ struct hub_rect {
 static struct {
 	bool entered; /* the page was drawn since the screen opened */
 	bool blank;   /* the canvas was cleared after the page closed */
+	/* what is drawn lies under a HUB_CF_DIM_UNDER container: at half its grey levels */
+	bool half;
+	uint32_t backdrop; /* dashboard_backdrop_now() of the dashboard drawn behind the page */
 	uint8_t **fb;
 	struct hub_rect clip; /* the frame-buffer pixels that may change */
 } draw;
@@ -67,6 +71,9 @@ static void px(int x, int y, unsigned int g, unsigned int a)
 
 	if (x < draw.clip.x0 || x >= draw.clip.x1 || y < draw.clip.y0 || y >= draw.clip.y1) {
 		return;
+	}
+	if (draw.half) {
+		g >>= 1;
 	}
 	p = &draw.fb[y][x >> 1];
 	old = x & 1 ? *p & 0x0f : *p >> 4;
@@ -670,20 +677,58 @@ static void draw_container(const struct hub_cont *c, const struct hub_rect *regi
 	}
 }
 
+/* a region that an opaque container covers whole shows nothing of what is under the page */
+static bool covered(const struct hub_rect *region)
+{
+	struct hub_rect box;
+
+	for (int j = 0; j < hub_page.n; j++) {
+		if (hub_page.c[j].flags & HUB_CF_OPAQUE) {
+			box_of(&hub_page.c[j], INT16_MAX, &box);
+			if (box.x0 <= region->x0 && box.y0 <= region->y0 && box.x1 >= region->x1 &&
+			    box.y1 >= region->y1) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/* the open page lies over the dashboard, which shows behind it */
+static bool has_backdrop(void)
+{
+	return hub_page.owner != HUB_OWNER_NONE && (hub_page.flags & HUB_PF_BACKDROP);
+}
+
 static void hub_draw(bool full)
 {
 	struct hub_rect canvas = {.y1 = HUB_CANVAS_H};
 	struct hub_rect region;
 	bool immediate = gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING;
-	uint32_t dirty;
+	bool backdrop;
+	uint32_t dirty, now = 0;
+	int veil = -1;
 
 	canvas.x0 = gui_screen_x_offset();
 	canvas.x1 = MIN(canvas.x0 + HUB_CANVAS_W, GUI_SCREEN_WIDTH);
-	k_mutex_lock(&hub_lock, K_FOREVER);
+	do {
+		/* what the dashboard behind the page shows now is read without the hub's lock:
+		 * the widgets' data have locks of their own */
+		backdrop = has_backdrop();
+		if (backdrop) {
+			now = dashboard_backdrop_now();
+		}
+		k_mutex_lock(&hub_lock, K_FOREVER);
+		if (backdrop == has_backdrop()) {
+			break;
+		}
+		k_mutex_unlock(&hub_lock);
+	} while (true);
 	draw.fb = get_dashboard_state()->panel.panel_buffer;
 	dirty = hub_page.dirty;
 	hub_page.dirty = 0;
-	if (!draw.entered || full) {
+	if (!draw.entered || full || (backdrop && now != draw.backdrop)) {
+		/* (the dashboard behind the page changed: the minute, its data) */
 		dirty |= HUB_DIRTY_ALL;
 	}
 	if (hub_page.owner == HUB_OWNER_NONE) {
@@ -701,6 +746,11 @@ static void hub_draw(bool full)
 		return;
 	}
 	clear_showing_notification_on_gui();
+	for (int j = 0; j < hub_page.n; j++) {
+		if (hub_page.c[j].flags & HUB_CF_DIM_UNDER) {
+			veil = j;
+		}
+	}
 	/* the canvas, or the box of each changed container: cleared, then everything in it */
 	for (int i = dirty & HUB_DIRTY_ALL ? -1 : 0; i < hub_page.n; i++) {
 		region = canvas;
@@ -715,11 +765,18 @@ static void hub_draw(bool full)
 			continue;
 		}
 		clear(&region);
+		if (backdrop && !covered(&region)) {
+			dashboard_backdrop_draw(region.x0 - canvas.x0, region.y0,
+						region.x1 - 1 - canvas.x0, region.y1 - 1, veil >= 0);
+		}
 		for (int j = 0; j < hub_page.n; j++) {
+			draw.half = j < veil;
 			draw_container(&hub_page.c[j], &region);
 		}
+		draw.half = false;
 		flush(&region);
 	}
+	draw.backdrop = now;
 	draw.entered = true;
 	draw.blank = false;
 	if (immediate) {

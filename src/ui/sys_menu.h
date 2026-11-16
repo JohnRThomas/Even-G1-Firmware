@@ -113,7 +113,8 @@ bool sys_menu_question_up(void);
  * row in focus white and kept on the third visible row, 0x462f66 / 0x46006c), on a page of
  * its own (owner SID_MENU) or as the overlay of the open page (HUB_OWNER_NONE). `custom`: the
  * geometry of the G2's custom menus (0x4636d0) instead of the launcher's. The names stay the
- * caller's. marks may be NULL.
+ * caller's. marks may be NULL. page_flags: the HUB_PF_* of a page of its own (HUB_PF_BACKDROP
+ * over the dashboard). What shows beside the menu's panel is darkened (HUB_CF_DIM_UNDER).
  */
 enum sys_menu_mark {
 	SYS_MENU_MARK_NONE,
@@ -122,7 +123,7 @@ enum sys_menu_mark {
 	SYS_MENU_MARK_BUSY,  /* the option asked for */
 };
 int sys_menu_view_open(uint8_t owner, const char *const *names, const uint8_t *marks, uint8_t n,
-		       uint8_t sel, bool custom, hub_event_cb cb);
+		       uint8_t sel, bool custom, uint32_t page_flags, hub_event_cb cb);
 /* Moves the focus by one row, wrapping at both ends (menu_inject_event 0x460698); returns the
  * row in focus. */
 int sys_menu_view_move(int step);

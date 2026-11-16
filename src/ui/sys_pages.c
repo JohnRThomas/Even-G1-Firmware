@@ -14,9 +14,11 @@
  * - "Connection lost. ..." in the place of an app that the menu starts while the phone is away.
  *
  * The hub holds one page and the dashboard is a screen of its own, so a page "over" the
- * dashboard is the dashboard making way and coming back when the page closes; the phone is
- * not told of that (sys_page_dashboard_event()). Over another app's hub page a page of these
- * is the hub's overlay: the app's page goes on under it.
+ * dashboard is the dashboard's screen making way and coming back when the page closes; the
+ * phone is not told of that (sys_page_dashboard_event()). Meanwhile the hub draws the
+ * dashboard behind the page (HUB_PF_BACKDROP), darkened where a G2 darkens it: under the menu
+ * and the notifications, not under the hint. Over another app's hub page a page of these is
+ * the hub's overlay: the app's page goes on under it.
  *
  * The pages' events come on the system work queue; what a page starts when it closes is left
  * to the screen task (sys_pages_idle()), which runs it once nothing is displayed.
@@ -110,6 +112,10 @@ static int open_pages(uint8_t owner, const struct hub_container_def *c, uint8_t 
 	int err;
 
 	sp.over_dashboard = over && screen() == SCREEN_DASHBOARD;
+	if (sp.over_dashboard) {
+		/* the dashboard stays on the display behind the page */
+		flags |= HUB_PF_BACKDROP;
+	}
 	err = hub_open_containers(owner, c, n, flags, cb);
 	if (err) {
 		sp.over_dashboard = false;
@@ -283,7 +289,8 @@ static void menu_overlay_event(const struct hub_event *e)
 	}
 }
 
-static void menu_open(bool overlay)
+/* overlay: over an app's page; over: in the place of a page that lay over the dashboard */
+static void menu_open(bool overlay, bool over)
 {
 	/* the open menu's names: the view keeps the pointers */
 	static const char *names[MENU_ITEMS_MAX];
@@ -302,13 +309,16 @@ static void menu_open(bool overlay)
 		}
 	}
 	if (overlay) {
-		sys_menu_view_open(HUB_OWNER_NONE, names, NULL, count, 0, false, menu_overlay_event);
+		sys_menu_view_open(HUB_OWNER_NONE, names, NULL, count, 0, false, 0,
+				   menu_overlay_event);
 		return;
 	}
-	/* a page of its own; no time of its own closes a G2's menu (its tick, 0x464ad8 event
-	 * 4, only looks after an entry that waits for its app's answer) */
+	/* a page of its own, the dashboard it lies over behind it; no time of its own closes a
+	 * G2's menu (its tick, 0x464ad8 event 4, only looks after an entry that waits for its
+	 * app's answer) */
 	sp.over_dashboard = screen() == SCREEN_DASHBOARD;
-	if (sys_menu_view_open(SID_MENU, names, NULL, count, 0, false, menu_event) != 0) {
+	if (sys_menu_view_open(SID_MENU, names, NULL, count, 0, false,
+			       sp.over_dashboard || over ? HUB_PF_BACKDROP : 0, menu_event) != 0) {
 		sp.over_dashboard = false;
 		return;
 	}
@@ -344,7 +354,7 @@ void sys_page_menu_gesture(void)
 		 * it now waits under the menu */
 		bool over = sp.over_dashboard;
 
-		menu_open(false);
+		menu_open(false, over);
 		if (hub_owner() == SID_MENU) {
 			sp.over_dashboard = over;
 		}
@@ -360,7 +370,7 @@ void sys_page_menu_gesture(void)
 		if (hub_overlay_up()) {
 			hub_overlay_close();
 		} else if (owner < HUB_OWNER_APP_FIRST) {
-			menu_open(true);
+			menu_open(true, false);
 		}
 		return;
 	}
@@ -374,7 +384,7 @@ void sys_page_menu_gesture(void)
 	case SCREEN_IDLE:
 	case SCREEN_WAIT_HEAD_DOWN:
 	case SCREEN_DASHBOARD:
-		menu_open(false);
+		menu_open(false, false);
 		break;
 	default:
 		break;

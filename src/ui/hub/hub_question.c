@@ -80,7 +80,8 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 	c[0] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
 		.id = Q_BOX,
-		.flags = HUB_CF_CENTER | HUB_CF_OPAQUE,
+		/* the page shows around the box, darkened (page event 0x42) */
+		.flags = HUB_CF_CENTER | HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
 		.border_width = 1,
 		.border_color = 15,
 		.border_radius = shortcut ? 6 : 10,

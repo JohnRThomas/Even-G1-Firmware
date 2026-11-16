@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #define DG_WHITE 15
+#define DG_UNDER 3  /* white of the dashboard under another app (0x333333) */
 #define DG_DIM   4  /* about the G2's 25 % grey (0x444444, bar masks) */
 #define DG_LINE  2  /* separators, scroll bars (0x222222, 0x555555 at half opacity) */
 #define DG_ROW_H 27 /* a line of the G2's 27-px font */
@@ -90,5 +91,17 @@ void dashboard_page_gesture(uint8_t g);
 void dashboard_page_enter(uint8_t widget);
 /* the dashboard closes: so does the page */
 void dashboard_page_leave(void);
+
+/*
+ * The dashboard behind a hub page that lies over it (HUB_PF_BACKDROP, ui/hub/hub.h): its main
+ * page as it would show now, drawn into the frame buffer under the page's containers. Display
+ * thread. dashboard_backdrop_now() reads what it shows (the clock, the tile in front, the
+ * widget's data) and returns a value that changes with any of it; dashboard_backdrop_draw()
+ * then draws what was read into the canvas rectangle x0..x1, y0..y1 (nothing is cleared or sent
+ * to the panel), `dim`: darkened as a G2 darkens the dashboard under another app (white at
+ * DG_UNDER).
+ */
+uint32_t dashboard_backdrop_now(void);
+void dashboard_backdrop_draw(int x0, int y0, int x1, int y1, bool dim);
 
 #endif /* G1_DASHBOARD_G2_H_ */

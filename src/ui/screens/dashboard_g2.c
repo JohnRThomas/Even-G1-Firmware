@@ -67,27 +67,55 @@ static int dots_x; /* the tile dots */
 static uint8_t **fb;
 static int fb_x;             /* the canvas's column 0 in the frame buffer */
 static int clip_y0, clip_y1; /* the rows drawn */
+/* the part of the canvas a picture is drawn in: all of it, or the rectangle of a hub page that
+ * is drawn again over the dashboard (dashboard_backdrop_draw()) */
+static int win_x0, win_y0, win_x1, win_y1;
+/* The picture is the dashboard under another app. A G2 then darkens every object of it
+ * (darken_widget_colors_recursive 0x4ab90c, darken_tile_indicators 0x4ab78a): borders, white
+ * text and the white tile dot get the colour 0x333333, its images a quarter of their opacity;
+ * the grey tile dots stay as they are. */
+static bool dimmed;
 
-void dg_begin(void)
+/* the grey level a colour is drawn with */
+static uint8_t ink(uint8_t g)
+{
+	if (!dimmed) {
+		return g;
+	}
+	/* white: 0x333333; the grey of the images' unlit parts (0x4b at opacity 0x40): level 1 */
+	return g == DG_WHITE ? DG_UNDER : g == DG_DIM ? 1 : g;
+}
+
+/* a picture in the canvas rectangle x0..x1, y0..y1 */
+static void begin(int x0, int y0, int x1, int y1)
 {
 	fb = get_dashboard_state()->panel.panel_buffer;
 	fb_x = gui_screen_x_offset();
-	clip_y0 = 0;
-	clip_y1 = HUB_CANVAS_H - 1;
+	win_x0 = MAX(x0, 0);
+	win_y0 = MAX(y0, 0);
+	win_x1 = MIN(x1, HUB_CANVAS_W - 1);
+	win_y1 = MIN(y1, MIN(HUB_CANVAS_H, PANEL_FB_ROWS) - 1);
+	clip_y0 = win_y0;
+	clip_y1 = win_y1;
+}
+
+void dg_begin(void)
+{
+	begin(0, 0, HUB_CANVAS_W - 1, HUB_CANVAS_H - 1);
 	clean_fb_data(fb, 0, 0, 0, PANEL_WIDTH - 1, PANEL_FB_ROWS - 1);
 }
 
 void dg_clip(int y0, int y1)
 {
-	clip_y0 = MAX(y0, 0);
-	clip_y1 = MIN(y1, MIN(HUB_CANVAS_H, PANEL_FB_ROWS) - 1);
+	clip_y0 = MAX(y0, win_y0);
+	clip_y1 = MIN(y1, win_y1);
 }
 
 static void px(int x, int y, uint8_t g)
 {
 	uint8_t *p;
 
-	if (x < 0 || x >= HUB_CANVAS_W || y < clip_y0 || y > clip_y1) {
+	if (x < win_x0 || x > win_x1 || y < clip_y0 || y > clip_y1) {
 		return;
 	}
 	x += fb_x;
@@ -100,8 +128,9 @@ static void px(int x, int y, uint8_t g)
 
 void dg_fill(int x0, int y0, int x1, int y1, uint8_t g)
 {
+	g = ink(g);
 	for (int y = MAX(y0, clip_y0); y <= MIN(y1, clip_y1); y++) {
-		for (int x = x0; x <= x1; x++) {
+		for (int x = MAX(x0, win_x0); x <= MIN(x1, win_x1); x++) {
 			px(x, y, g);
 		}
 	}
@@ -116,7 +145,10 @@ void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
 		{5, 11, 0, 0, 0},  {12, 4, 0, 0, 0},
 	};
 	const int r = ARRAY_SIZE(corner);
+	/* (the darkened colour's coverage is rounded down, as the G2's frames have it) */
+	const int round = dimmed ? 0 : 7;
 
+	g = ink(g);
 	for (int x = x0 + r; x <= x1 - r; x++) {
 		px(x, y0, g);
 		px(x, y1, g);
@@ -127,7 +159,7 @@ void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
 	}
 	for (int i = 0; i < r; i++) {
 		for (int k = 0; k < r; k++) {
-			uint8_t v = (uint8_t)((corner[i][k] * g + 7) / 15);
+			uint8_t v = (uint8_t)((corner[i][k] * g + round) / 15);
 
 			if (v != 0) {
 				px(x0 + k, y0 + i, v);
@@ -143,6 +175,14 @@ void dg_frame(int x0, int y0, int x1, int y1, uint8_t g)
  * nibble) at (x, y), its ink at grey level g */
 static void blit(const uint8_t *data, int w, int h, int x, int y, uint8_t g)
 {
+	/* a colour's coverage is rounded up (a thin grey stroke stays); the darkened white's
+	 * down, as the G2's frames have it */
+	const int round = g == DG_WHITE ? 0 : 14;
+
+	g = ink(g);
+	if (x > win_x1 || x + w <= win_x0) {
+		return;
+	}
 	for (int r = MAX(0, clip_y0 - y); r < h && y + r <= clip_y1; r++) {
 		const uint8_t *row = &data[r * (w / 2)];
 
@@ -150,7 +190,7 @@ static void blit(const uint8_t *data, int w, int h, int x, int y, uint8_t g)
 			uint8_t v = c & 1 ? row[c / 2] & 0x0f : row[c / 2] >> 4;
 
 			if (v != 0) {
-				px(x + c, y + r, g == DG_WHITE ? v : (uint8_t)((v * g + 14) / 15));
+				px(x + c, y + r, g == DG_WHITE ? v : (uint8_t)((v * g + round) / 15));
 			}
 		}
 	}
@@ -205,6 +245,7 @@ void dg_icon(int id, int x, int y, uint8_t g)
 		const uint16_t *row = shapes[id - DG_SHAPE].row;
 		int rows = shapes[id - DG_SHAPE].rows;
 
+		g = ink(g);
 		for (int r = 0; r < rows; r++) {
 			for (int c = 0; c < 16; c++) {
 				if (row[r] & BIT(15 - c)) {
@@ -698,6 +739,7 @@ struct view {
 static struct view view;
 static struct tile_data drawn_tile;
 static uint32_t drawn_sig; /* the signature of what is on the panel, 0: nothing */
+static bool tile_stale = true; /* drawn_tile is to be read anew whatever the data's count says */
 /* the widget as it was last drawn: its content changes with a redraw the data asks for, not
  * with each pass (a set of quotes shows when the last of them is in, as on a G2) */
 static uint8_t drawn_widget = DASH_NO_WIDGET;
@@ -1312,21 +1354,18 @@ static void geometry(const struct view *v)
 	box_x = tile_x + 21;
 }
 
-static void draw(const struct view *v)
+/* the main page, into the part of the canvas that begin() set */
+static void draw_main(const struct view *v)
 {
-	/* the frame buffer only: the panel gets the page whole afterwards */
-	dg_begin();
-	if (dashboard_view()->page != DASH_PAGE_MAIN) {
-		dashboard_page_draw();
-		return;
-	}
 	geometry(v);
-	if (v->layout.face == 3) {
-		face_3(v);
-	} else if (v->layout.face == 2) {
-		face_2(v);
-	} else {
-		face_1(v);
+	if (face_x <= win_x1 && face_x + FACE_W > win_x0) {
+		if (v->layout.face == 3) {
+			face_3(v);
+		} else if (v->layout.face == 2) {
+			face_2(v);
+		} else {
+			face_1(v);
+		}
 	}
 	if (v->widget == DASH_NO_WIDGET) {
 		return;
@@ -1339,6 +1378,9 @@ static void draw(const struct view *v)
 		dg_fill(dots_x, y, dots_x + 3, y + 3, i == v->tile ? DG_WHITE : 1);
 	}
 	dg_frame(tile_x, 0, tile_x + TILE_W - 1, HUB_CANVAS_H - 1, DG_WHITE);
+	if (tile_x > win_x1 || tile_x + TILE_W <= win_x0) {
+		return;
+	}
 	/* a widget's box clips what does not fit in its 256 rows */
 	dg_clip(BOX_Y, BOX_Y + BOX_H - 1);
 	switch (v->widget) {
@@ -1362,7 +1404,9 @@ static void draw(const struct view *v)
 	}
 }
 
-void dashboard_g2_draw(bool force)
+/* What the main page shows now, into `view`; `fresh`: with the widget's content read anew.
+ * Returns a signature of all of it, never 0. */
+static uint32_t view_now(bool fresh)
 {
 	struct view *v = &view;
 	uint32_t gen = dashboard_data_gen();
@@ -1371,9 +1415,10 @@ void dashboard_g2_draw(bool force)
 	view_get(v);
 	/* the widgets' content as of the last change of their data, or of the page shown (a
 	 * tile is built again when its page closes) */
-	if (force || drawn_sig == 0 || v->widget != drawn_widget || gen != drawn_gen ||
+	if (fresh || tile_stale || v->widget != drawn_widget || gen != drawn_gen ||
 	    dashboard_view()->page != drawn_page) {
 		tile_get(v->widget, &drawn_tile);
+		tile_stale = false;
 		drawn_widget = v->widget;
 		drawn_gen = gen;
 		drawn_page = dashboard_view()->page;
@@ -1381,21 +1426,48 @@ void dashboard_g2_draw(bool force)
 	memcpy(&v->t, &drawn_tile, sizeof(v->t));
 	sig = crc32_ieee((const uint8_t *)v, sizeof(*v));
 	sig = crc32_ieee_update(sig, (const uint8_t *)&gen, sizeof(gen));
+	return sig | 1;
+}
+
+void dashboard_g2_draw(bool force)
+{
+	uint32_t sig = view_now(force);
+
 	if (dashboard_view()->page != DASH_PAGE_MAIN) {
-		sig ^= dashboard_page_signature();
+		sig = (sig ^ dashboard_page_signature()) | 1; /* 0 is "nothing drawn" */
 	}
-	sig |= 1; /* 0 is "nothing drawn" */
 	if (!force && sig == drawn_sig) {
 		return;
 	}
 	drawn_sig = sig;
-	/* drawn whole into the frame buffer, then sent at once */
+	/* drawn whole into the frame buffer (the panel gets the page whole afterwards), then
+	 * sent at once */
 	clear_showing_notification_on_gui();
-	draw(v);
+	dg_begin();
+	if (dashboard_view()->page != DASH_PAGE_MAIN) {
+		dashboard_page_draw();
+	} else {
+		draw_main(&view);
+	}
 	set_showing_notification_on_gui();
 	reflash_fb_data_to_lcd(get_dashboard_state()->panel.current_row,
 			       get_dashboard_state()->panel.current_column, 0, 0, PANEL_WIDTH - 1,
 			       PANEL_FB_ROWS - 1);
+}
+
+/* ---- the dashboard behind a page that lies over it (ui/hub/hub_draw.c) ---- */
+
+uint32_t dashboard_backdrop_now(void)
+{
+	return view_now(false);
+}
+
+void dashboard_backdrop_draw(int x0, int y0, int x1, int y1, bool dim)
+{
+	begin(x0, y0, x1, y1);
+	dimmed = dim;
+	draw_main(&view);
+	dimmed = false;
 }
 
 /* ---- gestures (the right lens) ---- */
@@ -1408,6 +1480,7 @@ static struct k_msgq gesture_q = Z_MSGQ_INITIALIZER(gesture_q, gesture_buf, 1, s
 void dashboard_g2_forget(void)
 {
 	drawn_sig = 0;
+	tile_stale = true;
 	k_msgq_purge(&gesture_q);
 	dashboard_page_leave();
 }
