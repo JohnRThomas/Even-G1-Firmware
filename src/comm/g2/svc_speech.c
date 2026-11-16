@@ -1133,8 +1133,8 @@ static int cv_page_end(struct cv_page *p)
  * text wrapped at max (after a break character, or where it is full), with "..." from the
  * letter on that line that the dots' room at the label's end starts in, or in the place of the
  * line's last letter when it ends before that (so the G2's "...far too long for it..."). The
- * label goes to the page as container `id` at (x, y); returns its width in px: of that line as
- * it was before the dots.
+ * label goes to the page as container `id` at (x, y), one with dots a pixel higher; returns
+ * its width in px: of that line as it was before the dots.
  */
 static int label_put(struct cv_page *p, uint8_t id, uint16_t x, uint16_t y, int max, uint8_t level,
 		     const char *s, size_t n)
@@ -1191,6 +1191,9 @@ static int label_put(struct cv_page *p, uint8_t id, uint16_t x, uint16_t y, int 
 		}
 		memcpy(&out[cut], "...", 3);
 		len = cut + 3;
+		/* such a label is a pixel higher (28, its largest height) and stands in the
+		 * middle of its row as that: a pixel further up */
+		p->c[p->n].y--;
 	}
 	p->c[p->n].flags = HUB_CF_NOWRAP;
 	p->c[p->n++].text = str_of(out, len);
