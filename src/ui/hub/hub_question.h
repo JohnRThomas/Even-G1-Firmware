@@ -1,5 +1,5 @@
 /*
- * The G2's close question over an app's hub page: "End this feature?", No / Yes, with No in
+ * The G2's close question over an app's hub page: "Close this feature?", No / Yes, with No in
  * focus (the system close popup, app 0x22, systemClose.c; opened by a double click on an
  * app's page, 0x4eee94). A slide moves the focus (forward to Yes: the left bar's tap; back to
  * No: three taps; no wrap) without an event for the page's owner, the right bar's tap picks, a

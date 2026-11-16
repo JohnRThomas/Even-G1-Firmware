@@ -4,7 +4,9 @@
  * 0x4ee534): a box 40 px wider than the title and 156 high in the middle of the canvas, 1 px
  * white, radius 10; the title 16 px under its top; "No" and "Yes" under each other in its
  * middle, the one in focus white with a ">" to its left, the other grey; all 16 px further
- * right on the left lens. The arrow is the font's ">" (a G2 draws an 18 px icon).
+ * right on the left lens. The arrow is the font's ">" (a G2 draws an 18 px icon). The
+ * shortcut's question (a title of two lines) is laid out the same way in a box of its own
+ * height.
  */
 #include <string.h>
 #include <zephyr/sys/util.h>
@@ -21,6 +23,10 @@
 #define OPT_GAP   12  /* 0x7c829c */
 #define EYE_DX    16  /* 0x7c82a4 */
 #define LINE_H    29  /* HUB_FONT_FG29 */
+/* The question with a title of two lines is the shortcut's ("Close A / and open B?", app 0x118,
+ * scf_rebuild_content, firmware 2.3.2.14 0x615b14): its box is as high as its content, the
+ * title, 20, "No", 12, "Yes", and 32 for what is above and below: 180 for two lines. */
+#define SCF_REST  (TITLE_GAP + LINE_H + OPT_GAP + LINE_H + 32)
 
 static uint8_t q_sel; /* the option in focus: 0 "No", 1 "Yes" */
 
@@ -66,7 +72,7 @@ uint8_t hub_question_build(const char *title, struct hub_container_def c[2],
 		lines++;
 	}
 	w += 2 * SIDE_PAD;
-	h = BOX_H + (lines - 1) * LINE_H;
+	h = lines > 1 ? lines * LINE_H + SCF_REST : BOX_H;
 	q_sel = 0;
 	c[0] = (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
@@ -148,7 +154,9 @@ int hub_question_open(uint8_t owner)
 	if (hub_question_up(owner)) {
 		return 0;
 	}
-	return hub_append(owner, c, hub_question_build("End this feature?", c, opts));
+	/* ID_GENERAL_CONFIRMATION_POPUP as firmware 2.3.2.14 words it (2.3.0.24: "End this
+	 * feature?") */
+	return hub_append(owner, c, hub_question_build("Close this feature?", c, opts));
 }
 
 void hub_question_close(uint8_t owner)
