@@ -675,6 +675,7 @@ static uint32_t drawn_sig; /* the signature of what is on the panel, 0: nothing 
  * with each pass (a set of quotes shows when the last of them is in, as on a G2) */
 static uint8_t drawn_widget = DASH_NO_WIDGET;
 static uint32_t drawn_gen;
+static uint8_t drawn_page;
 
 static void copy(char *dst, size_t size, const char *src)
 {
@@ -1269,11 +1270,14 @@ void dashboard_g2_draw(bool force)
 	uint32_t sig;
 
 	view_get(v);
-	/* the widgets' content as of the last change of their data */
-	if (force || drawn_sig == 0 || v->widget != drawn_widget || gen != drawn_gen) {
+	/* the widgets' content as of the last change of their data, or of the page shown (a
+	 * tile is built again when its page closes) */
+	if (force || drawn_sig == 0 || v->widget != drawn_widget || gen != drawn_gen ||
+	    dashboard_view()->page != drawn_page) {
 		tile_get(v->widget, &drawn_tile);
 		drawn_widget = v->widget;
 		drawn_gen = gen;
+		drawn_page = dashboard_view()->page;
 	}
 	memcpy(&v->t, &drawn_tile, sizeof(v->t));
 	sig = crc32_ieee((const uint8_t *)v, sizeof(*v));

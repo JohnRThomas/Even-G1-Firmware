@@ -81,9 +81,11 @@ struct dash_view {
 /* the end of the news list (News_Widget_ext_init 0x50c758, its end item) */
 enum dash_news_state {
 	DASH_NEWS_LIST,     /* the frame is on an article */
-	DASH_NEWS_END,      /* past the last one: "scroll to refresh" */
+	DASH_NEWS_END,      /* past the last one, the end item in the middle: "scroll to refresh" */
 	DASH_NEWS_UPDATING, /* the app was asked for newer news */
 	DASH_NEWS_FAILED,   /* it did not answer in time */
+	/* with the two above: the end item stands in the middle (else the last article does) */
+	DASH_NEWS_AT_END = 0x80,
 };
 struct dash_view *dashboard_view(void);
 /* The right lens, after a change: the view to the left lens, and what the app is told of it

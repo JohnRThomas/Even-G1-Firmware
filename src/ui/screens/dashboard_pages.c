@@ -282,11 +282,11 @@ static void draw_health(const struct dash_view *v)
 						? "Looking good, stay steady and focused"
 						: "Still gathering your health insights, please check "
 						  "again later.";
-			int lines = dg_para(s, 0, 0, HP_W, 4, PITCH, false, 0);
+			int lines = dg_para(s, 0, 0, HP_W, 4, ROW_H, false, 0);
 			const char *next;
 
-			y = HP_Y + (256 - lines * PITCH) / 2;
-			for (; *s; s = next, y += PITCH) {
+			y = HP_Y + (256 - lines * ROW_H) / 2;
+			for (; *s; s = next, y += ROW_H) {
 				size_t len = dg_wrap(s, HP_W, &next);
 
 				dg_label_centre(s, len, HP_X, y, HP_W, DG_WHITE);
@@ -381,11 +381,12 @@ static void draw_news_list(const struct dash_view *v)
 	int top[ARRAY_SIZE(news_items) + 1], h[ARRAY_SIZE(news_items) + 1];
 	int n = ARRAY_SIZE(news_items);
 	int focus = MIN(v->index, n - 1);
-	const char *end = end_text[MIN(v->state, DASH_NEWS_FAILED)];
+	uint8_t state = v->state & ~DASH_NEWS_AT_END;
+	const char *end = end_text[MIN(state, DASH_NEWS_FAILED)];
 	int scroll = 0, y = 0, w;
 
 	if (!news_complete()) {
-		if (v->state == DASH_NEWS_UPDATING) {
+		if (state == DASH_NEWS_UPDATING) {
 			/* the new articles are on their way */
 			dg_label_centre(end, strlen(end), 0, (H - ROW_H) / 2, W, DG_WHITE);
 			return;
@@ -403,7 +404,7 @@ static void draw_news_list(const struct dash_view *v)
 	}
 	top[n] = y;
 	h[n] = END_H;
-	if (v->state != DASH_NEWS_LIST) {
+	if (state == DASH_NEWS_END || (v->state & DASH_NEWS_AT_END)) {
 		focus = n;
 	}
 	if (focus > 0) {
@@ -418,7 +419,7 @@ static void draw_news_list(const struct dash_view *v)
 			continue;
 		}
 		dg_time_text(time, sizeof(time), it->time_ms / 1000);
-		if (i == focus) {
+		if (i == focus && state == DASH_NEWS_LIST) {
 			dg_frame(CARD_X, cy, CARD_X + CARD_W - 1, cy + h[i] - 1, DG_WHITE);
 		}
 		dg_icon(BMP_NEWS, CARD_X + 13, cy + 9, DG_WHITE);
@@ -427,12 +428,12 @@ static void draw_news_list(const struct dash_view *v)
 		dg_para(it->title, CARD_X + 13, cy + 39, 534, 99, PITCH, true, DG_WHITE);
 	}
 	/* the end item: [arrow] "Scroll down to refresh news feed", or what became of it */
-	w = dg_text_w(end) + (v->state <= DASH_NEWS_END ? 32 : 0);
+	w = dg_text_w(end) + (state <= DASH_NEWS_END ? 32 : 0);
 	y = top[n] - scroll + (END_H - ROW_H) / 2;
-	if (v->state <= DASH_NEWS_END) {
+	if (state <= DASH_NEWS_END) {
 		dg_icon(DG_SHAPE + SH_REFRESH, (W - w) / 2, y + 2, DG_WHITE);
 	}
-	dg_put(end, strlen(end), (W - w) / 2 + (v->state <= DASH_NEWS_END ? 32 : 0), y, DG_WHITE);
+	dg_put(end, strlen(end), (W - w) / 2 + (state <= DASH_NEWS_END ? 32 : 0), y, DG_WHITE);
 }
 
 /* the article (widget_news_detail_load_content 0x509ba0): in the window (0, 16) 572 x 252 of
@@ -609,15 +610,17 @@ static void commit(uint32_t pushes)
 static void news_time_out(struct dash_view *v)
 {
 	int64_t since = k_uptime_get() - news_asked_ms;
+	uint8_t at_end = v->state & DASH_NEWS_AT_END;
+	uint8_t state = v->state & ~DASH_NEWS_AT_END;
 
 	if (v->page != DASH_PAGE_NEWS_LIST || news_asked_ms == 0) {
 		return;
 	}
-	if (v->state == DASH_NEWS_UPDATING && since > NEWS_WAIT_MS) {
-		v->state = DASH_NEWS_FAILED;
+	if (state == DASH_NEWS_UPDATING && since > NEWS_WAIT_MS) {
+		v->state = DASH_NEWS_FAILED | at_end;
 		commit(0);
-	} else if (v->state == DASH_NEWS_FAILED && since > 2 * NEWS_WAIT_MS) {
-		v->state = DASH_NEWS_END;
+	} else if (state == DASH_NEWS_FAILED && since > 2 * NEWS_WAIT_MS) {
+		v->state = at_end ? DASH_NEWS_END : DASH_NEWS_LIST;
 		news_asked_ms = 0;
 		commit(0);
 	}
@@ -806,13 +809,17 @@ void dashboard_page_gesture(uint8_t g)
 			v->index++;
 			dashboard_news_push(NEWS_LIST_SCROLL, v->index);
 			commit(0);
-		} else if (g == DASH_G_NEXT && v->state == DASH_NEWS_LIST) {
-			/* past the last article: the end item comes into view */
+		} else if (g == DASH_G_NEXT && v->state == DASH_NEWS_LIST &&
+			   card_height(&news_items[n - 1]) > 168) {
+			/* past the last article, the end item still below the display's
+			 * 238th row ("Scrolling to show end_item"): it comes to the middle */
 			v->state = DASH_NEWS_END;
 			commit(0);
-		} else if (g == DASH_G_NEXT && v->state == DASH_NEWS_END) {
-			/* and a slide on it asks the app for newer news */
-			v->state = DASH_NEWS_UPDATING;
+		} else if (g == DASH_G_NEXT && v->state <= DASH_NEWS_END) {
+			/* past the last article with the end item in sight: the app is asked
+			 * for newer news (requesetAppUpgradeNewsInfo 0x51623a) */
+			v->state = DASH_NEWS_UPDATING |
+				   (v->state == DASH_NEWS_END ? DASH_NEWS_AT_END : 0);
 			news_asked_ms = k_uptime_get();
 			dashboard_news_push(NEWS_REQUEST_UPGRADE, 0);
 			commit(0);
@@ -860,7 +867,7 @@ void dashboard_page_gesture(uint8_t g)
 			v->index = MIN(v->index, n - 1);
 			v->done[v->index / 8] ^= BIT(v->index % 8);
 			quicklist_set_done(v->index, bit(v->done, v->index));
-			commit(DASH_PUSH_PAGE);
+			commit(0);
 		} else {
 			bool last = v->index >= n - 1;
 
@@ -873,7 +880,7 @@ void dashboard_page_gesture(uint8_t g)
 			} else if (n >= 20 && g == DASH_G_NEXT && (last || n - v->index - 1 < 5)) {
 				quicklist_request(2);
 			}
-			commit(DASH_PUSH_PAGE);
+			commit(0);
 		}
 		break;
 	default:

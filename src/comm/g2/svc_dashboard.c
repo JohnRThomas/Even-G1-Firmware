@@ -737,8 +737,8 @@ void dashboard_push_status(void)
  * A click on the main page opens the widget of the tile in front as a page of its own
  * (Dashboard_InputEventWarp 0x500bf8 -> 0x500338); the page is a view of the dashboard screen
  * (ui/screens/dashboard_pages.c) and the app is told which page is shown (sPageStateSync, as
- * the main page's): stocks, calendar and health with their page number, the quicklist with
- * the tasks and the one in focus. The news pages have no page state: each step in them is a
+ * the main page's): stocks and health with their page number, at each change of it, the
+ * calendar and the quicklist once at their opening. The news pages have no page state: each step in them is a
  * DEV_NOTIFY_NEWS_EVENT, and a slide past the last article asks the app for newer news
  * (DEV_REQUEST_NEWS_UPGRADE). The quicklist's ticks go to the app when its page closes
  * (MULT_ITEMS MODIFY on 0x0C, svc_lists.c).
@@ -887,24 +887,11 @@ static void push_widget_state(void)
 	pb_put_varint(&w, 1, page_type[page]);
 	mp = pb_sub_begin(&w, page_type[page] + 1);
 	if (page == DASH_PAGE_QUICKLIST) {
-		/* QuicklistExpandedPageState {1 count, 2 uids (packed, up to 10), 4 focused,
-		 * 5 focusedCompleted} */
-		uint8_t n = MIN(quicklist_count(), 10);
-		uint8_t packed[10 * 5];
-		size_t len = 0;
-
-		for (uint8_t i = 0; i < n; i++) {
-			uint32_t v = quicklist_uid(i);
-
-			for (; v >= 0x80; v >>= 7) {
-				packed[len++] = (uint8_t)(v | 0x80);
-			}
-			packed[len++] = (uint8_t)v;
-		}
-		put_nonzero(&w, 1, n);
-		pb_put_bytes(&w, 2, packed, len);
-		put_nonzero(&w, 4, view.index);
-		put_nonzero(&w, 5, quicklist_done(view.index));
+		/* QuicklistExpandedPageState as Quicklist_ext_Widget_init (0x5130a0) sends it,
+		 * once, when the page opens: no uid list, and in focusedUidIndex (4) the uid of
+		 * the first task, in focusedUidCompleted (5) whether that one is ticked */
+		put_nonzero(&w, 4, quicklist_uid(0));
+		put_nonzero(&w, 5, quicklist_done(0));
 	} else if (page != DASH_PAGE_CALENDAR) {
 		/* stocks, health: the page number from 1; the calendar's is always 0
 		 * (page_state_sync_calendar_expanded(0), 0x507a80) */
