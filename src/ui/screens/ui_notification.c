@@ -627,6 +627,14 @@ static void arrived(void)
 	    !may_start()) {
 		return;
 	}
+	/* The card is an app of a G2's foreground layer of priority 100: it does not take the
+	 * place of Even AI or of the menu (255), on its own or over an app (the page manager
+	 * starts a foreground app only over one of no higher priority, 0x45d1f6; priorities of
+	 * the module table, ROM 0x6dd580). The notification stays in the list. The system
+	 * overlays (brightness, the close question) refuse it already (hub_overlay_open()). */
+	if (owner == SID_EVEN_AI || owner == SID_MENU || hub_guest() == SID_EVEN_AI) {
+		return;
+	}
 	np.index = 0;
 	np.timed = true;
 	if (show()) {
