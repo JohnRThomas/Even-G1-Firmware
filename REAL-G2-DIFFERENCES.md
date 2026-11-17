@@ -225,6 +225,45 @@ typing, the timers and what is reported to the app are the G2's.
 | E12 | App 2.4.0 | HOME, HISTORY and the skill messages' UI parts are not known to 2.3.x: refused, or nothing shown | Served as the app defines them: the home page with its suggestions, the UI parts' texts typed as an answer (the app's tests ask for it) | Nothing |
 | E13 | Wake word, voice activity | The codec wakes Even AI by voice and reports speech (VAD) | Neither: the G1 has no such codec; Even AI starts from the menu, the shortcut or the app | G1 hardware |
 
+## Terminal (`src/comm/g2/svc_terminal.c`)
+
+The session list, the console with its status bar, the boxes over it (voice input and its
+Send / Cancel, the stop question, a query's options, the notice of a session that awaits the
+user) and the end notices are pages of the hub at the places of the G2's layout code (firmware
+2.3.2.14: console 0x620994 and its rows 0x620460, status bar 0x61b84c / 0x61a9d0, the boxes'
+frame 0x61af86, voice 0x622cb6 / 0x622fd8, stop question 0x623438, query 0x6213c2, notice
+0x623848, session list 0x621e64 / 0x621c6c; notes `ai_helpers/fw2/g2fw/notes/pages_part_term.md`),
+and the page's states, gestures and pushes follow its state machine (table 0x68e3f8, input
+0x61d2ae). Checked in the simulator, on both lenses, against frames of that firmware in the
+emulator: "Connecting to host", the session list (focus on every row, the agent filter, the
+close question and the feature menu over it), the console (entries of every kind, more than
+eight lines, an entry replaced, the status bar idle, thinking, responding and with the time
+since the prompt), the console waiting for a session, the voice input (listening, with text,
+released, Send / Cancel), the stop question, a query's panel and the notice of another session.
+The emulator draws no icons, so the marks were placed by the layout code alone, and it gives a
+slide no length, so the console's scrolling was read in the code only.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| R1 | Texts | Its background font (line 27) in the list and the console, its foreground font (line 29) in the boxes | The G1's 26-px glyphs on the G2 fonts' advances and kerning: lines break and end where a G2's do, the letters differ | The G2 fonts |
+| R2 | Marks of rows and entries | 16 x 16 icons: the prompt's stroke "/", a chevron, "?", "+"; a fifth as bright out of focus and before tool activity and questions | The font's "/", ">", "?" and "+" in the icons' places (white for the icons' 0xd8, grey level 2 where a G2 dims them) | The G2 icons |
+| R3 | Status bar's mark | The stroke, three bars while recording, and while the agent thinks a mark of six frames, 100 ms each: a dot that grows to a dash and parts into two that leave to the sides; nothing while it answers | The stroke and the bars drawn as lines and rectangles; the working mark's six shapes, one every 500 ms (each is sent to the other lens) | A faster step if the lens link takes it |
+| R4 | Working mark in the session list | The same animation before a session at work | A still "-" | An image a row |
+| R5 | Listening mark | 19 frames of 16 x 16 before the dictation's text, 60 ms each | The three bars, still, while the microphone records | Animate it (cosmetic) |
+| R6 | Arrow before the option in focus | The chevron icon, 20 px before the options | The font's ">" there | The icon |
+| R7 | Movement | The page and the notices fade in 250 ms, a box slides in and out over 200 ms, the list's focus fades from row to row over 200 ms and the list and the console scroll animated | Instant; the notices stay for the same time in all | Animations (cosmetic) |
+| R8 | A slide on the console | Moves the view by the slide's length (doubled for a fast one), to whole lines | A slide has no length here (entry 50): forward and back each move a screen less one line | A swipe |
+| R9 | Entries kept | 64 of up to 512 bytes each (33 KB) | 64 in 4800 bytes of the heap: with long entries the oldest go sooner | More memory |
+| R10 | Dictation's text | Up to 2047 bytes; the box, at most 216 px high, shows its end with a line cut at the top | 511 bytes; five whole lines over the hint and four over Send / Cancel, the end | More memory |
+| R11 | A query | Question up to 1024 bytes; a panel of at most 266 px that scrolls: with a long question the options come into view as one slides ("browsing"); 2 px between options, none inside one | Question 383 bytes; a question that leaves no room gives way to the options, and of more option lines than fit (eight) those around the one in focus show; a wrapped option's lines are 2 px further apart | Scrolling inside a box |
+| R12 | Titles and agent names | 128 and 64 bytes | 95 and 31 (a row shows 500 px) | Nothing |
+| R13 | "View options" | All agents (up to ten); after a pick the menu stays on its sub level and the list changes behind it | "All sessions" and the first seven agents (the menu's sub level has eight rows); the menu closes with the pick, as the list is built anew under it | A sub level of 11 rows; a hub page whose containers move without a rebuild |
+| R14 | Feature menu over a box | Comes up over the voice input, a question or a notice (a dictation that records ends as by a release) | Only over the list and the plain console: with a box up the page has no room for the menu's containers (the console's ten, a box's four to six, 16 a page) | A larger container limit in the hub |
+| R15 | Notice of a waiting session | A title wider than 480 px wraps | Cut at 480 px | Nothing |
+| R16 | Texts' language | The glasses' language (its string table) | English | The G2's string tables |
+| R17 | A slide where nothing slides | Nothing (the notice of a waiting session takes a tap only) | The left bar's tap, the slide forward elsewhere, opens the notice's session as the right bar's does | Nothing |
+| R18 | Moving the focus of a box | Not more often than every 300 ms | Every slide counts | Nothing |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -243,6 +282,12 @@ gave the places of the images.
 - "Connection lost" of an app started without the phone.
 - Teleprompter: the file list (focus on several rows), a script in manual and in AI mode,
   the paused script, the menu over the script and over the list (entries T1 to T16 say what
+  differs).
+- Terminal: "Connecting to host", the session list (focus on every row, the agent filter),
+  the console (its entries, the scroll bar, the status bar's states, the time since the
+  prompt), the console waiting for a session and for a new session's first prompt, the voice
+  input and its Send / Cancel, the stop question, a query's panel, the notice of another
+  session, the close question and the feature menu over the list (entries R1 to R18 say what
   differs).
 - What stays behind a page: the dashboard beside the menu and below a notification's card
   (darkened: the same grey levels), under the system hint (as it is); an app's page at half its
@@ -267,9 +312,10 @@ gave the places of the images.
   phone link), watch faces 2 to 4 and the 12-hour clock (the layout file and the setting did
   not take), the stocks page with more than three quotes (its page dots), a scrolled
   calendar or article (its slide carries no distance), the news list's end item, the
-  Even AI's skill results and a long dialog, a slide on a teleprompter script, navigation's
-  compass calibration page and its maps (the frames have no images), translate, conversate, terminal and QuickNote pages,
-  the onboarding.
+  Even AI's skill results and a long dialog, a slide on a teleprompter script or the
+  terminal's console, the terminal's end notices that stay 750 ms, navigation's compass
+  calibration page and its maps (the frames have no images), translate, conversate and
+  QuickNote pages, the onboarding.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
