@@ -83,6 +83,7 @@ static struct {
 	uint8_t start_app;   /* the service id of the entry picked */
 	bool over_dashboard; /* the page lies over the dashboard, which comes back after it */
 	uint8_t over_owner;  /* the owner sys_page_open_over_dashboard() opened that page for */
+	uint8_t under_menu;  /* the owner of the page the launcher lies over as the overlay */
 	bool covered;        /* ... and the dashboard's "closed" report was held back for it */
 	bool hint_off;       /* the menu was opened over this dashboard: no hint */
 	uint8_t presses;     /* long presses in the hint's window */
@@ -279,6 +280,8 @@ static void menu_event(const struct hub_event *e)
 /* over the page of an app that has no menu of its own the launcher is the hub's overlay (the
  * page goes on under it, covered): a pick ends that app for the entry's, a double click or
  * the gesture again takes it away */
+static void menu_open(bool overlay, bool over, uint8_t sel);
+
 static void menu_overlay_event(const struct hub_event *e)
 {
 	int index = sys_menu_view_sel();
@@ -301,13 +304,24 @@ static void menu_overlay_event(const struct hub_event *e)
 	case HUB_EVT_DOUBLE_CLICK:
 		hub_overlay_close();
 		break;
+	case HUB_EVT_SYSTEM_EXIT:
+		/* the app under it rebuilt its page, which took the launcher along: on a G2 the
+		 * menu stays over the app whose page changes behind it (an EvenHub app's page
+		 * rebuilt), so it comes back at the same row. Not when another app's page took
+		 * the place, or the page closed. */
+		if (e->reason == HUB_EXIT_REPLACED && sp.under_menu != HUB_OWNER_NONE &&
+		    hub_owner() == sp.under_menu && !hub_overlay_up()) {
+			menu_open(true, false, index > 0 ? (uint8_t)index : 0);
+		}
+		break;
 	default:
 		break;
 	}
 }
 
-/* overlay: over an app's page; over: in the place of a page that lay over the dashboard */
-static void menu_open(bool overlay, bool over)
+/* overlay: over an app's page; over: in the place of a page that lay over the dashboard; sel:
+ * the row in focus */
+static void menu_open(bool overlay, bool over, uint8_t sel)
 {
 	/* the open menu's names: the view keeps the pointers */
 	static const char *names[MENU_ITEMS_MAX];
@@ -326,7 +340,8 @@ static void menu_open(bool overlay, bool over)
 		}
 	}
 	if (overlay) {
-		sys_menu_view_open(HUB_OWNER_NONE, names, NULL, count, 0, false, 0,
+		sp.under_menu = hub_owner();
+		sys_menu_view_open(HUB_OWNER_NONE, names, NULL, count, sel, false, 0,
 				   menu_overlay_event);
 		return;
 	}
@@ -371,7 +386,7 @@ void sys_page_menu_gesture(void)
 		 * it now waits under the menu */
 		bool over = sp.over_dashboard;
 
-		menu_open(false, over);
+		menu_open(false, over, 0);
 		if (hub_owner() == SID_MENU) {
 			sp.over_dashboard = over;
 		}
@@ -387,7 +402,7 @@ void sys_page_menu_gesture(void)
 		if (hub_overlay_up()) {
 			hub_overlay_close();
 		} else if (owner < HUB_OWNER_APP_FIRST) {
-			menu_open(true, false);
+			menu_open(true, false, 0);
 		}
 		return;
 	}
@@ -401,7 +416,7 @@ void sys_page_menu_gesture(void)
 	case SCREEN_IDLE:
 	case SCREEN_WAIT_HEAD_DOWN:
 	case SCREEN_DASHBOARD:
-		menu_open(false, false);
+		menu_open(false, false, 0);
 		break;
 	default:
 		break;
