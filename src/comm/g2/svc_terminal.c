@@ -810,7 +810,7 @@ static void image(uint8_t id, uint16_t w, uint16_t h, const uint8_t *px)
  * The "View options" of the glasses' menu over the session list (0x6191c4): all sessions or
  * one agent's, when the app named several; elsewhere the menu has its fixed rows only.
  */
-static const char *filter_names[8]; /* the menu's limit: "All sessions" and seven agents */
+static const char *filter_names[AGENTS_MAX + 1]; /* "All sessions" and every agent (up to ten) */
 static struct sys_menu_item term_menu[] = {
 	{.name = TXT_VIEW, .options = filter_names, .id = 1, .pending = SYS_MENU_NONE},
 };
