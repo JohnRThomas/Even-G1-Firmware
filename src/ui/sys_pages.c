@@ -228,8 +228,8 @@ static void menu_event(const struct hub_event *e)
 }
 
 /* over the page of an app that has no menu of its own the launcher is the hub's overlay (the
- * page goes on under it, covered): a pick ends that app for the entry's, a double click or
- * the gesture again takes it away */
+ * page goes on under it, covered): a pick ends that app for the entry's, except Even AI, which
+ * comes over it; a double click or the gesture again takes it away */
 static void menu_open(bool overlay, bool over, uint8_t sel);
 
 static void menu_overlay_event(const struct hub_event *e)
@@ -246,6 +246,13 @@ static void menu_overlay_event(const struct hub_event *e)
 		    (sp.apps[index] == APP_NOTE && e->owner == SID_NOTE)) {
 			/* the app under it: "... is already running" (the Note app's pages are
 			 * the note service's) */
+			break;
+		}
+		if (sp.apps[index] == SID_EVEN_AI) {
+			/* an app of the foreground layer: the menu closes and Even AI wakes up
+			 * over the app, which goes on under it (menu_inject_event 0x45fbc4,
+			 * action 6: SVC_EvenAICtrl(1), no stop of the app) */
+			report_event_to_phone(REPORT_EVENT_MENU_START | SID_EVEN_AI);
 			break;
 		}
 		/* "send reStart command to both" (0x4678a4): the app under it ends, the entry's
@@ -333,9 +340,10 @@ void sys_page_menu_gesture(void)
 		closed(0, true);
 		return;
 	}
-	if (owner == SID_NOTIFICATION) {
-		/* the menu takes the notification page's place; a dashboard that waits under
-		 * it now waits under the menu */
+	if (owner == SID_NOTIFICATION || owner == SID_EVEN_AI) {
+		/* the menu takes the place of the notification page or of Even AI's, the apps of
+		 * the foreground layer in front (0x4447f0, input 0x11: the app in front ends);
+		 * a dashboard that waits under it now waits under the menu */
 		bool over = sp.over_dashboard;
 
 		menu_open(false, over, 0);

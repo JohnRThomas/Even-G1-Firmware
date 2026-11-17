@@ -3,7 +3,8 @@
  *
  * The page is drawn into the frame buffer and flushed: the whole canvas when the screen opens
  * or the page was replaced, otherwise the box of each changed container, in which every
- * container that reaches into it is drawn again, in the page's order. What a container looks
+ * container that reaches into it is drawn again, in the page's order, and then the guest's
+ * containers over them (hub_guest_open()). What a container looks
  * like is the G2's EvenHub renderer (hub.h); the functions here name the G2 firmware 2.3.0.24
  * function or the LVGL 9.3 rule they follow.
  */
@@ -729,13 +730,13 @@ static void draw_container(const struct hub_cont *c, const struct hub_rect *regi
 }
 
 /* a region that an opaque container covers whole shows nothing of what is under the page */
-static bool covered(const struct hub_rect *region)
+static bool covered(const struct hub_rect *region, int n)
 {
 	struct hub_rect box;
 
-	for (int j = 0; j < hub_page.n; j++) {
-		if (hub_page.c[j].flags & HUB_CF_OPAQUE) {
-			opaque_box(&hub_page.c[j], &box);
+	for (int j = 0; j < n; j++) {
+		if (hub_nth(j)->flags & HUB_CF_OPAQUE) {
+			opaque_box(hub_nth(j), &box);
 			if (box.x0 <= region->x0 && box.y0 <= region->y0 && box.x1 >= region->x1 &&
 			    box.y1 >= region->y1) {
 				return true;
@@ -757,8 +758,8 @@ static void hub_draw(bool full)
 	struct hub_rect region;
 	bool immediate = gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING;
 	bool backdrop;
-	uint32_t dirty, now = 0;
-	int veil = -1;
+	uint32_t dirty, guest, now = 0;
+	int veil = -1, n;
 
 	canvas.x0 = gui_screen_x_offset();
 	canvas.x1 = MIN(canvas.x0 + HUB_CANVAS_W, GUI_SCREEN_WIDTH);
@@ -777,9 +778,13 @@ static void hub_draw(bool full)
 	} while (true);
 	draw.fb = get_dashboard_state()->panel.panel_buffer;
 	dirty = hub_page.dirty;
+	guest = hub_guest_page.dirty;
 	hub_page.dirty = 0;
-	if (!draw.entered || full || (backdrop && now != draw.backdrop)) {
-		/* (the dashboard behind the page changed: the minute, its data) */
+	hub_guest_page.dirty = 0;
+	if (!draw.entered || full || (backdrop && now != draw.backdrop) ||
+	    (guest & HUB_DIRTY_ALL)) {
+		/* (the dashboard behind the page changed: the minute, its data; the guest came,
+		 * went or was rebuilt) */
 		dirty |= HUB_DIRTY_ALL;
 	}
 	if (hub_page.owner == HUB_OWNER_NONE) {
@@ -792,38 +797,41 @@ static void hub_draw(bool full)
 		k_mutex_unlock(&hub_lock);
 		return;
 	}
-	if (dirty == 0) {
+	if (dirty == 0 && guest == 0) {
 		k_mutex_unlock(&hub_lock);
 		return;
 	}
 	clear_showing_notification_on_gui();
-	for (int j = 0; j < hub_page.n; j++) {
-		if (hub_page.c[j].flags & HUB_CF_DIM_UNDER) {
+	/* the page's containers and then the guest's: hub_nth() */
+	n = hub_page.n + hub_guest_page.n;
+	for (int j = 0; j < n; j++) {
+		if (hub_nth(j)->flags & HUB_CF_DIM_UNDER) {
 			veil = j;
 		}
 	}
 	/* the canvas, or the box of each changed container: cleared, then everything in it */
-	for (int i = dirty & HUB_DIRTY_ALL ? -1 : 0; i < hub_page.n; i++) {
+	for (int i = dirty & HUB_DIRTY_ALL ? -1 : 0; i < n; i++) {
 		region = canvas;
 		if (i >= 0) {
-			if (dirty & HUB_DIRTY_ALL || !(dirty & BIT(i))) {
+			if (dirty & HUB_DIRTY_ALL ||
+			    !(i < hub_page.n ? dirty & BIT(i) : guest & BIT(i - hub_page.n))) {
 				continue;
 			}
-			box_of(&hub_page.c[i], INT16_MAX, &region);
+			box_of(hub_nth(i), INT16_MAX, &region);
 			intersect(&region, &canvas);
 		}
 		if (empty(&region)) {
 			continue;
 		}
 		clear(&region);
-		if (backdrop && !covered(&region)) {
+		if (backdrop && !covered(&region, n)) {
 			dashboard_backdrop_draw(region.x0 - canvas.x0, region.y0,
 						region.x1 - 1 - canvas.x0, region.y1 - 1,
 						veil >= 0);
 		}
-		for (int j = 0; j < hub_page.n; j++) {
+		for (int j = 0; j < n; j++) {
 			draw.half = j < veil;
-			draw_container(&hub_page.c[j], &region);
+			draw_container(hub_nth(j), &region);
 		}
 		draw.half = false;
 		flush(&region);

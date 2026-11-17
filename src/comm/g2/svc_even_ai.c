@@ -31,6 +31,13 @@
  * unless the user has slid since. Every exit pushes CTRL EXIT, except after a skill that
  * hands over to Translate or the teleprompter.
  *
+ * The page lies over what was up, as a G2's foreground-layer app does (ReStartCommandDataHandler
+ * 0x443b42): over the dashboard (sys_page_open_over_dashboard()), and over an app's hub page as
+ * that page's guest (hub_guest_open()): the app goes on under the box, dimmed above it, and its
+ * page is in front again when the session ends. The menu, the notifications and the glasses'
+ * own pages give their place to it (the menu's gesture over it ends the session: the hub's
+ * overlay takes the guest's place).
+ *
  * Runs on the master: the page is the hub's, replicated to the left lens by the hub. Requests
  * come on the BLE work thread; the page's events (system work queue) and the deadlines, the
  * typing and the animation (a timer) are handed to even_ai_tick() there, which is the only
@@ -139,6 +146,7 @@ enum {
 	ID_SUGGESTIONS = 5,
 	ID_ANIM = 6,
 	ID_HOME_ROOT = 7,
+	ID_ROOT = 8,
 };
 
 enum ai_layout {
@@ -190,12 +198,27 @@ static void on_event(const struct hub_event *e);
 	 .w = ANIM_W,                                                                              \
 	 .h = ANIM_H}
 
-/* listening: the frame of one line at the bottom, the text centred in it. The frame is black
- * inside and darkens what lies behind the page (the dashboard: evenai_enter.png) */
+/*
+ * The page's root (page init 0x4fe3c8): black, the canvas's width, from 16 px above the frame
+ * to the canvas's bottom; it darkens what lies behind the page above it, the dashboard or an
+ * app's page (evenai_enter.png; an EvenHub page's in the emulator).
+ */
+#define ROOT_C(y_, h_, flags_, pad_)                                                               \
+	{.kind = HUB_KIND_TEXT,                                                                    \
+	 .id = ID_ROOT,                                                                            \
+	 .flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER | (flags_),                                     \
+	 .padding = (pad_),                                                                        \
+	 .font = HUB_FONT_FG29,                                                                    \
+	 .y = (y_),                                                                                \
+	 .w = HUB_CANVAS_W,                                                                        \
+	 .h = (h_),                                                                                \
+	 .cap = FILL_CAP}
+
+/* listening: the frame of one line at the bottom, the text centred in it */
 static const struct hub_container_def listen_c[] = {
+	ROOT_C(200, HUB_CANVAS_H - 200, 0, 0),
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_FRAME,
-	 .flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
 	 .border_width = 1,
 	 .border_color = 15,
 	 .border_radius = 6,
@@ -219,16 +242,15 @@ static const struct hub_container_def listen_c[] = {
 /*
  * The dialogs: a column of 523 px in a window of 540 x 200 px that is only as high as its
  * text and keeps the newest line at its bottom; the scroll bar is at the window's right
- * edge. The frame is 42 px higher than the text (1 + 16 above, 24 + 1 below) and at most 240:
- * its container holds as many empty lines, and as much space between them, as the dialogs
- * have, and so grows with them.
+ * edge. The frame is 42 px higher than the text (1 + 16 above, 24 + 1 below) and at most 240,
+ * the root 16 px higher than the frame: their containers hold as many empty lines, and as
+ * much space between them, as the dialogs have, and so grow with them.
  */
 static const struct hub_container_def dialog_c[] = {
-	/* first: it is black inside, as high as the dialogs, and darkens what lies behind the
-	 * page above it (the dashboard) */
+	ROOT_C(HUB_CANVAS_H - 256, 256, HUB_CF_GAPS | HUB_CF_BOTTOM, 29),
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_FRAME,
-	 .flags = HUB_CF_GAPS | HUB_CF_BOTTOM | HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
+	 .flags = HUB_CF_GAPS | HUB_CF_BOTTOM,
 	 .border_width = 1,
 	 .border_color = 15,
 	 .border_radius = 6,
@@ -439,9 +461,15 @@ static struct {
 	char buf[STREAM_CAP];
 } st;
 
+/* the page is up: a page of its own, or the guest over an app's page */
+static bool page_up(void)
+{
+	return hub_owner() == SID_EVEN_AI || hub_guest() == SID_EVEN_AI;
+}
+
 static bool in_session(void)
 {
-	return ai.open && hub_owner() == SID_EVEN_AI;
+	return ai.open && page_up();
 }
 
 /* ---- deadlines (the timer only wakes the BLE work thread) ---- */
@@ -725,6 +753,7 @@ static void relayout(void)
 		fill[n++] = '\n';
 	}
 	hub_set_text(SID_EVEN_AI, ID_FRAME, fill, n);
+	hub_set_text(SID_EVEN_AI, ID_ROOT, fill, n);
 }
 
 /* the oldest dialog goes (0x4fdc70) */
@@ -871,23 +900,35 @@ static int show_layout(uint8_t layout)
 		[L_DIALOG] = {dialog_c, ARRAY_SIZE(dialog_c)},
 		[L_HOME] = {home_c, ARRAY_SIZE(home_c)},
 	};
+	uint8_t owner = hub_owner();
 	int err;
 
-	if (hub_owner() == SID_EVEN_AI) {
+	if (page_up()) {
 		if (ai.layout == layout) {
 			return 0;
 		}
 		err = hub_rebuild(SID_EVEN_AI, layouts[layout].c, layouts[layout].n);
 	} else {
 		/* no hub time-out: the page lives on the service's own deadlines. The slides
-		 * come as events: the service moves the dialogs itself. On a G2 Even AI is an
-		 * overlay: over the dashboard, the dashboard stays behind it, darkened
-		 * (evenai_enter.png); over an app's page it still takes that page's place
-		 * (REAL-G2-DIFFERENCES.md E1) */
+		 * come as events: the service moves the dialogs itself. Even AI is an app of a
+		 * G2's foreground layer: over the dashboard, the dashboard stays behind it,
+		 * darkened (evenai_enter.png) */
 		err = sys_page_open_over_dashboard(SID_EVEN_AI, layouts[layout].c,
 						   layouts[layout].n, HUB_PF_SLIDES, on_event);
 		ai.over = err == 0;
+		/* over the page of an app of the background layer (not the menu, a notification
+		 * or the onboarding, nor a page of the glasses' own) it is the page's guest: the
+		 * app goes on under it (ReStartCommandDataHandler 0x443b42, page event 0x42 to
+		 * the app) and is in front again after it (0x43) */
+		if (err == -EBUSY && owner != HUB_OWNER_NONE && owner < HUB_OWNER_APP_FIRST &&
+		    owner != SID_MENU && owner != SID_NOTIFICATION && owner != SID_ONBOARDING &&
+		    hub_guest_open(SID_EVEN_AI, layouts[layout].c, layouts[layout].n,
+				   HUB_PF_SLIDES, on_event) == 0) {
+			err = 0;
+		}
 		if (err == -EBUSY) {
+			/* the others give their place to it (and an app's page that has no room
+			 * for it under the box) */
 			err = hub_open_containers(SID_EVEN_AI, layouts[layout].c, layouts[layout].n,
 						  HUB_PF_SLIDES, on_event);
 		}
@@ -921,7 +962,7 @@ static int open_page(void)
 	if (get_dashboard_state()->display_mode == 12 || link_updating()) {
 		return -EPERM;
 	}
-	if (hub_owner() == SID_EVEN_AI) {
+	if (page_up()) {
 		return 0;
 	}
 	ai.layout = L_NONE;

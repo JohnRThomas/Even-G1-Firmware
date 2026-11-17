@@ -51,7 +51,11 @@ struct hub_cont {
 	uint8_t *img; /* separate allocation, (img_w + 1) / 2 * img_h bytes */
 };
 
-/* a page model: the lens's own page, or the self-test's copy */
+/*
+ * A page model: the lens's own page, or the self-test's copy. A page model has a second one
+ * for its guest (hub.h, hub_guest_open()): the page of another owner that lies over it, with
+ * containers, ids, pools and images of its own; the guest model's own guest is NULL.
+ */
 struct hub_page {
 	uint8_t owner; /* HUB_OWNER_NONE: no page */
 	uint8_t n;
@@ -60,6 +64,7 @@ struct hub_page {
 	uint32_t img_bytes;
 	uint32_t dirty;   /* bit i: container i changed; HUB_DIRTY_ALL: the whole page */
 	uint32_t changes; /* counts applied operations */
+	struct hub_page *guest;
 };
 #define HUB_DIRTY_ALL BIT(31)
 
@@ -88,6 +93,13 @@ enum hub_op {
 	HUB_OP_LEVEL = 12, /* a: grey level of a text */
 	HUB_OP_APPEND = 13, /* data: n struct hub_rec, added after the page's containers */
 	HUB_OP_TRIM = 14,   /* a: containers removed from the page's end */
+	/*
+	 * Or'ed to an operation: it is the guest's, applied to the guest model (OPEN: the
+	 * guest's containers, CLOSE: no guest, the others on its containers). Sequenced, also
+	 * OPEN and CLOSE. Of the page's own reset points, CLOSE takes the guest away, and OPEN
+	 * does when the owner is another one.
+	 */
+	HUB_OP_GUEST = 0x20,
 	/* not sequenced */
 	HUB_OP_BEACON = 0x40, /* master, every second with a page: id owner, seq the next one */
 	HUB_OP_RESYNC = 0x41, /* slave: please send the whole page */
@@ -126,14 +138,23 @@ struct hub_rec {
 #define HUB_OP_DATA_MAX 4096
 
 extern struct hub_page hub_page; /* this lens's page (hub.c) */
+extern struct hub_page hub_guest_page; /* and its guest */
 extern struct k_mutex hub_lock;
 
-/* Applies one operation to a page model; 0 or -errno (the model is unchanged on error). */
+/* Applies one operation to a page model (HUB_OP_GUEST: to its guest model); 0 or -errno (the
+ * model is unchanged on error). */
 int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *data, size_t len);
 /* Frees a model's block and images. */
 void hub_page_free(struct hub_page *p);
 /* Container of a model by id, or NULL. */
 struct hub_cont *hub_find(struct hub_page *p, uint8_t id);
+/* The model an operation is applied to: the page's, or for HUB_OP_GUEST its guest's. */
+struct hub_page *hub_model(struct hub_page *p, uint8_t op);
+/* HUB_OP_GUEST if c is a container of this lens's guest, else 0: what its operations carry. */
+uint8_t hub_layer(const struct hub_cont *c);
+/* Containers drawn on this lens, the page's and then the guest's, by their place in that order
+ * (n: hub_page.n + hub_guest_page.n); called with hub_lock held. */
+struct hub_cont *hub_nth(int i);
 /*
  * Master: applies an operation to the lens's page and has the slave follow: the operation is
  * sent, or what it changed is noted and sent later (hub_sync.c). Called with hub_lock held.

@@ -6,7 +6,8 @@
  * list or an image with a position, a size, a border and a padding on the logical canvas of
  * HUB_CANVAS_W x HUB_CANVAS_H (the G2's). Only one page exists at a time; it is shown on its
  * own screen (SCREEN_HUB) on both lenses, and the owner hears what happens to it through its
- * event callback.
+ * event callback. Another owner's page may lie over it as its guest (hub_guest_open(): Even
+ * AI's box over a running app).
  *
  * Canvas transform. None: the frame buffer holds the canvas pixel for pixel, as a G2's does.
  * Canvas row y is frame-buffer row y (HUB_CANVAS_H is the buffer's height), canvas column x is
@@ -47,7 +48,8 @@
  * CONFIG_HEAP_MEM_POOL_SIZE, shared with the phone link's receive queue and the file service),
  * sized when the page opens: 68 bytes a container plus the content's capacities (at most
  * HUB_TEXT_POOL_MAX). Each image is a block of its own, HUB_IMAGE_POOL_MAX for all of a page.
- * Replacing a page holds the old and the new block for a moment.
+ * Replacing a page holds the old and the new block for a moment. A guest has the same of its
+ * own while it is up.
  *
  * Threads and locking. Every function here may be called from any thread (the BLE work
  * thread, the screen task, the system work queue...). One mutex guards the page; functions
@@ -336,8 +338,8 @@ int hub_open(const struct hub_page_def *def);
 int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
 			hub_event_cb on_event);
 /*
- * Replaces the containers of the owner's open page; owner, flags and callback stay. Errors
- * as hub_open(), and -ENOENT when the owner has no open page.
+ * Replaces the containers of the owner's open page, or of its guest; owner, flags and callback
+ * stay. Errors as hub_open(), and -ENOENT when the owner has no open page or guest.
  */
 int hub_rebuild(uint8_t owner, const struct hub_container_def *c, uint8_t n);
 /*
@@ -353,7 +355,9 @@ int hub_trim(uint8_t owner, uint8_t n);
  * capturing container is the one that captures), and the page's owner sees it as something
  * that covers the page: FOREGROUND_EXIT when it comes, FOREGROUND_ENTER when it goes. A new
  * page, the page rebuilt or closed, and containers added to it or taken from it by its owner
- * (hub_append(), hub_trim()) take the overlay away; its callback then gets SYSTEM_EXIT.
+ * (hub_append(), hub_trim()) take the overlay away; its callback then gets SYSTEM_EXIT. So
+ * does a guest that comes (reason HUB_EXIT_SYSTEM); an overlay that opens over a guest takes
+ * the guest's place (hub_guest_open()).
  * HUB_OVL_QUIET: the owner is told nothing, and the overlay stays when the owner rebuilds or
  * reopens its page (the display switched off over an app that goes on); c must then stay
  * valid for as long as the overlay is up.
@@ -367,19 +371,49 @@ int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb 
 int hub_overlay_replace(const struct hub_container_def *c, uint8_t n);
 int hub_overlay_close(void);
 bool hub_overlay_up(void);
-/* Closes the owner's page (HUB_OWNER_NONE: whatever page is open). 0 or -ENOENT. */
+/*
+ * The guest: the page of another owner over the open page, as a G2 starts an app of its
+ * foreground layer over the app of its background layer (Even AI's box over a running
+ * teleprompter, navigation or EvenHub page: ReStartCommandDataHandler 0x443b42, the page
+ * manager's overlay 0x45cf6a). The page goes on under it: its owner changes it as before, and
+ * what it draws shows around and above the guest's containers, which are drawn over the
+ * page's (darkened under a guest's container with HUB_CF_DIM_UNDER), on both lenses.
+ * - The guest's owner changes its containers with the functions below as an owner changes its
+ *   page's (their ids are the guest's own: the page may have the same ones); hub_rebuild(),
+ *   hub_append() and hub_trim() work on them, hub_close() with its owner takes the guest away.
+ * - Input: the guest's while it is there (its capturing container; of its flags HUB_PF_SLIDES
+ *   counts, the others are the page's: a guest has no time-out).
+ * - Events: the page's owner hears FOREGROUND_EXIT when the guest comes and FOREGROUND_ENTER
+ *   when it goes, as for the system overlay. The guest's owner hears FOREGROUND_ENTER
+ *   (HUB_ENTER_FIRST) when it is on the panel, the screen's FOREGROUND_EXIT / _ENTER while it
+ *   is there, and SYSTEM_EXIT when it is taken away: with the page (closed: HUB_EXIT_SYSTEM,
+ *   replaced by another owner's: HUB_EXIT_REPLACED; a G2 stops the foreground app for a new
+ *   background one), or by a system overlay (HUB_EXIT_REPLACED).
+ * - One of them at a time over the page, as a G2's foreground layer holds one app: the guest
+ *   takes the system overlay's place, and a system overlay opened later takes the guest's (the
+ *   menu's gesture over Even AI ends it, input event 0x11 at 0x4447f0).
+ * - hub_owner() stays the page's owner; hub_guest() is the guest's (HUB_OWNER_NONE: none).
+ * hub_guest_open(): 0, -ENOENT (no page), -EINVAL (owner none or the page's), -EBUSY (another
+ * owner's guest is up), -EPERM (slave), or hub_open()'s errors. Over a guest of the same owner
+ * it is that guest rebuilt, with these flags and callback.
+ */
+int hub_guest_open(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		   hub_event_cb cb);
+uint8_t hub_guest(void);
+/* Closes the owner's page (HUB_OWNER_NONE: whatever page is open), and the guest with it; or
+ * the owner's guest. 0 or -ENOENT. */
 int hub_close(uint8_t owner);
 /* Sends the owner of the open page HUB_EVT_EXIT_NOTIFY; 0 or -ENOENT (the page is not its). */
 int hub_exit_notify(uint8_t owner);
-/* Owner of the open page, HUB_OWNER_NONE without one. */
+/* Owner of the open page, HUB_OWNER_NONE without one (a guest's: hub_guest()). */
 uint8_t hub_owner(void);
 /* Restarts the page's HUB_PF_TIMEOUT; 0 or -ENOENT. */
 int hub_keepalive(uint8_t owner);
 
 /*
- * The functions below change one container of the owner's page. They return 0, or -ENOENT
- * (no such page or container), -EINVAL (the container is of another kind, or a bad
- * argument), -EPERM (slave).
+ * The functions below change one container of the owner's page, or of the owner's guest. They
+ * return 0, or -ENOENT (no such page or container), -EINVAL (the container is of another kind,
+ * or a bad argument), -EPERM (slave).
  */
 
 /*

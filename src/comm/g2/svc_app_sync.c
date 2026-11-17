@@ -5,9 +5,9 @@
  * is answered {2: magic, 3: sync_info_data_msg {1 backgroundAppID, 2 foregroundAppID}}; every
  * change is pushed by the right lens as {1: 1 OS_NOTIFY_SYNC_INFO, 3: {...}}. The ids are the
  * apps' service ids, told apart as a G2 does (getRunningAppID 0x4451e4): an app of the
- * background kind is backgroundAppID, with what runs in front of it as foregroundAppID; an app
- * of the overlay kind (menu, notification, Even AI) that runs alone is foregroundAppID; with
- * nothing displayed both are left out. The screen state has no change notification: while a
+ * background kind is backgroundAppID, with what runs in front of it as foregroundAppID (Even AI
+ * as the guest over an app's hub page); an app of the overlay kind (menu, notification, Even AI)
+ * that runs alone is foregroundAppID; with nothing displayed both are left out. The screen state has no change notification: while a
  * phone is authenticated it is looked at four times a second.
  */
 #include <zephyr/kernel.h>
@@ -59,6 +59,11 @@ static void running_apps(uint8_t *bg, uint8_t *fg)
 		break;
 	case SCREEN_HUB:
 		*(app_is_overlay(page) ? fg : bg) = page;
+		/* the app of the overlay kind over the page (startupAppType 1: the foreground
+		 * app over the background one, getRunningAppID 0x4451e4) */
+		if (app_is_overlay(hub_guest())) {
+			*fg = hub_guest();
+		}
 		/* the menu over the dashboard, which waits under it (ui/sys_pages.c) */
 		if (sys_page_over_dashboard()) {
 			*bg = SID_DASHBOARD;

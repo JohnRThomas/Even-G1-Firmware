@@ -20,6 +20,11 @@
  * master stores the fragments locally and the slave gets BEGIN, the data and END after
  * hub_image_end().
  *
+ * The guest (hub_guest_open()) is a model of its own beside the page's: its operations carry
+ * HUB_OP_GUEST and are sequenced with the page's. Its containers are the bits from GUEST_BIT
+ * on of what the slave is behind with; a slave that needs the page from its OPEN on also gets
+ * the guest from its OPEN (or CLOSE) on after it.
+ *
  * CONFIG_HUB_SYNC_SELFTEST: every operation the master sends also feeds a second page model
  * through the slave's receive path, which is compared with the master's whenever the slave
  * is behind with nothing, logging "hub selftest:" lines; CONFIG_HUB_SYNC_SELFTEST_DROP loses
@@ -47,14 +52,21 @@ struct hub_rx {
 	void (*ask)(void);
 };
 
+/* bits of sync.resend: the page's container i is bit i, the guest's GUEST_BIT + i */
+#define GUEST_BIT   16
+#define PAGE_BITS   BIT_MASK(GUEST_BIT)
+#define GUEST_BITS  (~PAGE_BITS)
+BUILD_ASSERT(HUB_MAX_CONTAINERS <= GUEST_BIT && GUEST_BIT + HUB_MAX_CONTAINERS <= 32);
+
 static struct {
 	hub_sync_tx_t tx;
 	/* master */
 	uint16_t seq;    /* the next operation's sequence number */
 	bool reopen;     /* the slave needs the page from its OPEN (or its CLOSE) on */
-	uint8_t at;      /* the container whose content is being sent, */
+	bool reguest;    /* the slave needs the guest from its OPEN (or its CLOSE) on */
+	uint8_t at;      /* the container whose content is being sent (a bit of resend), */
 	uint16_t step;   /* and how many operations of it have gone */
-	uint32_t resend; /* bit i: the slave needs the content of container i (again) */
+	uint32_t resend; /* bit i: the slave needs the content of that container (again) */
 	int64_t beacon_ms;
 } sync;
 
@@ -70,6 +82,34 @@ static bool on_master(void)
 }
 
 /* ---- the model ---- */
+
+struct hub_page *hub_model(struct hub_page *p, uint8_t op)
+{
+	return op & HUB_OP_GUEST ? p->guest : p;
+}
+
+uint8_t hub_layer(const struct hub_cont *c)
+{
+	uintptr_t at = (uintptr_t)c, first = (uintptr_t)hub_guest_page.c;
+
+	return at >= first && at < (uintptr_t)(hub_guest_page.c + hub_guest_page.n) ? HUB_OP_GUEST
+										   : 0;
+}
+
+struct hub_cont *hub_nth(int i)
+{
+	return i < hub_page.n ? &hub_page.c[i] : &hub_guest_page.c[i - hub_page.n];
+}
+
+/* the guest goes with the page under it */
+static void drop_guest(struct hub_page *p)
+{
+	if (p->guest != NULL && p->guest->owner != HUB_OWNER_NONE) {
+		hub_page_free(p->guest);
+		p->guest->dirty = HUB_DIRTY_ALL;
+		p->guest->changes++;
+	}
+}
 
 struct hub_cont *hub_find(struct hub_page *p, uint8_t id)
 {
@@ -276,13 +316,30 @@ static void list_select(struct hub_cont *c, int to)
 int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *data, size_t len)
 {
 	struct hub_cont *c;
+	uint8_t owner = p->owner;
 	int err = 0;
 
-	if (h->op == HUB_OP_OPEN || (h->op == HUB_OP_APPEND && p->owner != HUB_OWNER_NONE)) {
-		return apply_open(p, h, data, len);
+	if (h->op & HUB_OP_GUEST) {
+		struct hub_op_hdr g = *h;
+
+		/* a guest lies over a page */
+		if (p->guest == NULL || owner == HUB_OWNER_NONE) {
+			return -EINVAL;
+		}
+		g.op &= ~HUB_OP_GUEST;
+		return hub_apply(p->guest, &g, data, len);
+	}
+	if (h->op == HUB_OP_OPEN || (h->op == HUB_OP_APPEND && owner != HUB_OWNER_NONE)) {
+		err = apply_open(p, h, data, len);
+		if (err == 0 && h->op == HUB_OP_OPEN && h->id != owner) {
+			/* another owner's page: the guest of the old one goes with it */
+			drop_guest(p);
+		}
+		return err;
 	}
 	if (h->op == HUB_OP_CLOSE || h->op == HUB_OP_TRIM) {
 		if (h->op == HUB_OP_CLOSE) {
+			drop_guest(p);
 			hub_page_free(p);
 		}
 		for (int i = MIN(h->a, p->n); i > 0; i--) {
@@ -421,40 +478,58 @@ static void kick_send(void)
 	k_work_reschedule(&tick_work, K_MSEC(SEND_MS));
 }
 
+/* only the containers there are can be behind */
+static void resend_mask(void)
+{
+	sync.resend &= BIT_MASK(hub_page.n) | (BIT_MASK(hub_guest_page.n) << GUEST_BIT);
+}
+
 int hub_emit(struct hub_op_hdr *h, const void *data, size_t len)
 {
+	bool guest = h->op & HUB_OP_GUEST;
+	uint8_t op = h->op & ~HUB_OP_GUEST;
 	int err = hub_apply(&hub_page, h, data, len);
-	const struct hub_cont *c = hub_find(&hub_page, h->id);
-	uint32_t bit;
+	struct hub_page *p = hub_model(&hub_page, h->op);
+	const struct hub_cont *c = hub_find(p, h->id);
+	uint8_t at;
 
 	if (err != 0) {
 		return err;
 	}
-	if (h->op == HUB_OP_OPEN || h->op == HUB_OP_CLOSE || h->op == HUB_OP_APPEND ||
-	    h->op == HUB_OP_TRIM) {
+	if (op == HUB_OP_OPEN || op == HUB_OP_CLOSE || op == HUB_OP_APPEND || op == HUB_OP_TRIM) {
 		/* the containers are others: a new page starts clean, an old one that the
 		 * slave has not got yet goes whole, with what was done to it */
-		if (h->op <= HUB_OP_CLOSE) {
+		if (op <= HUB_OP_CLOSE && guest) {
+			sync.reguest = false;
+			sync.resend &= PAGE_BITS;
+		} else if (op <= HUB_OP_CLOSE) {
+			/* a guest that stays over the page goes again to a slave that was
+			 * behind with the page */
+			sync.reguest |= sync.reopen;
 			sync.reopen = false;
-			sync.resend = 0;
+			sync.resend &= GUEST_BITS;
 		}
-		sync.resend &= BIT_MASK(hub_page.n);
+		resend_mask();
 		sync.step = 0;
-		if (!sync.reopen && send_op(h, data, len) != 0) {
-			sync.reopen = true;
+		if (!sync.reopen && !(guest && sync.reguest) && send_op(h, data, len) != 0) {
+			if (guest) {
+				sync.reguest = true;
+			} else {
+				sync.reopen = true;
+			}
 			kick_send();
 		}
 		return 0;
 	}
 	/* an image goes to the slave whole, when it is complete */
-	if (sync.reopen || h->op == HUB_OP_IMG_BEGIN) {
+	if (sync.reopen || (guest && sync.reguest) || op == HUB_OP_IMG_BEGIN) {
 		return 0;
 	}
-	bit = BIT(c - hub_page.c);
-	if ((sync.resend & bit) || h->op == HUB_OP_IMG_END || send_op(h, data, len) != 0) {
+	at = (c - p->c) + (guest ? GUEST_BIT : 0);
+	if ((sync.resend & BIT(at)) || op == HUB_OP_IMG_END || send_op(h, data, len) != 0) {
 		/* the content will be sent, from its start if it is on its way */
-		sync.resend |= bit;
-		if (sync.at == c - hub_page.c) {
+		sync.resend |= BIT(at);
+		if (sync.at == at) {
 			sync.step = 0;
 		}
 		kick_send();
@@ -476,7 +551,8 @@ int hub_emit_text(struct hub_op_hdr *h, const char *text, size_t len)
 		}
 		text += n;
 		len -= n;
-		*h = (struct hub_op_hdr){.op = HUB_OP_TEXT_APPEND, .id = h->id};
+		*h = (struct hub_op_hdr){.op = HUB_OP_TEXT_APPEND | (h->op & HUB_OP_GUEST),
+					 .id = h->id};
 	} while (len > 0);
 	return 0;
 }
@@ -573,48 +649,70 @@ static bool content_op(const struct hub_cont *c, uint32_t step, struct hub_op_hd
  * Sends what the slave is behind with, as far as the transport takes it now: the page from
  * its OPEN on, then the content of each container noted (hub_lock held). True: there is more.
  */
-static bool send_pending(void)
+/* a model's OPEN with all its containers, or its CLOSE (layer: HUB_OP_GUEST or 0) */
+static int send_model(const struct hub_page *p, uint8_t layer)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
-	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
+	struct hub_op_hdr h = {.op = HUB_OP_CLOSE | layer};
+
+	if (p->owner != HUB_OWNER_NONE) {
+		h = (struct hub_op_hdr){.op = HUB_OP_OPEN | layer,
+					.id = p->owner,
+					.a = p->flags & 0xffff,
+					.b = p->flags >> 16};
+	}
+	for (int i = 0; i < p->n; i++) {
+		rec_of(&p->c[i], &recs[i]);
+	}
+	return send_op(&h, recs, p->n * sizeof(recs[0]));
+}
+
+static bool send_pending(void)
+{
+	struct hub_op_hdr h;
 	const void *data;
 	size_t len;
 
 	if (sync.reopen) {
-		if (hub_page.owner != HUB_OWNER_NONE) {
-			h = (struct hub_op_hdr){.op = HUB_OP_OPEN,
-						.id = hub_page.owner,
-						.a = hub_page.flags & 0xffff,
-						.b = hub_page.flags >> 16};
-		}
-		for (int i = 0; i < hub_page.n; i++) {
-			rec_of(&hub_page.c[i], &recs[i]);
-		}
-		if (send_op(&h, recs, hub_page.n * sizeof(recs[0])) != 0) {
+		if (send_model(&hub_page, 0) != 0) {
 			return true;
 		}
 		sync.reopen = false;
+		sync.reguest = true;
 		sync.resend = BIT_MASK(hub_page.n);
 		sync.step = 0;
 #ifdef CONFIG_HUB_SYNC_SELFTEST
 		st_resyncs++;
 #endif
 	}
+	if (sync.reguest) {
+		if (send_model(&hub_guest_page, HUB_OP_GUEST) != 0) {
+			return true;
+		}
+		sync.reguest = false;
+		sync.resend = (sync.resend & PAGE_BITS) | (BIT_MASK(hub_guest_page.n) << GUEST_BIT);
+		sync.step = 0;
+	}
 	while (sync.resend != 0) {
 		uint8_t i = __builtin_ctz(sync.resend);
+		uint8_t layer = i >= GUEST_BIT ? HUB_OP_GUEST : 0;
+		const struct hub_cont *c =
+			layer ? &hub_guest_page.c[i - GUEST_BIT] : &hub_page.c[i];
 
 		if (i != sync.at) {
 			sync.at = i;
 			sync.step = 0;
 		}
-		if (!content_op(&hub_page.c[i], sync.step, &h, &data, &len)) {
+		if (!content_op(c, sync.step, &h, &data, &len)) {
 			sync.resend &= ~BIT(i);
 			sync.step = 0;
-		} else if (send_op(&h, data, len) != 0) {
-			return true;
-		} else {
-			sync.step++;
+			continue;
 		}
+		h.op |= layer;
+		if (send_op(&h, data, len) != 0) {
+			return true;
+		}
+		sync.step++;
 	}
 #ifdef CONFIG_HUB_SYNC_SELFTEST
 	selftest_compare("send", false);
@@ -756,7 +854,8 @@ static void tick_fn(struct k_work *work)
 /* ---- self-test ---- */
 
 #ifdef CONFIG_HUB_SYNC_SELFTEST
-static struct hub_page shadow;
+static struct hub_page shadow_guest;
+static struct hub_page shadow = {.guest = &shadow_guest};
 static struct hub_rx shadow_rx = {.page = &shadow, .ask = master_resync};
 static uint8_t st_buf[sizeof(struct hub_op_hdr) + HUB_OP_DATA_MAX];
 static uint32_t st_ops, st_lost, st_checks, st_bad;
@@ -764,31 +863,19 @@ static uint32_t st_ops, st_lost, st_checks, st_bad;
 #define ST_DIFF(field)                                                                             \
 	do {                                                                                       \
 		if (a->field != b->field) {                                                        \
-			what = #field;                                                             \
-			goto bad;                                                                  \
+			return #field;                                                             \
 		}                                                                                  \
 	} while (0)
 
-/*
- * The master's page and the copy built from its operations hold the same thing. `report`:
- * log the counts (page opened or closed, resync done).
- */
-static void selftest_compare(const char *when, bool report)
+/* what differs between two models (*i: the container, -1: the page), NULL: nothing */
+static const char *compare_model(const struct hub_page *pa, const struct hub_page *pb, int *i)
 {
-	const char *what = NULL;
-	int i = -1;
-
-	if (!shadow_rx.synced || shadow_rx.expect != sync.seq || sync.reopen || sync.resend) {
-		return;
+	*i = -1;
+	if (pa->owner != pb->owner || pa->n != pb->n || pa->flags != pb->flags) {
+		return "page";
 	}
-	st_checks++;
-	if (hub_page.owner != shadow.owner || hub_page.n != shadow.n ||
-	    hub_page.flags != shadow.flags) {
-		what = "page";
-		goto bad;
-	}
-	for (i = 0; i < hub_page.n; i++) {
-		const struct hub_cont *a = &hub_page.c[i], *b = &shadow.c[i];
+	for (*i = 0; *i < pa->n; (*i)++) {
+		const struct hub_cont *a = &pa->c[*i], *b = &pb->c[*i];
 
 		ST_DIFF(kind);
 		ST_DIFF(id);
@@ -816,17 +903,40 @@ static void selftest_compare(const char *when, bool report)
 		ST_DIFF(dim);
 		ST_DIFF(scroll);
 		if (memcmp(a->name, b->name, a->name_len) || memcmp(a->buf, b->buf, a->len)) {
-			what = "content";
-			goto bad;
+			return "content";
 		}
 		/* an image that is loading is the master's alone */
 		if (a->img_state == HUB_IMG_READY &&
 		    (b->img_state != HUB_IMG_READY || a->img_w != b->img_w ||
 		     a->img_h != b->img_h ||
 		     memcmp(a->img, b->img, img_size(a->img_w, a->img_h)))) {
-			what = "image";
-			goto bad;
+			return "image";
 		}
+	}
+	return NULL;
+}
+
+/*
+ * The master's page and guest and the copies built from its operations hold the same thing.
+ * `report`: log the counts (page opened or closed, resync done).
+ */
+static void selftest_compare(const char *when, bool report)
+{
+	const char *what;
+	int i;
+
+	if (!shadow_rx.synced || shadow_rx.expect != sync.seq || sync.reopen || sync.reguest ||
+	    sync.resend) {
+		return;
+	}
+	st_checks++;
+	what = compare_model(&hub_page, &shadow, &i);
+	if (what == NULL) {
+		what = compare_model(&hub_guest_page, &shadow_guest, &i);
+		i += i >= 0 ? GUEST_BIT : 0;
+	}
+	if (what != NULL) {
+		goto bad;
 	}
 	if (report) {
 		G1_LOG_WRN("hub selftest: %u ops, %u lost, %u resyncs, %u checks, %u differences\n",

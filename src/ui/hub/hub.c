@@ -14,7 +14,8 @@
 #include "ui/hub/hub_question.h"
 
 K_MUTEX_DEFINE(hub_lock);
-struct hub_page hub_page;
+struct hub_page hub_guest_page;
+struct hub_page hub_page = {.guest = &hub_guest_page};
 
 static struct {
 	hub_event_cb cb;  /* the open page's */
@@ -31,6 +32,12 @@ static struct {
 	/* HUB_OVL_QUIET: the definition, put over the page again when its owner replaces it */
 	const struct hub_container_def *keep;
 } ovl;
+
+/* the guest over the page (hub_guest_open()): its model is hub_guest_page */
+static struct {
+	hub_event_cb cb;
+	bool seen; /* it has been on the panel */
+} gst;
 
 #define LOCK()   k_mutex_lock(&hub_lock, K_FOREVER)
 #define UNLOCK() k_mutex_unlock(&hub_lock)
@@ -237,7 +244,8 @@ static int make_recs(const struct hub_container_def *c, uint8_t n, struct hub_re
 static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t count,
 		      uint8_t selected)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_LIST, .id = c->id, .a = count, .b = selected};
+	struct hub_op_hdr h = {
+		.op = HUB_OP_LIST | hub_layer(c), .id = c->id, .a = count, .b = selected};
 	int size = items_size(items, count);
 	char *p = c->buf;
 	size_t len;
@@ -261,25 +269,27 @@ static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t c
 /* the image of a definition: begin, data, end (hub_lock held) */
 static int store_image(struct hub_cont *c, const uint8_t *px, uint16_t w, uint16_t hgt)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_IMG_BEGIN, .id = c->id, .a = w, .b = hgt};
+	struct hub_op_hdr h = {.op = HUB_OP_IMG_BEGIN | hub_layer(c), .id = c->id, .a = w, .b = hgt};
 	int err = hub_emit(&h, NULL, 0);
 
 	if (err) {
 		return err;
 	}
 	memcpy(c->img, px, (size_t)((w + 1) / 2) * hgt);
-	h.op = HUB_OP_IMG_END;
+	h.op = HUB_OP_IMG_END | hub_layer(c);
 	return hub_emit(&h, NULL, 0);
 }
 
-/* OPEN (or APPEND to the page's containers), then the content of every new container
- * (hub_lock held) */
+/* OPEN (or APPEND to the page's containers), then the content of every new container; op
+ * with HUB_OP_GUEST: the guest's (hub_lock held) */
 static int put_page(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
 		    uint8_t op)
 {
 	struct hub_rec recs[HUB_MAX_CONTAINERS];
 	struct hub_op_hdr h = {.op = op, .id = owner, .a = flags & 0xffff, .b = flags >> 16};
-	int keep = op == HUB_OP_APPEND ? hub_page.n : 0;
+	struct hub_page *p = hub_model(&hub_page, op);
+	uint8_t layer = op & HUB_OP_GUEST;
+	int keep = (op & ~HUB_OP_GUEST) == HUB_OP_APPEND ? p->n : 0;
 	size_t len;
 	int err;
 
@@ -298,8 +308,8 @@ static int put_page(uint8_t owner, const struct hub_container_def *c, uint8_t n,
 		return err;
 	}
 	for (int i = 0; i < n; i++) {
-		struct hub_cont *cont = &hub_page.c[keep + i];
-		struct hub_op_hdr th = {.op = HUB_OP_TEXT_SET, .id = cont->id};
+		struct hub_cont *cont = &p->c[keep + i];
+		struct hub_op_hdr th = {.op = HUB_OP_TEXT_SET | layer, .id = cont->id};
 		const char *s;
 
 		switch (c[i].kind) {
@@ -343,6 +353,22 @@ static void overlay_drop(uint8_t owner, uint8_t reason, bool trim)
 	ovl.keep = NULL;
 }
 
+/* the guest of this owner has gone with the page, or goes now (emit: its containers are taken
+ * away); its callback hears why (hub_lock held) */
+static void guest_drop(uint8_t owner, uint8_t reason, bool emit)
+{
+	struct hub_op_hdr h = {.op = HUB_OP_CLOSE | HUB_OP_GUEST};
+
+	if (owner == HUB_OWNER_NONE) {
+		return;
+	}
+	if (emit) {
+		hub_emit(&h, NULL, 0);
+	}
+	post_page(gst.cb, owner, HUB_EVT_SYSTEM_EXIT, reason);
+	gst.cb = NULL;
+}
+
 /*
  * A page's containers (OPEN: all of them, a new page or the open one rebuilt; APPEND: more of
  * them), by its owner. The overlay is the page's last containers: it goes with the old ones,
@@ -373,7 +399,7 @@ static int open_page(uint8_t owner, const struct hub_container_def *c, uint8_t n
 int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
 			hub_event_cb on_event)
 {
-	uint8_t old_owner;
+	uint8_t old_owner, guest;
 	hub_event_cb old_cb;
 	bool enter = false;
 	int err;
@@ -381,12 +407,23 @@ int hub_open_containers(uint8_t owner, const struct hub_container_def *c, uint8_
 	LOCK();
 	old_owner = hub_page.owner;
 	old_cb = hub.cb;
+	guest = hub_guest_page.owner;
 	err = open_page(owner, c, n, flags, HUB_OP_OPEN);
 	if (err == 0) {
 		hub.cb = on_event;
 		hub.seen = hub.shown;
-		/* on a hub screen that is up the page appears at once */
-		enter = hub.seen;
+		/* on a hub screen that is up the page appears at once, unless the guest stays
+		 * over it (its owner replaced its page) */
+		enter = hub.seen && hub_guest_page.owner == HUB_OWNER_NONE;
+		if (guest != HUB_OWNER_NONE && hub_guest_page.owner == HUB_OWNER_NONE) {
+			/* another owner's page: the guest has gone with the old one (a G2 stops
+			 * the foreground app for a new background one), unless it is the
+			 * guest's own */
+			if (guest == owner) {
+				gst.cb = NULL;
+			}
+			guest_drop(guest, HUB_EXIT_REPLACED, false);
+		}
 	}
 	UNLOCK();
 	if (err == 0) {
@@ -421,6 +458,8 @@ static int reopen(uint8_t owner, const struct hub_container_def *c, uint8_t n, u
 	LOCK();
 	if (hub_page.owner == owner && owner != HUB_OWNER_NONE) {
 		err = open_page(owner, c, n, hub_page.flags, op);
+	} else if (hub_guest_page.owner == owner && owner != HUB_OWNER_NONE) {
+		err = put_page(owner, c, n, hub_guest_page.flags, op | HUB_OP_GUEST);
 	}
 	UNLOCK();
 	return err;
@@ -446,6 +485,9 @@ int hub_trim(uint8_t owner, uint8_t n)
 		/* the owner's last containers are under the overlay's */
 		overlay_drop(owner, HUB_EXIT_REPLACED, true);
 		err = hub_emit(&h, NULL, 0);
+	} else if (hub_guest_page.owner == owner && owner != HUB_OWNER_NONE) {
+		h.op |= HUB_OP_GUEST;
+		err = hub_emit(&h, NULL, 0);
 	}
 	UNLOCK();
 	return err;
@@ -456,6 +498,8 @@ static void close_page(void)
 	struct hub_op_hdr h = {.op = HUB_OP_CLOSE};
 
 	overlay_drop(hub_page.owner, HUB_EXIT_SYSTEM, false);
+	/* (the CLOSE takes the guest's containers with the page's) */
+	guest_drop(hub_guest_page.owner, HUB_EXIT_SYSTEM, false);
 	hub_emit(&h, NULL, 0);
 	hub.cb = NULL;
 }
@@ -473,12 +517,20 @@ int hub_overlay_open(const struct hub_container_def *c, uint8_t n, hub_event_cb 
 	}
 	err = put_page(owner, c, n, hub_page.flags, HUB_OP_APPEND);
 	if (err == 0) {
+		bool covered = hub_guest_page.owner != HUB_OWNER_NONE;
+
 		ovl.cb = cb;
 		ovl.n = n;
 		ovl.keep = flags & HUB_OVL_QUIET ? c : NULL;
-		if (ovl.keep == NULL) {
+		/* the guest gives way (a G2's foreground layer holds one app: the menu takes
+		 * Even AI's place, 0x4447f0 input 0x11) */
+		guest_drop(hub_guest_page.owner, HUB_EXIT_REPLACED, true);
+		if (ovl.keep == NULL && !covered) {
 			/* the page is covered */
 			post_page(hub.cb, owner, HUB_EVT_FOREGROUND_EXIT, 0);
+		} else if (ovl.keep != NULL && covered) {
+			/* the guest has gone, and this overlay is not told to the page */
+			post_page(hub.cb, owner, HUB_EVT_FOREGROUND_ENTER, 0);
 		}
 	}
 	UNLOCK();
@@ -545,6 +597,55 @@ bool hub_overlay_up(void)
 	return ovl.n != 0;
 }
 
+int hub_guest_open(uint8_t owner, const struct hub_container_def *c, uint8_t n, uint32_t flags,
+		   hub_event_cb cb)
+{
+	uint8_t page, was;
+	bool covered;
+	int err;
+
+	if (!on_master()) {
+		return -EPERM;
+	}
+	LOCK();
+	page = hub_page.owner;
+	was = hub_guest_page.owner;
+	err = page == HUB_OWNER_NONE                       ? -ENOENT
+	      : owner == HUB_OWNER_NONE || owner == page     ? -EINVAL
+	      : was != HUB_OWNER_NONE && was != owner         ? -EBUSY
+							      : 0;
+	if (err) {
+		UNLOCK();
+		return err;
+	}
+	/* the page owner already hears of a cover: an overlay that it was told of */
+	covered = was != HUB_OWNER_NONE || (ovl.n != 0 && ovl.keep == NULL);
+	err = put_page(owner, c, n, flags, HUB_OP_OPEN | HUB_OP_GUEST);
+	if (err == 0) {
+		gst.cb = cb;
+		if (was == HUB_OWNER_NONE) {
+			/* the system overlay gives way: a G2's foreground layer holds one app,
+			 * and Even AI takes the menu's or a notification's place
+			 * (ReStartCommandDataHandler 0x443b42) */
+			overlay_drop(page, HUB_EXIT_SYSTEM, true);
+			if (!covered) {
+				post_page(hub.cb, page, HUB_EVT_FOREGROUND_EXIT, 0);
+			}
+			gst.seen = hub.shown;
+			if (gst.seen) {
+				post_page(cb, owner, HUB_EVT_FOREGROUND_ENTER, HUB_ENTER_FIRST);
+			}
+		}
+	}
+	UNLOCK();
+	return err;
+}
+
+uint8_t hub_guest(void)
+{
+	return hub_guest_page.owner;
+}
+
 int hub_close(uint8_t owner)
 {
 	hub_event_cb cb;
@@ -556,6 +657,16 @@ int hub_close(uint8_t owner)
 	LOCK();
 	was = hub_page.owner;
 	cb = hub.cb;
+	if (owner != HUB_OWNER_NONE && owner == hub_guest_page.owner) {
+		struct hub_op_hdr h = {.op = HUB_OP_CLOSE | HUB_OP_GUEST};
+
+		/* the guest closes: the page under it is in front again */
+		hub_emit(&h, NULL, 0);
+		gst.cb = NULL;
+		post_page(cb, was, HUB_EVT_FOREGROUND_ENTER, 0);
+		UNLOCK();
+		return 0;
+	}
 	if (was == HUB_OWNER_NONE || (owner != HUB_OWNER_NONE && owner != was)) {
 		UNLOCK();
 		return -ENOENT;
@@ -624,7 +735,13 @@ static struct hub_cont *get(uint8_t owner, uint8_t id, int kind, bool change, in
 		*err = -EPERM;
 		return NULL;
 	}
-	c = owner != HUB_OWNER_NONE && hub_page.owner == owner ? hub_find(&hub_page, id) : NULL;
+	if (owner == HUB_OWNER_NONE) {
+		c = NULL;
+	} else if (hub_page.owner == owner) {
+		c = hub_find(&hub_page, id);
+	} else {
+		c = hub_guest_page.owner == owner ? hub_find(&hub_guest_page, id) : NULL;
+	}
 	if (c == NULL) {
 		*err = -ENOENT;
 	} else if (kind >= 0 && c->kind != kind) {
@@ -662,6 +779,7 @@ static int edit_text(uint8_t owner, uint8_t id, uint16_t drop, uint16_t at, cons
 	if (c == NULL) {
 		return changed(err);
 	}
+	h.op |= hub_layer(c);
 	keep = char_pos(c->buf, c->len, at);
 	d = char_pos(c->buf, keep, drop);
 	if (len > c->cap - (keep - d)) {
@@ -701,10 +819,13 @@ int hub_drop_text(uint8_t owner, uint8_t id, uint16_t chars)
 static int emit_op(uint8_t owner, uint8_t id, int kind, uint8_t op, uint16_t a, uint16_t b)
 {
 	struct hub_op_hdr h = {.op = op, .id = id, .a = a, .b = b};
+	struct hub_cont *c;
 	int err = 0;
 
 	LOCK();
-	if (get(owner, id, kind, true, &err) != NULL) {
+	c = get(owner, id, kind, true, &err);
+	if (c != NULL) {
+		h.op |= hub_layer(c);
 		err = hub_emit(&h, NULL, 0);
 	}
 	return changed(err);
@@ -718,7 +839,7 @@ int hub_set_dim(uint8_t owner, uint8_t id, uint16_t chars)
 /* scrolls a text to px (hub_lock held) */
 static int scroll_to(struct hub_cont *c, int32_t px)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_SCROLL,
+	struct hub_op_hdr h = {.op = HUB_OP_SCROLL | hub_layer(c),
 			       .id = c->id,
 			       .a = (uint32_t)px & 0xffff,
 			       .b = (uint32_t)px >> 16};
@@ -960,7 +1081,9 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		[HUB_KEY_UP] = -1,
 	};
 	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE, .lens = lens};
+	struct hub_page *gp = NULL;
 	struct hub_cont *c = NULL;
+	uint32_t flags;
 	hub_event_cb cb;
 	int type, step;
 
@@ -977,19 +1100,32 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		UNLOCK();
 		return false;
 	}
-	/* under an overlay the page's own containers take no input */
-	for (int i = ovl.n ? hub_page.n - ovl.n : 0; i < hub_page.n; i++) {
-		if (hub_page.c[i].flags & HUB_CF_CAPTURE) {
-			c = &hub_page.c[i];
+	if (hub_guest_page.owner != HUB_OWNER_NONE) {
+		/* the guest takes the input while it is there (the G2's page manager gives the
+		 * page events to the foreground page, 0x45d3da) */
+		gp = &hub_guest_page;
+		for (int i = 0; i < gp->n; i++) {
+			if (gp->c[i].flags & HUB_CF_CAPTURE) {
+				c = &gp->c[i];
+			}
 		}
+		flags = gp->flags;
+	} else {
+		/* under an overlay the page's own containers take no input */
+		for (int i = ovl.n ? hub_page.n - ovl.n : 0; i < hub_page.n; i++) {
+			if (hub_page.c[i].flags & HUB_CF_CAPTURE) {
+				c = &hub_page.c[i];
+			}
+		}
+		flags = ovl.n == 0 ? hub_page.flags : 0;
 	}
 	if (key == HUB_KEY_TAP && lens == HUB_LENS_LEFT &&
-	    (c != NULL ? slides(c) : ovl.n == 0 && (hub_page.flags & HUB_PF_SLIDES))) {
+	    (c != NULL ? slides(c) : (flags & HUB_PF_SLIDES))) {
 		key = HUB_KEY_DOWN;
 	}
 	type = types[key];
 	step = key == HUB_KEY_DOWN ? 1 : key == HUB_KEY_UP ? -1 : 0;
-	if (c == NULL && step && ovl.n == 0 && (hub_page.flags & HUB_PF_SLIDES)) {
+	if (c == NULL && step && (flags & HUB_PF_SLIDES)) {
 		/* a page that moves through its content itself */
 		type = step > 0 ? HUB_EVT_SCROLL_BOTTOM : HUB_EVT_SCROLL_TOP;
 	}
@@ -997,7 +1133,7 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 		e.id = c->id;
 		e.kind = c->kind;
 		if (c->kind == HUB_KIND_LIST) {
-			struct hub_op_hdr h = {.op = HUB_OP_SELECT, .id = c->id};
+			struct hub_op_hdr h = {.op = HUB_OP_SELECT | hub_layer(c), .id = c->id};
 			int to = c->selected + step;
 
 			/* the focus moves, without an event and not beyond the list's ends
@@ -1014,11 +1150,11 @@ bool hub_input(enum hub_key key, enum hub_lens lens)
 			type = type > 0 ? type : -1;
 		}
 	}
-	e.owner = hub_page.owner;
-	/* the overlay's input, while it is there */
-	cb = ovl.n != 0 ? ovl.cb : hub.cb;
+	e.owner = gp != NULL ? gp->owner : hub_page.owner;
+	/* the guest's or the overlay's input, while it is there */
+	cb = gp != NULL ? gst.cb : ovl.n != 0 ? ovl.cb : hub.cb;
 	UNLOCK();
-	if (step && e.id == HUB_QUESTION_OPTS_ID) {
+	if (step && gp == NULL && e.id == HUB_QUESTION_OPTS_ID) {
 		/* the close question moves its focus itself (hub_question.h) */
 		hub_question_slide(e.owner, step);
 		return true;
@@ -1060,7 +1196,13 @@ static void screen_shown(bool shown)
 
 	LOCK();
 	hub.shown = shown;
-	if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
+	if (hub_guest_page.owner != HUB_OWNER_NONE && on_master()) {
+		/* the page under the guest is covered: it is the guest that comes or goes */
+		cb = gst.cb;
+		e.owner = hub_guest_page.owner;
+		e.reason = shown && !gst.seen ? HUB_ENTER_FIRST : 0;
+		gst.seen |= shown;
+	} else if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
 		cb = hub.cb;
 		e.owner = hub_page.owner;
 		e.reason = shown && !hub.seen ? HUB_ENTER_FIRST : 0;
@@ -1082,5 +1224,5 @@ void hub_screen_leave(void)
 
 uint32_t hub_change_count(void)
 {
-	return hub_page.changes;
+	return hub_page.changes + hub_guest_page.changes;
 }
