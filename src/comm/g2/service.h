@@ -45,6 +45,15 @@ static inline bool g2_header_fits(uint32_t cmd, uint32_t magic)
 }
 
 /*
+ * ID_GENERAL_BLUETOOTH_DISCONNECT: what the page of an app of the phone's says when it starts on
+ * the glasses (the menu's entry, the shortcut's long press) while the phone is away, as G2
+ * firmware 2.3.2.14 shows it: the teleprompter (0x579844), translate (0x627434), conversate
+ * (0x5e3378) and terminal (0x61b56c) as their end notice, navigation (0x568994) on its start
+ * page. Some of them say it too when the app has gone silent.
+ */
+#define G2_TXT_LOST "Connection lost. To continue please\nreconnect your glasses to the app."
+
+/*
  * svc_evenhub.c: unpacks the LZ4 block of n bytes at src, the end of the buffer buf, to buf's
  * start, in place (EvenHub images and navigation maps, CompressMode 2). Returns the bytes
  * unpacked, 0 for bad data or when they would run into the data not yet read.

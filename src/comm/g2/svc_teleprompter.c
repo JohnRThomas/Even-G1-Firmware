@@ -160,7 +160,6 @@ static const struct pb_limit tp_limits[] = {
 #define TXT_SELECT  "Select file:"
 #define TXT_CLOSED  "Teleprompt closed"
 #define TXT_SWITCH  "Switch failed, Teleprompt closed."
-#define TXT_LOST    "Connection lost. To continue please\nreconnect your glasses to the app."
 #define TXT_NO_FILE "Create or upload a file in the app for\ndirect access on your glasses"
 #define TXT_DICTATION                                                                              \
 	"Failed to start Teleprompt\nPlease enable full dictation access to use AI mode"
@@ -1189,7 +1188,7 @@ static void begin_exit(enum exit_reason why, uint32_t code)
 		if (tp.ui == UI_MENU) {
 			display_exit();
 		} else if (why == EXIT_TIMEOUT) {
-			notice(TXT_LOST, NOTICE_LONG);
+			notice(G2_TXT_LOST, NOTICE_LONG);
 		} else {
 			notice(TXT_CLOSED, NOTICE_MS);
 		}
@@ -1287,7 +1286,7 @@ static void menu_start(void)
 	}
 	atomic_clear(&tp.ev);
 	if (!link_active()) {
-		notice(TXT_LOST, NOTICE_LONG);
+		notice(G2_TXT_LOST, NOTICE_LONG);
 		return;
 	}
 	list_start();

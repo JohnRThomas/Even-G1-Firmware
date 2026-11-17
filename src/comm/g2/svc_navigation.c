@@ -145,7 +145,6 @@ static const struct pb_limit nav_limits[] = {
 #define TXT_LOADING_2 "Loading\nmap"
 #define TXT_FAILED    "Failed to start Navigate\n"
 #define TXT_UNLOCK    "Unlock your phone to continue navigation."
-#define TXT_LOST      "Connection lost. To continue please\nreconnect your glasses to the app."
 
 static const char txt_none[] = "Add destinations to your favorites in the app\n"
 			       "for direct access on your glasses";
@@ -1489,7 +1488,7 @@ static void menu_start(void)
 	}
 	if (!link_active()) {
 		started(NAV_NONE);
-		end_page(TXT_LOST, MSG_CENTRE);
+		end_page(G2_TXT_LOST, MSG_CENTRE);
 		return;
 	}
 	if (message(TXT_START, strlen(TXT_START), MSG_LEFT) != 0) {

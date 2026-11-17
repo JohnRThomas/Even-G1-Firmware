@@ -186,7 +186,6 @@ static const struct speech_svc svcs[] = {
 #define SVC_CONVERSATE (&svcs[2])
 
 /* the G2's texts (English) */
-#define TXT_LOST    "Connection lost. To continue please\nreconnect your glasses to the app."
 #define TXT_NETWORK "Network error"
 #define TXT_UNSUPPORTED                                                                            \
 	"Unsupported language pair. To continue please\nchoose a supported language pair on App."
@@ -853,7 +852,7 @@ static void begin_exit(enum exit_reason why, uint32_t code)
 	/* no menu over the end notice */
 	sys_menu_clear_app_items(d->sid);
 	if (why == EXIT_TIMEOUT || why == EXIT_NO_PHONE) {
-		s = sp.ui == UI_MENU ? NULL : TXT_LOST;
+		s = sp.ui == UI_MENU ? NULL : G2_TXT_LOST;
 		ms = NOTICE_LONG;
 	} else if (why == EXIT_ENDED) {
 		s = TXT_CV_ENDED;

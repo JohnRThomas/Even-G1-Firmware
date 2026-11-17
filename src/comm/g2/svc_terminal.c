@@ -192,7 +192,6 @@ static const struct pb_limit term_limits[] = {
 #define TXT_CLOSED     "Terminal closed."
 #define TXT_WELCOME    "Welcome to Even Terminal.\nStart by connecting to a Host in the app."
 #define TXT_WORKSPACE  "Workspace connection lost.\nPlease check your app."
-#define TXT_LOST       "Connection lost. To continue please\nreconnect your glasses to the app."
 
 /* the words beside the working mark (table 0x7a5d74; not translated on a G2 either) */
 static const char *const words[] = {
@@ -1722,7 +1721,7 @@ static void ev_menu_exit(bool lost)
 	if (IN(U_CLOSED, U_CLOSING)) {
 		return;
 	}
-	notice(lost ? TXT_LOST : TXT_CLOSED, lost ? NOTICE_LONG : NOTICE_MS);
+	notice(lost ? G2_TXT_LOST : TXT_CLOSED, lost ? NOTICE_LONG : NOTICE_MS);
 }
 
 /*
@@ -2457,7 +2456,7 @@ static void menu_start(void)
 		return;
 	}
 	if (!link_active()) {
-		notice(TXT_LOST, NOTICE_LONG);
+		notice(G2_TXT_LOST, NOTICE_LONG);
 		return;
 	}
 	if (text_page(TXT_CONNECTING) != 0) {
