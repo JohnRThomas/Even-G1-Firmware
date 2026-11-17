@@ -104,4 +104,28 @@ void dashboard_page_leave(void);
 uint32_t dashboard_backdrop_now(void);
 void dashboard_backdrop_draw(int x0, int y0, int x1, int y1, bool dim);
 
+/*
+ * The onboarding's page (ui_onboarding.c) is drawn as such a backdrop of its own: while it is
+ * the hub's page, the two functions above draw the onboarding's picture instead.
+ *
+ * Its mock dashboard (a G2's 0x4bc27c): the main page as draw_main() draws it, with a demo's
+ * content instead of the glasses' own: watch face 1 with the clock, the date, the battery,
+ * the temperature and the unread count, the demo's widget on the tile (0 news, 1 stocks;
+ * rows: news source, time, title / stock code, price, company, change). No tile dots: the
+ * mock has its own. Every grey at opa / 255.
+ */
+struct dg_demo_row {
+	const char *a, *b, *c, *d;
+	uint8_t trend;
+};
+struct dg_demo {
+	const char *date, *hour, *minute, *temp, *unread;
+	uint8_t battery, weather, widget, n;
+	const struct dg_demo_row *row;
+};
+void dashboard_demo_draw(const struct dg_demo *d, uint8_t opa);
+/* What dg_* draws from now on until the next picture begins: every grey at opa / 255 (a
+ * G2's object opacity over black). */
+void dg_opacity(uint8_t opa);
+
 #endif /* G1_DASHBOARD_G2_H_ */

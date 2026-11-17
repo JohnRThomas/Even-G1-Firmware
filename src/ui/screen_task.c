@@ -39,6 +39,7 @@
 #include "ui/sys_pages.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/ui_bitmap.h"
+#include "ui/screens/ui_onboarding.h"
 
 atomic_t dashboard_flags;
 atomic_t close_app_flags;
@@ -821,6 +822,11 @@ void screen_gesture(uint8_t event, uint8_t bar)
 	enum page_gesture g = input_page_gesture(event, bar, screen == SCREEN_DASHBOARD);
 
 	if (state->is_master != 1) {
+		return;
+	}
+	/* the app's onboarding page takes the gestures while it is in front: its tutorial's,
+	 * and none for the menu or a shortcut (ui/screens/ui_onboarding.c) */
+	if (onboarding_page_gesture(event, bar)) {
 		return;
 	}
 	if (event == INPUT_RELEASE && quicknote_bar == bar) {

@@ -33,6 +33,7 @@
 #include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
 #include "ui/screens/dashboard_g2.h"
+#include "ui/screens/ui_onboarding.h"
 #include "util/date.h"
 
 /* the G2's places (canvas pixels) */
@@ -75,10 +76,15 @@ static int win_x0, win_y0, win_x1, win_y1;
  * text and the white tile dot get the colour 0x333333, its images a quarter of their opacity;
  * the grey tile dots stay as they are. */
 static bool dimmed;
+/* the opacity of what is drawn (dg_opacity()): 255 but in the onboarding's pictures */
+static uint8_t opacity = 255;
 
 /* the grey level a colour is drawn with */
 static uint8_t ink(uint8_t g)
 {
+	if (opacity != 255) {
+		return (uint8_t)((g * opacity + 127) / 255);
+	}
 	if (!dimmed) {
 		return g;
 	}
@@ -97,6 +103,12 @@ static void begin(int x0, int y0, int x1, int y1)
 	win_y1 = MIN(y1, MIN(HUB_CANVAS_H, PANEL_FB_ROWS) - 1);
 	clip_y0 = win_y0;
 	clip_y1 = win_y1;
+	opacity = 255;
+}
+
+void dg_opacity(uint8_t opa)
+{
+	opacity = opa;
 }
 
 void dg_begin(void)
@@ -1470,6 +1482,9 @@ uint32_t dashboard_backdrop_now(void)
 {
 	uint32_t sig;
 
+	if (hub_owner() == SID_ONBOARDING) {
+		return onboarding_picture_now();
+	}
 	behind = true;
 	sig = view_now(false);
 	behind = false;
@@ -1479,9 +1494,57 @@ uint32_t dashboard_backdrop_now(void)
 void dashboard_backdrop_draw(int x0, int y0, int x1, int y1, bool dim)
 {
 	begin(x0, y0, x1, y1);
+	if (hub_owner() == SID_ONBOARDING) {
+		onboarding_picture_draw();
+		return;
+	}
 	dimmed = dim;
 	draw_main(&view);
 	dimmed = false;
+}
+
+void dashboard_demo_draw(const struct dg_demo *d, uint8_t opa)
+{
+	struct view *v = &view;
+	int n = MIN(d->n, MAX_STOCKS);
+
+	/* (view is the real dashboard's, which reads it anew before it draws) */
+	memset(v, 0, sizeof(*v));
+	copy(v->date, sizeof(v->date), d->date);
+	copy(v->hour, sizeof(v->hour), d->hour);
+	copy(v->minute, sizeof(v->minute), d->minute);
+	v->battery = d->battery;
+	v->linked = 1;
+	v->layout.face = 1;
+	v->layout.n_comp = 2;
+	v->layout.comp[0] = 1;
+	v->layout.comp[1] = 4;
+	v->comp[0].icon = weather_icon_to_bitmap(d->weather);
+	copy(v->comp[0].text, sizeof(v->comp[0].text), d->temp);
+	v->comp[1].icon = BMP_BELL;
+	copy(v->comp[1].text, sizeof(v->comp[1].text), d->unread);
+	v->widget = d->widget;
+	v->tiles = 1;
+	v->t.n = n;
+	for (int i = 0; i < n; i++) {
+		const struct dg_demo_row *r = &d->row[i];
+
+		if (d->widget == 0) {
+			copy(v->t.news[i].source, sizeof(v->t.news[i].source), r->a);
+			copy(v->t.news[i].time, sizeof(v->t.news[i].time), r->b);
+			copy(v->t.news[i].title, sizeof(v->t.news[i].title), r->c);
+		} else {
+			v->t.stock[i].trend = r->trend;
+			copy(v->t.stock[i].code, sizeof(v->t.stock[i].code), r->a);
+			copy(v->t.stock[i].price, sizeof(v->t.stock[i].price), r->b);
+			copy(v->t.stock[i].company, sizeof(v->t.stock[i].company), r->c);
+			copy(v->t.stock[i].change, sizeof(v->t.stock[i].change), r->d);
+		}
+	}
+	opacity = opa;
+	draw_main(v);
+	clip_y0 = win_y0;
+	clip_y1 = win_y1;
 }
 
 /* ---- gestures (the right lens) ---- */

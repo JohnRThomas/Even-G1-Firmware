@@ -1,12 +1,23 @@
 /*
- * UI page: onboarding, the binding tip shown while the glasses are worn and not bound to a
- * phone (system/monitor.c): the request to pair, cycling through five languages.
+ * UI page: onboarding.
+ *
+ * - The binding tip shown while the glasses are worn and not bound to a phone
+ *   (system/monitor.c): the request to pair, cycling through five languages (screen 14).
+ * - The page of the app's onboarding: what a G2 shows while the app sets it up (its
+ *   onboarding app 0x10, firmware 2.3.2.14 app\gui\onboarding\*; the steps, pages and
+ *   gestures are written down in ai_helpers/fw2/g2fw/notes/pages_onboarding_2_3_2_14.md).
  */
+#include <zephyr/sys/crc.h>
 #include "ui/screens/ui.h"
 #include "ui/screens/ui_onboarding.h"
+#include "comm/ble/ble_link.h"
+#include "comm/g2/svc_onboarding.h"
 #include "drivers/display/panel.h"
 #include "comm/esb/esb.h"
 #include "drivers/display/jbd_panel_flush.h"
+#include "ui/hub/hub.h"
+#include "ui/input.h"
+#include "ui/screens/dashboard_g2.h"
 
 static uint8_t page_redraw;
 uint8_t onboarding_shown_sub_step;
@@ -142,4 +153,687 @@ void onboarding_deactivate(void)
 	if (get_dashboard_state()->onboarding->active) {
 		get_dashboard_state()->onboarding->active = 0;
 	}
+}
+
+/* ==== the app's onboarding page ==== */
+
+/*
+ * A G2 shows its onboarding app (0x10) from the app's first CONFIG to FINISH: the step the app
+ * set (processId: START_UP "Setting up…", TOUCH the touch tutorial, HEAD_UP the look up), or
+ * "Please reconnect to finish onboarding..." while the phone is away. The touch tutorial is
+ * twenty pages (Onboarding_ShowTouchTips 0x4bb7c0): on an even page a tip asks for a gesture,
+ * which leads to the next page (the gesture filter 0x4b9e80, the handler 0x4ba9a6); an odd
+ * page shows what the gesture did and goes on by itself (the page's tick 0x4baf6c). The
+ * pages are drawn on a mock dashboard with the G2's demo data, its menu and its Translate.
+ *
+ * Here the master keeps the state and puts it into the hub page it opens for the onboarding
+ * (the name of its one container), which reaches the left lens as any hub page does; both
+ * lenses draw the page from that name, as the backdrop of the hub page (dashboard_g2.c). A G2
+ * fades or slides each change in 250 ms; this page shows the end of it at once.
+ */
+
+/* eOnboardingProcessId; 0: no step of the app's yet (a G2's connect screen) */
+enum ob_process {
+	OB_NONE,
+	OB_START_UP,
+	OB_TOUCH,
+	OB_HEAD_UP,
+	OB_FINISH,
+};
+
+#define OB_LAST     19 /* the touch tutorial's last page */
+#define OB_STEP_MS  1500 /* a page that only shows something: the next one after this (0x4baf6c) */
+#define OB_SLIDE_MS 250 /* page 17: the menu slides out, then page 18 (0x4b9a58) */
+#define OB_END_MS   3750 /* page 19: 3.5 s, then its 250-ms fade out, then the end (0x4b9914) */
+#define OB_POLL_MS  100
+#define OB_STATE    1 /* the container whose name carries the page's state */
+#define OB_DIM      0x4c /* the opacity of what lies under a tip (templates ROM 0x7ecff4 ...) */
+#define OB_HALF     0x7f
+#define OB_GREY     8 /* the tip's frame: 0x808080 */
+#define OB_ITEM     5 /* a menu entry out of focus: 0x555554 */
+#define OB_LH       29 /* line height of the tips' and the menu's font */
+#define OB_ROW_Y    247 /* the label of the bottom row ("Setting up…"): 576 x 53 at y 235 */
+/* the pages that go on by themselves after OB_STEP_MS (0x4baf6c: 1, 3, 5, 7, 9, 11, 12, 13,
+ * 15, 18) */
+#define OB_AUTO                                                                                    \
+	(BIT(1) | BIT(3) | BIT(5) | BIT(7) | BIT(9) | BIT(11) | BIT(12) | BIT(13) | BIT(15) |     \
+	 BIT(18))
+
+/* the page as both lenses draw it */
+struct ob_view {
+	uint8_t process;
+	uint8_t sub;       /* TOUCH: the page 0..19 */
+	uint8_t tile;      /* the mock dashboard's tile in front: 0 news, 1 stocks */
+	uint8_t sel;       /* the feature menu's entry in focus (page 16) */
+	uint8_t looked;    /* HEAD_UP: the head came up, the mock dashboard shows (0x4bbbd8) */
+	uint8_t reconnect; /* the phone is away (onboarding_ble_status_callback 0x46e60c) */
+};
+
+/* ---- what is drawn ---- */
+
+/*
+ * The tips (i18n ID_ONBOARDING_*). A G2's swipes are a tap on the left bar here (ui/input.h):
+ * the two tips that ask for one say so (REAL-G2-DIFFERENCES.md, Onboarding).
+ */
+enum ob_tip {
+	TIP_NONE,
+	TIP_WAKE,
+	TIP_SWITCH,
+	TIP_EXPAND,
+	TIP_RETURN,
+	TIP_MENU,
+	TIP_SELECT,
+	TIP_FEATURE_MENU,
+	TIP_CLOSE,
+	TIP_LEARNED,
+};
+
+static const char *const tip_text[] = {
+	[TIP_WAKE] = "Double tap to wake the dashboard",
+	[TIP_SWITCH] = "Tap the left side to switch widgets",
+	[TIP_EXPAND] = "Single tap to expand the widget",
+	[TIP_RETURN] = "Double tap to return to the Dashboard",
+	[TIP_MENU] = "Tap then long-press to access the menu",
+	[TIP_SELECT] = "Single tap to select a feature",
+	[TIP_FEATURE_MENU] = "Tap then long-press to access the feature menu",
+	[TIP_CLOSE] = "Tap the left side to select \xe2\x80\x9c"
+		      "Close\xe2\x80\x9d, then tap the right side to exit the feature",
+	[TIP_LEARNED] = "You've learned the basics.\nReturn to your phone to continue.",
+};
+
+/* the gesture a tip's 24 x 24 picture shows (the G2's animation phases 0..3 of
+ * onboarding_animation_show_for_substep 0x53013c), our own drawings: rows of 16 px */
+enum ob_glyph {
+	GLYPH_DOUBLE,
+	GLYPH_LEFT,
+	GLYPH_TAP,
+	GLYPH_HOLD,
+};
+
+static const uint16_t glyphs[][14] = {
+	/* a fingertip in two rings: tapped twice */
+	[GLYPH_DOUBLE] = {0x07e0, 0x1818, 0x2004, 0x43c2, 0x4422, 0x8811, 0x8991, 0x8991, 0x8811,
+			  0x4422, 0x43c2, 0x2004, 0x1818, 0x07e0},
+	/* a fingertip beside an arrow to the left: the left bar */
+	[GLYPH_LEFT] = {0x0100, 0x0300, 0x0700, 0x0f00, 0x1f3c, 0x3f7e, 0x7f7e, 0x7f7e, 0x3f7e,
+			0x1f3c, 0x0f00, 0x0700, 0x0300, 0x0100},
+	/* a fingertip in a ring: one tap */
+	[GLYPH_TAP] = {0x07e0, 0x1818, 0x2004, 0x4002, 0x4182, 0x83c1, 0x87e1, 0x87e1, 0x83c1,
+		       0x4182, 0x4002, 0x2004, 0x1818, 0x07e0},
+	/* a tap over a bar held: tap, then hold */
+	[GLYPH_HOLD] = {0x07e0, 0x1818, 0x2184, 0x23c4, 0x23c4, 0x2184, 0x1818, 0x07e0, 0x0000,
+			0x0000, 0xffff, 0xffff, 0x0000, 0x0000},
+};
+
+/*
+ * What each page of the tutorial shows when its fade or slide is over (Onboarding_ShowTouchTips
+ * 0x4bb7c0 with the visibility templates ROM 0x7ecfd0..0x7ed09c, FUN_004b9150): the tip, and
+ * the opacity of the mock dashboard, the stock widget's page, the menu (1: the menu, 2: the
+ * feature menu) and Translate's page; 0: not shown.
+ */
+static const struct ob_page {
+	uint8_t tip;
+	uint8_t glyph;
+	uint8_t dash;
+	uint8_t stock;
+	uint8_t menu;
+	uint8_t menu_opa;
+	uint8_t feature;
+} ob_pages[OB_LAST + 1] = {
+	[0] = {.tip = TIP_WAKE, .glyph = GLYPH_DOUBLE},
+	[1] = {.dash = 255},
+	[2] = {.tip = TIP_SWITCH, .glyph = GLYPH_LEFT, .dash = OB_DIM},
+	[3] = {.dash = 255},
+	[4] = {.tip = TIP_EXPAND, .glyph = GLYPH_TAP, .dash = OB_DIM},
+	[5] = {.stock = 255},
+	[6] = {.tip = TIP_RETURN, .glyph = GLYPH_DOUBLE, .stock = OB_HALF},
+	[7] = {.dash = 255},
+	[8] = {.tip = TIP_MENU, .glyph = GLYPH_HOLD, .dash = OB_DIM},
+	[9] = {.dash = OB_DIM, .menu = 1, .menu_opa = 255},
+	[10] = {.tip = TIP_SELECT, .glyph = GLYPH_TAP, .dash = OB_DIM, .menu = 1, .menu_opa = OB_HALF},
+	[11] = {.dash = 255},
+	[12] = {0},
+	[13] = {.feature = 255},
+	[14] = {.tip = TIP_FEATURE_MENU, .glyph = GLYPH_HOLD, .feature = OB_DIM},
+	[15] = {.menu = 2, .menu_opa = 255, .feature = OB_DIM},
+	[16] = {.tip = TIP_CLOSE, .glyph = GLYPH_LEFT, .menu = 2, .menu_opa = 255, .feature = OB_DIM},
+	[17] = {.feature = OB_DIM},
+	[18] = {0},
+	[19] = {.tip = TIP_LEARNED},
+};
+
+/* the mock dashboard's demo (0x4bc27c, ui_onboarding_news_page.c, ui_onboarding_stock_page.c) */
+static const struct dg_demo_row demo_news[] = {
+	{"Meridian Wire", "14:41",
+	 "AI Chip Exports Face New Compliance Requirements as Trade Tensions Reshape Supply..."},
+	{"Stratic Daily", "16:17",
+	 "Cloud Spending Rebounds in Q1 as Enterprises Double Down on AI Infrastructure"},
+};
+
+static const struct dg_demo_row demo_stocks[] = {
+	{"TCHN", "172.49", "TechNova Inc.", "0.33%", 1},
+	{"VNEL", "257.65", "Vantrel Energy", "0.12%", 1},
+	{"CLTT", "98.37", "Calyra Therapeutics", "0.80%", 1},
+};
+
+/* the mock menus (0x52a368: eight entries, five shown; 0x52a472: the feature menu of
+ * Translate, the second and third open a level) */
+static const char *const menu_names[] = {"Notifications", "Conversate", "Teleprompt",
+					 "Translate",     "Navigate",   "Even AI",
+					 "Dashboard",     "Silent Mode"};
+static const char *const feature_names[] = {"Display off", "Translate from", "Brightness",
+					    "End session", "Close"};
+#define MENU_SHOWN    5
+#define MENU_TRANSLATE 3 /* the menu's entry in focus */
+#define FEATURE_SUBS  (BIT(1) | BIT(2))
+#define FEATURE_CLOSE 4
+
+static const char translate_demo[] =
+	"We explore human experiences at the intersection of digital and physical realities. "
+	"Our goal is to help people enjoy life beyond screens while staying connected.";
+
+/* the side of the canvas a G2 moves its boxes to on this lens: the right lens's (role 1)
+ * keep 16 px of padding on their right, the left lens's on their left */
+static bool right_lens(void)
+{
+	return get_dashboard_state()->is_master == 1;
+}
+
+/* one of our 16-px drawings in the 24 x 24 box at (x, y) */
+static void draw_glyph(const uint16_t *rows, int n, int x, int y, uint8_t g)
+{
+	y += (24 - n) / 2;
+	for (int r = 0; r < n; r++) {
+		for (int c = 0; c < 16; c++) {
+			if (rows[r] & BIT(15 - c)) {
+				dg_fill(x + 4 + c, y + r, x + 4 + c, y + r, g);
+			}
+		}
+	}
+}
+
+/* the width of the widest of n names in the G1's font */
+static int names_w(const char *const *names, int n)
+{
+	int w = 0;
+
+	for (int i = 0; i < n; i++) {
+		w = MAX(w, dg_text_w(names[i]));
+	}
+	return w;
+}
+
+/* the menu's box (FUN_0052a20c): its entries' width ((the widest name, clamped) + 85, even)
+ * and 18 px more; the frame is 2 px wider than an entry, at x 0 on the right lens, 16 on the
+ * left one */
+static int menu_box_w(uint8_t level)
+{
+	int w = level == 1 ? MIN(names_w(menu_names, ARRAY_SIZE(menu_names)), 176)
+			   : CLAMP(names_w(feature_names, ARRAY_SIZE(feature_names)), 142, 205);
+
+	return ((w + 85) & ~1) + 18;
+}
+
+static void draw_menu(uint8_t level, uint8_t sel, uint8_t opa)
+{
+	const char *const *names = level == 1 ? menu_names : feature_names;
+	int box = menu_box_w(level);
+	int fx = right_lens() ? 0 : 16;
+	/* the labels: 60 px into an entry after the icon's place (the G1 has no menu icons),
+	 * 24 px in the feature menu; the entries 50 px apart from 19 px below the frame */
+	int lx = fx + 1 + (level == 1 ? 60 : 24);
+
+	dg_opacity(255);
+	dg_fill(0, 0, box - 1, HUB_CANVAS_H - 1, 0);
+	dg_opacity(opa);
+	dg_frame(fx, 0, fx + box - 17, HUB_CANVAS_H - 1, DG_WHITE);
+	for (int i = 0; i < MENU_SHOWN; i++) {
+		uint8_t g = i == sel ? DG_WHITE : OB_ITEM;
+		int y = 1 + 19 + 50 * i + 10;
+
+		dg_label(names[i], lx, y + 1, box - 18 - (lx - fx - 1) - 8, g);
+		if (level == 2 && (FEATURE_SUBS & BIT(i))) {
+			/* the chevron's place at the entry's right, 24 px in: the G1's ">" */
+			dg_put(">", 1, fx + 1 + box - 18 - 24 - dg_text_w(">"), y + 1, g);
+		}
+	}
+}
+
+/* Translate's page (ui_onboarding_translate_page_init 0x52abcc), as its real page is drawn
+ * (svc_speech.c): the listening mark at (0, 166), the pair 16 px right of it, the demo text in
+ * three lines 28 px apart at the bottom */
+static void draw_feature(uint8_t opa)
+{
+	static const uint8_t mark[][2] = {{2, 3}, {8, 11}, {16, 17}};
+
+	dg_opacity(opa);
+	for (int i = 0; i < ARRAY_SIZE(mark); i++) {
+		dg_fill(mark[i][0], 166 + 9, mark[i][1], 166 + 10, DG_WHITE);
+	}
+	dg_put("ZH>EN", 5, 36, 161, DG_WHITE);
+	dg_para(translate_demo, 0, HUB_CANVAS_H - 3 * 28, HUB_CANVAS_W, 3, 28, true, DG_WHITE);
+}
+
+/* the stock widget's page (onboarding_stock_ext_Widget_init 0x52e890): the tile widened to the
+ * canvas, its rows as on the tile, 1 px lower, from x 21 to the tile's right edge */
+static void draw_stock_page(uint8_t opa)
+{
+	dg_opacity(opa);
+	dg_frame(0, 0, HUB_CANVAS_W - 1, HUB_CANVAS_H - 1, DG_WHITE);
+	for (int s = 0; s < ARRAY_SIZE(demo_stocks); s++) {
+		const struct dg_demo_row *r = &demo_stocks[s];
+		int y = 19 + 96 * s;
+
+		dg_icon(BMP_UP, 21, y + 3, DG_WHITE);
+		dg_label(r->a, 53, y, 156, DG_WHITE);
+		dg_label_right(r->b, 560 - 126, y, 126, DG_WHITE);
+		dg_label(r->c, 21, y + 34, 400, DG_WHITE);
+		dg_label_right(r->d, 560 - 80, y + 34, 80, DG_WHITE);
+	}
+}
+
+/* the mock dashboard (0x4bc27c) with its two tile dots, 6 x 6 at (206, 114 + 16 i), the other
+ * one 0x222222, or 0x444444 under a tip (FUN_004b9074) */
+static void draw_dashboard(uint8_t tile, uint8_t opa)
+{
+	const struct dg_demo demo = {
+		.date = "Sun 13",
+		.hour = "09",
+		.minute = "53",
+		.temp = "21\xc2\xb0"
+			"C",
+		.unread = "10",
+		.battery = 60,
+		.weather = 16,
+		.widget = tile,
+		.n = tile ? ARRAY_SIZE(demo_stocks) : ARRAY_SIZE(demo_news),
+		.row = tile ? demo_stocks : demo_news,
+	};
+
+	dashboard_demo_draw(&demo, opa);
+	dg_opacity(opa);
+	for (int i = 0; i < 2; i++) {
+		dg_fill(206, 114 + 16 * i, 211, 119 + 16 * i,
+			i == tile ? DG_WHITE : opa == 255 ? 2 : DG_DIM);
+	}
+}
+
+/*
+ * A tip (FUN_004bbf64, FUN_004bc144): its text in a frame (1 px, 0x808080, radius 6, padding
+ * 12) after the gesture's picture, at most 472 px wide, in a black box with 16 px more on one
+ * side, 16 px above the bottom, in the middle; beside the menu (pages 10 and 16) at the right,
+ * 8 px in, the text at most 471 px less the menu's box. The last page's text has no frame: it
+ * stands in the middle of the canvas, its lines centred, 512 px wide.
+ */
+static void draw_tip(const struct ob_view *v)
+{
+	const struct ob_page *p = &ob_pages[v->sub];
+	const char *s = tip_text[p->tip], *line, *next;
+	bool beside = p->menu != 0;
+	int pad = right_lens() ? 0 : 16;
+	int max_w = beside ? 471 - menu_box_w(p->menu) : 472;
+	int w = 0, n = 0, fw, fh, x0, y0;
+
+	dg_opacity(255);
+	if (p->tip == TIP_LEARNED) {
+		x0 = HUB_CANVAS_W / 2 - (512 + 16) / 2 + pad;
+		for (line = s; *line; line = next, n++) {
+			size_t len = dg_wrap(line, 512, &next);
+
+			dg_label_centre(line, len, x0, 115 + OB_LH * n + 1, 512, DG_WHITE);
+		}
+		return;
+	}
+	/* the box is as wide as the text's widest line */
+	for (line = s; *line; line = next, n++) {
+		char buf[96];
+		size_t len = MIN(dg_wrap(line, max_w, &next), sizeof(buf) - 1);
+
+		memcpy(buf, line, len);
+		buf[len] = '\0';
+		w = MAX(w, dg_text_w(buf));
+	}
+	fw = 1 + 12 + 36 + w + 12 + 1;
+	fh = 1 + 12 + n * OB_LH + 12 + 1;
+	y0 = HUB_CANVAS_H - 16 - fh;
+	x0 = beside ? HUB_CANVAS_W - 8 - (fw + 16) : HUB_CANVAS_W / 2 - (fw + 16) / 2;
+	dg_fill(x0, y0, x0 + fw + 15, y0 + fh - 1, 0);
+	x0 += pad;
+	dg_frame(x0, y0, x0 + fw - 1, y0 + fh - 1, OB_GREY);
+	draw_glyph(glyphs[p->glyph], ARRAY_SIZE(glyphs[0]), x0 + 13,
+		   y0 + 13 + (n * OB_LH - 24) / 2, DG_WHITE);
+	n = 0;
+	for (line = s; *line; line = next, n++) {
+		size_t len = dg_wrap(line, max_w, &next);
+
+		dg_put(line, len, x0 + 13 + 36, y0 + 13 + OB_LH * n + 1, DG_WHITE);
+	}
+}
+
+/* the bottom row (0x200782d0: 576 px wide at the bottom, padding 12): a 24 x 24 icon at the
+ * left, our drawing of a list (the G2's ROM 0x7c5d68), and the text 36 px right of it */
+static void draw_row(const char *s)
+{
+	dg_opacity(255);
+	for (int r = 0; r < 3; r++) {
+		int y = OB_ROW_Y + 2 + 6 + 5 * r;
+
+		dg_fill(12 + 4, y, 12 + 7, y + 1, DG_WHITE);
+		dg_fill(12 + 10, y, 12 + 19, y + 1, DG_WHITE);
+	}
+	dg_put(s, strlen(s), 48, OB_ROW_Y + 1, DG_WHITE);
+}
+
+static void draw_view(const struct ob_view *v)
+{
+	const struct ob_page *p;
+
+	if (v->reconnect) {
+		draw_row("Please reconnect to finish onboarding...");
+		return;
+	}
+	switch (v->process) {
+	case OB_NONE:
+		draw_row("Setup your glasses using the Even Realities app.");
+		return;
+	case OB_START_UP:
+		draw_row("Setting up\xe2\x80\xa6");
+		return;
+	case OB_HEAD_UP:
+		/* the look up shows the dashboard as it is when it comes up (0x4bbb40) */
+		if (v->looked) {
+			draw_dashboard(0, 255);
+		}
+		return;
+	case OB_TOUCH:
+		break;
+	default:
+		return;
+	}
+	if (v->sub > OB_LAST) {
+		return;
+	}
+	p = &ob_pages[v->sub];
+	if (p->dash) {
+		draw_dashboard(v->tile, p->dash);
+	}
+	if (p->stock) {
+		draw_stock_page(p->stock);
+	}
+	if (p->feature) {
+		draw_feature(p->feature);
+	}
+	if (p->menu) {
+		draw_menu(p->menu, p->menu == 1 ? MENU_TRANSLATE : v->sel, p->menu_opa);
+	}
+	if (p->tip) {
+		draw_tip(v);
+	}
+}
+
+/* the state the page's container carries: "PSSTsLR" */
+static bool view_of_page(struct ob_view *v)
+{
+	char s[HUB_NAME_MAX + 1];
+
+	if (hub_get_name(SID_ONBOARDING, OB_STATE, s, sizeof(s)) != 7) {
+		return false;
+	}
+	for (int i = 0; i < 7; i++) {
+		s[i] -= '0';
+	}
+	*v = (struct ob_view){.process = s[0],
+			      .sub = s[1] * 10 + s[2],
+			      .tile = s[3],
+			      .sel = s[4],
+			      .looked = s[5],
+			      .reconnect = s[6]};
+	return true;
+}
+
+uint32_t onboarding_picture_now(void)
+{
+	struct ob_view v;
+
+	if (!view_of_page(&v)) {
+		return 1;
+	}
+	return crc32_ieee((const uint8_t *)&v, sizeof(v)) | 1;
+}
+
+void onboarding_picture_draw(void)
+{
+	struct ob_view v;
+
+	if (view_of_page(&v)) {
+		draw_view(&v);
+	}
+	dg_opacity(255);
+}
+
+/* ---- the master's state ---- */
+
+static struct {
+	struct ob_view v;
+	uint8_t route; /* the touchProcess whose route of pages runs (5, 9); 0: none */
+	bool open;     /* the page is the hub's */
+	bool head;     /* the head was up at the last look */
+	int64_t since; /* the page shown since */
+} pg;
+
+static K_MUTEX_DEFINE(pg_lock);
+static void pg_poll(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(pg_work, pg_poll);
+
+static void page_event(const struct hub_event *e)
+{
+	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
+		k_mutex_lock(&pg_lock, K_FOREVER);
+		pg.open = false;
+		k_mutex_unlock(&pg_lock);
+	}
+}
+
+/* the page as the state is now, opened or rebuilt (pg_lock held) */
+static void publish(void)
+{
+	char name[HUB_NAME_MAX];
+	int n = snprintf(name, sizeof(name), "%u%02u%u%u%u%u", pg.v.process, pg.v.sub, pg.v.tile,
+			 pg.v.sel, pg.v.looked, pg.v.reconnect);
+	struct hub_container_def c = {.kind = HUB_KIND_TEXT, .id = OB_STATE, .name = {name, n}};
+	int err;
+
+	if (pg.open && hub_owner() == SID_ONBOARDING) {
+		err = hub_rebuild(SID_ONBOARDING, &c, 1);
+	} else {
+		err = hub_open_containers(SID_ONBOARDING, &c, 1, HUB_PF_BACKDROP, page_event);
+	}
+	pg.open = err == 0;
+	pg.since = k_uptime_get();
+	if (pg.open) {
+		k_work_reschedule(&pg_work, K_MSEC(OB_POLL_MS));
+	}
+}
+
+/* the tutorial's next page (Onboarding_ProcessNext 0x4bb4a8: both routes run page by page to
+ * the last one) */
+static void next_page(void)
+{
+	if (pg.v.sub < OB_LAST) {
+		pg.v.sub++;
+		/* page 15: the feature menu comes with its first entry in focus (FUN_0052a9f6) */
+		pg.v.sel = 0;
+		publish();
+	}
+}
+
+/*
+ * The last page has gone (0x4b9914): with a route the onboarding is done, the glasses tell
+ * the app (a CONFIG push, processId FINISH), mark it done and stop the page; without one they
+ * go on to the head-up step and tell the app that.
+ */
+static void tutorial_end(void)
+{
+	if (pg.route != 0) {
+		pg.route = 0;
+		pg.v.process = OB_FINISH;
+		onboarding_progress(OB_FINISH);
+		hub_close(SID_ONBOARDING);
+		pg.open = false;
+		return;
+	}
+	pg.v.process = OB_HEAD_UP;
+	pg.v.sub = 0;
+	pg.v.looked = 0;
+	onboarding_progress(OB_HEAD_UP);
+	publish();
+}
+
+static void pg_poll(struct k_work *work)
+{
+	struct GlassesState *gs = get_dashboard_state();
+	bool up = gs->imu.mode == 2;
+	bool away = !link_active();
+	int64_t age;
+
+	k_mutex_lock(&pg_lock, K_FOREVER);
+	if (!pg.open || hub_owner() != SID_ONBOARDING) {
+		pg.open = false;
+		k_mutex_unlock(&pg_lock);
+		return;
+	}
+	/* the phone went away or came back: the reminder, then the step again (0x4bb6fc,
+	 * Onboarding_ProcessStart); the tutorial waits meanwhile */
+	if (away != pg.v.reconnect) {
+		pg.v.reconnect = away;
+		publish();
+	}
+	age = k_uptime_get() - pg.since;
+	if (!pg.v.reconnect && pg.v.process == OB_TOUCH) {
+		if ((OB_AUTO & BIT(pg.v.sub)) && age >= OB_STEP_MS) {
+			next_page();
+		} else if (pg.v.sub == 17 && age >= OB_SLIDE_MS) {
+			next_page();
+		} else if (pg.v.sub == OB_LAST && age >= OB_END_MS) {
+			tutorial_end();
+		}
+	} else if (!pg.v.reconnect && pg.v.process == OB_HEAD_UP && up && !pg.head &&
+		   !pg.v.looked) {
+		/* the look up (page event 0x4b, taken once: 0x4b9e80) */
+		pg.v.looked = 1;
+		publish();
+	}
+	pg.head = up;
+	if (pg.open) {
+		k_work_reschedule(&pg_work, K_MSEC(OB_POLL_MS));
+	}
+	k_mutex_unlock(&pg_lock);
+}
+
+void onboarding_page_config(uint8_t process, uint8_t touch)
+{
+	/* the route of pages a touchProcess has (APP_DecodePbRxOnboardingInfo 0x4883ae, ROM
+	 * 0x7d74a4): TOUCH_FULL_TUTORIAL from page 0, TOUCH_ACCESS_MENU from page 7 with the
+	 * stock widget in front (0x4b951c); both to page 19. Another sub-step has none: the
+	 * pages from 0, and the head-up step after them. */
+	int first = process != OB_TOUCH ? -1 : touch == 9 ? 0 : touch == 5 ? 7 : -1;
+
+	k_mutex_lock(&pg_lock, K_FOREVER);
+	if (process == OB_FINISH) {
+		/* the data handler 0x46dfd8: FINISH stops the page */
+		pg.v.process = OB_FINISH;
+		pg.route = 0;
+		if (pg.open) {
+			hub_close(SID_ONBOARDING);
+			pg.open = false;
+		}
+		k_mutex_unlock(&pg_lock);
+		return;
+	}
+	if (!pg.open || hub_owner() != SID_ONBOARDING) {
+		/* the page starts (its INIT 0x4bc8f8): the first tile, nothing held */
+		pg.v = (struct ob_view){.process = OB_NONE};
+		pg.route = 0;
+		pg.head = get_dashboard_state()->imu.mode == 2;
+	}
+	if (first >= 0) {
+		pg.route = touch;
+		pg.v.sub = first;
+		if (touch == 5) {
+			pg.v.tile = 1;
+		}
+	} else if (process != pg.v.process) {
+		/* another step: from its start (the route stays with TOUCH only) */
+		pg.v.sub = 0;
+		if (process != OB_TOUCH) {
+			pg.route = 0;
+		}
+	}
+	pg.v.process = process;
+	pg.v.sel = 0;
+	pg.v.looked = 0;
+	pg.v.reconnect = !link_active();
+	publish();
+	k_mutex_unlock(&pg_lock);
+}
+
+bool onboarding_page_gesture(uint8_t event, uint8_t bar)
+{
+	bool took;
+
+	k_mutex_lock(&pg_lock, K_FOREVER);
+	/* the page takes every gesture while it is in front; "long press function is
+	 * disabled!" there, and the menu's gesture too (inputEventDataHandler 0x44480a) */
+	took = pg.open && hub_owner() == SID_ONBOARDING && hub_shown() &&
+	       event != INPUT_DECA_CLICK;
+	if (took && pg.v.process == OB_TOUCH && !pg.v.reconnect) {
+		uint8_t s = pg.v.sub;
+		/* what slides: the tiles at page 2, the feature menu at page 16 */
+		enum page_gesture g = input_page_gesture(event, bar, s == 2 || s == 16);
+		bool hold = event == INPUT_CLICK_THEN_LONG_PRESS;
+
+		/* each page's gesture (0x4b9e80, 0x4ba9a6, the stock page's 0x52e594) */
+		switch (s) {
+		case 0:
+		case 6:
+			if (g == PAGE_BACK) {
+				next_page();
+			}
+			break;
+		case 2:
+			if (g == PAGE_NEXT) {
+				/* the next tile: the stocks (FUN_004b9c28) */
+				pg.v.tile = 1;
+				next_page();
+			}
+			break;
+		case 4:
+		case 10:
+			if (g == PAGE_CLICK) {
+				next_page();
+			}
+			break;
+		case 8:
+		case 14:
+			if (hold) {
+				next_page();
+			}
+			break;
+		case 16:
+			/* the feature menu's focus moves round (FUN_0052aa4a); a click on "Close"
+			 * ends the feature */
+			if (g == PAGE_NEXT || g == PAGE_PREV) {
+				pg.v.sel = (pg.v.sel + (g == PAGE_NEXT ? 1 : ARRAY_SIZE(feature_names) - 1)) %
+					   ARRAY_SIZE(feature_names);
+				publish();
+			} else if (g == PAGE_CLICK && pg.v.sel == FEATURE_CLOSE) {
+				next_page();
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	k_mutex_unlock(&pg_lock);
+	return took;
 }

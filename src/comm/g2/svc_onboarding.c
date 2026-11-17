@@ -8,25 +8,15 @@
  * SUCCESS left out. The onboarding runs from START_UP to FINISH; while it runs the glasses
  * push the wear state on their own, and the onboarding app is on the display (a G2's app 0x10,
  * started by a CONFIG other than FINISH and stopped by FINISH: the onboarding data handler
- * 0x46d8f8); app sync reports it (16) as any app on the display.
+ * 0x46dfd8, 2.3.2.14); app sync reports it (16) as any app on the display. The page shows the
+ * step the CONFIG names and runs the touch tutorial (ui/screens/ui_onboarding.c); at the
+ * tutorial's end the glasses push a CONFIG of their own (0x4b9914).
  */
 #include "main.h"
 #include "comm/g2/service.h"
 #include "comm/g2/svc_onboarding.h"
 #include "system/monitor.h"
-#include "ui/hub/hub.h"
-
-/* the onboarding app's page: what to do while the app leads */
-static const struct hub_container_def ob_page[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .flags = HUB_CF_CENTER,
-	 .id = 1,
-	 .font = HUB_FONT_FG29,
-	 .y = 100,
-	 .w = HUB_CANVAS_W,
-	 .h = 88,
-	 .text = HUB_S("Welcome\nFollow the steps in the Even app")},
-};
+#include "ui/screens/ui_onboarding.h"
 
 /* eOnboardingCommandId */
 enum onboarding_cmd {
@@ -49,6 +39,7 @@ static struct {
 	bool running; /* START_UP .. FINISH */
 	uint8_t worn; /* the wear state last seen: 0, 1, or WEAR_EVENT_NONE before the first */
 	bool tell; /* wear detection was switched on: the state is to be told */
+	atomic_t push; /* a processId the glasses went on to, to be pushed; 0: none */
 } ob;
 
 bool onboarding_running(void)
@@ -89,14 +80,14 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 		 * its error code cleared: the process id and, if it has one, the touch process
 		 * (APP_PbTxEncodeOnboardingConfig 0x4bbeac) */
 		val = (uint32_t)pb_get_varint(sub, sub_len, 1, 0);
+		touch = pb_get_bytes(sub, sub_len, 3, &touch_len);
 		ob.running = val != OB_FINISH;
 		if (is_master() == 1) {
-			if (!ob.running) {
-				hub_close(SID_ONBOARDING);
-			} else if (hub_owner() != SID_ONBOARDING) {
-				hub_open_containers(SID_ONBOARDING, ob_page, ARRAY_SIZE(ob_page), 0,
-						    NULL);
-			}
+			/* the step on the page: its touchProcess's subProcessId says the route
+			 * of the touch tutorial */
+			onboarding_page_config(
+				(uint8_t)MIN(val, UINT8_MAX),
+				touch != NULL ? (uint8_t)pb_get_varint(touch, touch_len, 1, 0) : 0);
 		}
 		ob.worn = get_wear_state_event();
 		if (ob.worn != WEAR_EVENT_NONE) {
@@ -105,7 +96,6 @@ static void handle_onboarding(struct ble_context *ctx, struct link_msg *msg, uin
 		reply_begin(&w, cmd, magic);
 		mark = pb_sub_begin(&w, 3);
 		pb_put_varint(&w, 1, val);
-		touch = pb_get_bytes(sub, sub_len, 3, &touch_len);
 		if (touch != NULL) {
 			inner = pb_sub_begin(&w, 3);
 			val = (uint32_t)pb_get_varint(touch, touch_len, 1, 0);
@@ -178,10 +168,40 @@ void onboarding_wear_detection_on(void)
 	ob.tell = true;
 }
 
+void onboarding_progress(uint8_t process)
+{
+	if (process == OB_FINISH) {
+		/* the onboarding is done (0x4bb5e2 marks it so); the page stops */
+		ob.running = false;
+	}
+	atomic_set(&ob.push, process);
+	link_kick();
+}
+
+/* {1 CONFIG, 2 own counter, 3 {1 processId}} (APP_PbNotifyEncodeOnboardingConfig 0x4b6c58,
+ * errorCode SUCCESS left out as in the answers) */
+static void push_progress(uint8_t process)
+{
+	struct pb_writer w;
+	size_t mark;
+
+	reply_begin(&w, OB_CONFIG, link_next_seq());
+	mark = pb_sub_begin(&w, 3);
+	pb_put_varint(&w, 1, process);
+	pb_sub_end(&w, mark);
+	if (!w.err) {
+		link_notify(SID_ONBOARDING, w.buf, w.len);
+	}
+}
+
 static void onboarding_tick(struct ble_context *ctx)
 {
 	uint8_t evt = get_wear_state_event();
+	uint8_t process = (uint8_t)atomic_set(&ob.push, 0);
 
+	if (process != 0 && is_master() == 1) {
+		push_progress(process);
+	}
 	if (!ob.tell) {
 		return;
 	}
