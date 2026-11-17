@@ -38,7 +38,7 @@ Each entry says what the G2 does, what we do, and what would close the gap.
 | 10 | Tile dots | Inactive dots 0x222222 at opacity 150 (about level 1) | Level 1 of 15 | Nothing; check on glasses |
 | 12 | Tile paging | A slide up / down brings the next / previous tile in front; at the last tile the tiles bounce | "Next" is the tap on the left bar and "previous" the triple tap (entry 50); past the last tile "next" goes back to the first, since the triple tap is an awkward gesture | A swipe |
 | 13 | Animations | Fade-in 250 ms; tile slide 390 ms with an end bounce; expand 352 → 576 px in 250 ms | Instant | Animations (cosmetic) |
-| 14 | Behind another app | The dashboard stays on the display, darkened (0x4ab90c, 0x4ab78a): borders, white text and the white tile dot recoloured to 0x333333 (level 3), images at a quarter of their opacity, the grey tile dots unchanged: beside the menu, below a notification (card or list), around a question, above Even AI's listening frame and the QuickNote card. Not darkened under the system hint and the brightness page | The same picture behind the menu, the notification card and list (darkened) and the long-press hint (not darkened), on both lenses, following the clock and the widgets' data: the hub draws the dashboard's main page under such a page (`HUB_PF_BACKDROP`, `HUB_CF_DIM_UNDER`). Levels as the G2's frames (white 3, the frame's corners 2 / 1, grey dots 1); the G1's icons and our drawings are darkened as text is (white to 3, the unlit grey to 1), not as images. A widget's page that was open shows as the main page (it closes when the dashboard makes way). Even AI's box lies over it too; the QuickNote card still comes up on black | Keep a widget's page open under a page; `sys_page_open_over_dashboard()` for the note pages |
+| 14 | Behind another app | The dashboard stays on the display, darkened (0x4ab90c, 0x4ab78a): borders, white text and the white tile dot recoloured to 0x333333 (level 3), images at a quarter of their opacity, the grey tile dots unchanged: beside the menu, below a notification (card or list), around a question, above Even AI's listening frame and the QuickNote card. Not darkened under the system hint and the brightness page | The same picture behind the menu, the notification card and list (darkened) and the long-press hint (not darkened), on both lenses, following the clock and the widgets' data: the hub draws the dashboard's main page under such a page (`HUB_PF_BACKDROP`, `HUB_CF_DIM_UNDER`). Levels as the G2's frames (white 3, the frame's corners 2 / 1, grey dots 1); the G1's icons and our drawings are darkened as text is (white to 3, the unlit grey to 1), not as images. A widget's page that was open shows as the main page (it closes when the dashboard makes way). Even AI's box and the QuickNote panel lie over it too | Keep a widget's page open under a page |
 | 14a | Behind another app: the change | The dashboard darkens in place, the page fades in over it (250 ms), and brightens in place when it has gone | The dashboard's screen closes and the page's opens, and back: the display stays on, but is black for about 0.1 s before the page and 0.2 s before the dashboard is back (the dashboard fades out first, as when it closes), and the left lens draws the page's parts as the lens bus brings them (0.15 s). When the page's owner starts another app instead (a menu entry), the display goes off in between as before | One screen for the dashboard and the page over it |
 
 ### Widget tiles
@@ -83,7 +83,6 @@ Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
 | 51 | Double click | Reported at the second tap's release | Reported 300 ms after it, once no third tap followed (the triple tap must not also be a double click) | Another gesture for the slide back |
 | 52 | Slide forward on a text that fits its box | The page's owner (an EvenHub app) gets SCROLL_BOTTOM | The left bar's tap is a click there (source: left bar), as the suite's `evenhub_text_events` claims; SCROLL_TOP comes with the triple tap | Decide which the left tap should be on such a page (`HUB_CF_SLIDES`) |
 | 53 | Menu rows | A 24 x 24 icon before each launcher entry (dim, white in focus) | No icons: the G1 has none; the names stand where a G2 has them (x 63) | Menu icons |
-| 53a | Launcher entry "QuickNote" | The tenth built-in entry since firmware 2.3.2.14 (`ID_MENU_NOTE`, app 0x113): it starts the note page | The entry is in the list; picking it closes the menu and starts nothing (what a G2 shows while the phone is away): the note service has no start of its own on the glasses yet | A start of the note page (the service's event `REPORT_EVENT_MENU_START \| SID_NOTE`) |
 | 54 | Menu marks | Icons: chevron on a row that opens a level, check mark on the option in force, an animated spinner on the one asked for, an arrow in the row that leads back | The font's ">", "✓", "..." and "<" in their places | Icons |
 | 55 | Menu movement | The list scrolls in 200 ms, a picked row grows and shrinks for 150 ms, a sub level slides in over 250 ms | Instant | Animations (cosmetic) |
 | 56 | Long names | End in "..." at the label's width | Cut at the label's width | A per-line "..." in the hub's text |
@@ -162,13 +161,28 @@ were placed by the layout code alone.
 | T15 | File list: a name wider than 500 px | The label wraps at a word and its first line's last character becomes "..." (LVGL's dot mode); the outline is as wide as that line | Cut where the name and "..." fill 500 px, the outline as wide as that (the app cuts names at 30 characters, which never get that wide) | A text container a row with `HUB_CF_DOTS` |
 | T16 | File list before the app's list has come | Draws nothing of its own (what is behind it on the panel was not established) | A black page | Nothing known |
 
-## Notes (`src/comm/g2/svc_lists.c`)
+## Notes (`src/comm/g2/svc_note.c`)
+
+The Note app (app 0x113: the menu's "QuickNote" row, the NOTE shortcut) and QuickNote (app 0x112:
+the QUICK_NOTE shortcut) follow `ai_helpers/fw2/g2fw/notes/pages_note_2_3_2_14.md` and the
+emulator's frames: the list, the draft page, "Save changes?", the close question, a note's page,
+"Connection time out", the exit prompt and QuickNote's panel and error panel have the G2's
+places, sizes, texts and grey levels, and send what a G2 sends (167 / 168, 162 to 165, 161).
 
 | # | Element | G2 | Ours | To close |
 |---|---|---|---|---|
-| T20 | Note app | Firmware 2.3.2.14 has a Note app (app 0x113, `note_background.c`: the menu's "QuickNote" row and the NOTE shortcut). It opens on a framed page "New note" / "Long-press to input" (seen in the emulator), takes a voice draft by a long press, with its save and discard dialog, and has the list of the app's notes and a note's text in pages, asked of the app (commands 162 to 165) | None: the notes are kept, never shown; a note's head and pages are refused as a G2 refuses them for a note that is not open (FAIL); the NOTE shortcut counts as none and the menu's row starts nothing | Build the Note app's pages (`note_browser_open_impl` 0x5b7fa4, `note_detail_page_open` 0x5ba30c, the app's handler 0x5fe468) |
-| T21 | NOTE_CONTROL START / CLOSE | Acknowledged, then reported back with NOTE_STATUS_NOTIFY (161) {1 cmd, 2 entry} (0x57e3d6) | Acknowledged only (when the app sends them is not known) | Send the notice |
-| T22 | QuickNote page | Its own layout (app 0x112, `note_foreground.c`), not read | The G1's QuickNote texts on a plain hub page | Read and build the G2's page |
+| T20 | Animations | The draft's frame grows out of the "Create new note" row and shrinks back into it (300 ms), a note's frame grows out of its row and back (300 ms), the list scrolls (200 ms) and fades the focus frame (150 ms), bounces at its top, the app fades out (250 ms), the exit prompt fades in and out (250 ms), QuickNote's panel fades in and slides down out (250 ms), the dialog fades in (250 ms) | Each page in its final state at once | An animation step in the hub |
+| T21 | Icons | Its own: the "+" of the create row, a note sheet and a push-pin (24 x 24, 0x7c993c, 0x7ce1f8, 0x7c9e44), the check of "Note saved", the Bluetooth and "!" icons of the error panel, the dialog's ">" (18 x 18), the icon before "Connection time out" | The G1's note sheet (20 x 26) and Bluetooth icon; a "+", a pin and a boxed "!" drawn of lines; the dialog's ">" is the font's; "Note saved" and "Connection time out" without an icon (the emulator draws no icon: their places are the decompile's) | Nothing (the G1's own icons) |
+| T22 | Voice animation | An equaliser of three bars (13 frames, 780 ms) while recording and three dots (9 frames, 900 ms) while the final text is awaited, its artwork | Three 2 px bars of our own heights and the dots, at its place, as a 12 x 12 image | Nothing |
+| T23 | The notes kept | A window of 10 notes: the 5 an unasked list brings, and older ones it asks for (162 dir DOWN / UP) when the focus reaches the end, with a spinner, "No more notes available" or "Something went wrong" in a slot below the last row; titles of 128 bytes, summaries of 256 | The 5 notes the app pushes, no paging (a slide past the last row does nothing); titles cut at 40 bytes and summaries at 96 (one line and two lines are shown) | The asked batches and the slots |
+| T24 | A note's pages | A cache of pages around the view (±3, 15 at most), asked for as the text scrolls and asked again after 500 ms or 5 s, after the two lenses agreed on the open note (163 after that handshake) | 163 at once; the pages asked for in order, four ahead, kept from the first up to 2 KB of text (some 25 lines); what does not fit is not shown | A window of pages |
+| T25 | "Loading" | Three dots fading in one after the other (1600 ms) | "Loading", then one, two, three dots, every 400 ms | Nothing |
+| T26 | A note's scroll | 28 px a slide, twice that for a fast swipe, a bounce of 32 px at its ends; the head scrolls with the lines | 28 px a slide (the left bar's tap or three taps); the head shows at the top only (2 px of it stay on a G2 one slide down) | Nothing |
+| T27 | The draft's size | 60000 bytes of paragraphs and 1024 of live text ("ASR capacity rejected" beyond) | 2 KB for all of it; beyond, the draft fails as a G2's does ("Something went wrong. Note not saved.") | Nothing (RAM) |
+| T28 | What lies under a page that covers the Note app | Dimmed to 30 % (opa 0x4c) under every overlay but the system hint (0x60093e): the dialog, the close question, the menu | Half of its levels (the hub's dimming): under "Save changes?", the close question and the menu | A dimming level per container |
+| T29 | Dialog input | A slide at most every 300 ms; input locked until the dialog shows (2 s guard) | Every slide moves the focus | Nothing |
+| T30 | QuickNote over the Note app's list | The QUICK_NOTE pad's long press over the list starts QuickNote's panel over it ("browser shortcut open", 0x5fe888) | Nothing happens | The panel as an overlay of the list |
+| T31 | QuickNote's final text before the release | Ends the note at once: SAVE, no 168 STOP, the panel goes (0x5ff696 -> 0x5ff34c -> 0x5ff2c0) | Kept as the note; at the release STOP_MANUAL and SAVE (what `note_draft.ref` claims) | The test (see the report of 2026-11-16) |
 
 ## Navigation (`src/comm/g2/svc_navigation.c`, `nav_art.c`)
 
@@ -361,6 +375,10 @@ gave the places of the images.
   eight (its scroll bar), the note list with the focus on several rows, the menu over the main
   page and over the note list with "Translation" and "Interface" (entries S1 to S16 say what
   differs).
+- Notes: the Note app's list with three notes (focus on "Create new note" and on a note, the thumb),
+  the draft page (empty, recording, with two paragraphs), "Save changes?" over the draft, the close
+  question over the list, "Connection time out", and QuickNote's panel over the dashboard (one and
+  two lines) with its "Note saved" (entries T20 to T31 say what differs).
 
 ## Not compared yet
 
@@ -377,8 +395,9 @@ gave the places of the images.
   terminal's console, the end notices of the terminal, Translate and Conversate that stay
   750 ms, navigation's compass calibration page and its maps (the frames have no images),
   Conversate's page of the prepared note and a cue's card that pops up by itself with its
-  countdown (the emulator's clock runs past them), the QuickNote pages, the onboarding's
-  connect screen, reconnect reminder and head-up step.
+  countdown (the emulator's clock runs past them), a note's page with its lines and the note
+  list's paging (the emulator's Note app waits for the other lens before it asks for a note),
+  the onboarding's connect screen, reconnect reminder and head-up step.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
