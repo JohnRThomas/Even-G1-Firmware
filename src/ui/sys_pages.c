@@ -292,8 +292,10 @@ static void menu_overlay_event(const struct hub_event *e)
 	switch (e->type) {
 	case HUB_EVT_CLICK:
 		hub_overlay_close();
-		if (index < 0 || index >= MENU_ITEMS_MAX || sp.apps[index] == e->owner) {
-			/* the app under it: "... is already running" */
+		if (index < 0 || index >= MENU_ITEMS_MAX || sp.apps[index] == e->owner ||
+		    (sp.apps[index] == APP_NOTE && e->owner == SID_NOTE)) {
+			/* the app under it: "... is already running" (the Note app's pages are
+			 * the note service's) */
 			break;
 		}
 		/* "send reStart command to both" (0x4678a4): the app under it ends, the entry's

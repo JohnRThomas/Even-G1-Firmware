@@ -1201,20 +1201,21 @@ static void commit_live(void)
 	disarm(T_BAR);
 }
 
-static void list_open(bool refresh);
-
 /*
  * The list (0x5fcc6a): the app's menu entries cleared; unless it is the one the app starts
- * with, the app is asked for the notes again (162 dir INIT, fromNoteId zeros); after a Save,
- * "Note saved" over it.
+ * with, the app is asked for the notes again (162 dir INIT, fromNoteId zeros), and the focus
+ * is on "Create new note"; after a Save, "Note saved" over it. Back from a note the focus
+ * stays on that note.
  */
 static void list_open(bool refresh)
 {
 	static const uint8_t zero[NOTE_ID_LEN];
 
+	if (na.ui != UI_DETAIL) {
+		na.focus = 0;
+		na.top = 0;
+	}
 	na.ui = UI_LIST;
-	na.focus = 0;
-	na.top = 0;
 	sys_menu_clear_app_items(SID_NOTE);
 	list_draw();
 	if (refresh) {
@@ -1662,7 +1663,8 @@ static void timers(void)
 		case T_LOAD:
 			if (na.ui == UI_DETAIL && nd.shown == 0 && !nd.timeout) {
 				nd.dots = (nd.dots + 1) % 4;
-				detail_draw();
+				hub_set_text(SID_NOTE, C_NTITLE, TXT_LOADING "...",
+					     sizeof(TXT_LOADING) - 1 + nd.dots);
 				arm(T_LOAD, LOADING_MS);
 			}
 			break;
