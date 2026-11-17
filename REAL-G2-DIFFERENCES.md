@@ -172,7 +172,7 @@ places, sizes, texts and grey levels, and send what a G2 sends (167 / 168, 162 t
 | # | Element | G2 | Ours | To close |
 |---|---|---|---|---|
 | T20 | Animations | The draft's frame grows out of the "Create new note" row and shrinks back into it (300 ms), a note's frame grows out of its row and back (300 ms), the list scrolls (200 ms) and fades the focus frame (150 ms), bounces at its top, the app fades out (250 ms), the exit prompt fades in and out (250 ms), QuickNote's panel fades in and slides down out (250 ms), the dialog fades in (250 ms) | Each page in its final state at once | An animation step in the hub |
-| T21 | Icons | Its own: the "+" of the create row, a note sheet and a push-pin (24 x 24, 0x7c993c, 0x7ce1f8, 0x7c9e44), the check of "Note saved", the Bluetooth and "!" icons of the error panel, the dialog's ">" (18 x 18), the icon before "Connection time out" | The G1's note sheet (20 x 26) and Bluetooth icon; a "+", a pin and a boxed "!" drawn of lines; the dialog's ">" is the font's; "Note saved" and "Connection time out" without an icon (the emulator draws no icon: their places are the decompile's) | Nothing (the G1's own icons) |
+| T21 | Icons | Its own: the "+" of the create row, a note sheet and a push-pin (24 x 24, 0x7c993c, 0x7ce1f8, 0x7c9e44), the check of "Note saved", the Bluetooth and "!" icons of the error panel, the dialog's ">" (18 x 18), the note's own icon before "Connection time out" (0x5b98fc) | The G1's note sheet (20 x 26) and Bluetooth icon; a "+", a pin and a boxed "!" drawn of lines; the dialog's ">" is the font's; "Note saved" without an icon; before "Connection time out" the note's sheet or our pin at the decompile's place (the emulator draws no icon) | Nothing (the G1's own icons) |
 | T22 | Voice animation | An equaliser of three bars (13 frames, 780 ms) while recording and three dots (9 frames, 900 ms) while the final text is awaited, its artwork | Three 2 px bars of our own heights and the dots, at its place, as a 12 x 12 image | Nothing |
 | T23 | The notes kept | A window of 10 notes: the 5 an unasked list brings, and older ones it asks for (162 dir DOWN / UP) when the focus reaches the end, with a spinner, "No more notes available" or "Something went wrong" in a slot below the last row; titles of 128 bytes, summaries of 256 | The 5 notes the app pushes, no paging (a slide past the last row does nothing); titles cut at 40 bytes and summaries at 96 (one line and two lines are shown) | The asked batches and the slots |
 | T24 | A note's pages | A cache of pages around the view (±3, 15 at most), asked for as the text scrolls and asked again after 500 ms or 5 s, after the two lenses agreed on the open note (163 after that handshake) | 163 at once; the pages asked for in order, four ahead, kept from the first up to 2 KB of text (some 25 lines); what does not fit is not shown | A window of pages |
@@ -329,6 +329,29 @@ tutorial's pages 0 to 16 and its last text, walked with the same gestures.
 | O8 | Texts | The glasses' language (the module's i18n texts, 33 languages) | English | The G2's string tables |
 | O9 | The connect screen | "Setup your glasses using the Even Realities app.", one language every 6 s, when the onboarding app starts by itself (glasses worn whose onboarding is pending: new, or after a factory reset) | The page starts only with the app's CONFIG (a CONFIG with processId 0 shows the row in English); unbound glasses show the G1's binding tip (screen 14) | An onboarding-pending flag, kept over a factory reset |
 | O10 | The reconnect reminder | Comes with the BLE status callback; the tutorial's timing goes on under it | The right lens looks at the link every 100 ms; the tutorial waits under the reminder | Nothing known |
+
+## Note tile (`src/ui/screens/dashboard_g2.c`, `src/comm/g2/svc_note.c`)
+
+Firmware 2.3.2.14's dashboard widget of the notes (`widget_component_seq` 6; spec section 6 of
+`ai_helpers/fw2/g2fw/notes/pages_note_2_3_2_14.md`): a layout with it is taken (0x52024c, 5 and
+anything above 6 still fall back), the tile shows the five notes the app pushed unasked
+(`NoteWidget_init_Reflash` 0x57cd96: head, up to two lines of summary while there is room, 24 px
+apart; without notes "No notes available", without the phone "Bluetooth disconnected"), and a click
+opens the Note app's list without its "Create new note" row on the dashboard (0x501a14 ->
+0x57cb12: rows from x 8, 10 px apart, LVGL's 1-px scroll bar), a note's page as the Note app's,
+page states 7 and 8 when they change, the main page's state with widget 6 after a double tap.
+Laid beside the emulator's frames: the tile (empty with and without the phone, five notes, two),
+the list (focus on the first, second and fifth note, two notes), the empty page with and without
+the phone, a note's "Connection time out" and its "Bluetooth disconnected" (entries T20 to T30
+apply here too).
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| N1 | Icons | The push-pin and the note sheet, 24 x 24 (0x7c9e44, 0x7ce1f8), on the tile, its rows, the notices | The G1's note sheet (20 x 26); the pin drawn by us (16 px on the tile, 24 px on the page) | Nothing (the G1's own icons) |
+| N2 | The page's coming and going | The tile widens into the page (250 ms) and back; the dashboard's screen stays, the page is built in the widened tile | The page is a hub page over the dashboard (`sys_page_open_over_dashboard()`): the dashboard's screen makes way and comes back, black for a moment between (entry 14a); no animation (entry T20) | One screen for the dashboard and the page |
+| N3 | The ends of the list | A slide past the last note asks the app for older ones (162 dir DOWN) with a spinner, a slide back on the first bounces 32 px | Nothing moves (as the Note app's list, T23); no bounce | The asked batches |
+| N4 | The left lens | Takes the list as a snapshot the two lenses agree on (0x51509c); the master without the phone tells it to clear its copy ("sync clear to peer") | The right lens gives the left one its notes for the tile in a record of its own on the lens bus at each change and at each opening of a dashboard with the tile; the page is a hub page and reaches the left lens as such | Nothing known |
+| N5 | QuickNote over the page | Not traced (the QUICK_NOTE pad's long press over the dashboard's page) | Nothing starts while the page is open | Trace it |
 
 ## Compared with the emulator
 

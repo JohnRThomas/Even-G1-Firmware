@@ -1053,8 +1053,8 @@ static void list_draw(void)
 		/* blank lines under the last one: the text scrolls as far as the list */
 		y = MAX(col.y + PITCH, CLIP_TOP + odd + na.top + CLIP_H + PITCH);
 		col_line(&col, y + ((y - col.y) & 1), "", 0);
-		c[n++] = text(C_COLS + i, col_flags[kind], x, CLIP_TOP + odd,
-			      g->in_w - (x - in_x), CLIP_H - odd, col.s, col.len);
+		c[n++] = text(C_COLS + i, col_flags[kind], x, CLIP_TOP + odd, g->in_w - (x - in_x),
+			      CLIP_H - odd, col.s, col.len);
 		used += col.len;
 	}
 	last = row_y(rows - 1) + row_h(rows - 1);
@@ -1851,7 +1851,7 @@ static void app_event(const struct hub_event *e)
 		if (na.dash) {
 			dash_close();
 		} else if (na.ui == UI_DRAFT && e->type == HUB_EVT_EXIT_NOTIFY &&
-		    !(na.auto_draft && na.dstate == D_IDLE && dm.n == 0)) {
+			   !(na.auto_draft && na.dstate == D_IDLE && dm.n == 0)) {
 			/* on a draft that has something: as a double tap (0x5fcf60, 0x4f) */
 			draft_close_asked();
 		} else {
@@ -2445,8 +2445,7 @@ static uint32_t note_detail(uint32_t cmd, const uint8_t *m, uint32_t len)
 	if (cmd == NOTE_DETAIL_PAGE && pb_get_varint(m, len, 3, 0) > NOTE_PAGE_LINES_MAX) {
 		return NOTE_ERR_LENGTH;
 	}
-	if (na.ui != UI_DETAIL || memcmp(id, nd.id, NOTE_ID_LEN) != 0 ||
-	    nd.notice != NOTICE_NONE) {
+	if (na.ui != UI_DETAIL || memcmp(id, nd.id, NOTE_ID_LEN) != 0 || nd.notice != NOTICE_NONE) {
 		return RESULT_FAIL;
 	}
 	if (cmd == NOTE_DETAIL_META) {
