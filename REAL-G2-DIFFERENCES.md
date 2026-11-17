@@ -199,6 +199,32 @@ arrows, the icons and the maps were placed by the layout code alone.
 | V14 | Time-outs | Counted in display ticks of 16 ms or more: 1220 ticks without a message, 240 ticks of an end page | 20 s and 4 s | Nothing known (the tick's real length on a G2) |
 | V15 | A mini map that completes while the list or an end page is up | Kept (its flag is the data handler's) and drawn from whatever the decode buffer holds when a map page is built | Dropped; one that comes while the page waits for the route or shows the map is kept and drawn, as on a G2 | Nothing |
 
+## Even AI (`src/comm/g2/svc_even_ai.c`)
+
+The dialog box of a G2's Even AI (app 7), from its layout and page code (page init 0x4fe3c8,
+entries 0x4fd4aa / 0x4fd748, layout 0x4fda92, typing 0x4fc91e, scrolling 0x4fcff0; notes
+`ai_helpers/fw2/g2fw/notes/pages_part_ai.md`) and from frames of the firmware 2.3.2.14 in the
+emulator (`ai_helpers/fw2/g2ref/`, `evenai_*`). The frame, the text column, the grey levels,
+the 8 / 16 px between question, answer and dialogs, the limits (five dialogs, 1024 bytes), the
+typing, the timers and what is reported to the app are the G2's.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| E1 | What is under the box | Even AI is an overlay: the box lies over what was up (the dashboard, a running teleprompter, navigation ...), which stays on the display above the box, dimmed, goes on meanwhile and is there again when Even AI closes | A page of its own on a black display: the page that was up is closed (its app ends as if another app had replaced it), the dashboard makes way; the display is dark after Even AI | A hub overlay with an owner (text and image operations on overlay containers, a second overlay for the menu over it), dimming of the page below, and the dashboard drawn under hub pages (entries 14, N8, N9) |
+| E2 | Texts | Its foreground font (line 29, baseline 23) | The G1's 26-px glyphs on the G2 font's advances and kerning: lines break where a G2's do, the letters differ | The G2 font |
+| E3 | Typing | One character each time 25 ms (CONFIG streamSpeed's upper four bits as ms, when set) have passed at a display tick: about 31 a second; the left temple in step every six characters | Three characters every 75 ms (40 a second: each step is a message to the left lens, which follows at the radio link's pace, entry L1) | Nothing; check the pace on glasses |
+| E4 | Phase animation | Four animations of 16 to 25 frames (20 x 20 px, 50 ms a frame) in the gap of the bottom border: listening, a question comes, analysing, an answer comes | The same slot and phases with drawings of our own (5 x 5 blocks: level bars, lines being written, an arc going round, three dots), 400 ms a frame (each frame is sent to the left lens) | The G2's frames; a faster lens link |
+| E5 | Skill results and notices | An icon of 24 x 24 px before the text (sun, sun with "A", bell, warning sign, Bluetooth), the text beside it (36 px in, 487 px wide, the entry at least 32 px high); the brightness result has its text 40 px lower and full width, and between icon and text a bar of 200 x 4 px with the level | No icon and no bar. The text of an entry that has an icon on a G2 starts 36 px in (six spaces), its further lines at the left edge and 523 px wide; an entry of one line is 29 px high; the brightness result is its text alone | Icons and a bar in a dialog entry (the dialogs are one text container) |
+| E6 | Notice texts | Its string table: "Network error", "I'm having trouble understanding. Could you please rephrase that?" ... in the glasses' language | The G1's texts where it has one, in its languages ("Network Error", "Bluetooth disconnected", "I'm having trouble understanding your request. Please try asking again."; "Even AI listening" is the G1's text without its dots); the G2's English texts for the other notices | The G2's string table |
+| E7 | Slides | A swipe moves the dialogs by its distance, to a multiple of 28 px, in 200 to 400 ms; inputs wait for the movement's end; every swipe is reported (EVENT SCROLL) and stops the 60-s timer | One step of 28 px a slide, at once; the same report and timer. The left bar's tap is the slide forward only while the dialogs are higher than their window (a tap otherwise, of no effect, as on a G2); the triple tap is the slide back always (entry 50) | A swipe |
+| E8 | Full window | Dialogs higher than 198 px: the window is 2 px lower (rows 49 to 248) | The window stays at rows 47 to 246 | A window that moves with its height |
+| E9 | A long dialog | A single dialog is not limited (the labels grow); a text that waits to be typed neither | The page holds 2048 bytes: a single dialog beyond that loses its question, then the start of its answer in steps of 256 characters. 1536 bytes can wait to be typed: what comes beyond is shown at once | More RAM |
+| E9a | Window after a notice or a skill result | An entry that makes the dialogs higher than their window is laid out a step late: the window stops short of the end, by about the height of the entry, until the next change (the firmware 2.3.2.14 in the emulator; typed text follows at each character) | The window is at the end at once | Nothing |
+| E10 | A notice while an answer is typed | The typing goes on above the notice | The rest of the answer is shown at once, then the notice | Typing into an entry that is not the last |
+| E11 | Skill "notifications cleared" | Shows the text and empties the list of the notifications | Shows the text; the list is not emptied | A call of the notification store |
+| E12 | App 2.4.0 | HOME, HISTORY and the skill messages' UI parts are not known to 2.3.x: refused, or nothing shown | Served as the app defines them: the home page with its suggestions, the UI parts' texts typed as an answer (the app's tests ask for it) | Nothing |
+| E13 | Wake word, voice activity | The codec wakes Even AI by voice and reports speech (VAD) | Neither: the G1 has no such codec; Even AI starts from the menu, the shortcut or the app | G1 hardware |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -222,6 +248,8 @@ gave the places of the images.
   (darkened: the same grey levels), under the system hint (as it is); an app's page at half its
   levels around the close question, beside the feature menu and below a card (the G2's frames of
   the navigation and teleprompter pages).
+- Even AI: the dialog box over the frames `evenai_*` (listening, a question, analysing, an answer
+  being typed, the notice without the phone; entries E1 to E13 say what differs).
 - Navigation: the page that waits for the route, the map page's first and second view (walking
   and cycling, a road name longer than its box, the covers of the maps), the rerouting text,
   the arrival, the start on the glasses with the location list and the travel modes, the
@@ -239,8 +267,8 @@ gave the places of the images.
   phone link), watch faces 2 to 4 and the 12-hour clock (the layout file and the setting did
   not take), the stocks page with more than three quotes (its page dots), a scrolled
   calendar or article (its slide carries no distance), the news list's end item, the
-  Even AI dialog, a slide on a teleprompter script, navigation's compass calibration page and
-  its maps (the frames have no images), translate, conversate, terminal and QuickNote pages,
+  Even AI's skill results and a long dialog, a slide on a teleprompter script, navigation's
+  compass calibration page and its maps (the frames have no images), translate, conversate, terminal and QuickNote pages,
   the onboarding.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
