@@ -95,7 +95,7 @@ Fonts and icons differ as on the tiles (entries 5, 15, 16, 17, 21, 23).
 | 63 | System hint | A 24 x 24 icon before the long-press hint's text (a hand under a menu) | Our drawing of a list (18 x 14) in the icon's box; the pill and its text at the G2's places | The G2 icon |
 | 63a | System hint | Firmware 2.3.2.14 wraps a text wider than the pill's 494 px into up to three lines | One line, cut with "..." (as 2.3.0.24) | Wrapping in the pill |
 | 65 | Legal page | "Legal & Regulatory" at the top left, below it a table of two columns (x 0 and 240): the model names of glasses and case, FCC ID, IC and CAN ICES marks; a scroll bar at the right edge | Four centred lines of the G1's own text | The G1's regulatory text |
-| 66 | An app started without the phone | The app's page says "Connection lost. To continue please reconnect your glasses to the app." (two centred lines, 5 s) | The same when the menu starts Conversate, Teleprompt, Translate, Navigate or Terminal; a long-press shortcut to one of them still starts nothing | The same page from the shortcut's start (`ui/screen_task.c`) |
+| 66 | An app started without the phone | Teleprompt, Translate, Conversate, Navigate and Terminal, started from the menu (500 ms after the pick, the dashboard under the menu shown meanwhile: menu_inject_event 0x45fbc4) or by the shortcut (at once: 0x46bbd4): the app's own page says "Connection lost. To continue please reconnect your glasses to the app.", two centred lines in a label of content size in the canvas's middle (lit from (135, 123) to (439, 171) in the emulator), which fades in over 250 ms, stays 5 s and fades out over 250 ms (common_exit_prompt_show 0x5b5bb0; Navigate: its start page 0x568994, closed after 240 display ticks, about 3.9 s, with the page's fades); taps and slides do nothing on it; then the display goes off, also where the menu or the shortcut's long press lay over the dashboard (2.3.2.14 in the emulator) | The same picture, from the app's own service for both starts, then the display off; no fades: 5.5 s (Navigate 4 s), counted from the page's opening, so over the dashboard about 0.6 s of it go to the dashboard's closing. From the menu the page comes as soon as the menu has gone, not 500 ms later over the dashboard (entry 58); Translate and Conversate come 500 ms after the shortcut's long press as after a menu pick | Fades; a start delay for each way of starting |
 | 67 | Even AI listening | "Even AI listening" in the bottom frame, an animated mark in the frame's lower edge | The G1's own string "Even AI listening..." (and its translations); no mark | The G2's string; a mark |
 | 68 | Silent-mode page | Text alone in the middle of a black display: "Silent Mode off" in the menu's font (rows 135 to 151) | The G1's own page: its icon and its words on those rows | A hub page with the G2's words |
 
@@ -345,7 +345,8 @@ gave the places of the images.
 - Notification card (with and without a subtitle, a long text cut with dots, a second
   notification's dots) and the empty list.
 - Menu (every row in focus), brightness page, close question, shortcut question, system hint.
-- "Connection lost" of an app started without the phone.
+- "Connection lost" of an app started without the phone: Teleprompt, Navigate, Translate and
+  Terminal from the menu, the teleprompter from its shortcut, over the dashboard (entry 66).
 - Teleprompter: the file list (focus on several rows), a script in manual and in AI mode,
   the paused script, the menu over the script and over the list (entries T1 to T16 say what
   differs).
