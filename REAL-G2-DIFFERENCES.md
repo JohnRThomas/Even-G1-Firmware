@@ -383,7 +383,11 @@ gave the places of the images.
   levels around the close question, beside the feature menu and below a card (the G2's frames of
   the navigation and teleprompter pages).
 - Even AI: the dialog box over the frames `evenai_*` (listening, a question, analysing, an answer
-  being typed, the notice without the phone; entries E1 to E13 say what differs).
+  being typed, the notice without the phone; entries E1 to E13 say what differs), and over a
+  running EvenHub page (2026-11-17): listening and an answer over the page, the page's texts
+  changed by the app while the box is up (half their levels above the box's black band), the
+  page after Even AI's double tap, and the menu's gesture over Even AI (the page's feature menu
+  in Even AI's place).
 - Navigation: the page that waits for the route, the map page's first and second view (walking
   and cycling, a road name longer than its box, the covers of the maps), the rerouting text,
   the arrival, the start on the glasses with the location list and the travel modes, the
@@ -419,7 +423,9 @@ gave the places of the images.
   Conversate's page of the prepared note and a cue's card that pops up by itself with its
   countdown (the emulator's clock runs past them), a note's page with its lines and the note
   list's paging (the emulator's Note app waits for the other lens before it asks for a note),
-  the onboarding's connect screen, reconnect reminder and head-up step.
+  the onboarding's connect screen, reconnect reminder and head-up step, Even AI over a
+  teleprompter script or navigation (the emulator did not draw the script's page in that run;
+  over an EvenHub page it was compared).
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
