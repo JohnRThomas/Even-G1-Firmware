@@ -467,42 +467,26 @@ static int message(const char *text, size_t len, enum msg_align align)
 		.id = C_MSG,
 		.flags = (align != MSG_LEFT ? HUB_CF_CENTER : 0) |
 			 (align != MSG_WRAP ? HUB_CF_NOWRAP : 0),
-		.w = HUB_CANVAS_W,
-		.text = {text, len},
+		.text = {len ? text : NULL, len},
 	};
-	const char *s = text, *end = text + len, *nl;
-	uint16_t lines = 1, rows;
-	int width = 0, err;
+	uint16_t lines, rows;
+	int err;
 
-	if (len == 0) {
-		c.text.s = NULL;
+	/* the label is as wide as its longest line, in the canvas's middle */
+	g2_text_centre(&c);
+	if (align != MSG_WRAP) {
+		return page_put(&c, 1);
 	}
-	for (; s < end; s = nl + 1) {
-		nl = memchr(s, '\n', end - s);
-		width = MAX(width, hub_text_width(HUB_FONT_BG27, s, (nl ? nl : end) - s));
-		if (nl == NULL) {
-			break;
-		}
-		lines++;
+	c.x = HUB_CANVAS_W / 2 - MSG_WRAP_W / 2;
+	c.w = MSG_WRAP_W;
+	err = page_put(&c, 1);
+	/* a label that wraps is as high as the lines it came to */
+	if (err != 0 || hub_text_info(SID_NAVIGATION, C_MSG, &lines, &rows) != 0 || lines == rows) {
+		return err;
 	}
-	/* the label is as wide as its longest line; LVGL puts its middle on the canvas's:
-	 * half the canvas less half the label, each rounded down */
-	width = align == MSG_WRAP ? MSG_WRAP_W : width;
-	if (width < HUB_CANVAS_W) {
-		c.x = HUB_CANVAS_W / 2 - width / 2;
-		c.w = width;
-	}
-	for (int pass = 0;; pass++) {
-		c.h = lines * HUB_LINE_H;
-		c.y = HUB_CANVAS_H / 2 - c.h / 2;
-		err = page_put(&c, 1);
-		/* a label that wraps is as high as the lines it came to */
-		if (err != 0 || align != MSG_WRAP || pass != 0 ||
-		    hub_text_info(SID_NAVIGATION, C_MSG, &lines, &rows) != 0 || lines == rows) {
-			return err;
-		}
-		lines = MIN(lines, HUB_CANVAS_H / HUB_LINE_H);
-	}
+	c.h = MIN(lines, HUB_CANVAS_H / HUB_LINE_H) * HUB_LINE_H;
+	c.y = HUB_CANVAS_H / 2 - c.h / 2;
+	return page_put(&c, 1);
 }
 
 static void map_clear(void)

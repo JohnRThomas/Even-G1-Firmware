@@ -1141,16 +1141,11 @@ static void notice(const char *s, uint32_t ms)
 	struct hub_container_def c = {
 		.kind = HUB_KIND_TEXT,
 		.id = C_NOTICE,
-		.flags = HUB_CF_CENTER,
-		.w = HUB_CANVAS_W,
-		.h = HUB_LINE_H,
+		.flags = HUB_CF_CENTER | HUB_CF_NOWRAP,
 		.text = {s, strlen(s)},
 	};
 
-	for (const char *nl = strchr(s, '\n'); nl != NULL; nl = strchr(nl + 1, '\n')) {
-		c.h += HUB_LINE_H;
-	}
-	c.y = (HUB_CANVAS_H - c.h) / 2;
+	g2_text_centre(&c);
 	sys_menu_clear_app_items(SID_TELEPROMPTER);
 	cache_drop();
 	files_drop();

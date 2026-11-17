@@ -752,36 +752,25 @@ static int notice_show(const struct speech_svc *d, const char *s, size_t len, bo
 		.kind = HUB_KIND_TEXT,
 		.id = C_TITLE,
 		.flags = HUB_CF_CENTER | (wrap ? 0 : HUB_CF_NOWRAP),
-		.w = HUB_CANVAS_W,
 		.text = {s, len},
 	};
-	const char *p = s, *end = s + len, *nl;
-	uint16_t lines = 1, rows;
-	int width = 0, err;
+	uint16_t lines, rows;
+	int err;
 
-	for (; p < end; p = nl + 1) {
-		nl = memchr(p, '\n', end - p);
-		width = MAX(width, hub_text_width(HUB_FONT_BG27, p, (nl ? nl : end) - p));
-		if (nl == NULL) {
-			break;
-		}
-		lines++;
+	g2_text_centre(&c);
+	if (!wrap) {
+		return page_show(d, &c, 1);
 	}
-	if (!wrap && width < HUB_CANVAS_W) {
-		c.x = HUB_CANVAS_W / 2 - width / 2;
-		c.w = width;
+	c.x = 0;
+	c.w = HUB_CANVAS_W;
+	err = page_show(d, &c, 1);
+	/* a label that wraps is as high as the lines it came to */
+	if (err != 0 || hub_text_info(d->sid, C_TITLE, &lines, &rows) != 0 || lines == rows) {
+		return err;
 	}
-	for (int pass = 0;; pass++) {
-		c.h = lines * HUB_LINE_H;
-		c.y = HUB_CANVAS_H / 2 - c.h / 2;
-		err = page_show(d, &c, 1);
-		/* a label that wraps is as high as the lines it came to */
-		if (err != 0 || !wrap || pass != 0 ||
-		    hub_text_info(d->sid, C_TITLE, &lines, &rows) != 0 || lines == rows) {
-			return err;
-		}
-		lines = MIN(lines, HUB_CANVAS_H / HUB_LINE_H);
-	}
+	c.h = MIN(lines, HUB_CANVAS_H / HUB_LINE_H) * HUB_LINE_H;
+	c.y = HUB_CANVAS_H / 2 - c.h / 2;
+	return page_show(d, &c, 1);
 }
 
 /* the listening or pause mark as a container at (x, y); px: SPEECH_MARK_LEN bytes for it */

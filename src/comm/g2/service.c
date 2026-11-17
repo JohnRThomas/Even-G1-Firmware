@@ -39,6 +39,28 @@ static void service_event(uint8_t sid, struct ble_context *ctx, const uint8_t *p
 	}
 }
 
+void g2_text_centre(struct hub_container_def *c)
+{
+	const char *s = c->text.s;
+	const char *end = s == NULL ? s : s + (c->text.len ? c->text.len : strlen(s));
+	const char *nl;
+	uint16_t lines = 1;
+	int width = 0;
+
+	for (; s < end; s = nl + 1) {
+		nl = memchr(s, '\n', end - s);
+		width = MAX(width, hub_text_width(HUB_FONT_BG27, s, (nl ? nl : end) - s));
+		if (nl == NULL) {
+			break;
+		}
+		lines++;
+	}
+	c->w = MIN(width, HUB_CANVAS_W);
+	c->x = HUB_CANVAS_W / 2 - c->w / 2;
+	c->h = lines * HUB_LINE_H;
+	c->y = HUB_CANVAS_H / 2 - c->h / 2;
+}
+
 /* hub pages reach the other lens as hub operations over the lens bus */
 static int hub_to_lens(const void *hdr, size_t hdr_len, const void *data, size_t len)
 {

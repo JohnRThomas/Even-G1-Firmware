@@ -872,7 +872,8 @@ static int page_put(uint8_t page, const struct hub_container_def *c, uint8_t n)
 	return err;
 }
 
-/* a text alone in the middle of the display: "Connecting to host", the notices of an end */
+/* "Connecting to host": a label as wide as the canvas in its middle, the text centred in it
+ * (terminal_ui_action_menu_start 0x61b56c) */
 static int text_page(const char *s)
 {
 	struct hub_container_def c = {
@@ -1690,9 +1691,17 @@ static void display_exit(void)
  * Nothing but that leaves the CLOSING state. */
 static void notice(const char *s, uint32_t ms)
 {
+	struct hub_container_def c = {
+		.kind = HUB_KIND_TEXT,
+		.id = C_TEXT,
+		.flags = HUB_CF_CENTER | HUB_CF_NOWRAP,
+		.text = {s, strlen(s)},
+	};
+
+	g2_text_centre(&c);
 	voice_off();
 	sys_menu_clear_app_items(SID_TERMINAL);
-	if (text_page(s) != 0) {
+	if (page_put(P_TEXT, &c, 1) != 0) {
 		display_exit();
 		return;
 	}

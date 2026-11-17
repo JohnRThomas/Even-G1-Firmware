@@ -53,6 +53,17 @@ static inline bool g2_header_fits(uint32_t cmd, uint32_t magic)
  */
 #define G2_TXT_LOST "Connection lost. To continue please\nreconnect your glasses to the app."
 
+struct hub_container_def;
+/*
+ * The box of a text alone in the middle of the canvas, as a G2 lays out a label of content size
+ * in its 27-px font aligned LV_ALIGN_CENTER (the end notices, common_exit_prompt_fade_cb_step1
+ * 0x5b5a50; the pages of one label, navigation_ui_startup_page_create 0x568994): as wide as its
+ * longest line (at most the canvas) and as high as its lines, its middle on the canvas's (half
+ * the canvas less half the box, each rounded down). Sets c's x, y, w and h from c->text (UTF-8
+ * bytes, not a HUB_SID).
+ */
+void g2_text_centre(struct hub_container_def *c);
+
 /*
  * svc_evenhub.c: unpacks the LZ4 block of n bytes at src, the end of the buffer buf, to buf's
  * start, in place (EvenHub images and navigation maps, CompressMode 2). Returns the bytes
