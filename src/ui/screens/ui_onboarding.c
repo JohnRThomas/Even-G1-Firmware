@@ -186,7 +186,6 @@ enum ob_process {
 #define OB_SLIDE_MS 250 /* page 17: the menu slides out, then page 18 (0x4b9a58) */
 #define OB_END_MS   3750 /* page 19: 3.5 s, then its 250-ms fade out, then the end (0x4b9914) */
 #define OB_POLL_MS  100
-#define OB_STATE    1 /* the container whose name carries the page's state */
 #define OB_DIM      0x4c /* the opacity of what lies under a tip (templates ROM 0x7ecff4 ...) */
 #define OB_HALF     0x7f
 #define OB_GREY     8 /* the tip's frame: 0x808080 */
@@ -210,6 +209,25 @@ struct ob_view {
 };
 
 /* ---- what is drawn ---- */
+
+/*
+ * The page's texts are containers of its hub page (laid out on the G2 font's advances, as every
+ * hub text: lines break where a G2's do); the rest is drawn under them as the page's backdrop
+ * (onboarding_picture_draw()): the mock dashboard, the stock widget's page, the menu's box,
+ * the marks.
+ */
+enum ob_cont {
+	C_STATE = 1, /* no box: its name carries the page's state */
+	C_TIP_BOX,   /* the tip's black box */
+	C_TIP_FRAME,
+	C_TIP_GLYPH,
+	C_TEXT,      /* the tip's text, the bottom row's, the last page's */
+	C_MENU,      /* the menu's labels */
+	C_MENU_SUBS, /* the feature menu's chevrons */
+	C_PAIR,      /* Translate: the language pair */
+	C_DEMO,      /* Translate: the demo text */
+	C_COUNT,
+};
 
 /*
  * The tips (i18n ID_ONBOARDING_*). A G2's swipes are a tap on the left bar here (ui/input.h):
@@ -250,7 +268,8 @@ enum ob_glyph {
 	GLYPH_HOLD,
 };
 
-static const uint16_t glyphs[][14] = {
+#define GLYPH_ROWS 14
+static const uint16_t glyphs[][GLYPH_ROWS] = {
 	/* a fingertip in two rings: tapped twice */
 	[GLYPH_DOUBLE] = {0x07e0, 0x1818, 0x2004, 0x43c2, 0x4422, 0x8811, 0x8991, 0x8991, 0x8811,
 			  0x4422, 0x43c2, 0x2004, 0x1818, 0x07e0},
@@ -323,14 +342,22 @@ static const char *const menu_names[] = {"Notifications", "Conversate", "Telepro
 					 "Dashboard",     "Silent Mode"};
 static const char *const feature_names[] = {"Display off", "Translate from", "Brightness",
 					    "End session", "Close"};
-#define MENU_SHOWN    5
+#define MENU_SHOWN     5
 #define MENU_TRANSLATE 3 /* the menu's entry in focus */
-#define FEATURE_SUBS  (BIT(1) | BIT(2))
-#define FEATURE_CLOSE 4
+#define FEATURE_SUBS   (BIT(1) | BIT(2))
+#define FEATURE_CLOSE  4
+#define MENU_PITCH     50
+#define MENU_LABEL_Y   30 /* the first label: padding 19, border 1, label y 10 */
 
 static const char translate_demo[] =
 	"We explore human experiences at the intersection of digital and physical realities. "
 	"Our goal is to help people enjoy life beyond screens while staying connected.";
+
+/* the grey of white at a G2 opacity */
+static uint8_t level_of(uint8_t opa, uint8_t g)
+{
+	return (uint8_t)((g * opa + 127) / 255);
+}
 
 /* the side of the canvas a G2 moves its boxes to on this lens: the right lens's (role 1)
  * keep 16 px of padding on their right, the left lens's on their left */
@@ -339,69 +366,40 @@ static bool right_lens(void)
 	return get_dashboard_state()->is_master == 1;
 }
 
-/* one of our 16-px drawings in the 24 x 24 box at (x, y) */
-static void draw_glyph(const uint16_t *rows, int n, int x, int y, uint8_t g)
-{
-	y += (24 - n) / 2;
-	for (int r = 0; r < n; r++) {
-		for (int c = 0; c < 16; c++) {
-			if (rows[r] & BIT(15 - c)) {
-				dg_fill(x + 4 + c, y + r, x + 4 + c, y + r, g);
-			}
-		}
-	}
-}
-
-/* the width of the widest of n names in the G1's font */
+/* the width of the widest of n names in the menu's font */
 static int names_w(const char *const *names, int n)
 {
 	int w = 0;
 
 	for (int i = 0; i < n; i++) {
-		w = MAX(w, dg_text_w(names[i]));
+		w = MAX(w, hub_text_width(HUB_FONT_FG29, names[i], strlen(names[i])));
 	}
 	return w;
 }
 
-/* the menu's box (FUN_0052a20c): its entries' width ((the widest name, clamped) + 85, even)
- * and 18 px more; the frame is 2 px wider than an entry, at x 0 on the right lens, 16 on the
- * left one */
-static int menu_box_w(uint8_t level)
+/* an entry of the menu (FUN_0052a20c): the widest name, clamped, 85 px more, even; the box
+ * is 18 px wider, the frame 2 */
+static int menu_entry_w(uint8_t level)
 {
 	int w = level == 1 ? MIN(names_w(menu_names, ARRAY_SIZE(menu_names)), 176)
 			   : CLAMP(names_w(feature_names, ARRAY_SIZE(feature_names)), 142, 205);
 
-	return ((w + 85) & ~1) + 18;
+	return (w + 85) & ~1;
 }
 
-static void draw_menu(uint8_t level, uint8_t sel, uint8_t opa)
+/* the menu's box and frame: black, at x 0 on the right lens, 16 on the left one */
+static void draw_menu(uint8_t level, uint8_t opa)
 {
-	const char *const *names = level == 1 ? menu_names : feature_names;
-	int box = menu_box_w(level);
+	int entry = menu_entry_w(level);
 	int fx = right_lens() ? 0 : 16;
-	/* the labels: 60 px into an entry after the icon's place (the G1 has no menu icons),
-	 * 24 px in the feature menu; the entries 50 px apart from 19 px below the frame */
-	int lx = fx + 1 + (level == 1 ? 60 : 24);
 
 	dg_opacity(255);
-	dg_fill(0, 0, box - 1, HUB_CANVAS_H - 1, 0);
+	dg_fill(0, 0, entry + 17, HUB_CANVAS_H - 1, 0);
 	dg_opacity(opa);
-	dg_frame(fx, 0, fx + box - 17, HUB_CANVAS_H - 1, DG_WHITE);
-	for (int i = 0; i < MENU_SHOWN; i++) {
-		uint8_t g = i == sel ? DG_WHITE : OB_ITEM;
-		int y = 1 + 19 + 50 * i + 10;
-
-		dg_label(names[i], lx, y + 1, box - 18 - (lx - fx - 1) - 8, g);
-		if (level == 2 && (FEATURE_SUBS & BIT(i))) {
-			/* the chevron's place at the entry's right, 24 px in: the G1's ">" */
-			dg_put(">", 1, fx + 1 + box - 18 - 24 - dg_text_w(">"), y + 1, g);
-		}
-	}
+	dg_frame(fx, 0, fx + entry + 1, HUB_CANVAS_H - 1, DG_WHITE);
 }
 
-/* Translate's page (ui_onboarding_translate_page_init 0x52abcc), as its real page is drawn
- * (svc_speech.c): the listening mark at (0, 166), the pair 16 px right of it, the demo text in
- * three lines 28 px apart at the bottom */
+/* the listening mark of Translate's page at (0, 166) (svc_speech.c's) */
 static void draw_feature(uint8_t opa)
 {
 	static const uint8_t mark[][2] = {{2, 3}, {8, 11}, {16, 17}};
@@ -410,8 +408,6 @@ static void draw_feature(uint8_t opa)
 	for (int i = 0; i < ARRAY_SIZE(mark); i++) {
 		dg_fill(mark[i][0], 166 + 9, mark[i][1], 166 + 10, DG_WHITE);
 	}
-	dg_put("ZH>EN", 5, 36, 161, DG_WHITE);
-	dg_para(translate_demo, 0, HUB_CANVAS_H - 3 * 28, HUB_CANVAS_W, 3, 28, true, DG_WHITE);
 }
 
 /* the stock widget's page (onboarding_stock_ext_Widget_init 0x52e890): the tile widened to the
@@ -458,61 +454,9 @@ static void draw_dashboard(uint8_t tile, uint8_t opa)
 	}
 }
 
-/*
- * A tip (FUN_004bbf64, FUN_004bc144): its text in a frame (1 px, 0x808080, radius 6, padding
- * 12) after the gesture's picture, at most 472 px wide, in a black box with 16 px more on one
- * side, 16 px above the bottom, in the middle; beside the menu (pages 10 and 16) at the right,
- * 8 px in, the text at most 471 px less the menu's box. The last page's text has no frame: it
- * stands in the middle of the canvas, its lines centred, 512 px wide.
- */
-static void draw_tip(const struct ob_view *v)
-{
-	const struct ob_page *p = &ob_pages[v->sub];
-	const char *s = tip_text[p->tip], *line, *next;
-	bool beside = p->menu != 0;
-	int pad = right_lens() ? 0 : 16;
-	int max_w = beside ? 471 - menu_box_w(p->menu) : 472;
-	int w = 0, n = 0, fw, fh, x0, y0;
-
-	dg_opacity(255);
-	if (p->tip == TIP_LEARNED) {
-		x0 = HUB_CANVAS_W / 2 - (512 + 16) / 2 + pad;
-		for (line = s; *line; line = next, n++) {
-			size_t len = dg_wrap(line, 512, &next);
-
-			dg_label_centre(line, len, x0, 115 + OB_LH * n + 1, 512, DG_WHITE);
-		}
-		return;
-	}
-	/* the box is as wide as the text's widest line */
-	for (line = s; *line; line = next, n++) {
-		char buf[96];
-		size_t len = MIN(dg_wrap(line, max_w, &next), sizeof(buf) - 1);
-
-		memcpy(buf, line, len);
-		buf[len] = '\0';
-		w = MAX(w, dg_text_w(buf));
-	}
-	fw = 1 + 12 + 36 + w + 12 + 1;
-	fh = 1 + 12 + n * OB_LH + 12 + 1;
-	y0 = HUB_CANVAS_H - 16 - fh;
-	x0 = beside ? HUB_CANVAS_W - 8 - (fw + 16) : HUB_CANVAS_W / 2 - (fw + 16) / 2;
-	dg_fill(x0, y0, x0 + fw + 15, y0 + fh - 1, 0);
-	x0 += pad;
-	dg_frame(x0, y0, x0 + fw - 1, y0 + fh - 1, OB_GREY);
-	draw_glyph(glyphs[p->glyph], ARRAY_SIZE(glyphs[0]), x0 + 13,
-		   y0 + 13 + (n * OB_LH - 24) / 2, DG_WHITE);
-	n = 0;
-	for (line = s; *line; line = next, n++) {
-		size_t len = dg_wrap(line, max_w, &next);
-
-		dg_put(line, len, x0 + 13 + 36, y0 + 13 + OB_LH * n + 1, DG_WHITE);
-	}
-}
-
-/* the bottom row (0x200782d0: 576 px wide at the bottom, padding 12): a 24 x 24 icon at the
- * left, our drawing of a list (the G2's ROM 0x7c5d68), and the text 36 px right of it */
-static void draw_row(const char *s)
+/* the bottom row's icon (0x200782d4, 24 x 24 at (12, 249)): our drawing of a list, the G2's
+ * ROM 0x7c5d68 */
+static void draw_row_icon(void)
 {
 	dg_opacity(255);
 	for (int r = 0; r < 3; r++) {
@@ -521,36 +465,25 @@ static void draw_row(const char *s)
 		dg_fill(12 + 4, y, 12 + 7, y + 1, DG_WHITE);
 		dg_fill(12 + 10, y, 12 + 19, y + 1, DG_WHITE);
 	}
-	dg_put(s, strlen(s), 48, OB_ROW_Y + 1, DG_WHITE);
 }
 
+/* the page's backdrop: what lies under its texts */
 static void draw_view(const struct ob_view *v)
 {
 	const struct ob_page *p;
 
-	if (v->reconnect) {
-		draw_row("Please reconnect to finish onboarding...");
+	if (v->reconnect || v->process == OB_NONE || v->process == OB_START_UP) {
+		draw_row_icon();
 		return;
 	}
-	switch (v->process) {
-	case OB_NONE:
-		draw_row("Setup your glasses using the Even Realities app.");
-		return;
-	case OB_START_UP:
-		draw_row("Setting up\xe2\x80\xa6");
-		return;
-	case OB_HEAD_UP:
+	if (v->process == OB_HEAD_UP) {
 		/* the look up shows the dashboard as it is when it comes up (0x4bbb40) */
 		if (v->looked) {
 			draw_dashboard(0, 255);
 		}
 		return;
-	case OB_TOUCH:
-		break;
-	default:
-		return;
 	}
-	if (v->sub > OB_LAST) {
+	if (v->process != OB_TOUCH || v->sub > OB_LAST) {
 		return;
 	}
 	p = &ob_pages[v->sub];
@@ -564,10 +497,7 @@ static void draw_view(const struct ob_view *v)
 		draw_feature(p->feature);
 	}
 	if (p->menu) {
-		draw_menu(p->menu, p->menu == 1 ? MENU_TRANSLATE : v->sel, p->menu_opa);
-	}
-	if (p->tip) {
-		draw_tip(v);
+		draw_menu(p->menu, p->menu_opa);
 	}
 }
 
@@ -576,7 +506,7 @@ static bool view_of_page(struct ob_view *v)
 {
 	char s[HUB_NAME_MAX + 1];
 
-	if (hub_get_name(SID_ONBOARDING, OB_STATE, s, sizeof(s)) != 7) {
+	if (hub_get_name(SID_ONBOARDING, C_STATE, s, sizeof(s)) != 7) {
 		return false;
 	}
 	for (int i = 0; i < 7; i++) {
@@ -611,6 +541,200 @@ void onboarding_picture_draw(void)
 	dg_opacity(255);
 }
 
+/* ---- the page's containers (the master) ---- */
+
+/* what publish() builds the page of: the hub copies it */
+static struct {
+	struct hub_container_def c[C_COUNT];
+	char name[HUB_NAME_MAX];
+	char menu[MENU_SHOWN * 24];
+	char subs[MENU_SHOWN * 4];
+	uint8_t glyph[24 / 2 * 24];
+	uint8_t n;
+} pc;
+
+static struct hub_container_def *add(uint8_t id)
+{
+	struct hub_container_def *c = &pc.c[pc.n++];
+
+	*c = (struct hub_container_def){.kind = HUB_KIND_TEXT, .id = id};
+	return c;
+}
+
+/* a text of the menu's font (FG29) at (x, y), w x h */
+static struct hub_container_def *add_text(uint8_t id, const char *s, size_t len, int x, int y,
+					   int w, int h)
+{
+	struct hub_container_def *c = add(id);
+
+	c->font = HUB_FONT_FG29;
+	c->x = x;
+	c->y = y;
+	c->w = w;
+	c->h = h;
+	c->text = (struct hub_str){s, len};
+	return c;
+}
+
+/*
+ * A tip (FUN_004bbf64, FUN_004bc144): its text in a frame (1 px, 0x808080, radius 6, padding
+ * 12) after the gesture's picture, at most 472 px wide, in a black box with 16 px more on one
+ * side, 16 px above the bottom, in the middle; beside the menu (pages 10 and 16) at the right,
+ * 8 px in, the text at most 471 px less the menu's box. The last page's text has no frame: it
+ * stands in the middle of the canvas, its lines centred, 512 px wide.
+ */
+static void add_tip(const struct ob_page *p)
+{
+	const char *s = tip_text[p->tip];
+	size_t len = strlen(s);
+	int max_w = p->menu ? 471 - (menu_entry_w(p->menu) + 18) : 472;
+	uint16_t ends[6];
+	int n, w = 0, fw, fh, x0, y0;
+	struct hub_container_def *c;
+
+	if (p->tip == TIP_LEARNED) {
+		c = add_text(C_TEXT, s, len, HUB_CANVAS_W / 2 - (512 + 16) / 2, 115, 512, 2 * OB_LH);
+		c->flags = HUB_CF_CENTER;
+		c->eye_dx = 16;
+		return;
+	}
+	n = MIN(hub_text_wrap(HUB_FONT_FG29, s, len, max_w, 0, ends, ARRAY_SIZE(ends)),
+		ARRAY_SIZE(ends));
+	for (int i = 0, at = 0; i < n; at = ends[i++]) {
+		int end = ends[i];
+
+		while (end > at && (s[end - 1] == ' ' || s[end - 1] == '\n')) {
+			end--;
+		}
+		w = MAX(w, hub_text_width(HUB_FONT_FG29, s + at, end - at));
+	}
+	fw = 1 + 12 + 36 + w + 12 + 1;
+	fh = 1 + 12 + n * OB_LH + 12 + 1;
+	y0 = HUB_CANVAS_H - 16 - fh;
+	x0 = p->menu ? HUB_CANVAS_W - 8 - (fw + 16) : HUB_CANVAS_W / 2 - (fw + 16) / 2;
+	c = add(C_TIP_BOX);
+	c->flags = HUB_CF_OPAQUE;
+	c->x = x0;
+	c->y = y0;
+	c->w = fw + 16;
+	c->h = fh;
+	c = add(C_TIP_FRAME);
+	c->border_width = 1;
+	c->border_color = OB_GREY;
+	c->border_radius = 6;
+	c->eye_dx = 16;
+	c->x = x0;
+	c->y = y0;
+	c->w = fw;
+	c->h = fh;
+	memset(pc.glyph, 0, sizeof(pc.glyph));
+	for (int r = 0; r < GLYPH_ROWS; r++) {
+		for (int k = 0; k < 16; k++) {
+			int x = 4 + k, y = (24 - GLYPH_ROWS) / 2 + r;
+
+			if (glyphs[p->glyph][r] & BIT(15 - k)) {
+				pc.glyph[y * 12 + x / 2] |= x & 1 ? 0x0f : 0xf0;
+			}
+		}
+	}
+	c = add(C_TIP_GLYPH);
+	c->kind = HUB_KIND_IMAGE;
+	c->eye_dx = 16;
+	c->x = x0 + 13;
+	c->y = y0 + 13 + (n * OB_LH - 24) / 2;
+	c->w = c->img_w = 24;
+	c->h = c->img_h = 24;
+	c->pixels = pc.glyph;
+	c = add_text(C_TEXT, s, len, x0 + 13 + 36, y0 + 13, w, n * OB_LH);
+	c->item_w = max_w;
+	c->eye_dx = 16;
+}
+
+/* the menu's labels (0x52a2ba: white in focus, 0x555554 otherwise, at the menu's opacity), 60
+ * px into an entry after the icon's place (the G1 has no menu icons) or 24 px in the feature
+ * menu, whose second and third entries carry a chevron (the G1's ">") 24 px from the right */
+static void add_menu(uint8_t level, uint8_t sel, uint8_t opa)
+{
+	const char *const *names = level == 1 ? menu_names : feature_names;
+	int entry = menu_entry_w(level);
+	int lx = 1 + (level == 1 ? 60 : 24);
+	char *m = pc.menu, *s = pc.subs;
+	struct hub_container_def *c;
+
+	for (int i = 0; i < MENU_SHOWN; i++) {
+		uint8_t g = level_of(opa, i == sel ? DG_WHITE : OB_ITEM);
+
+		m += sprintf(m, "%s%c%s", i ? "\n" : "", 0x10 + g, names[i]);
+		s += sprintf(s, "%s%c%s", i ? "\n" : "", 0x10 + g,
+			     level == 2 && (FEATURE_SUBS & BIT(i)) ? ">" : "");
+	}
+	c = add_text(C_MENU, pc.menu, m - pc.menu, lx, MENU_LABEL_Y, entry - lx,
+		     (MENU_SHOWN - 1) * MENU_PITCH + OB_LH);
+	c->flags = HUB_CF_LEVELS | HUB_CF_NOWRAP;
+	c->line_space = MENU_PITCH - OB_LH;
+	c->eye_dx = 16;
+	if (level == 2) {
+		c = add_text(C_MENU_SUBS, pc.subs, s - pc.subs, 1 + entry - 48, MENU_LABEL_Y, 24,
+			     (MENU_SHOWN - 1) * MENU_PITCH + OB_LH);
+		c->flags = HUB_CF_LEVELS | HUB_CF_NOWRAP | HUB_CF_CENTER;
+		c->line_space = MENU_PITCH - OB_LH;
+		c->eye_dx = 16;
+	}
+}
+
+/* Translate's texts, as its real page has them (svc_speech.c): the pair 16 px right of the
+ * mark at y 166, the demo text in three lines 28 px apart at the bottom */
+static void add_feature(uint8_t opa)
+{
+	struct hub_container_def *c;
+
+	c = add_text(C_PAIR, "ZH>EN", 5, 36, 166 - 5, HUB_CANVAS_W - 36, 27);
+	c->font = HUB_FONT_BG27;
+	c->flags = HUB_CF_NOWRAP;
+	c->level = level_of(opa, DG_WHITE);
+	c = add_text(C_DEMO, translate_demo, sizeof(translate_demo) - 1, 0, HUB_CANVAS_H - 3 * 28,
+		     HUB_CANVAS_W, 3 * 28);
+	c->font = HUB_FONT_BG27;
+	c->line_space = 28 - 27;
+	c->level = level_of(opa, DG_WHITE);
+}
+
+/* the containers of a state */
+static void build(const struct ob_view *v)
+{
+	const char *row = NULL;
+
+	pc.n = 0;
+	add(C_STATE)->name = (struct hub_str){
+		pc.name, snprintf(pc.name, sizeof(pc.name), "%u%02u%u%u%u%u", v->process, v->sub,
+				  v->tile, v->sel, v->looked, v->reconnect)};
+	if (v->reconnect) {
+		row = "Please reconnect to finish onboarding...";
+	} else if (v->process == OB_NONE) {
+		row = "Setup your glasses using the Even Realities app.";
+	} else if (v->process == OB_START_UP) {
+		row = "Setting up\xe2\x80\xa6";
+	}
+	if (row != NULL) {
+		/* the bottom row (0x200782d0: 576 px wide at the bottom, padding 12): the text 36
+		 * px right of its icon */
+		add_text(C_TEXT, row, strlen(row), 48, OB_ROW_Y, 516, OB_LH)->flags =
+			HUB_CF_NOWRAP;
+	} else if (v->process == OB_TOUCH && v->sub <= OB_LAST) {
+		const struct ob_page *p = &ob_pages[v->sub];
+
+		if (p->feature) {
+			add_feature(p->feature);
+		}
+		if (p->menu) {
+			add_menu(p->menu, p->menu == 1 ? MENU_TRANSLATE : v->sel, p->menu_opa);
+		}
+		if (p->tip) {
+			add_tip(p);
+		}
+	}
+}
+
 /* ---- the master's state ---- */
 
 static struct {
@@ -637,16 +761,14 @@ static void page_event(const struct hub_event *e)
 /* the page as the state is now, opened or rebuilt (pg_lock held) */
 static void publish(void)
 {
-	char name[HUB_NAME_MAX];
-	int n = snprintf(name, sizeof(name), "%u%02u%u%u%u%u", pg.v.process, pg.v.sub, pg.v.tile,
-			 pg.v.sel, pg.v.looked, pg.v.reconnect);
-	struct hub_container_def c = {.kind = HUB_KIND_TEXT, .id = OB_STATE, .name = {name, n}};
 	int err;
 
+	build(&pg.v);
 	if (pg.open && hub_owner() == SID_ONBOARDING) {
-		err = hub_rebuild(SID_ONBOARDING, &c, 1);
+		err = hub_rebuild(SID_ONBOARDING, pc.c, pc.n);
 	} else {
-		err = hub_open_containers(SID_ONBOARDING, &c, 1, HUB_PF_BACKDROP, page_event);
+		err = hub_open_containers(SID_ONBOARDING, pc.c, pc.n, HUB_PF_BACKDROP,
+					  page_event);
 	}
 	pg.open = err == 0;
 	pg.since = k_uptime_get();
