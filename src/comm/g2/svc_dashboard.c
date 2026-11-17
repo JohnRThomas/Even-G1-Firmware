@@ -34,6 +34,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_health.h"
 #include "comm/g2/svc_lists.h"
+#include "comm/g2/svc_note.h"
 #include "services/notifications/notify.h"
 #include "services/tasks/tasks.h"
 #include "system/monitor.h"
@@ -72,6 +73,8 @@ enum dash_flag {
 
 #define NEWS_SESSION_EMPTY       1 /* AppSendNewsData.sessionStatus: the app has no news */
 #define PAGE_TYPE_DASHBOARD_MAIN 1 /* PageType */
+#define PAGE_TYPE_NOTE_EXPANDED  7
+#define PAGE_TYPE_NOTE_DETAIL    8
 /* the G2's ResponseNewsFifoMsg to the V2 count request, whose news path it refuses */
 #define NEWS_V2_COUNT            0x55aa
 /* the magic of every DashboardSendToApp (dashboard_send_to_app_serialize_internal 0x517094) */
@@ -101,7 +104,7 @@ enum dash_flag {
 
 /*
  * widget_component_seq (the layout's widgetSeq) -> the G1 pane (dashboard_ts.area) and the
- * PageWidgetType the page state names (the G2's table: FUN_00518090).
+ * PageWidgetType the page state names (the G2's table: FUN_0051cf1c of firmware 2.3.2.14).
  */
 static const struct {
 	uint8_t area;
@@ -112,6 +115,8 @@ static const struct {
 	{3, 3},              /* 2 schedule */
 	{DB_PANE_HEALTH, 5}, /* 3 health */
 	{0, 4},              /* 4 quicklist: the notes pane */
+	{0, 1},              /* 5 USER_DEF: in no layout that is taken (DASH_WIDGET_KNOWN) */
+	{0, 6},              /* 6 note */
 };
 BUILD_ASSERT(ARRAY_SIZE(widgets) == DASH_WIDGET_KINDS);
 
@@ -134,6 +139,7 @@ static const uint8_t weather_icons[] = {0, 16, 2, 3, 4, 5, 6, 8, 7, 9, 10, 11, 1
 static struct {
 	struct dash_layout layout;
 	uint32_t page_package;   /* packageId of the next page state */
+	uint8_t page_type;       /* the PageType of the last page state sent */
 	uint32_t status_package; /* ... of the next status */
 	bool shown;              /* the dashboard is up and its pushes went out */
 	uint8_t unread;          /* the unread count of the last status */
@@ -701,6 +707,7 @@ static void push_page_state(void)
 	struct pb_writer w;
 	size_t m6, m5, m2;
 
+	dash.page_type = PAGE_TYPE_DASHBOARD_MAIN;
 	push_begin(&w, dash.page_package++, &m6);
 	m5 = pb_sub_begin(&w, 5);
 	pb_put_varint(&w, 1, PAGE_TYPE_DASHBOARD_MAIN);
@@ -765,6 +772,7 @@ static const uint8_t page_type[] = {0, 0, 0, 3, 4, 5, 6};
 enum {
 	PEER_VIEW = 1,
 	PEER_EXPIRE = 2,
+	PEER_NOTES = DASH_PEER_NOTES, /* svc_note.c */
 };
 
 static atomic_t pushes; /* DASH_PUSH_*: what the BLE work thread owes the app */
@@ -857,6 +865,8 @@ void dashboard_peer_rx(const uint8_t *data, size_t len)
 	}
 	if (data[0] == PEER_EXPIRE && len == 5) {
 		calendar_expire(sys_get_le32(&data[1]));
+	} else if (data[0] == PEER_NOTES) {
+		note_peer_rx(&data[1], len - 1);
 	} else if (data[0] == PEER_VIEW && len == 1 + sizeof(view)) {
 		struct dash_view v;
 
@@ -900,6 +910,7 @@ static void push_widget_state(void)
 	if (page >= ARRAY_SIZE(page_type) || page_type[page] == 0) {
 		return;
 	}
+	dash.page_type = page_type[page];
 	push_begin(&w, dash.page_package++, &m6);
 	m5 = pb_sub_begin(&w, 5);
 	pb_put_varint(&w, 1, page_type[page]);
@@ -916,6 +927,27 @@ static void push_widget_state(void)
 		pb_put_varint(&w, 1, view.index + 1);
 	}
 	pb_sub_end(&w, mp);
+	pb_sub_end(&w, m5);
+	push_end(&w, m6);
+}
+
+/* sPageStateSync {1 type 7 NOTE_EXPANDED or 8 NOTE_DETAIL, 8 noteExpanded {}}, only when the
+ * app was told of another page last (page_state_sync_note_expanded 0x51d396; the message of
+ * send_page_state_to_app 0x51cf6c leaves NoteExpandedPageState empty) */
+void dashboard_note_page(bool detail)
+{
+	uint8_t type = detail ? PAGE_TYPE_NOTE_DETAIL : PAGE_TYPE_NOTE_EXPANDED;
+	struct pb_writer w;
+	size_t m6, m5;
+
+	if (is_master() != 1 || dash.page_type == type) {
+		return;
+	}
+	dash.page_type = type;
+	push_begin(&w, dash.page_package++, &m6);
+	m5 = pb_sub_begin(&w, 5);
+	pb_put_varint(&w, 1, type);
+	pb_put_bytes(&w, 8, NULL, 0);
 	pb_sub_end(&w, m5);
 	push_end(&w, m6);
 }
@@ -962,9 +994,15 @@ static void dashboard_event(struct ble_context *ctx, const uint8_t *pkt, uint16_
 {
 	if (len >= 2 && pkt[1] == EVT_DASHBOARD_SHOWN && is_master() == 1) {
 		/* the left lens starts from the same tile (0x501444: "the slave adopts the
-		 * master's index") */
+		 * master's index"), and with the notes of a Note tile */
 		peer_view();
 		push_page_state();
+		for (int i = 0; i < dash.layout.count; i++) {
+			if (dash.layout.seq[i] == DASH_WIDGET_NOTE) {
+				note_peer_sync();
+				break;
+			}
+		}
 	}
 }
 

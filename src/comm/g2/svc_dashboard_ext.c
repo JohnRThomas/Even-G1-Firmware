@@ -256,9 +256,10 @@ static bool watchface_ok(const uint8_t *m, uint32_t len, struct dash_layout *l)
 
 /*
  * The layout of a decoded file to the dashboard, as dashboard_ext_apply_layout_pb_to_runtime
- * (0x51b2e8) and dashboard_layout_set (0x576d9e) take it; false where they fall back to the
- * built-in layout: a pos above 2, a widget above 4 (quicklist) among the ones counted, no
- * watchface or one out of range, the clock in the centre with widgets beside it.
+ * and dashboard_layout_set take it (firmware 2.3.2.14: 0x52024c, 0x57c452); false where they
+ * fall back to the built-in layout: a pos above 2, a widget other than 0..4 and 6 (the note;
+ * 5, USER_DEF, is none: the switch over widget_seq in 0x52024c, FUN_0057c108) among the ones
+ * counted, no watchface or one out of range, the clock in the centre with widgets beside it.
  */
 static bool apply_layout(const uint8_t *m, uint32_t len)
 {
@@ -276,7 +277,7 @@ static bool apply_layout(const uint8_t *m, uint32_t len)
 	count = get_list(m, len, 6, seq, sizeof(l.seq));
 	count = MIN(MIN(count, (uint32_t)pb_get_varint(m, len, 4, 0) & 0xff), sizeof(l.seq));
 	for (uint32_t i = 0; i < count; i++) {
-		if (seq[i] >= DASH_WIDGET_KINDS) {
+		if (!DASH_WIDGET_KNOWN(seq[i])) {
 			return false;
 		}
 	}
@@ -447,11 +448,11 @@ static void peer_handle(const uint8_t *m, size_t len)
 	}
 }
 
-void dashboard_peer_send(const void *data, size_t len)
+int dashboard_peer_send(const void *data, size_t len)
 {
 	uint8_t op = WF_DASHBOARD;
 
-	lens_bus_send(LENS_BUS_WATCHFACE, &op, sizeof(op), data, len);
+	return lens_bus_send(LENS_BUS_WATCHFACE, &op, sizeof(op), data, len);
 }
 
 /* lens bus thread */

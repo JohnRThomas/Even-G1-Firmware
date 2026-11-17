@@ -6,7 +6,10 @@
  *   row and the NOTE shortcut: the app's notes in a list, a note's text asked of the app page
  *   by page, and a draft of several recordings that a question saves or discards;
  * - QuickNote (app 0x112, note_foreground.c), the QUICK_NOTE shortcut: one recording while
- *   the pad is held.
+ *   the pad is held;
+ * - the dashboard's Note tile (dashboard_note_widget_page.c, spec section 6): the tile shows the
+ *   notes kept for it (ui/screens/dashboard_g2.c), and a click on it opens the same list and
+ *   note pages on the dashboard, without the "Create new note" row.
  *
  * The app keeps a copy of its note list on the glasses (NOTE_LIST_ITEM) and acknowledges every
  * message of the other side with NOTE_COMM_RESP. Every message is NoteDataPackage {1 commandId,
@@ -20,6 +23,7 @@
 #include <zephyr/sys/atomic.h>
 #include "main.h"
 #include "comm/g2/service.h"
+#include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_note.h"
 #include "comm/g2/svc_settings.h"
 #include "drivers/mic/dmic.h"
@@ -75,11 +79,8 @@ enum note_cmd {
 /* ---- sizes ---- */
 
 /* notes kept: what one unasked list brings (at most 5 a message, a G2's widget cache; its
- * window holds 10 with the older ones it asks for) */
-#define NOTE_WIN     5
-#define NOTE_TITLE   40 /* bytes of a title kept with its NUL (a G2 keeps 128): one line */
-#define NOTE_SUMMARY 96 /* ... of a summary (256): two lines are shown */
-#define NOTE_TIME    24  /* ... of a displayTime (23 characters) */
+ * window holds 10 with the older ones it asks for); their texts' sizes: svc_note.h */
+#define NOTE_WIN     NOTE_CARDS
 /* the Note app's buffer, from the kernel heap while the app runs: the draft's text as its page
  * shows it (a G2's model 0x600a74 takes 60000 bytes of paragraphs and a live text of 1024), or
  * the open note's lines (a G2 caches pages around the view), or the list's texts while they
@@ -99,6 +100,7 @@ enum note_cmd {
 #define DOTS_MS        100   /* the waiting dots: 9 frames, 900 ms */
 #define LOADING_MS     400   /* "Loading": a dot more every 400 ms */
 #define BAR_MS         500   /* the countdown bar's step */
+#define PEER_RETRY_MS  200   /* the left lens's notes, when the lens bus had no room */
 
 /* ---- the G2's texts (English) ---- */
 
@@ -114,6 +116,11 @@ enum note_cmd {
 #define TXT_NET        "Network error"
 #define TXT_SAVE_Q     "Save changes?"
 #define TXT_ALREADY    "QuickNote already open"
+#define TXT_TIMEOUT    "Connection time out"
+#define TXT_TRY_AGAIN  "Please try again"
+#define TXT_CONNECT    "Connect to the app to get data"
+#define TXT_NO_NOTES   "No notes available"
+#define TXT_ADD_NOTES  "Add notes from the app or your glasses"
 
 /* ---- message helpers ---- */
 
@@ -253,6 +260,11 @@ static struct note notes[NOTE_WIN];
 static uint8_t note_n;
 static uint16_t req_seq;   /* the glasses' requestIds */
 static uint16_t list_req;  /* the requestId of the refresh asked for (162) */
+/* notes[] is changed by the BLE work thread (the right lens) or the lens bus thread (the left
+ * one) and read by the display thread for the tile */
+/* NOLINTNEXTLINE(misc-use-internal-linkage): kernel macro */
+K_MUTEX_DEFINE(note_lock);
+static bool peer_owed; /* the right lens: the left one is to be given the notes again */
 
 static struct note *note_find(const uint8_t *id)
 {
@@ -333,13 +345,103 @@ static uint32_t note_list(const uint8_t *m, uint32_t len)
 		if (status != NOTE_BATCH_OK || (req != 0 && req != list_req) || dir == 1) {
 			return 0;
 		}
-		if (dir == NOTE_DIR_INIT) {
-			note_n = 0;
-		}
+	}
+	k_mutex_lock(&note_lock, K_FOREVER);
+	if (!modify && dir == NOTE_DIR_INIT) {
+		note_n = 0;
 	}
 	each(m, len, 7, note_item, &modify);
+	k_mutex_unlock(&note_lock);
 	list_changed();
 	return 0;
+}
+
+/* ---- the Note tile's notes on both lenses (NoteWidget_init_Reflash 0x57cd96) ---- */
+
+int note_cards(struct note_card *out, int max)
+{
+	int n;
+
+	k_mutex_lock(&note_lock, K_FOREVER);
+	n = MIN(note_n, max);
+	for (int i = 0; i < n; i++) {
+		out[i].pinned = notes[i].pinned;
+		memcpy(out[i].time, notes[i].time, sizeof(out[i].time));
+		memcpy(out[i].title, notes[i].title, sizeof(out[i].title));
+		memcpy(out[i].summary, notes[i].summary, sizeof(out[i].summary));
+	}
+	k_mutex_unlock(&note_lock);
+	return n;
+}
+
+/* s and its NUL into p; returns the bytes */
+static size_t put_str(uint8_t *p, const char *s)
+{
+	size_t n = strlen(s) + 1;
+
+	memcpy(p, s, n);
+	return n;
+}
+
+/*
+ * The right lens gives the left one its notes, as a G2's lens gives the other one its list
+ * ("sync clear to peer" of an empty one too, 0x57cfc6): one record [DASH_PEER_NOTES, count,
+ * then each note's pinned byte, time, title and summary with their NULs], at each change and
+ * when the dashboard with a Note tile opens (a left lens that was away catches up). A record
+ * the lens bus has no room for now is sent again a little later.
+ */
+static __noinline void peer_send(void)
+{
+	uint8_t rec[2 + NOTE_WIN * (1 + NOTE_TIME + NOTE_TITLE + NOTE_SUMMARY)];
+	size_t len = 2;
+
+	rec[0] = DASH_PEER_NOTES;
+	rec[1] = note_n;
+	for (int i = 0; i < note_n; i++) {
+		rec[len++] = notes[i].pinned;
+		len += put_str(&rec[len], notes[i].time);
+		len += put_str(&rec[len], notes[i].title);
+		len += put_str(&rec[len], notes[i].summary);
+	}
+	peer_owed = dashboard_peer_send(rec, len) == -EAGAIN;
+}
+
+/* the next NUL-terminated text of a record into out (size bytes); false: the record ends */
+static bool get_str(const uint8_t **p, const uint8_t *end, char *out, size_t size)
+{
+	const uint8_t *nul = memchr(*p, 0, end - *p);
+
+	if (nul == NULL || (size_t)(nul - *p) >= size) {
+		return false;
+	}
+	memcpy(out, *p, nul - *p + 1);
+	*p = nul + 1;
+	return true;
+}
+
+void note_peer_rx(const uint8_t *data, size_t len)
+{
+	const uint8_t *p = data + 1, *end = data + len;
+	uint8_t n = 0;
+
+	if (is_master() == 1 || len < 1 || data[0] > NOTE_WIN) {
+		return;
+	}
+	k_mutex_lock(&note_lock, K_FOREVER);
+	while (n < data[0] && p < end) {
+		struct note *nt = &notes[n];
+
+		nt->pinned = *p++ != 0;
+		if (!get_str(&p, end, nt->time, sizeof(nt->time)) ||
+		    !get_str(&p, end, nt->title, sizeof(nt->title)) ||
+		    !get_str(&p, end, nt->summary, sizeof(nt->summary))) {
+			break;
+		}
+		n++;
+	}
+	note_n = n;
+	k_mutex_unlock(&note_lock);
+	dashboard_data_changed();
 }
 
 /* ---- the Note app's state ---- */
@@ -376,12 +478,14 @@ enum timer {
 #define EV_START BIT(0) /* the menu's row or the NOTE shortcut */
 #define EV_UNDO  BIT(1) /* the feature menu's "Undo last input" */
 #define EV_SAVE  BIT(2) /* ... "Save and exit" */
+#define EV_DASH  BIT(3) /* a click on the dashboard's Note tile */
 
 static struct {
 	atomic_t ev;
 	uint8_t ui;
 	uint8_t dstate;
-	uint8_t focus;     /* the list's row in focus, 0: "Create new note" */
+	bool dash;         /* the list and the note are the Note tile's page, on the dashboard */
+	uint8_t focus;     /* the list's row in focus, 0: "Create new note" (not on the tile's) */
 	int16_t top;       /* the list's scroll (px, row 0 at 0) */
 	int16_t scroll;    /* the draft's or the note's scroll (px) */
 	bool auto_draft;   /* the draft opened because the list was empty (ctx+0x2e) */
@@ -427,12 +531,19 @@ struct draft_buf {
 	char text[NOTE_BUF];
 };
 
+/* what a note's page may show in place of the note (note_detail_view.c) */
+enum notice {
+	NOTICE_NONE,
+	NOTICE_TIMEOUT, /* no first page 5 s after the request (0x5b98fc) */
+	NOTICE_BT,      /* the Note tile's: no phone (note_detail_load_content 0x5b920c) */
+};
+
 /* the note open in the detail view (UI_DETAIL) */
 struct detail_buf {
 	uint8_t id[NOTE_ID_LEN];
 	uint16_t req; /* the requestId of 163 */
 	bool meta; /* its head came */
-	bool timeout; /* "Connection time out" */
+	uint8_t notice; /* NOTICE_*: a notice in the note's place */
 	uint8_t dots; /* "Loading" */
 	uint16_t pages; /* totalPages */
 	uint16_t next; /* the page that is to come next */
@@ -442,11 +553,9 @@ struct detail_buf {
 	char text[NOTE_BUF];
 };
 
-/* the list's texts while they are built (UI_LIST) */
+/* the list's texts while they are built (UI_LIST): its text containers' one after the other */
 struct list_buf {
-	char titles[NOTE_WIN * (NOTE_TITLE + 8) + 24];
-	char sums[NOTE_WIN * (NOTE_SUMMARY + 16) + 8];
-	char times[NOTE_WIN * (NOTE_TIME + 8) + 8];
+	char text[NOTE_BUF];
 };
 
 static union note_buf {
@@ -505,10 +614,8 @@ enum cid {
 	C_FRAME = 1,
 	/* the list */
 	C_FOCUS,
-	C_TITLES,
-	C_SUMS,
-	C_TIMES,
-	C_LTHUMB,
+	C_COLS, /* its texts: titles, summaries, times, and on the tile's page three more */
+	C_LTHUMB = C_COLS + 6,
 	C_ICON, /* and the rows' icons after it */
 	/* the draft */
 	C_BODY = 2,
@@ -590,12 +697,16 @@ static struct hub_container_def image(uint8_t id, uint16_t x, uint16_t y, uint16
 	};
 }
 
-/* the page in place of the open one, or the Note app's first */
+/* the page in place of the open one, or the Note app's first; the Note tile's over the
+ * dashboard, whose screen makes way for it and comes back after it */
 static int page_put(const struct hub_container_def *c, uint8_t n, uint32_t flags)
 {
 	na.drawn = 0;
 	if (hub_owner() == SID_NOTE) {
 		return hub_rebuild(SID_NOTE, c, n);
+	}
+	if (na.dash) {
+		return sys_page_open_over_dashboard(SID_NOTE, c, n, flags, on_event);
 	}
 	return hub_open_containers(SID_NOTE, c, n, flags, on_event);
 }
@@ -674,13 +785,40 @@ static struct hub_container_def note_icon(uint8_t id, int x, int y, bool pinned,
 	return image(id, x + 2, y - 1, w, h, sheet);
 }
 
+/*
+ * The list's geometry: the Note app's (0x5c3600, with its host's "Create new note" row) and the
+ * same browser as the Note tile's page (the list's left padding 8, rows 10 apart, a note's head
+ * 30 high (0x5c278e), its children drawn in x 20..549 (0x5c25da), no create row).
+ */
+struct list_geo {
+	uint8_t x;      /* a row's left edge */
+	uint16_t w;     /* its width */
+	uint16_t in_w;  /* its content's (a border of 1 px and 11 of padding at either side) */
+	uint8_t gap;    /* between two rows */
+	uint8_t sum_dy; /* the summary under the row's content top */
+	uint8_t first;  /* the row of the first note */
+};
+
+static const struct list_geo geos[2] = {
+	{.x = 0, .w = ROW_W, .in_w = ROW_IN, .gap = ROW_GAP, .sum_dy = 32, .first = 1},
+	{.x = 8, .w = 554, .in_w = 530, .gap = 10, .sum_dy = 33, .first = 0},
+};
+
+#define GEO (&geos[na.dash])
+
+/* the rows of the list, the create row included */
+static int list_rows(void)
+{
+	return note_n + GEO->first;
+}
+
 /* the summary's lines into out (at most 2, the second ending in "..." if more follow) */
 static int summary_lines(const struct note *n, char *out, size_t size, size_t *len)
 {
 	const char *s = n->summary[0] ? n->summary : TXT_ENTER_TEXT;
 	size_t sl = strlen(s);
 	uint16_t ends[3];
-	int lines = wrap(s, sl, ROW_IN, ends, 3);
+	int lines = wrap(s, sl, GEO->in_w, ends, 3);
 
 	if (lines == 1) {
 		*len = MIN(sl, size);
@@ -698,18 +836,22 @@ static int summary_lines(const struct note *n, char *out, size_t size, size_t *l
 			*len += sl - ends[0];
 		} else {
 			*len += fit_dots(out + *len, size - *len, s + ends[0], sl - ends[0],
-					 ROW_IN);
+					 GEO->in_w);
 		}
 	}
 	return 2;
 }
 
-/* row k's height: the create row 40, a note 44 and its summary's lines */
+/* row k's height: the create row 40; a note its head, the summary's lines (each 28) under it
+ * and the border and padding (72 / 100 in the app, 73 / 101 on the tile's page) */
 static int row_h(int k)
 {
 	size_t len;
 
-	return k == 0 ? CREATE_H : 44 + PITCH * summary_lines(&notes[k - 1], NULL, 0, &len);
+	if (k < GEO->first) {
+		return CREATE_H;
+	}
+	return GEO->sum_dy + 12 + PITCH * summary_lines(&notes[k - GEO->first], NULL, 0, &len);
 }
 
 static int row_y(int k)
@@ -717,7 +859,7 @@ static int row_y(int k)
 	int y = 0;
 
 	for (int i = 0; i < k; i++) {
-		y += row_h(i) + ROW_GAP;
+		y += row_h(i) + GEO->gap;
 	}
 	return y;
 }
@@ -725,8 +867,9 @@ static int row_y(int k)
 /* the list scrolls just enough to show the row in focus whole (0x5c2c32) */
 static void list_follow(void)
 {
+	int last = list_rows() - 1;
 	int y = row_y(na.focus), h = row_h(na.focus);
-	int most = MAX(row_y(note_n) + row_h(note_n) - HUB_CANVAS_H, 0);
+	int most = MAX(row_y(last) + row_h(last) - HUB_CANVAS_H, 0);
 
 	na.top = CLAMP(na.top, 0, most);
 	if (y < na.top) {
@@ -734,6 +877,121 @@ static void list_follow(void)
 	} else if (y + h > na.top + HUB_CANVAS_H) {
 		na.top = MIN(y + h - HUB_CANVAS_H, y);
 	}
+}
+
+/*
+ * A text container that holds one kind of line of every row (the titles, the summaries or the
+ * times), each line at the y given: lines 28 px apart and the gaps of HUB_CF_GAPS (2 px each)
+ * between them. A line is 0 or at least 28 px under the one before, an even number of px.
+ */
+struct col {
+	char *s;
+	size_t len, size;
+	int y; /* the top of the last line, in the list */
+};
+
+static void col_line(struct col *c, int y, const char *s, size_t n)
+{
+	int d = y - c->y;
+
+	if (d > 0 && c->len + d / PITCH + 2 + n <= c->size) {
+		for (int gap = d % PITCH / 2; gap > 0; gap -= MIN(gap, 8)) {
+			c->s[c->len++] = MIN(gap, 8);
+		}
+		for (int i = d / PITCH; i > 0; i--) {
+			c->s[c->len++] = '\n';
+		}
+	}
+	n = MIN(n, c->size - c->len);
+	memcpy(c->s + c->len, s, n);
+	c->len += n;
+	c->y = y;
+	for (size_t i = 0; i < n; i++) {
+		c->y += s[i] == '\n' ? PITCH : 0;
+	}
+}
+
+enum col_kind {
+	COL_TITLES,
+	COL_SUMS,
+	COL_TIMES,
+};
+
+/* the lines of `kind` of row k at top y (in the list) whose y is of parity `odd` */
+static void col_row(struct col *c, enum col_kind kind, int k, int y, bool odd)
+{
+	const struct note *nt;
+	char line[NOTE_SUMMARY + 8];
+	size_t len, time_len;
+	int tw;
+
+	y += CLIP_TOP;
+	if (kind == COL_SUMS) {
+		y += GEO->sum_dy;
+	}
+	if ((y & 1) != odd) {
+		return;
+	}
+	if (k < GEO->first) {
+		if (kind == COL_TITLES) {
+			col_line(c, y, TXT_CREATE, sizeof(TXT_CREATE) - 1);
+		}
+		return;
+	}
+	nt = &notes[k - GEO->first];
+	time_len = strlen(nt->time);
+	switch (kind) {
+	case COL_TITLES:
+		tw = time_len ? hub_text_width(HUB_FONT_BG27, nt->time, time_len) : 60;
+		len = fit_dots(line, sizeof(line), nt->title, strlen(nt->title),
+			       GEO->in_w - tw - 44);
+		break;
+	case COL_SUMS:
+		summary_lines(nt, line, sizeof(line), &len);
+		break;
+	default:
+		memcpy(line, nt->time, time_len);
+		len = time_len;
+		break;
+	}
+	col_line(c, y, line, len);
+}
+
+/*
+ * A notice in the middle of a page (0x5bafc8): an icon of 24 px, 8 px and line 1 in a row, line
+ * 2 centred 8 px under it. The icon is a note's: its pin (img) or the note sheet.
+ */
+static int notice(struct hub_container_def *c, const char *l1, const char *l2, bool pinned,
+		  uint8_t *img)
+{
+	int w1 = hub_text_width(HUB_FONT_BG27, l1, strlen(l1)) + 32;
+	int x = (HUB_CANVAS_W - w1) / 2;
+
+	c[0] = text(C_NOTICE, HUB_CF_NOWRAP, x + 32, 112, w1 - 32, PITCH, l1, strlen(l1));
+	c[1] = text(C_NOTICE + 1, HUB_CF_CENTER, 0, 112 + PITCH + 8, HUB_CANVAS_W, PITCH, l2,
+		    strlen(l2));
+	/* in the middle of the row's 27 px */
+	c[2] = note_icon(C_NOTICE + 2, x, 114, pinned, img);
+	return 3;
+}
+
+/*
+ * The Note tile's page without notes (0x5c35ce -> 0x5bb12a): the page's frame (1 px white,
+ * radius 6) and in its middle the note sheet with "No notes available", "Add notes from the app
+ * or your glasses" under them; without the phone "Bluetooth disconnected" and "Connect to the
+ * app to get data".
+ */
+static void list_empty(void)
+{
+	struct hub_container_def c[4];
+	uint8_t img[ICON * ICON / 2];
+	bool linked = link_active();
+
+	c[0] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
+	c[0].flags = HUB_CF_OPAQUE;
+	notice(&c[1], linked ? TXT_NO_NOTES : TXT_BT, linked ? TXT_ADD_NOTES : TXT_CONNECT, false,
+	       img);
+	page_put(c, ARRAY_SIZE(c), HUB_PF_SLIDES);
 }
 
 /*
@@ -745,81 +1003,99 @@ static void list_follow(void)
  * times), each row's icon a container of its own while it is whole on the screen; a thumb of
  * 2 px at x 568 when the list is longer than the screen. The rows' children are drawn in y
  * 6..285 only.
+ * The Note tile's page has no create row; its rows are 554 px wide from x 8, 10 px apart, a
+ * note's summary 33 px under its head's top; LVGL's scroll bar instead of the thumb; it is
+ * black and hides the dashboard under it. Its rows are an odd number of px high: the lines of
+ * every other row stand in containers of their own that start 1 px lower (y 7).
  */
 static void list_draw(void)
 {
+	static const uint16_t col_flags[] = {
+		[COL_TITLES] = HUB_CF_NOWRAP | HUB_CF_GAPS,
+		[COL_SUMS] = HUB_CF_NOWRAP | HUB_CF_GAPS,
+		[COL_TIMES] = HUB_CF_NOWRAP | HUB_CF_GAPS | HUB_CF_RIGHT,
+	};
+	const struct list_geo *g = GEO;
 	struct list_buf *l = &nb->l;
 	struct hub_container_def c[C_ICON + NOTE_WIN + 1];
 	uint8_t icons[NOTE_WIN + 1][ICON * ICON / 2];
-	size_t tl, sl, ml;
+	int rows = list_rows(), in_x = g->x + 12;
+	size_t used = 0;
 	uint8_t n = 0;
 	int last, y;
 
+	if (rows == 0) {
+		list_empty();
+		return;
+	}
 	list_follow();
-	/* row 0's line, and the 24 px to row 1's */
-	tl = sizeof(TXT_CREATE "\x08\x04\n") - 1;
-	memcpy(l->titles, TXT_CREATE "\x08\x04\n", tl);
-	ml = 3;
-	memcpy(l->times, "\x08\x04\n", ml);
-	/* the summaries start in row 1, 32 px under its title: three lines under row 0's */
-	sl = 3;
-	memcpy(l->sums, "\n\n\n", sl);
-	for (int k = 0; k < note_n; k++) {
-		const struct note *nt = &notes[k];
-		size_t time_len = strlen(nt->time), len;
-		int tw = time_len ? hub_text_width(HUB_FONT_BG27, nt->time, time_len) : 60;
-		int lines = summary_lines(nt, l->sums + sl, sizeof(l->sums) - sl - 4, &len);
-		/* the next row's first line is 84 or 112 px further: 3 or 4 lines */
-		const char *after = "\n\n\n\n" + 2 - lines;
-
-		tl += fit_dots(l->titles + tl, sizeof(l->titles) - tl - 5, nt->title,
-			       strlen(nt->title), ROW_IN - tw - 44);
-		memcpy(l->titles + tl, after, lines + 2);
-		tl += lines + 2;
-		memcpy(l->times + ml, nt->time, time_len);
-		ml += time_len;
-		memcpy(l->times + ml, after, lines + 2);
-		ml += lines + 2;
-		sl += len;
-		memcpy(l->sums + sl, "\n\n\n", 3);
-		sl += 3;
+	if (na.dash) {
+		/* the browser's page (0x5c3566): black over the whole dashboard */
+		c[n] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
+		c[n].border_width = 0;
+		c[n++].flags = HUB_CF_OPAQUE;
 	}
 	y = row_y(na.focus) - na.top;
-	c[n++] = frame(C_FOCUS, 0, MAX(y, 0), ROW_W, row_h(na.focus));
-	c[n++] = text(C_TITLES, HUB_CF_NOWRAP | HUB_CF_GAPS, 12 + 32, CLIP_TOP, ROW_IN - 32, CLIP_H,
-		      l->titles, tl);
-	c[n++] = text(C_SUMS, HUB_CF_NOWRAP, 12, CLIP_TOP, ROW_IN, CLIP_H, l->sums, sl);
-	c[n++] = text(C_TIMES, HUB_CF_NOWRAP | HUB_CF_GAPS | HUB_CF_RIGHT, 12, CLIP_TOP, ROW_IN,
-		      CLIP_H, l->times, ml);
-	/* the thumb (0x5c2a6a): not on a short list (fewer than 3 notes) */
-	last = row_y(note_n) + row_h(note_n);
-	if (note_n >= 3 && last > HUB_CANVAS_H) {
+	c[n++] = frame(C_FOCUS, g->x, MAX(y, 0), g->w, row_h(na.focus));
+	for (int i = 0; i < 3 * (1 + na.dash); i++) {
+		enum col_kind kind = i % 3;
+		bool odd = i >= 3;
+		struct col col = {.s = l->text + used, .size = sizeof(l->text) - used};
+		int x = kind == COL_TITLES ? in_x + 32 : in_x;
+
+		col.y = CLIP_TOP + odd;
+		for (int k = 0, ky = 0; k < rows; ky += row_h(k) + g->gap, k++) {
+			col_row(&col, kind, k, ky, odd);
+		}
+		if (col.len == 0) {
+			continue;
+		}
+		/* blank lines under the last one: the text scrolls as far as the list */
+		y = MAX(col.y + PITCH, CLIP_TOP + odd + na.top + CLIP_H + PITCH);
+		col_line(&col, y + ((y - col.y) & 1), "", 0);
+		c[n++] = text(C_COLS + i, col_flags[kind], x, CLIP_TOP + odd,
+			      g->in_w - (x - in_x), CLIP_H - odd, col.s, col.len);
+		used += col.len;
+	}
+	last = row_y(rows - 1) + row_h(rows - 1);
+	if (note_n >= 3 && na.dash) {
+		/* the list's own scroll bar (LVGL's, mode AUTO; 0x5c3600: 1 px of white at
+		 * opa 127), 6 px in from the right edge and from either end; the list's
+		 * content runs from its top slot, 52 px above the first row, to its bottom slot
+		 * (28 high) 24 px under the last row and not above the screen's bottom */
+		int end = MAX(last + 24, HUB_CANVAS_H) + 28, content = end + 52;
+		int len = (HUB_CANVAS_H - 12) * HUB_CANVAS_H / content;
+		int rem = HUB_CANVAS_H - 12 - len;
+
+		y = rem - rem * (end - na.top - HUB_CANVAS_H) / (content - HUB_CANVAS_H);
+		c[n++] = bar(C_LTHUMB, LVL_HALF, HUB_CANVAS_W - 7, 6 + y, 1, len);
+	} else if (note_n >= 3 && last > HUB_CANVAS_H) {
+		/* the thumb (0x5c2a6a): not on a short list (fewer than 3 notes) */
 		int len = CLAMP(280 * VIEW_H / MAX(last - 12, 1), 10, VIEW_H);
 
 		c[n++] = bar(C_LTHUMB, LVL_THUMB, 568,
 			     VIEW_Y + (VIEW_H - len) * na.top / (last - HUB_CANVAS_H), 2, len);
 	}
-	for (int k = 0; k <= note_n; k++) {
-		int iy = row_y(k) - na.top + (k == 0 ? 8 : 9);
+	for (int k = 0; k < rows; k++) {
+		int iy = row_y(k) - na.top + (k < g->first ? 8 : 9);
 
 		if (iy < CLIP_TOP || iy + ICON > CLIP_TOP + CLIP_H) {
 			continue;
 		}
-		if (k == 0) {
+		if (k < g->first) {
 			icon_build(icons[0], false);
-			c[n++] = image(C_ICON, 12, iy, ICON, ICON, icons[0]);
+			c[n++] = image(C_ICON, in_x, iy, ICON, ICON, icons[0]);
 		} else {
-			c[n++] = note_icon(C_ICON + k, 12, iy, notes[k - 1].pinned, icons[k]);
+			c[n++] = note_icon(C_ICON + 1 + k - g->first, in_x, iy,
+					   notes[k - g->first].pinned, icons[k]);
 		}
 	}
 	if (page_put(c, n, HUB_PF_SLIDES) != 0) {
 		return;
 	}
 	/* the texts scroll with the list */
-	if (na.top > 0) {
-		hub_scroll_by(SID_NOTE, C_TITLES, na.top);
-		hub_scroll_by(SID_NOTE, C_SUMS, na.top);
-		hub_scroll_by(SID_NOTE, C_TIMES, na.top);
+	for (int i = 0; i < 6 && na.top > 0; i++) {
+		hub_scroll_by(SID_NOTE, C_COLS + i, na.top);
 	}
 }
 
@@ -1005,7 +1281,8 @@ static void draft_draw(bool bottom)
  * 20), the title at x 52, the time at the right), 58 px under the head's top its lines, 28 px
  * apart, each cut at the view's edge; a thumb of 2 px at x 566 when the text is higher than
  * the view. While its first lines are on the way the title says "Loading" with its dots; when
- * they do not come, "Connection time out" stands in the middle.
+ * they do not come, "Connection time out" stands in the middle with the note's icon (0x5b98fc),
+ * and on the Note tile's page without the phone "Bluetooth disconnected" (0x5b920c).
  */
 static void detail_draw(void)
 {
@@ -1017,18 +1294,13 @@ static void detail_draw(void)
 	size_t tl;
 
 	na.scroll = CLAMP(na.scroll, 0, most);
-	c[n++] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
-	if (nd.timeout) {
-		/* 0x5b98fc -> 0x5bafc8: a column in the middle, 8 px between its rows: the first
-		 * line after the place of a 24 px icon and 8 px, the row centred; the second line
-		 * centred under it */
-		static const char l1[] = "Connection time out", l2[] = "Please try again";
-		int w1 = hub_text_width(HUB_FONT_BG27, l1, sizeof(l1) - 1) + 32;
-
-		c[n++] = text(C_NOTICE, HUB_CF_NOWRAP, (HUB_CANVAS_W - w1) / 2 + 32, 112, w1 - 32,
-			      PITCH, l1, sizeof(l1) - 1);
-		c[n++] = text(C_NOTICE + 1, HUB_CF_CENTER, 0, 112 + PITCH + 8, HUB_CANVAS_W, PITCH,
-			      l2, sizeof(l2) - 1);
+	c[n] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
+	/* the Note tile's page hides the dashboard under it */
+	c[n++].flags = na.dash ? HUB_CF_OPAQUE : 0;
+	if (nd.notice != NOTICE_NONE) {
+		n += notice(&c[n], nd.notice == NOTICE_BT ? TXT_BT : TXT_TIMEOUT,
+			    nd.notice == NOTICE_BT ? TXT_CONNECT : TXT_TRY_AGAIN,
+			    nt != NULL && nt->pinned, pin);
 	} else {
 		if (na.scroll == 0 && nt != NULL) {
 			size_t time_len = strlen(nt->time);
@@ -1057,7 +1329,7 @@ static void detail_draw(void)
 				     VIEW_Y + (VIEW_H - h) * na.scroll / most, 2, h);
 		}
 	}
-	if (page_put(c, n, HUB_PF_SLIDES) == 0 && na.scroll > 0 && !nd.timeout) {
+	if (page_put(c, n, HUB_PF_SLIDES) == 0 && na.scroll > 0 && nd.notice == NOTICE_NONE) {
 		hub_scroll_by(SID_NOTE, C_LINES, na.scroll);
 	}
 }
@@ -1238,7 +1510,8 @@ static void commit_live(void)
  * The list (0x5fcc6a): the app's menu entries cleared; unless it is the one the app starts
  * with, the app is asked for the notes again (162 dir INIT, fromNoteId zeros), and the focus
  * is on "Create new note"; after a Save, "Note saved" over it. Back from a note the focus
- * stays on that note.
+ * stays on that note. The Note tile's list is not asked for (0x57cb12): the app is told that
+ * it shows (page state 7, the browser's page-state hook 0x57ca86).
  */
 static void list_open(bool refresh)
 {
@@ -1251,6 +1524,9 @@ static void list_open(bool refresh)
 	na.ui = UI_LIST;
 	sys_menu_clear_app_items(SID_NOTE);
 	list_draw();
+	if (na.dash && hub_owner() == SID_NOTE) {
+		dashboard_note_page(false);
+	}
 	if (refresh) {
 		/* NoteListRequest {1 dir, 2 fromNoteId, 3 requestId} (0x57e2dc) */
 		struct pb_writer w;
@@ -1381,6 +1657,7 @@ static void app_end(bool close)
 	}
 	na.dialog = false;
 	na.ui = UI_NONE;
+	na.dash = false;
 	na.armed = 0;
 	na.dstate = 0;
 	na.created = false;
@@ -1422,6 +1699,8 @@ static void detail_ask_pages(void)
 	}
 }
 
+/* note_detail_page_open (0x5ba30c): a note's page; without the phone it says so and the app is
+ * not asked (0x5b920c); on the Note tile's page the app is told of it (page state 8) */
 static void detail_open(const struct note *nt)
 {
 	uint32_t vals[1];
@@ -1435,7 +1714,14 @@ static void detail_open(const struct note *nt)
 	vals[0] = nd.req;
 	na.ui = UI_DETAIL;
 	na.scroll = 0;
-	if (nt->summary[0] == '\0') {
+	disarm(T_DETAIL);
+	disarm(T_LOAD);
+	if (na.dash) {
+		dashboard_note_page(true);
+	}
+	if (!link_active()) {
+		nd.notice = NOTICE_BT;
+	} else if (nt->summary[0] == '\0') {
 		/* an empty note is not asked for: "Enter text" */
 		memcpy(nd.text + nd.len, TXT_ENTER_TEXT, sizeof(TXT_ENTER_TEXT) - 1);
 		nd.len += sizeof(TXT_ENTER_TEXT) - 1;
@@ -1452,11 +1738,19 @@ static void detail_open(const struct note *nt)
 
 /* ---- the gestures (input 0x5fcf60, 0x5fdfa4; spec 3.1) ---- */
 
+static void dash_close(void);
+
+/* the list's gestures; the Note tile's (0x57cb36 -> the browser's input 0x5b83b2): a tap opens
+ * the note in focus, phone or not, a double tap closes the page */
 static void list_input(const struct hub_event *e)
 {
 	switch (e->type) {
 	case HUB_EVT_CLICK:
-		if (!link_active()) {
+		if (na.dash) {
+			if (note_n > 0) {
+				detail_open(&notes[na.focus]);
+			}
+		} else if (!link_active()) {
 			sys_menu_hint(TXT_BT);
 		} else if (na.net_down) {
 			na.net_down = false;
@@ -1471,14 +1765,18 @@ static void list_input(const struct hub_event *e)
 	case HUB_EVT_SCROLL_TOP: {
 		int to = na.focus + (e->type == HUB_EVT_SCROLL_BOTTOM ? 1 : -1);
 
-		if (to >= 0 && to <= note_n) {
+		if (to >= 0 && to < list_rows()) {
 			na.focus = to;
 			list_draw();
 		}
 		break;
 	}
 	case HUB_EVT_DOUBLE_CLICK:
-		hub_question_open(SID_NOTE);
+		if (na.dash) {
+			dash_close();
+		} else {
+			hub_question_open(SID_NOTE);
+		}
 		break;
 	default:
 		break;
@@ -1550,7 +1848,9 @@ static void app_event(const struct hub_event *e)
 	switch (hub_question_event(SID_NOTE, e)) {
 	case HUB_Q_YES:
 		/* "Close this feature?" Yes, or the menu's "Close" (SYSTEM_EXIT 0x4f) */
-		if (na.ui == UI_DRAFT && e->type == HUB_EVT_EXIT_NOTIFY &&
+		if (na.dash) {
+			dash_close();
+		} else if (na.ui == UI_DRAFT && e->type == HUB_EVT_EXIT_NOTIFY &&
 		    !(na.auto_draft && na.dstate == D_IDLE && dm.n == 0)) {
 			/* on a draft that has something: as a double tap (0x5fcf60, 0x4f) */
 			draft_close_asked();
@@ -1591,7 +1891,7 @@ static void app_event(const struct hub_event *e)
 			disarm(T_LOAD);
 			list_open(false);
 		} else if ((e->type == HUB_EVT_SCROLL_BOTTOM || e->type == HUB_EVT_SCROLL_TOP) &&
-			   !nd.timeout) {
+			   nd.notice == NOTICE_NONE) {
 			na.scroll += e->type == HUB_EVT_SCROLL_BOTTOM ? PITCH : -PITCH;
 			detail_draw();
 		}
@@ -1620,6 +1920,63 @@ static void app_start(void)
 	}
 	if (hub_owner() != SID_NOTE) {
 		app_end(false);
+	}
+}
+
+/*
+ * A click on the Note tile (0x501a14 -> 0x57cb12): the list of the notes kept for the tile,
+ * the Note app's browser without its create row, over the dashboard (whose screen makes way
+ * for it); the focus on the first note. Its buffer is the Note app's, from the kernel heap
+ * while the page is open.
+ */
+static void dash_open(void)
+{
+	if (na.ui != UI_NONE) {
+		return;
+	}
+	nb = k_malloc(sizeof(*nb));
+	if (nb == NULL) {
+		return;
+	}
+	k_msgq_purge(&note_evq);
+	na.saved = false;
+	na.dialog = false;
+	na.dash = true;
+	list_open(false);
+	if (hub_owner() != SID_NOTE) {
+		app_end(false);
+	}
+}
+
+/* A double tap on the tile's list (note_browser_close 0x5b8200 -> 0x57ca9c): the dashboard
+ * comes back with the tile in front, and the app is told so (page_state_sync_dashboard_main
+ * with the note widget, 6). */
+static void dash_close(void)
+{
+	app_end(true);
+	sys_page_closed_back();
+	dashboard_view_commit(DASH_PUSH_MAIN);
+}
+
+/* The Note tile's note and the phone (0x5b920c "ble offline, show disconnect notice"): the
+ * notice while the phone is away; when it is back the note is asked for again. */
+static void dash_detail_link(void)
+{
+	const struct note *nt = note_find(nd.id);
+	bool away = !link_active();
+
+	if (away == (nd.notice == NOTICE_BT)) {
+		return;
+	}
+	if (away) {
+		nd.notice = NOTICE_BT;
+		disarm(T_DETAIL);
+		disarm(T_LOAD);
+		detail_draw();
+	} else if (nt != NULL) {
+		detail_open(nt);
+	} else {
+		list_open(false);
 	}
 }
 
@@ -1658,7 +2015,7 @@ static void timers(void)
 			break;
 		case T_DETAIL:
 			if (nd.shown == 0 && na.ui == UI_DETAIL) {
-				nd.timeout = true;
+				nd.notice = NOTICE_TIMEOUT;
 				disarm(T_LOAD);
 				detail_draw();
 			}
@@ -1694,7 +2051,7 @@ static void timers(void)
 			}
 			break;
 		case T_LOAD:
-			if (na.ui == UI_DETAIL && nd.shown == 0 && !nd.timeout) {
+			if (na.ui == UI_DETAIL && nd.shown == 0 && nd.notice == NOTICE_NONE) {
 				nd.dots = (nd.dots + 1) % 4;
 				hub_set_text(SID_NOTE, C_NTITLE, TXT_LOADING "...",
 					     sizeof(TXT_LOADING) - 1 + nd.dots);
@@ -2088,7 +2445,8 @@ static uint32_t note_detail(uint32_t cmd, const uint8_t *m, uint32_t len)
 	if (cmd == NOTE_DETAIL_PAGE && pb_get_varint(m, len, 3, 0) > NOTE_PAGE_LINES_MAX) {
 		return NOTE_ERR_LENGTH;
 	}
-	if (na.ui != UI_DETAIL || memcmp(id, nd.id, NOTE_ID_LEN) != 0 || nd.timeout) {
+	if (na.ui != UI_DETAIL || memcmp(id, nd.id, NOTE_ID_LEN) != 0 ||
+	    nd.notice != NOTICE_NONE) {
 		return RESULT_FAIL;
 	}
 	if (cmd == NOTE_DETAIL_META) {
@@ -2147,7 +2505,9 @@ static uint32_t note_control(const uint8_t *m, uint32_t len)
 		return RESULT_NOT_SUPPORT;
 	}
 	if (ctrl == NOTE_CTRL_CLEAR_ALL) {
+		k_mutex_lock(&note_lock, K_FOREVER);
 		note_n = 0;
+		k_mutex_unlock(&note_lock);
 		list_changed();
 	}
 	id = pb_get_bytes(m, len, 4, &id_len);
@@ -2163,11 +2523,17 @@ static uint32_t note_control(const uint8_t *m, uint32_t len)
 	return 0;
 }
 
-/* the list changed while it is shown: drawn anew, the focus on the same note */
+/* The notes changed (a list, a modification, CLEAR_ALL): the tile shows them, on both lenses
+ * (the tile's refresh hook 0x57cac0 -> NoteWidget_init_Reflash 0x57cd96); a list that is shown
+ * is drawn anew, the focus on the same note. */
 static void list_changed(void)
 {
+	if (is_master() == 1) {
+		peer_send();
+	}
+	dashboard_data_changed();
 	if (na.ui == UI_LIST) {
-		na.focus = MIN(na.focus, note_n);
+		na.focus = MIN(na.focus, MAX(list_rows() - 1, 0));
 		list_draw();
 	}
 }
@@ -2282,6 +2648,9 @@ static void note_tick(struct ble_context *ctx)
 	if (ev & EV_START) {
 		app_start();
 	}
+	if (ev & EV_DASH) {
+		dash_open();
+	}
 	if ((ev & EV_UNDO) && na.ui == UI_DRAFT && na.dstate == D_IDLE && dm.n > 0) {
 		/* message 5: the last paragraph goes, the app is told */
 		draft_push(NOTE_DRAFT_UNDO, 0);
@@ -2313,9 +2682,15 @@ static void note_tick(struct ble_context *ctx)
 		na.created = false;
 		quick_close(text ? TXT_BT ". " TXT_SAVED : TXT_BT);
 	}
-	if (!link_active() && (na.ui == UI_DRAFT || na.ui == UI_DETAIL)) {
+	if (!link_active() && (na.ui == UI_DRAFT || (na.ui == UI_DETAIL && !na.dash))) {
 		na.created = false;
 		link_lost(false, na.ui == UI_DRAFT && draft_has_text());
+	}
+	if (na.dash && na.ui == UI_DETAIL) {
+		dash_detail_link();
+	}
+	if (peer_owed) {
+		peer_send();
 	}
 	timers();
 	now = k_uptime_get_32();
@@ -2323,6 +2698,9 @@ static void note_tick(struct ble_context *ctx)
 		if (na.armed & BIT(t)) {
 			next = MIN(next, (uint32_t)MAX((int32_t)(na.at[t] - now), 1));
 		}
+	}
+	if (peer_owed) {
+		next = MIN(next, PEER_RETRY_MS);
 	}
 	if (next != UINT32_MAX) {
 		k_timer_start(&na.timer, K_MSEC(next), K_NO_WAIT);
@@ -2338,6 +2716,19 @@ static void note_init(void)
 void note_menu_start(void)
 {
 	atomic_or(&na.ev, EV_START);
+	link_kick();
+}
+
+void note_peer_sync(void)
+{
+	peer_owed = true;
+	link_kick();
+}
+
+/* ui/screens/dashboard_pages.c (the display thread): the page is note_tick()'s (dash_open()) */
+void note_dashboard_open(void)
+{
+	atomic_or(&na.ev, EV_DASH);
 	link_kick();
 }
 

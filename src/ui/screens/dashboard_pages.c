@@ -10,6 +10,8 @@
  *   news       the list of the articles as cards, the one in focus framed (0x50c758), and an
  *              article with its text scrolled by lines (0x509ba0)
  *   quicklist  the tasks, the one in focus framed; a click ticks it (0x512d78)
+ *   note       (firmware 2.3.2.14) the Note app's list of notes and a note's page, a hub page
+ *              over the dashboard (comm/g2/svc_note.c: note_dashboard_open())
  *
  * The pages are views of the dashboard screen: dashboard_g2.c draws the one that is open in
  * place of the main page, on both lenses from the same view (struct dash_view) and the same
@@ -29,6 +31,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_health.h"
 #include "comm/g2/svc_lists.h"
+#include "comm/g2/svc_note.h"
 #include "system/clock.h"
 #include "ui/hub/hub.h"
 #include "ui/screens/dashboard.h"
@@ -683,6 +686,11 @@ void dashboard_page_enter(uint8_t widget)
 				       DASH_PAGE_HEALTH, DASH_PAGE_QUICKLIST};
 	struct dash_view *v = dashboard_view();
 
+	if (widget == DASH_WIDGET_NOTE) {
+		/* the note tile's page is the Note app's browser (0x501a14 -> 0x57cb12) */
+		note_dashboard_open();
+		return;
+	}
 	if (widget >= ARRAY_SIZE(page)) {
 		return;
 	}

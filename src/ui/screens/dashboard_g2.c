@@ -1,8 +1,9 @@
 /*
  * The dashboard's main page as a G2 draws it, on the whole 576 x 288 canvas (firmware 2.3.0.24:
  * dashboard init 0x501444, its geometry 0x4ff5d6, watch face layouts 1 0x5d4a0c, 2 0x5d5f94
- * and 3 0x5d6f28, the widget tiles 0x5043b8, 0x505ba0, 0x5080d8, 0x510a20, 0x5138bc;
- * ai_helpers/fw2/g2fw/notes/pages_part_watchfaces.md and pages_part_widgets.md):
+ * and 3 0x5d6f28, the widget tiles 0x5043b8, 0x505ba0, 0x5080d8, 0x510a20, 0x5138bc; the note
+ * tile of firmware 2.3.2.14 0x57cd96; ai_helpers/fw2/g2fw/notes/pages_part_watchfaces.md,
+ * pages_part_widgets.md and pages_note_2_3_2_14.md section 6):
  *
  *   the watch face, 200 px wide, on the side the layout says: the date, the glasses battery,
  *   the clock (hour above minute in big dot-matrix digits, or "HH:MM"), and the complications
@@ -24,6 +25,7 @@
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_health.h"
 #include "comm/g2/svc_lists.h"
+#include "comm/g2/svc_note.h"
 #include "drivers/display/jbd_panel_flush.h"
 #include "drivers/display/panel_fb.h"
 #include "services/notifications/notify.h"
@@ -249,6 +251,10 @@ static const struct {
 	[SH_SHEET] = {12,
 		      {0x7ffc, 0x4004, 0x5ff4, 0x4004, 0x5ff4, 0x4004, 0x5f84, 0x4004, 0x403c,
 		       0x4028, 0x4030, 0x7fe0}},
+	/* a pinned note's push-pin: a head over a collar, a plate, a needle (as svc_note.c's) */
+	[SH_PUSHPIN] = {15,
+			{0x07e0, 0x0ff0, 0x0ff0, 0x0ff0, 0x07e0, 0x07e0, 0x07e0, 0x7ffe, 0x7ffe,
+			 0x0180, 0x0180, 0x0180, 0x0180, 0x0180, 0x0180}},
 };
 
 void dg_icon(int id, int x, int y, uint8_t g)
@@ -726,6 +732,7 @@ struct tile_data {
 			char title[0x80];
 			char time[0x28];
 		} task[MAX_TASKS];
+		struct note_card note[NOTE_CARDS];
 	};
 };
 
@@ -847,6 +854,10 @@ static void tile_get(uint8_t widget, struct tile_data *t)
 			}
 			t->n++;
 		}
+		t->state = t->n ? TILE_LIST : TILE_EMPTY;
+		break;
+	case DASH_WIDGET_NOTE: /* the notes kept for the tile (comm/g2/svc_note.c) */
+		t->n = note_cards(t->note, NOTE_CARDS);
 		t->state = t->n ? TILE_LIST : TILE_EMPTY;
 		break;
 	default:
@@ -1177,6 +1188,47 @@ static void tile_quicklist(const struct tile_data *t)
 	}
 }
 
+/*
+ * note (firmware 2.3.2.14: NoteWidget_init_Reflash 0x57cd96, its column of 315 x 258 at the
+ * box): a note is its icon (the push-pin or the note sheet) with its title (cut with "...")
+ * and its time at the right end in one line, its summary (or "Enter text") 32 px under that
+ * in as many lines as the room below allows, two at most (0x57ccd8); 24 px to the next note,
+ * which comes only while a line's room is left. Without notes the note sheet and "No notes
+ * available", or without the phone "Bluetooth disconnected" (0x5bb12a).
+ */
+#define NOTE_COL_H 258
+static void tile_note(const struct tile_data *t, bool linked)
+{
+	int y = 0;
+
+	if (t->state != TILE_LIST) {
+		dg_placeholder(BMP_NOTE, linked ? "No notes available" : "Bluetooth disconnected",
+			       linked ? "Add notes from the app or your glasses"
+				      : "Connect to the app to get data",
+			       8, box_x, BOX_Y, BOX_W, NOTE_COL_H);
+		return;
+	}
+	dg_clip(BOX_Y, BOX_Y + NOTE_COL_H - 1);
+	for (int i = 0; i < t->n && NOTE_COL_H - y >= PITCH; i++) {
+		const struct note_card *nt = &t->note[i];
+		const char *sum = nt->summary[0] ? nt->summary : "Enter text";
+		int tw = nt->time[0] ? dg_text_w(nt->time) : 60;
+		int room = MIN((NOTE_COL_H - y - PITCH - 4) / PITCH, 2);
+		int lines = dg_para(sum, 0, 0, BOX_W, 99, PITCH, false, 0);
+		int h = PITCH;
+
+		icon(nt->pinned ? DG_SHAPE + SH_PUSHPIN : BMP_NOTE, box_x, BOX_Y + y + 3);
+		label_right(nt->time, box_x, BOX_Y + y, BOX_W);
+		label(nt->title, box_x + 32, BOX_Y + y, MAX(BOX_W - tw - 44, 0));
+		if (room > 0) {
+			dg_para(sum, box_x, BOX_Y + y + 32, BOX_W, room, PITCH, true, DG_WHITE);
+			/* the summary's label: its lines, or the room's whole when cut */
+			h = 32 + (lines > room ? PITCH * room : PITCH * lines - 1);
+		}
+		y += h + 24;
+	}
+}
+
 static int shown(enum health_type type)
 {
 	float v = health_metric(type)->value;
@@ -1419,6 +1471,9 @@ static void draw_main(const struct view *v)
 		break;
 	case 4:
 		tile_quicklist(&v->t);
+		break;
+	case DASH_WIDGET_NOTE:
+		tile_note(&v->t, v->linked);
 		break;
 	default:
 		break;

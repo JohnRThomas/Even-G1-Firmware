@@ -42,6 +42,7 @@ enum dg_shape {
 	SH_CLOCK,
 	SH_REFRESH,
 	SH_SHEET,
+	SH_PUSHPIN,
 	SH_COUNT,
 };
 /* an icon of either kind in one byte: a G1 bitmap, or DG_SHAPE + a shape */

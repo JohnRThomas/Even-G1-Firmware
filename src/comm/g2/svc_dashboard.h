@@ -12,8 +12,11 @@
 #include <zephyr/sys/util.h>
 
 /* widget_component_seq, the entries of a layout's widgetSeq: 0 news, 1 stock, 2 schedule,
- * 3 health, 4 quicklist */
-#define DASH_WIDGET_KINDS 5
+ * 3 health, 4 quicklist, 6 note (firmware 2.3.2.14); 5 (USER_DEF) is no widget of a G2's */
+#define DASH_WIDGET_NOTE     6
+#define DASH_WIDGET_KINDS    7
+/* a widget a G2 builds a tile of (FUN_0057c108: below 5, or 6) */
+#define DASH_WIDGET_KNOWN(w) ((w) < 5 || (w) == DASH_WIDGET_NOTE)
 /* the tiles of a layout (dashboard_layout_set 0x576d9e clamps to 5) */
 #define DASH_WIDGETS_MAX  5
 
@@ -41,9 +44,9 @@ const struct dash_layout *dashboard_layout(void);
 /* Has the dashboard come up from the idle display, as RequestDisplayStartUp(1) of a G2;
  * the right lens only, and only where a start request is taken. */
 void dashboard_request_show(void);
-/* The tile in front: its widget (widget_component_seq 0 news .. 4 quicklist), DASH_NO_WIDGET
- * for a layout without widgets (the clock alone); *index and *count tell the tile dots. Any
- * thread. */
+/* The tile in front: its widget (widget_component_seq 0 news .. 4 quicklist, 6 note),
+ * DASH_NO_WIDGET for a layout without widgets (the clock alone); *index and *count tell the
+ * tile dots. Any thread. */
 #define DASH_NO_WIDGET 0xff
 uint8_t dashboard_tile(uint8_t *index, uint8_t *count);
 
@@ -105,10 +108,17 @@ enum {
 	NEWS_REQUEST_UPGRADE = 0x80, /* not an event: the request for newer news */
 };
 void dashboard_news_push(uint8_t event, uint8_t value);
+/* The Note tile's page (svc_note.c, the BLE work thread): its list (detail false) or a note
+ * (true) is shown; the app is told when that is another page than the one it was told of
+ * last. */
+void dashboard_note_page(bool detail);
 /* svc_dashboard_ext.c: a record of the dashboard to the other lens (it shares the layout
- * file's lens bus channel), and the one that came (the lens bus thread). */
-void dashboard_peer_send(const void *data, size_t len);
+ * file's lens bus channel; lens_bus_send()'s answer), and the one that came (the lens bus
+ * thread). */
+int dashboard_peer_send(const void *data, size_t len);
 void dashboard_peer_rx(const uint8_t *data, size_t len);
+/* the kind (first byte) of the record that carries the Note tile's notes (svc_note.c) */
+#define DASH_PEER_NOTES 3
 
 /* What the weather message says beside the temperature (rWeatherStatus 6..9), for the watch
  * face's sunset and next-rain complications. */
