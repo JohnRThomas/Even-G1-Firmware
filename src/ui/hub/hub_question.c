@@ -152,6 +152,9 @@ bool hub_question_up(uint8_t owner)
 	return hub_get_name(owner, Q_OPTS, name, sizeof(name)) >= 0;
 }
 
+/* ID_GENERAL_CONFIRMATION_POPUP as firmware 2.3.2.14 words it (2.3.0.24: "End this feature?") */
+#define CLOSE_TITLE "Close this feature?"
+
 int hub_question_open(uint8_t owner)
 {
 	struct hub_container_def c[2];
@@ -160,9 +163,22 @@ int hub_question_open(uint8_t owner)
 	if (hub_question_up(owner)) {
 		return 0;
 	}
-	/* ID_GENERAL_CONFIRMATION_POPUP as firmware 2.3.2.14 words it (2.3.0.24: "End this
-	 * feature?") */
-	return hub_append(owner, c, hub_question_build("Close this feature?", c, opts));
+	return hub_append(owner, c, hub_question_build(CLOSE_TITLE, c, opts));
+}
+
+int hub_question_reopen(uint8_t owner)
+{
+	struct hub_container_def c[2];
+	char opts[HUB_QUESTION_OPTS];
+	uint8_t sel = q_sel;
+
+	if (hub_question_up(owner)) {
+		return 0;
+	}
+	hub_question_build(CLOSE_TITLE, c, opts);
+	q_sel = sel;
+	c[1].text = (struct hub_str){opts, opts_text(opts)};
+	return hub_append(owner, c, 2);
 }
 
 void hub_question_close(uint8_t owner)

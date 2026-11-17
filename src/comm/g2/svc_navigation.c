@@ -440,7 +440,8 @@ static void push(uint32_t cmd, uint32_t field, uint32_t v)
 /* ---- pages of one text ---- */
 
 /* The page's containers: its page when none is up, else in the place of the ones that are.
- * What lay over the old ones (the glasses' menu, the close question) goes with them. */
+ * What lay over the old ones goes with them; the glasses' menu comes back by itself, the close
+ * question where the caller puts it back (asked_again()). */
 static int page_put(const struct hub_container_def *c, uint8_t n)
 {
 	if (hub_owner() == SID_NAVIGATION) {
@@ -832,6 +833,16 @@ static void info_take(const uint8_t *m, uint32_t len)
 	}
 }
 
+/* The close question was up before the page was rebuilt for a reroute: it is put back over the
+ * new page, the same option in focus (a G2's stays over "You have gone off route" and over the
+ * map that comes back, REAL-G2-DIFFERENCES.md V12). */
+static void asked_again(bool asked)
+{
+	if (asked) {
+		hub_question_reopen(SID_NAVIGATION);
+	}
+}
+
 /* the map page shows the route's info: what changed of its pictures, and the texts
  * (0x569158) */
 static void map_update(void)
@@ -840,7 +851,10 @@ static void map_update(void)
 
 	if (nav.off_route) {
 		/* the page is the rerouting text alone: both views come back */
+		bool asked = hub_question_up(SID_NAVIGATION);
+
 		map_open();
+		asked_again(asked);
 		return;
 	}
 	if (nav.turn == nav.info.code && nav.icon == nav.info.method) {
@@ -1526,6 +1540,7 @@ static void handle_navigation(struct ble_context *ctx, struct link_msg *msg, uin
 	const uint8_t *sub;
 	uint32_t len = 0;
 	bool has_index;
+	bool asked;
 
 	/* "navigation protobuf decode failed": nothing is answered */
 	if (!g2_header_fits(cmd, magic) ||
@@ -1637,9 +1652,11 @@ static void handle_navigation(struct ble_context *ctx, struct link_msg *msg, uin
 		if (nav.state != NAV_MAP) {
 			return;
 		}
+		asked = hub_question_up(SID_NAVIGATION);
 		nav.off_route = true;
 		message(TXT_OFF_ROUTE, strlen(TXT_OFF_ROUTE), MSG_LEFT);
 		map_clear();
+		asked_again(asked);
 		break;
 	case NAV_COMPLETE:
 		if (nav.state != NAV_MAP) {

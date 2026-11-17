@@ -53,6 +53,10 @@ void hub_question_slide(uint8_t owner, int step);
 
 /* Puts the question over the owner's open page; 0, or the hub's error. */
 int hub_question_open(uint8_t owner);
+/* Puts it back, the option that was in focus in focus again, after the owner rebuilt its page
+ * under it (it went with the page's containers) where a G2's question stays over the page that
+ * changes behind it. */
+int hub_question_reopen(uint8_t owner);
 /* Takes it away, if it is up. */
 void hub_question_close(uint8_t owner);
 /* True while it is over the owner's page. */
