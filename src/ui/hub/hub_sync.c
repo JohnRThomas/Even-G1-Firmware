@@ -322,11 +322,11 @@ int hub_apply(struct hub_page *p, const struct hub_op_hdr *h, const uint8_t *dat
 	if (h->op & HUB_OP_GUEST) {
 		struct hub_op_hdr g = *h;
 
-		/* a guest lies over a page */
-		if (p->guest == NULL || owner == HUB_OWNER_NONE) {
-			return -EINVAL;
-		}
 		g.op &= ~HUB_OP_GUEST;
+		/* a guest lies over a page: without one there is none to take away */
+		if (p->guest == NULL || owner == HUB_OWNER_NONE) {
+			return g.op == HUB_OP_CLOSE && p->guest != NULL ? 0 : -EINVAL;
+		}
 		return hub_apply(p->guest, &g, data, len);
 	}
 	if (h->op == HUB_OP_OPEN || (h->op == HUB_OP_APPEND && owner != HUB_OWNER_NONE)) {
@@ -686,7 +686,9 @@ static bool send_pending(void)
 #endif
 	}
 	if (sync.reguest) {
-		if (send_model(&hub_guest_page, HUB_OP_GUEST) != 0) {
+		/* (without a page the slave's CLOSE has taken its guest away) */
+		if (hub_page.owner != HUB_OWNER_NONE &&
+		    send_model(&hub_guest_page, HUB_OP_GUEST) != 0) {
 			return true;
 		}
 		sync.reguest = false;
