@@ -108,7 +108,6 @@ enum note_cmd {
 #define TXT_CREATE     "Create new note"
 #define TXT_ENTER_TEXT "Enter text"
 #define TXT_LOADING    "Loading"
-#define TXT_TIMEOUT    "Connection time out\nPlease try again"
 #define TXT_SAVED      "Note saved"
 #define TXT_NOT_SAVED  "Something went wrong. Note not saved."
 #define TXT_BT         "Bluetooth disconnected"
@@ -1021,8 +1020,16 @@ static void detail_draw(void)
 	na.scroll = CLAMP(na.scroll, 0, most);
 	c[n++] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
 	if (nd.timeout) {
-		c[n++] = text(C_NOTICE, HUB_CF_CENTER, 1, (HUB_CANVAS_H - 2 * PITCH) / 2,
-			      HUB_CANVAS_W - 2, 2 * PITCH, TXT_TIMEOUT, sizeof(TXT_TIMEOUT) - 1);
+		/* 0x5b98fc -> 0x5bafc8: a column in the middle, 8 px between its rows: the first
+		 * line after the place of a 24 px icon and 8 px, the row centred; the second line
+		 * centred under it */
+		static const char l1[] = "Connection time out", l2[] = "Please try again";
+		int w1 = hub_text_width(HUB_FONT_BG27, l1, sizeof(l1) - 1) + 32;
+
+		c[n++] = text(C_NOTICE, HUB_CF_NOWRAP, (HUB_CANVAS_W - w1) / 2 + 32, 112, w1 - 32,
+			      PITCH, l1, sizeof(l1) - 1);
+		c[n++] = text(C_NOTICE + 1, HUB_CF_CENTER, 0, 112 + PITCH + 8, HUB_CANVAS_W, PITCH,
+			      l2, sizeof(l2) - 1);
 	} else {
 		if (na.scroll == 0 && nt != NULL) {
 			size_t time_len = strlen(nt->time);
