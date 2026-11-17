@@ -76,17 +76,17 @@ enum note_cmd {
 
 /* notes kept: what one unasked list brings (at most 5 a message, a G2's widget cache; its
  * window holds 10 with the older ones it asks for) */
-#define NOTE_WIN      5
-#define NOTE_TITLE    40 /* bytes of a title kept with its NUL (a G2 keeps 128): one line */
-#define NOTE_SUMMARY  96 /* ... of a summary (256): two lines are shown */
-#define NOTE_TIME     24  /* ... of a displayTime (23 characters) */
+#define NOTE_WIN     5
+#define NOTE_TITLE   40 /* bytes of a title kept with its NUL (a G2 keeps 128): one line */
+#define NOTE_SUMMARY 96 /* ... of a summary (256): two lines are shown */
+#define NOTE_TIME    24  /* ... of a displayTime (23 characters) */
 /* the Note app's buffer, from the kernel heap while the app runs: the draft's text as its page
  * shows it (a G2's model 0x600a74 takes 60000 bytes of paragraphs and a live text of 1024), or
  * the open note's lines (a G2 caches pages around the view), or the list's texts while they
  * are built */
-#define NOTE_BUF      2048
-#define PARA_MAX      24
-#define DETAIL_AHEAD  4    /* pages asked for ahead of the last one in */
+#define NOTE_BUF     2048
+#define PARA_MAX     24
+#define DETAIL_AHEAD 4    /* pages asked for ahead of the last one in */
 
 /* ---- times (ms; spec 4.3) ---- */
 
@@ -319,7 +319,8 @@ static uint32_t note_list(const uint8_t *m, uint32_t len)
 	bool bad_id = false, modify = type == NOTE_UPDATE_MODIFY;
 	struct pb_field f;
 
-	if ((type != NOTE_UPDATE_FULL && !modify) || dir > NOTE_DIR_MAX || status > NOTE_BATCH_MAX) {
+	if ((type != NOTE_UPDATE_FULL && !modify) || dir > NOTE_DIR_MAX ||
+	    status > NOTE_BATCH_MAX) {
 		return RESULT_NOT_SUPPORT;
 	}
 	each(m, len, 7, note_id_len, &bad_id);
@@ -486,20 +487,20 @@ static void on_event(const struct hub_event *e)
 
 /* ---- the pages' drawing ---- */
 
-#define PITCH      28 /* BG27 with line space 1 (0x6001d8) */
-#define LVL_HALF   7  /* white at text opa 127 */
-#define LVL_THUMB  2  /* white at opa 0x20 */
-#define LV(l)      ((char)(0x10 + (l)))
-#define VIEW_Y     16 /* the draft's and the note's view: y 16 (17) .. 272, 256 high */
-#define VIEW_H     256
-#define TEXT_X     38 /* the draft's text column (0x600676) */
-#define TEXT_W     520
-#define ROW_W      562 /* the list's rows (0x5c3600: pad right 14) */
-#define ROW_IN     538 /* ... their content */
-#define ROW_GAP    12
-#define CREATE_H   40
-#define CLIP_TOP   6   /* the rows' children are drawn in y 6..285 (0x5c25da) */
-#define CLIP_H     280
+#define PITCH     28 /* BG27 with line space 1 (0x6001d8) */
+#define LVL_HALF  7  /* white at text opa 127 */
+#define LVL_THUMB 2  /* white at opa 0x20 */
+#define LV(l)     ((char)(0x10 + (l)))
+#define VIEW_Y    16 /* the draft's and the note's view: y 16 (17) .. 272, 256 high */
+#define VIEW_H    256
+#define TEXT_X    38 /* the draft's text column (0x600676) */
+#define TEXT_W    520
+#define ROW_W     562 /* the list's rows (0x5c3600: pad right 14) */
+#define ROW_IN    538 /* ... their content */
+#define ROW_GAP   12
+#define CREATE_H  40
+#define CLIP_TOP  6   /* the rows' children are drawn in y 6..285 (0x5c25da) */
+#define CLIP_H    280
 
 enum cid {
 	C_FRAME = 1,
@@ -548,8 +549,8 @@ static struct hub_container_def frame(uint8_t id, uint16_t x, uint16_t y, uint16
 }
 
 /* a bar of grey `level` (a thumb, a dot): a box of 1 px border that is all border */
-static struct hub_container_def bar(uint8_t id, uint8_t level, uint16_t x, uint16_t y,
-				    uint16_t w, uint16_t h)
+static struct hub_container_def bar(uint8_t id, uint8_t level, uint16_t x, uint16_t y, uint16_t w,
+				    uint16_t h)
 {
 	struct hub_container_def c = frame(id, x, y, w, h);
 
@@ -558,8 +559,8 @@ static struct hub_container_def bar(uint8_t id, uint8_t level, uint16_t x, uint1
 	return c;
 }
 
-static struct hub_container_def text(uint8_t id, uint16_t flags, uint16_t x, uint16_t y,
-				     uint16_t w, uint16_t h, const char *s, size_t len)
+static struct hub_container_def text(uint8_t id, uint16_t flags, uint16_t x, uint16_t y, uint16_t w,
+				     uint16_t h, const char *s, size_t len)
 {
 	return (struct hub_container_def){
 		.kind = HUB_KIND_TEXT,
@@ -642,7 +643,7 @@ static void icon_px(uint8_t *img, int stride, int x, int y)
 
 static void icon_build(uint8_t *img, bool pin)
 {
-	static const uint8_t pin_w[ICON] = {0, 0, 0, 6,  8,  8, 8, 8, 6, 6, 6, 6,
+	static const uint8_t pin_w[ICON] = {0,  0,  0, 6, 8, 8, 8, 8, 6, 6, 6, 6,
 					    14, 14, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0};
 
 	memset(img, 0, ICON * ICON / 2);
@@ -785,8 +786,8 @@ static void list_draw(void)
 	}
 	y = row_y(na.focus) - na.top;
 	c[n++] = frame(C_FOCUS, 0, MAX(y, 0), ROW_W, row_h(na.focus));
-	c[n++] = text(C_TITLES, HUB_CF_NOWRAP | HUB_CF_GAPS, 12 + 32, CLIP_TOP, ROW_IN - 32,
-		      CLIP_H, l->titles, tl);
+	c[n++] = text(C_TITLES, HUB_CF_NOWRAP | HUB_CF_GAPS, 12 + 32, CLIP_TOP, ROW_IN - 32, CLIP_H,
+		      l->titles, tl);
 	c[n++] = text(C_SUMS, HUB_CF_NOWRAP, 12, CLIP_TOP, ROW_IN, CLIP_H, l->sums, sl);
 	c[n++] = text(C_TIMES, HUB_CF_NOWRAP | HUB_CF_GAPS | HUB_CF_RIGHT, 12, CLIP_TOP, ROW_IN,
 		      CLIP_H, l->times, ml);
@@ -867,9 +868,8 @@ static size_t draft_view(int *lines)
 }
 
 /* the equaliser's bar heights (side, middle) of its 13 frames, and the dots' 9 */
-static const uint8_t eq_frames[13][2] = {{6, 12}, {4, 8},  {2, 6}, {2, 4}, {4, 6},
-					 {6, 10}, {8, 12}, {6, 10}, {4, 8}, {2, 6},
-					 {4, 8},  {6, 10}, {8, 12}};
+static const uint8_t eq_frames[13][2] = {{6, 12}, {4, 8}, {2, 6}, {2, 4}, {4, 6},  {6, 10}, {8, 12},
+					 {6, 10}, {4, 8}, {2, 6}, {4, 8}, {6, 10}, {8, 12}};
 static const uint8_t dot_frames[9] = {0, 0, 0, 1, 7, 4, 0, 0, 0};
 
 #define ANIM_W 12 /* the animation's three bars: x 6..17 of its 24 x 24 place */
@@ -1008,8 +1008,8 @@ static void detail_draw(void)
 				tl = fit_dots(head, sizeof(head), nt->title, strlen(nt->title),
 					      ROW_IN - tw - 44);
 			}
-			c[n++] = text(C_NTITLE, HUB_CF_NOWRAP, 52, 17, ROW_IN - 32, PITCH, head,
-				      tl);
+			c[n++] =
+				text(C_NTITLE, HUB_CF_NOWRAP, 52, 17, ROW_IN - 32, PITCH, head, tl);
 			c[n++] = text(C_NTIME, HUB_CF_NOWRAP | HUB_CF_RIGHT, 20, 17, ROW_IN, PITCH,
 				      nt->time, time_len);
 			c[n++] = note_icon(C_NICON, 20, 20, nt->pinned, pin);
@@ -1020,8 +1020,8 @@ static void detail_draw(void)
 		if (most > 0) {
 			int h = MAX(16, 65536 / content);
 
-			c[n++] = bar(C_NTHUMB, LVL_THUMB, 566, VIEW_Y + (VIEW_H - h) * na.scroll / most,
-				     2, h);
+			c[n++] = bar(C_NTHUMB, LVL_THUMB, 566,
+				     VIEW_Y + (VIEW_H - h) * na.scroll / most, 2, h);
 		}
 	}
 	if (page_put(c, n, HUB_PF_SLIDES) == 0 && na.scroll > 0 && !nd.timeout) {
@@ -1034,8 +1034,8 @@ static void detail_draw(void)
 /* its text in the middle of a black screen for 5 s, then the app ends */
 static void prompt(const char *s)
 {
-	struct hub_container_def c = text(C_PROMPT, HUB_CF_CENTER, 0, 0, HUB_CANVAS_W, PITCH, s,
-					  strlen(s));
+	struct hub_container_def c =
+		text(C_PROMPT, HUB_CF_CENTER, 0, 0, HUB_CANVAS_W, PITCH, s, strlen(s));
 
 	for (const char *nl = strchr(s, '\n'); nl != NULL; nl = strchr(nl + 1, '\n')) {
 		c.h += PITCH;
@@ -1676,9 +1676,10 @@ static void timers(void)
 
 /* ---- QuickNote (app 0x112, note_foreground.c; spec 2.5, 4.4) ---- */
 
-#define Q_PANEL_W  560
+#define Q_PANEL_W   560
 #define Q_PANEL_MAX 244 /* the panel's height at most: from 7 lines on the text scrolls */
-#define Q_CLOSE_MS 1000 /* SAVE: the panel goes 1000 ms later, "Note saved" over what was under it */
+#define Q_CLOSE_MS                                                                                 \
+	1000 /* SAVE: the panel goes 1000 ms later, "Note saved" over what was under it */
 #define Q_ERROR_MS 4000 /* the error panel's time */
 #define HINT_MS    4000 /* the system hint's (system_hint.c) */
 
