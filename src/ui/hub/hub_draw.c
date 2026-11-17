@@ -672,6 +672,23 @@ static void draw_image(const struct hub_cont *c, const struct hub_rect *box)
 }
 
 /* draws what of a container is inside `region` */
+/*
+ * The box an opaque container hides what is under it with: the box it is drawn in, which for a
+ * text that grows from the bottom (HUB_CF_BOTTOM) is only as high as its text, so that what is
+ * behind the page shows above it (Even AI's dialog box over the dashboard).
+ */
+static void opaque_box(const struct hub_cont *c, struct hub_rect *b)
+{
+	int lines, gap = 0;
+
+	if (c->kind != HUB_KIND_TEXT || !(c->flags & HUB_CF_BOTTOM)) {
+		box_of(c, INT16_MAX, b);
+		return;
+	}
+	lines = hub_wrap_gap(c, c->buf, c->len, hub_wrap_width(c), 0, NULL, 0, &gap);
+	box_of(c, text_height(c, lines, gap), b);
+}
+
 static void draw_container(const struct hub_cont *c, const struct hub_rect *region)
 {
 	struct hub_rect box;
@@ -683,7 +700,13 @@ static void draw_container(const struct hub_cont *c, const struct hub_rect *regi
 		return;
 	}
 	if (c->flags & HUB_CF_OPAQUE) {
-		clear(&draw.clip);
+		struct hub_rect hide;
+
+		opaque_box(c, &hide);
+		intersect(&hide, &draw.clip);
+		if (!empty(&hide)) {
+			clear(&hide);
+		}
 	}
 	switch (c->kind) {
 	case HUB_KIND_TEXT:
@@ -712,7 +735,7 @@ static bool covered(const struct hub_rect *region)
 
 	for (int j = 0; j < hub_page.n; j++) {
 		if (hub_page.c[j].flags & HUB_CF_OPAQUE) {
-			box_of(&hub_page.c[j], INT16_MAX, &box);
+			opaque_box(&hub_page.c[j], &box);
 			if (box.x0 <= region->x0 && box.y0 <= region->y0 && box.x1 >= region->x1 &&
 			    box.y1 >= region->y1) {
 				return true;

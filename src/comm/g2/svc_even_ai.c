@@ -46,6 +46,7 @@
 #include "ui/gui/gui.h"
 #include "ui/hub/hub.h"
 #include "ui/screens/ui_notification.h"
+#include "ui/sys_pages.h"
 
 enum ai_cmd {
 	AI_CTRL = 1,
@@ -137,6 +138,7 @@ enum {
 	ID_GREETING = 4,
 	ID_SUGGESTIONS = 5,
 	ID_ANIM = 6,
+	ID_HOME_ROOT = 7,
 };
 
 enum ai_layout {
@@ -188,10 +190,12 @@ static void on_event(const struct hub_event *e);
 	 .w = ANIM_W,                                                                              \
 	 .h = ANIM_H}
 
-/* listening: the frame of one line at the bottom, the text centred in it */
+/* listening: the frame of one line at the bottom, the text centred in it. The frame is black
+ * inside and darkens what lies behind the page (the dashboard: evenai_enter.png) */
 static const struct hub_container_def listen_c[] = {
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_FRAME,
+	 .flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
 	 .border_width = 1,
 	 .border_color = 15,
 	 .border_radius = 6,
@@ -220,6 +224,21 @@ static const struct hub_container_def listen_c[] = {
  * have, and so grows with them.
  */
 static const struct hub_container_def dialog_c[] = {
+	/* first: it is black inside, as high as the dialogs, and darkens what lies behind the
+	 * page above it (the dashboard) */
+	{.kind = HUB_KIND_TEXT,
+	 .id = ID_FRAME,
+	 .flags = HUB_CF_GAPS | HUB_CF_BOTTOM | HUB_CF_OPAQUE | HUB_CF_DIM_UNDER,
+	 .border_width = 1,
+	 .border_color = 15,
+	 .border_radius = 6,
+	 .padding = 20,
+	 .font = HUB_FONT_FG29,
+	 .eye_dx = EYE_DX,
+	 .y = 32,
+	 .w = 560,
+	 .h = 240,
+	 .cap = FILL_CAP},
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_DIALOG,
 	 .flags = HUB_CF_LEVELS | HUB_CF_GAPS | HUB_CF_BOTTOM | HUB_CF_SCROLLBAR,
@@ -231,24 +250,17 @@ static const struct hub_container_def dialog_c[] = {
 	 .w = 540,
 	 .h = VIEW_H,
 	 .cap = DIALOG_CAP},
-	{.kind = HUB_KIND_TEXT,
-	 .id = ID_FRAME,
-	 .flags = HUB_CF_GAPS | HUB_CF_BOTTOM,
-	 .border_width = 1,
-	 .border_color = 15,
-	 .border_radius = 6,
-	 .padding = 20,
-	 .font = HUB_FONT_FG29,
-	 .eye_dx = EYE_DX,
-	 .y = 32,
-	 .w = 560,
-	 .h = 240,
-	 .cap = FILL_CAP},
 	ANIM_C,
 };
 
-/* app 2.4.0's home page: the greeting on the first line, the suggestions below it */
+/* app 2.4.0's home page: the greeting on the first line, the suggestions below it; it covers
+ * the whole display, also when the page lies over the dashboard */
 static const struct hub_container_def home_c[] = {
+	{.kind = HUB_KIND_TEXT,
+	 .id = ID_HOME_ROOT,
+	 .flags = HUB_CF_OPAQUE,
+	 .w = HUB_CANVAS_W,
+	 .h = HUB_CANVAS_H},
 	{.kind = HUB_KIND_TEXT,
 	 .id = ID_GREETING,
 	 .font = HUB_FONT_FG29,
@@ -381,6 +393,7 @@ static struct {
 	uint8_t mode;     /* enum ai_mode */
 	uint8_t sub;      /* its status, skill or prompt (the last one named) */
 	uint8_t layout;   /* enum ai_layout */
+	bool over;        /* the page lies over the dashboard, which comes back after it */
 	bool asked;       /* a question was asked: its answer may be shown */
 	bool text_end;    /* the last part of the answer said fTextEnd */
 	bool grayed;      /* the newest question is done with (even_ai_gray_question) */
@@ -867,9 +880,17 @@ static int show_layout(uint8_t layout)
 		err = hub_rebuild(SID_EVEN_AI, layouts[layout].c, layouts[layout].n);
 	} else {
 		/* no hub time-out: the page lives on the service's own deadlines. The slides
-		 * come as events: the service moves the dialogs itself */
-		err = hub_open_containers(SID_EVEN_AI, layouts[layout].c, layouts[layout].n,
-					  HUB_PF_SLIDES, on_event);
+		 * come as events: the service moves the dialogs itself. On a G2 Even AI is an
+		 * overlay: over the dashboard, the dashboard stays behind it, darkened
+		 * (evenai_enter.png); over an app's page it still takes that page's place
+		 * (REAL-G2-DIFFERENCES.md E1) */
+		err = sys_page_open_over_dashboard(SID_EVEN_AI, layouts[layout].c,
+						   layouts[layout].n, HUB_PF_SLIDES, on_event);
+		ai.over = err == 0;
+		if (err == -EBUSY) {
+			err = hub_open_containers(SID_EVEN_AI, layouts[layout].c, layouts[layout].n,
+						  HUB_PF_SLIDES, on_event);
+		}
 	}
 	if (err != 0) {
 		return err;
@@ -1003,7 +1024,11 @@ static void end_session(void)
 	bool tell = ai.open && !(ai.mode == M_SKILL &&
 				 (ai.sub == SKILL_TRANSLATE || ai.sub == SKILL_TELEPROMPT));
 
-	hub_close(SID_EVEN_AI);
+	if (hub_close(SID_EVEN_AI) == 0 && ai.over) {
+		/* the dashboard it lay over is there again */
+		sys_page_closed_back();
+	}
+	ai.over = false;
 	mic_release(SID_EVEN_AI);
 	stream_reset();
 	ai.open = false;
