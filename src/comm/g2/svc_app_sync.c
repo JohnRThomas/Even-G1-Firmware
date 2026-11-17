@@ -7,8 +7,8 @@
  * apps' service ids, told apart as a G2 does (getRunningAppID 0x4451e4): an app of the
  * background kind is backgroundAppID, with what runs in front of it as foregroundAppID (Even AI
  * as the guest over an app's hub page); an app of the overlay kind (menu, notification, Even AI)
- * that runs alone is foregroundAppID; with nothing displayed both are left out. The screen state has no change notification: while a
- * phone is authenticated it is looked at four times a second.
+ * that runs alone is foregroundAppID; with nothing displayed both are left out. The screen state
+ * has no change notification: while a phone is authenticated it is looked at four times a second.
  */
 #include <zephyr/kernel.h>
 #include "main.h"

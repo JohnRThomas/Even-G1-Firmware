@@ -922,8 +922,8 @@ static int show_layout(uint8_t layout)
 		 * the app) and is in front again after it (0x43) */
 		if (err == -EBUSY && owner != HUB_OWNER_NONE && owner < HUB_OWNER_APP_FIRST &&
 		    owner != SID_MENU && owner != SID_NOTIFICATION && owner != SID_ONBOARDING &&
-		    hub_guest_open(SID_EVEN_AI, layouts[layout].c, layouts[layout].n,
-				   HUB_PF_SLIDES, on_event) == 0) {
+		    hub_guest_open(SID_EVEN_AI, layouts[layout].c, layouts[layout].n, HUB_PF_SLIDES,
+				   on_event) == 0) {
 			err = 0;
 		}
 		if (err == -EBUSY) {

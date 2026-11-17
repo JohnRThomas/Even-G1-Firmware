@@ -269,7 +269,8 @@ static int store_list(struct hub_cont *c, const struct hub_str *items, uint8_t c
 /* the image of a definition: begin, data, end (hub_lock held) */
 static int store_image(struct hub_cont *c, const uint8_t *px, uint16_t w, uint16_t hgt)
 {
-	struct hub_op_hdr h = {.op = HUB_OP_IMG_BEGIN | hub_layer(c), .id = c->id, .a = w, .b = hgt};
+	struct hub_op_hdr h = {
+		.op = HUB_OP_IMG_BEGIN | hub_layer(c), .id = c->id, .a = w, .b = hgt};
 	int err = hub_emit(&h, NULL, 0);
 
 	if (err) {
@@ -610,10 +611,10 @@ int hub_guest_open(uint8_t owner, const struct hub_container_def *c, uint8_t n, 
 	LOCK();
 	page = hub_page.owner;
 	was = hub_guest_page.owner;
-	err = page == HUB_OWNER_NONE                       ? -ENOENT
-	      : owner == HUB_OWNER_NONE || owner == page     ? -EINVAL
-	      : was != HUB_OWNER_NONE && was != owner         ? -EBUSY
-							      : 0;
+	err = page == HUB_OWNER_NONE                     ? -ENOENT
+	      : owner == HUB_OWNER_NONE || owner == page ? -EINVAL
+	      : was != HUB_OWNER_NONE && was != owner    ? -EBUSY
+							 : 0;
 	if (err) {
 		UNLOCK();
 		return err;

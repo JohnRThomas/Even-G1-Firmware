@@ -53,9 +53,9 @@ struct hub_rx {
 };
 
 /* bits of sync.resend: the page's container i is bit i, the guest's GUEST_BIT + i */
-#define GUEST_BIT   16
-#define PAGE_BITS   BIT_MASK(GUEST_BIT)
-#define GUEST_BITS  (~PAGE_BITS)
+#define GUEST_BIT  16
+#define PAGE_BITS  BIT_MASK(GUEST_BIT)
+#define GUEST_BITS (~PAGE_BITS)
 BUILD_ASSERT(HUB_MAX_CONTAINERS <= GUEST_BIT && GUEST_BIT + HUB_MAX_CONTAINERS <= 32);
 
 static struct {
@@ -93,7 +93,7 @@ uint8_t hub_layer(const struct hub_cont *c)
 	uintptr_t at = (uintptr_t)c, first = (uintptr_t)hub_guest_page.c;
 
 	return at >= first && at < (uintptr_t)(hub_guest_page.c + hub_guest_page.n) ? HUB_OP_GUEST
-										   : 0;
+										    : 0;
 }
 
 struct hub_cont *hub_nth(int i)
@@ -645,10 +645,6 @@ static bool content_op(const struct hub_cont *c, uint32_t step, struct hub_op_hd
 	}
 }
 
-/*
- * Sends what the slave is behind with, as far as the transport takes it now: the page from
- * its OPEN on, then the content of each container noted (hub_lock held). True: there is more.
- */
 /* a model's OPEN with all its containers, or its CLOSE (layer: HUB_OP_GUEST or 0) */
 static int send_model(const struct hub_page *p, uint8_t layer)
 {
@@ -667,6 +663,11 @@ static int send_model(const struct hub_page *p, uint8_t layer)
 	return send_op(&h, recs, p->n * sizeof(recs[0]));
 }
 
+/*
+ * Sends what the slave is behind with, as far as the transport takes it now: the page from
+ * its OPEN on, the guest from its OPEN on, then the content of each container noted (hub_lock
+ * held). True: there is more.
+ */
 static bool send_pending(void)
 {
 	struct hub_op_hdr h;
