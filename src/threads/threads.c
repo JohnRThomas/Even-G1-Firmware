@@ -314,9 +314,8 @@ void check_work_mode(int in_box, int lid_closed, uint8_t report)
 		}
 		return;
 	}
-	if (k_uptime_get() < 10000) {
-		return;
-	}
+	/* 1.6.6 returned here for the first 10 s of uptime, which held back the wear and battery
+	 * handling and every report to a phone that connected early (EVENT_GLASS_HAS_FINISH_BIND included) */
 	if (get_dashboard_state()->battery_voltage <= 0x82 &&
 	    get_dashboard_state()->battery_voltage > 0x50 &&
 	    get_dashboard_state()->battery_current_ma > 0 &&
