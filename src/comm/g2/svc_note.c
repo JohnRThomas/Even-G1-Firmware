@@ -27,6 +27,7 @@
 #include "ui/hub/hub.h"
 #include "ui/hub/hub_question.h"
 #include "ui/sys_menu.h"
+#include "ui/sys_pages.h"
 
 /* ---- commands and values (the app's names) ---- */
 
@@ -71,10 +72,6 @@ enum note_cmd {
 #define NOTE_VOICE_STOP_MANUAL  2
 #define NOTE_VOICE_STOP_TIMEOUT 3
 
-/* gui_strings ids shown on the pages */
-#define STR_RECORDING      68 /* "QuickNote recording..." */
-#define STR_RELEASE        69 /* "Release to Finish Recording" */
-
 /* ---- sizes ---- */
 
 /* notes kept: what one unasked list brings (at most 5 a message, a G2's widget cache; its
@@ -83,8 +80,6 @@ enum note_cmd {
 #define NOTE_TITLE    40 /* bytes of a title kept with its NUL (a G2 keeps 128): one line */
 #define NOTE_SUMMARY  96 /* ... of a summary (256): two lines are shown */
 #define NOTE_TIME     24  /* ... of a displayTime (23 characters) */
-#define DRAFT_MAX     256 /* bytes of QuickNote's voice draft shown */
-#define DRAFT_TIMEOUT 30  /* s without a recognised word: QuickNote's draft is kept and closed */
 /* the Note app's buffer, from the kernel heap while the app runs: the draft's text as its page
  * shows it (a G2's model 0x600a74 takes 60000 bytes of paragraphs and a live text of 1024), or
  * the open note's lines (a G2 caches pages around the view), or the list's texts while they
@@ -355,6 +350,7 @@ enum ui {
 	UI_DRAFT,
 	UI_DETAIL,
 	UI_PROMPT, /* an exit prompt: the app ends after it */
+	UI_QUICK,  /* QuickNote's panel (app 0x112) */
 };
 
 /* the draft model's states (+0x418) */
@@ -402,6 +398,21 @@ static struct {
 	uint8_t armed;
 	struct k_timer timer;
 } na;
+
+/* QuickNote's panel (UI_QUICK) */
+enum qstate {
+	Q_ERROR = 1, /* "Bluetooth disconnected" / "Network error" */
+	Q_DRAFT,     /* recording, or waiting for the final text (na.dstate) */
+	Q_DONE,      /* SAVE or DISCARD sent: the panel goes */
+	Q_HINT,      /* the result's hint in the panel's place */
+};
+
+static struct {
+	uint8_t state;
+	bool over;  /* the panel lies over the dashboard, which comes back after it */
+	bool final; /* the app's final text came while the pad was still held */
+	const char *hint;
+} q;
 
 /*
  * The draft (UI_DRAFT) as its page's text: the title, then each paragraph after a grey-level
@@ -518,9 +529,6 @@ enum cid {
 	C_PANEL = 40,
 	C_QTITLE,
 	C_QOPTS,
-	/* QuickNote's page */
-	C_HEAD = 1,
-	C_QBODY = 2,
 };
 
 /* a 1 px white frame of radius 6 round a box (the pages' frame, the row in focus) */
@@ -1581,6 +1589,11 @@ static void app_start(void)
 	}
 }
 
+static void quick_stop(bool timeout);
+static void quick_finish(void);
+static void quick_close(const char *hint);
+static void quick_draw(const char *error);
+
 /* the time-outs that are due */
 static void timers(void)
 {
@@ -1593,10 +1606,18 @@ static void timers(void)
 		na.armed &= ~BIT(t);
 		switch (t) {
 		case T_REC:
-			capture_stop(true);
+			if (na.ui == UI_QUICK) {
+				quick_stop(true);
+			} else {
+				capture_stop(true);
+			}
 			break;
 		case T_FINAL:
 			/* "ASR final timeout after 10000ms; completing current text" */
+			if (na.ui == UI_QUICK) {
+				quick_finish();
+				break;
+			}
 			commit_live();
 			draft_menu_set();
 			draft_draw(true);
@@ -1609,7 +1630,11 @@ static void timers(void)
 			}
 			break;
 		case T_PROMPT:
-			app_end(true);
+			if (na.ui == UI_QUICK) {
+				quick_close(q.state == Q_DONE ? q.hint : NULL);
+			} else {
+				app_end(true);
+			}
 			break;
 		case T_ANIM:
 			if (na.anim_y && (na.dstate == D_REC || na.dstate == D_WAIT)) {
@@ -1623,7 +1648,11 @@ static void timers(void)
 				char name[1];
 
 				if (hub_get_name(SID_NOTE, C_BAR, name, sizeof(name)) < 0) {
-					draft_draw(true);
+					if (na.ui == UI_QUICK) {
+						quick_draw(NULL);
+					} else {
+						draft_draw(true);
+					}
 				} else {
 					bar_draw();
 				}
@@ -1643,117 +1672,288 @@ static void timers(void)
 	}
 }
 
-/* ---- QuickNote (app 0x112): the voice draft of the QUICK_NOTE shortcut ---- */
+/* ---- QuickNote (app 0x112, note_foreground.c; spec 2.5, 4.4) ---- */
 
-static void draft_page_event(const struct hub_event *e);
-
-/* the voice draft: what it is, and the recognised text (the G1 QuickNote's strings) */
-static const struct hub_container_def draft_containers[] = {
-	{.kind = HUB_KIND_TEXT,
-	 .id = C_HEAD,
-	 .flags = HUB_CF_CENTER,
-	 .w = HUB_CANVAS_W,
-	 .h = HUB_LINE_H,
-	 .text = HUB_SID(STR_RECORDING)},
-	{.kind = HUB_KIND_TEXT,
-	 .id = C_QBODY,
-	 .flags = HUB_CF_TAIL,
-	 .y = HUB_LINE_H,
-	 .w = HUB_CANVAS_W,
-	 .h = HUB_CANVAS_H - HUB_LINE_H,
-	 .cap = DRAFT_MAX,
-	 .text = HUB_SID(STR_RELEASE)},
-};
-
-static const struct hub_page_def draft_page = {
-	.owner = SID_NOTE,
-	.count = ARRAY_SIZE(draft_containers),
-	.flags = HUB_PF_TIMEOUT(DRAFT_TIMEOUT),
-	.containers = draft_containers,
-	.on_event = on_event,
-};
+#define Q_PANEL_W  560
+#define Q_PANEL_MAX 244 /* the panel's height at most: from 7 lines on the text scrolls */
+#define Q_CLOSE_MS 1000 /* SAVE: the panel goes 1000 ms later, "Note saved" over what was under it */
+#define Q_ERROR_MS 4000 /* the error panel's time */
+#define HINT_MS    4000 /* the system hint's (system_hint.c) */
 
 #define KEY_DOWN BIT(0)
 #define KEY_UP   BIT(1)
 
 static atomic_t draft_key; /* KEY_DOWN / KEY_UP from the touch thread */
 
-static struct {
-	bool open;  /* CREATE sent, SAVE or DISCARD not yet */
-	bool voice; /* START sent, STOP not yet */
-	bool heard; /* a result replaced the "release" notice */
-	uint16_t dropped; /* characters of the text the full page no longer holds */
-} draft;
+/* QuickNote's page in place of the open one, or over the dashboard if that is up (its
+ * root is transparent: the page under it stays, a G2's dashboard darkened) */
+static int quick_put(const struct hub_container_def *c, uint8_t n)
+{
+	int err;
+
+	if (hub_owner() == SID_NOTE) {
+		return hub_rebuild(SID_NOTE, c, n);
+	}
+	err = sys_page_open_over_dashboard(SID_NOTE, c, n, 0, on_event);
+	q.over = err == 0;
+	if (err == -EBUSY) {
+		err = hub_open_containers(SID_NOTE, c, n, 0, on_event);
+	}
+	return err;
+}
 
 /*
- * NoteDraftAsrResult {1 replaceFrom, 2 text}: the text from character replaceFrom on, in the
- * page's text (which drops its oldest characters when full: they are counted off).
+ * The panel (0x6012d8, 0x60144c): 560 wide at the bottom of the screen (16 px further right on
+ * the left lens), as high as its text and 50 px more, 244 at most; black, 1 px white, radius 6.
+ * In it from (41, top + 9) "New note" at half white, 4 px below it the live text
+ * ("Listening..." while it is empty) whose end stays in view; the voice animation at (11, 253)
+ * beside its last line. The error panel: "New note", the error and its icon at (11, 253).
  */
-static void draft_text(const uint8_t *m, uint32_t len)
+static void quick_draw(const char *error)
+{
+	struct hub_container_def c[5];
+	uint8_t err_icon[ICON * ICON / 2];
+	int lines, h, y, n = 0;
+	size_t len = draft_view(&lines);
+
+	if (error != NULL) {
+		len = HEAD_LEN;
+		dm.text[0] = LV(LVL_HALF);
+		dm.text[len++] = LV(15);
+		memcpy(dm.text + len, error, strlen(error));
+		len += strlen(error);
+		lines = 1;
+	}
+	h = MIN(PITCH * lines + 50, Q_PANEL_MAX);
+	y = HUB_CANVAS_H - h;
+	c[n] = frame(C_FRAME, 0, y, Q_PANEL_W, h);
+	c[n].flags = HUB_CF_OPAQUE | HUB_CF_DIM_UNDER;
+	c[n++].eye_dx = 16;
+	c[n] = text(C_BODY, HUB_CF_LEVELS | HUB_CF_GAPS | HUB_CF_TAIL, 41, y + 9, 510, h - 18,
+		    dm.text, len);
+	c[n].eye_dx = 16;
+	c[n++].cap = NOTE_BUF;
+	if (error != NULL) {
+		const uint8_t *bt;
+		int w, ih;
+
+		if (error[0] == 'B' && resource_manger_get(4, 0x3e, &w, &ih, &bt, NULL) == 0) {
+			c[n++] = image(C_DOT, 13, 252, w, ih, bt);
+		} else {
+			/* a boxed "!" of our own */
+			memset(err_icon, 0, sizeof(err_icon));
+			for (int i = 2; i < 22; i++) {
+				icon_px(err_icon, ICON / 2, i, 2);
+				icon_px(err_icon, ICON / 2, i, 21);
+				icon_px(err_icon, ICON / 2, 2, i);
+				icon_px(err_icon, ICON / 2, 21, i);
+			}
+			for (int i = 6; i < 18; i++) {
+				if (i < 14 || i > 15) {
+					icon_px(err_icon, ICON / 2, 11, i);
+					icon_px(err_icon, ICON / 2, 12, i);
+				}
+			}
+			c[n++] = image(C_DOT, 11, 253, ICON, ICON, err_icon);
+		}
+		c[n - 1].eye_dx = 16;
+	} else {
+		na.anim_y = 253;
+		c[n] = image(C_ANIM, 11 + 6, 253 + 6, ANIM_W, ANIM_H, NULL);
+		c[n++].eye_dx = 16;
+		if (na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS) {
+			c[n] = image(C_BAR, 13, 253 + 24, 20, 2, NULL);
+			c[n++].eye_dx = 16;
+		}
+	}
+	if (quick_put(c, n) == 0 && error == NULL) {
+		anim_draw();
+		if (na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS) {
+			bar_draw();
+		}
+	}
+}
+
+/* the panel goes; with a result, its hint comes in its place (system_hint_show 0x500950) */
+static void quick_close(const char *hint)
+{
+	struct hub_container_def c[3];
+
+	na.armed = 0;
+	na.dstate = 0;
+	if (hint != NULL && hub_rebuild(SID_NOTE, c, sys_menu_hint_build(hint, c, 1, false)) == 0) {
+		q.state = Q_HINT;
+		arm(T_PROMPT, HINT_MS);
+		return;
+	}
+	app_end(true);
+	if (q.over) {
+		q.over = false;
+		sys_page_closed_back();
+	}
+}
+
+/* 0x5ff2c0: SAVE when something was heard, DISCARD when not; the panel goes, after a SAVE
+ * 1000 ms later with "Note saved" */
+static void quick_finish(void)
+{
+	bool save = dm.live_len > 0;
+
+	if (na.dstate == D_REC) {
+		mic_release(SID_NOTE);
+	}
+	na.dstate = 0;
+	draft_push(save ? NOTE_DRAFT_SAVE : NOTE_DRAFT_DISCARD, 0);
+	na.created = false;
+	if (!save) {
+		quick_close(NULL);
+		return;
+	}
+	q.state = Q_DONE;
+	q.hint = TXT_SAVED;
+	na.armed = 0;
+	arm(T_PROMPT, Q_CLOSE_MS);
+}
+
+/* the pad's long press with the QUICK_NOTE shortcut (0x5ff470, message 9): without the phone
+ * or its network the error panel, else the draft records at once */
+static void quick_start(void)
+{
+	if (na.ui != UI_NONE) {
+		return;
+	}
+	nb = k_malloc(sizeof(*nb));
+	if (nb == NULL) {
+		return;
+	}
+	k_msgq_purge(&note_evq);
+	na.ui = UI_QUICK;
+	draft_reset();
+	q.final = false;
+	if (!link_authenticated() || na.net_down) {
+		q.state = Q_ERROR;
+		quick_draw(link_authenticated() ? TXT_NET : TXT_BT);
+		na.net_down = false;
+		arm(T_PROMPT, Q_ERROR_MS);
+	} else {
+		q.state = Q_DRAFT;
+		na.dstate = D_REC;
+		na.rec_ms = k_uptime_get();
+		draft_push(NOTE_DRAFT_CREATE, NOTE_ENTRY_SHORTCUT);
+		na.created = true;
+		mic_acquire(SID_NOTE);
+		voice_push(NOTE_VOICE_START);
+		arm(T_REC, REC_MAX_MS);
+		arm(T_ANIM, EQ_MS);
+		arm(T_BAR, BAR_FROM_MS);
+		quick_draw(NULL);
+	}
+	if (hub_owner() != SID_NOTE) {
+		app_end(false);
+	}
+}
+
+/*
+ * The release (or a double tap, or something coming over the panel; 0x5ff134): the voice
+ * input stops (STOP_MANUAL; STOP_TIMEOUT after 60 s) and the final text is waited for 10 s.
+ * Nothing heard: the draft is dropped at once. A final text that came while the pad was held
+ * is the note: it is kept now. (A G2 keeps it when it comes, before the release, and sends no
+ * STOP then: 0x5ff696 -> 0x5ff34c -> 0x5ff2c0; tests/reg/ref_g2/note_draft.ref claims STOP and
+ * SAVE after the release.)
+ */
+static void quick_stop(bool timeout)
+{
+	if (na.ui != UI_QUICK || q.state != Q_DRAFT || na.dstate != D_REC) {
+		return;
+	}
+	mic_release(SID_NOTE);
+	voice_push(timeout ? NOTE_VOICE_STOP_TIMEOUT : NOTE_VOICE_STOP_MANUAL);
+	na.dstate = D_WAIT;
+	disarm(T_REC);
+	disarm(T_BAR);
+	if (dm.live_len == 0 || q.final) {
+		quick_finish();
+		return;
+	}
+	na.frame = 0;
+	arm(T_FINAL, FINAL_WAIT_MS);
+	arm(T_ANIM, DOTS_MS);
+	quick_draw(NULL);
+}
+
+/* the app's text for the panel (message 2): the live text, the whole note */
+static void quick_asr(const uint8_t *m, uint32_t len)
 {
 	uint32_t from = pb_get_varint(m, len, 1, 0);
+	uint32_t lines = pb_get_varint(m, len, 3, 0);
 	uint32_t n;
 	const char *s = get_text(m, len, 2, &n);
-	uint32_t at = draft.heard ? MIN(from - MIN(from, draft.dropped), HUB_TEXT_END - 1) : 0;
-	int start = hub_put_text(SID_NOTE, C_QBODY, at, s, n);
+	char *live = dm.text + HEAD_LEN + 1;
 
-	if (start >= 0) {
-		draft.dropped += at - start;
-	}
-	draft.heard = true;
-}
-
-/*
- * The right touch bar held: the draft page opens (over the dashboard, if it is up: the hub
- * asks it to give way).
- */
-static void draft_start(void)
-{
-	if (draft.open || na.ui != UI_NONE || !link_authenticated() || hub_open(&draft_page) != 0) {
+	if (q.state != Q_DRAFT) {
 		return;
 	}
-	draft.open = true;
-	draft.voice = true;
-	draft.heard = false;
-	draft.dropped = 0;
-	mic_acquire(SID_NOTE);
-	push(SID_NOTE, NOTE_DRAFT_CONTROL, 14, NOTE_DRAFT_CREATE, NOTE_ENTRY_SHORTCUT);
-	push(SID_NOTE, NOTE_DRAFT_VOICE_CONTROL, 15, NOTE_VOICE_START, 0);
-}
-
-/* the voice input stops (NoteDraftVoiceControl) and the draft is kept or dropped */
-static void draft_end(uint32_t stop, uint32_t action)
-{
-	if (!draft.open) {
+	if (from > dm.live_len || (from < dm.live_len && (live[from] & 0xc0) == 0x80) ||
+	    lines > UINT16_MAX || (lines == 0 && n != 0) || HEAD_LEN + 1 + from + n > NOTE_BUF) {
+		/* message 4: "Something went wrong. Note not saved." */
+		if (na.dstate == D_REC) {
+			mic_release(SID_NOTE);
+		}
+		draft_push(NOTE_DRAFT_DISCARD, 0);
+		na.created = false;
+		quick_close(TXT_NOT_SAVED);
 		return;
 	}
-	if (draft.voice) {
-		draft.voice = false;
-		mic_release(SID_NOTE);
-		push(SID_NOTE, NOTE_DRAFT_VOICE_CONTROL, 15, stop, 0);
+	for (uint32_t i = 0; i < n; i++) {
+		live[from + i] = s[i] != '\n' && (uint8_t)s[i] < 0x20 ? ' ' : s[i];
 	}
-	draft.open = false;
-	push(SID_NOTE, NOTE_DRAFT_CONTROL, 14, action, 0);
-	hub_close(SID_NOTE);
+	dm.live_len = from + n;
+	if (pb_get_varint(m, len, 4, 0) != 0) {
+		if (na.dstate == D_WAIT) {
+			quick_finish();
+			return;
+		}
+		q.final = true;
+	}
+	quick_draw(NULL);
 }
 
-/* the release keeps the note (the G1 saves on release), a double tap drops it */
-static void draft_page_event(const struct hub_event *e)
+static void quick_event(const struct hub_event *e)
 {
-	bool timeout = e->reason == HUB_EXIT_TIMEOUT;
-
 	switch (e->type) {
 	case HUB_EVT_LONG_PRESS_RELEASE:
-		draft_end(NOTE_VOICE_STOP_MANUAL, NOTE_DRAFT_SAVE);
-		break;
 	case HUB_EVT_DOUBLE_CLICK:
-		draft_end(NOTE_VOICE_STOP_MANUAL, NOTE_DRAFT_DISCARD);
+	case HUB_EVT_FOREGROUND_EXIT:
+		/* a double tap, and a page that comes over the panel, are the release */
+		quick_stop(false);
+		if (q.state == Q_HINT && e->type == HUB_EVT_DOUBLE_CLICK) {
+			quick_close(NULL);
+		}
+		break;
+	case HUB_EVT_CLICK:
+	case HUB_EVT_SCROLL_TOP:
+	case HUB_EVT_SCROLL_BOTTOM:
+		/* a tap closes the error panel; any click or slide the hint */
+		if (q.state == Q_ERROR || q.state == Q_HINT) {
+			quick_close(NULL);
+		}
+		break;
+	case HUB_EVT_EXIT_NOTIFY:
+		/* SYSTEM_EXIT: abort, the draft dropped, no hint */
+		if (na.created) {
+			if (na.dstate == D_REC) {
+				mic_release(SID_NOTE);
+			}
+			draft_push(NOTE_DRAFT_DISCARD, 0);
+			na.created = false;
+		}
+		quick_close(NULL);
 		break;
 	case HUB_EVT_SYSTEM_EXIT:
 	case HUB_EVT_ABNORMAL_EXIT:
 		if (hub_owner() != SID_NOTE) {
-			draft_end(timeout ? NOTE_VOICE_STOP_TIMEOUT : NOTE_VOICE_STOP_MANUAL,
-				  timeout ? NOTE_DRAFT_SAVE : NOTE_DRAFT_DISCARD);
+			q.over = false;
+			app_end(false);
 		}
 		break;
 	default:
@@ -1970,8 +2170,8 @@ static void handle_note(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 			entry = pb_get_varint(m, len, 2, 0);
 			break;
 		case NOTE_DRAFT_ASR_RESULT:
-			if (draft.open) {
-				draft_text(m, len);
+			if (na.ui == UI_QUICK) {
+				quick_asr(m, len);
 			} else if (na.ui != UI_NONE) {
 				app_asr(m, len);
 			} else {
@@ -1980,7 +2180,20 @@ static void handle_note(struct ble_context *ctx, struct link_msg *msg, uint32_t 
 			break;
 		default: /* NOTE_NETWORK_STATUS */
 			na.net_down = pb_get_varint(m, len, 1, 0) != 0;
-			if (na.net_down && na.ui == UI_DRAFT) {
+			if (na.net_down && na.ui == UI_QUICK && q.state == Q_DRAFT) {
+				/* message 8: the voice input stops, the draft is kept or dropped
+				 * and the panel goes with "Network error[. Note saved]" */
+				bool text = dm.live_len > 0;
+
+				if (na.dstate == D_REC) {
+					mic_release(SID_NOTE);
+					voice_push(NOTE_VOICE_STOP_MANUAL);
+				}
+				draft_push(text ? NOTE_DRAFT_SAVE : NOTE_DRAFT_DISCARD, 0);
+				na.created = false;
+				na.net_down = false;
+				quick_close(text ? TXT_NET ". " TXT_SAVED : TXT_NET);
+			} else if (na.net_down && na.ui == UI_DRAFT) {
 				/* message 0x14: a draft with text is kept (SAVE), an empty one
 				 * dropped, and the app ends with "Network error" */
 				bool text = draft_has_text();
@@ -2018,10 +2231,10 @@ static void note_tick(struct ble_context *ctx)
 	}
 	key = atomic_clear(&draft_key);
 	if (key & KEY_DOWN) {
-		draft_start();
+		quick_start();
 	}
 	if (key & KEY_UP) {
-		draft_end(NOTE_VOICE_STOP_MANUAL, NOTE_DRAFT_SAVE);
+		quick_stop(false);
 	}
 	ev = atomic_clear(&na.ev);
 	if (ev & EV_START) {
@@ -2041,16 +2254,22 @@ static void note_tick(struct ble_context *ctx)
 		if (e.owner != SID_NOTE) {
 			continue;
 		}
-		if (draft.open) {
-			draft_page_event(&e);
+		if (na.ui == UI_QUICK) {
+			quick_event(&e);
 		} else if (na.ui != UI_NONE) {
 			app_event(&e);
 		}
 	}
-	/* without the phone QuickNote's draft goes; the Note app's draft and note end with the
-	 * prompt (0x5fbeca), its list stays */
-	if (!link_authenticated()) {
-		draft_end(NOTE_VOICE_STOP_MANUAL, NOTE_DRAFT_DISCARD);
+	/* without the phone QuickNote's panel goes with its hint (message 10); the Note app's
+	 * draft and note end with the prompt (0x5fbeca), its list stays */
+	if (!link_authenticated() && na.ui == UI_QUICK && q.state == Q_DRAFT) {
+		bool text = dm.live_len > 0;
+
+		if (na.dstate == D_REC) {
+			mic_release(SID_NOTE);
+		}
+		na.created = false;
+		quick_close(text ? TXT_BT ". " TXT_SAVED : TXT_BT);
 	}
 	if (!link_active() && (na.ui == UI_DRAFT || na.ui == UI_DETAIL)) {
 		na.created = false;
