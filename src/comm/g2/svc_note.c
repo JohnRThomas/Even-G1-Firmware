@@ -394,7 +394,8 @@ static struct {
 	bool net_down;     /* NoteNetworkStatus.disconnected */
 	uint8_t frame;     /* the voice animation's frame */
 	uint8_t anim_y;    /* where it stands (0: not shown) */
-	int64_t rec_ms;    /* the recording's start */
+	uint32_t drawn; /* the draft page's layout last built (draft_draw()), 0: another page */
+	int64_t rec_ms; /* the recording's start */
 	uint32_t at[T_COUNT];
 	uint8_t armed;
 	struct k_timer timer;
@@ -403,14 +404,14 @@ static struct {
 /* QuickNote's panel (UI_QUICK) */
 enum qstate {
 	Q_ERROR = 1, /* "Bluetooth disconnected" / "Network error" */
-	Q_DRAFT,     /* recording, or waiting for the final text (na.dstate) */
-	Q_DONE,      /* SAVE or DISCARD sent: the panel goes */
-	Q_HINT,      /* the result's hint in the panel's place */
+	Q_DRAFT, /* recording, or waiting for the final text (na.dstate) */
+	Q_DONE, /* SAVE or DISCARD sent: the panel goes */
+	Q_HINT, /* the result's hint in the panel's place */
 };
 
 static struct {
 	uint8_t state;
-	bool over;  /* the panel lies over the dashboard, which comes back after it */
+	bool over; /* the panel lies over the dashboard, which comes back after it */
 	bool final; /* the app's final text came while the pad was still held */
 	const char *hint;
 } q;
@@ -423,7 +424,7 @@ static struct {
 struct draft_buf {
 	uint16_t start[PARA_MAX]; /* each paragraph's level byte */
 	uint8_t n;
-	uint16_t live;     /* the last part's level byte */
+	uint16_t live; /* the last part's level byte */
 	uint16_t live_len; /* bytes of live text after it */
 	char text[NOTE_BUF];
 };
@@ -431,12 +432,12 @@ struct draft_buf {
 /* the note open in the detail view (UI_DETAIL) */
 struct detail_buf {
 	uint8_t id[NOTE_ID_LEN];
-	uint16_t req;   /* the requestId of 163 */
-	bool meta;      /* its head came */
-	bool timeout;   /* "Connection time out" */
-	uint8_t dots;   /* "Loading" */
+	uint16_t req; /* the requestId of 163 */
+	bool meta; /* its head came */
+	bool timeout; /* "Connection time out" */
+	uint8_t dots; /* "Loading" */
 	uint16_t pages; /* totalPages */
-	uint16_t next;  /* the page that is to come next */
+	uint16_t next; /* the page that is to come next */
 	uint16_t asked; /* pages asked for so far */
 	uint16_t shown; /* lines in text[] */
 	uint16_t len;
@@ -488,8 +489,8 @@ static void on_event(const struct hub_event *e)
 /* ---- the pages' drawing ---- */
 
 #define PITCH     28 /* BG27 with line space 1 (0x6001d8) */
-#define LVL_HALF  7  /* white at text opa 127 */
-#define LVL_THUMB 2  /* white at opa 0x20 */
+#define LVL_HALF  7 /* white at text opa 127 */
+#define LVL_THUMB 2 /* white at opa 0x20 */
 #define LV(l)     ((char)(0x10 + (l)))
 #define VIEW_Y    16 /* the draft's and the note's view: y 16 (17) .. 272, 256 high */
 #define VIEW_H    256
@@ -499,7 +500,7 @@ static void on_event(const struct hub_event *e)
 #define ROW_IN    538 /* ... their content */
 #define ROW_GAP   12
 #define CREATE_H  40
-#define CLIP_TOP  6   /* the rows' children are drawn in y 6..285 (0x5c25da) */
+#define CLIP_TOP  6 /* the rows' children are drawn in y 6..285 (0x5c25da) */
 #define CLIP_H    280
 
 enum cid {
@@ -594,6 +595,7 @@ static struct hub_container_def image(uint8_t id, uint16_t x, uint16_t y, uint16
 /* the page in place of the open one, or the Note app's first */
 static int page_put(const struct hub_container_def *c, uint8_t n, uint32_t flags)
 {
+	na.drawn = 0;
 	if (hub_owner() == SID_NOTE) {
 		return hub_rebuild(SID_NOTE, c, n);
 	}
@@ -914,6 +916,23 @@ static void bar_draw(void)
 }
 
 /*
+ * Only the draft's last part anew (the live text growing), when nothing else of the page
+ * changed since `key` was built: the lens bus carries the live text, not the whole page.
+ */
+static bool draw_live(uint32_t key, size_t len)
+{
+	uint16_t chars = 0;
+
+	if (key != na.drawn || hub_owner() != SID_NOTE) {
+		return false;
+	}
+	for (uint16_t i = 0; i < dm.live; i++) {
+		chars += (dm.text[i] & 0xc0) != 0x80;
+	}
+	return hub_put_text(SID_NOTE, C_BODY, chars, dm.text + dm.live, len - dm.live) >= 0;
+}
+
+/*
  * The draft page (0x600676): the frame; in a 576 x 256 view at y 16 the text column at x 38,
  * 520 wide, lines 28 px apart: "New note", 4 px below it the paragraphs with an empty line
  * after each, then "Long-press to input" at half white with a 2 x 2 dot at x 20, or while
@@ -926,13 +945,20 @@ static void draft_draw(bool bottom)
 {
 	struct hub_container_def c[6];
 	bool rec = recording();
+	bool bar_on = na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS;
 	int lines, content, most, end, n = 0;
 	size_t len = draft_view(&lines);
+	uint32_t key;
 
 	/* the title 32, the paragraphs and their empty lines, the last part */
 	content = 32 + PITCH * lines;
 	most = MAX(content - VIEW_H, 0);
 	na.scroll = bottom ? most : CLAMP(na.scroll, 0, most);
+	key = na.dstate | (uint32_t)dm.n << 3 | (uint32_t)lines << 8 | (uint32_t)na.scroll << 16 |
+	      (uint32_t)bar_on << 31;
+	if (draw_live(key, len)) {
+		return;
+	}
 	c[n++] = frame(C_FRAME, 0, 0, HUB_CANVAS_W, HUB_CANVAS_H);
 	c[n] = text(C_BODY, HUB_CF_LEVELS | HUB_CF_GAPS, TEXT_X, VIEW_Y, TEXT_W, VIEW_H, dm.text,
 		    len);
@@ -949,7 +975,7 @@ static void draft_draw(bool bottom)
 	} else if (end - 26 >= VIEW_Y) {
 		na.anim_y = end - 26;
 		c[n++] = image(C_ANIM, 8 + 6, na.anim_y + 6, ANIM_W, ANIM_H, NULL);
-		if (k_uptime_get() - na.rec_ms >= BAR_FROM_MS && na.dstate == D_REC) {
+		if (bar_on) {
 			c[n++] = image(C_BAR, 10, na.anim_y + 24, 20, 2, NULL);
 		}
 	}
@@ -962,12 +988,13 @@ static void draft_draw(bool bottom)
 	if (page_put(c, n, HUB_PF_SLIDES) != 0) {
 		return;
 	}
+	na.drawn = key;
 	if (na.scroll > 0) {
 		hub_scroll_by(SID_NOTE, C_BODY, na.scroll);
 	}
 	if (na.anim_y) {
 		anim_draw();
-		if (na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS) {
+		if (bar_on) {
 			bar_draw();
 		}
 	}
@@ -1694,6 +1721,7 @@ static int quick_put(const struct hub_container_def *c, uint8_t n)
 {
 	int err;
 
+	na.drawn = 0;
 	if (hub_owner() == SID_NOTE) {
 		return hub_rebuild(SID_NOTE, c, n);
 	}
@@ -1716,9 +1744,15 @@ static void quick_draw(const char *error)
 {
 	struct hub_container_def c[5];
 	uint8_t err_icon[ICON * ICON / 2];
+	bool bar_on = na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS;
 	int lines, h, y, n = 0;
 	size_t len = draft_view(&lines);
+	/* the panel's height follows the lines: the same lines, the same panel */
+	uint32_t key = BIT(30) | (uint32_t)lines << 8 | na.dstate << 1 | bar_on;
 
+	if (error == NULL && draw_live(key, len)) {
+		return;
+	}
 	if (error != NULL) {
 		len = HEAD_LEN;
 		dm.text[0] = LV(LVL_HALF);
@@ -1764,14 +1798,15 @@ static void quick_draw(const char *error)
 		na.anim_y = 253;
 		c[n] = image(C_ANIM, 11 + 6, 253 + 6, ANIM_W, ANIM_H, NULL);
 		c[n++].eye_dx = 16;
-		if (na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS) {
+		if (bar_on) {
 			c[n] = image(C_BAR, 13, 253 + 24, 20, 2, NULL);
 			c[n++].eye_dx = 16;
 		}
 	}
 	if (quick_put(c, n) == 0 && error == NULL) {
+		na.drawn = key;
 		anim_draw();
-		if (na.dstate == D_REC && k_uptime_get() - na.rec_ms >= BAR_FROM_MS) {
+		if (bar_on) {
 			bar_draw();
 		}
 	}
@@ -1784,6 +1819,7 @@ static void quick_close(const char *hint)
 
 	na.armed = 0;
 	na.dstate = 0;
+	na.drawn = 0;
 	if (hint != NULL && hub_rebuild(SID_NOTE, c, sys_menu_hint_build(hint, c, 1, false)) == 0) {
 		q.state = Q_HINT;
 		arm(T_PROMPT, HINT_MS);
