@@ -12,8 +12,9 @@
  * are named where they are followed: evenhub_data_parser 0x4f01a4, the page's handlers
  * evenhub_ui_reflash_event_handler 0x4a453c, evenhub_ui_event_handler 0x4f8638 and
  * evenhub_page_event_handler 0x4f7d5e; ai_helpers/fw2/g2fw/notes/app_services.md, 1). Field
- * numbers: the G2 app's evenhub_main_msg_ctx (tests/reg/ref_g2/evenhub_*.ref). Not here: the
- * page's menu is checked but not shown (the glasses have no menu to put it in).
+ * numbers: the G2 app's evenhub_main_msg_ctx (tests/reg/ref_g2/evenhub_*.ref). The page's menu
+ * (MenuObject) joins the glasses' feature menu over the page, as in firmware 2.3.2.14's
+ * evenhub_menu.c (below).
  *
  * Runs on the master (the hub's pages are the master's); the hub's events arrive on the
  * system work queue and are handled on the BLE work thread (evenhub_tick()).
@@ -21,6 +22,7 @@
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/byteorder.h>
 #include "main.h"
 #include "comm/ble/proto.h"
@@ -47,6 +49,9 @@ enum eh_cmd {
 	EH_AUDIO_REPLY = 16,
 	EH_IMU = 19,
 	EH_IMU_REPLY = 20,
+	EH_MENU_CLICK = 21,       /* OS_NOTIFY_MENU_ITEM_CLICK_PACKET */
+	EH_MENU_SWITCH = 22,      /* OS_NOTIFY_MENU_SUBITEM_SWITCH_PACKET */
+	EH_MENU_SWITCH_REPLY = 23, /* APP_RESPONSE_MENU_SUBITEM_SWITCH_PACKET */
 };
 
 /* envelope field of each command's sub-message */
@@ -68,6 +73,9 @@ enum eh_field {
 	F_AUDIO_REPLY = 19,
 	F_IMU = 22,
 	F_IMU_REPLY = 23,
+	F_MENU_CLICK = 24,        /* MenuItemClickEvent {1 ItemID} */
+	F_MENU_SWITCH = 25,       /* MenuSubItemSwitchRequest {1 ParentItemID, 2 SubItemID, 3 SubItemIndex} */
+	F_MENU_SWITCH_REPLY = 26, /* MenuSubItemSwitchResponse {1 ParentItemID, 2 SubItemID, 3 Status} */
 };
 
 /* results (the app's names) */
@@ -285,6 +293,214 @@ static void push_imu(void)
 	event_send(&w, mark);
 }
 
+/*
+ * ---- the page's menu (firmware 2.3.2.14, evenhub_menu.c) ----
+ *
+ * A page created or rebuilt with a MenuObject puts its items into the glasses' feature menu
+ * over the page (evenhub_menu_apply 0x4f87d4 -> menu_set_custom), after "Display off" and at
+ * the items' Position; without one the menu has its fixed rows only. An item without
+ * sub-items closes the menu and is reported, {1: 21, 24: {1 ItemID}} (eh_menu_l1_select_cb
+ * 0x4f8178); one with sub-items opens them, the one CheckedIndex names (from 1) marked, and a
+ * pick shows "loading" and asks the app, {1: 22, 25: {1 ParentItemID, 2 SubItemID,
+ * 3 SubItemIndex from 1}} (eh_menu_l2_select_cb 0x4f8266). The app's answer {1: 23, 26: {1, 2,
+ * 3 Status}} for that sub-item moves the mark when Status is 0, ends the loading either way
+ * (evenhub_menu_handle_switch_response 0x4f8564; another one is dropped); without an answer
+ * the loading ends after 6.5 s (evenhub_menu_loading_fallback_tick 0x4f84ea). One switch at a
+ * time; a new menu cancels the one in flight.
+ *
+ * Like a G2's, the menu is rewritten in place by a rebuild (the menu over the page may show
+ * the new names at once); its memory comes from the kernel heap at the page's first menu and
+ * goes with the page.
+ */
+#define MENU_WAIT_MS 6500 /* 0x1963 ms */
+#define MENU_PICKED  BIT(16)
+
+struct eh_menu {
+	struct sys_menu_item items[MENU_ITEMS];
+	const char *opts[MENU_ITEMS][MENU_SUBS];
+	char names[MENU_ITEMS][MENU_NAME + 1];
+	char subs[MENU_ITEMS][MENU_SUBS][MENU_NAME + 1];
+	uint32_t ids[MENU_ITEMS];
+	uint32_t sub_ids[MENU_ITEMS][MENU_SUBS];
+	uint8_t n;
+};
+
+static struct eh_menu *menu;
+static uint8_t menu_wait = SYS_MENU_NONE; /* the item whose switch awaits the app's answer */
+static int64_t menu_asked_ms;
+/* the pick the BLE work thread is to send: MENU_PICKED | item << 8 | option + 1 */
+static atomic_t menu_pick;
+
+/* the feature menu's pick (system work queue): the item's index + 1, the option or -1 */
+static void menu_picked(uint8_t id, int option)
+{
+	if (id != 0 && id <= MENU_ITEMS && option < MENU_SUBS) {
+		atomic_set(&menu_pick, MENU_PICKED | (id - 1) << 8 | (option + 1));
+		link_kick();
+	}
+}
+
+/* the switch in flight is over: its loading mark goes */
+static void menu_settle(void)
+{
+	if (menu != NULL && menu_wait != SYS_MENU_NONE) {
+		menu->items[menu_wait].pending = SYS_MENU_NONE;
+		sys_menu_update(SID_EVENHUB);
+	}
+	menu_wait = SYS_MENU_NONE;
+}
+
+/* BLE work thread: the pick of the feature menu to the app */
+static void menu_send_pick(void)
+{
+	atomic_val_t p = atomic_clear(&menu_pick);
+	uint8_t i = (uint8_t)(p >> 8);
+	int option = (int)(p & 0xff) - 1;
+	struct sys_menu_item *it;
+	struct pb_writer w;
+	size_t mark;
+
+	if (!(p & MENU_PICKED) || menu == NULL || i >= menu->n) {
+		return;
+	}
+	it = &menu->items[i];
+	if (option < 0) {
+		reply_begin(&w, EH_MENU_CLICK, 0);
+		mark = pb_sub_begin(&w, F_MENU_CLICK);
+		pb_put_varint(&w, 1, menu->ids[i]);
+	} else {
+		if (menu_wait != SYS_MENU_NONE || option >= it->option_count) {
+			return; /* "begin_loading failed" */
+		}
+		menu_wait = i;
+		menu_asked_ms = k_uptime_get();
+		it->pending = (uint8_t)option;
+		sys_menu_update(SID_EVENHUB);
+		reply_begin(&w, EH_MENU_SWITCH, 0);
+		mark = pb_sub_begin(&w, F_MENU_SWITCH);
+		pb_put_varint(&w, 1, menu->ids[i]);
+		pb_put_varint(&w, 2, menu->sub_ids[i][option]);
+		pb_put_varint(&w, 3, option + 1);
+	}
+	pb_sub_end(&w, mark);
+	link_notify(SID_EVENHUB, w.buf, w.len);
+}
+
+/* APP_RESPONSE_MENU_SUBITEM_SWITCH: the answer to the switch in flight */
+static void handle_menu_answer(struct link_msg *msg)
+{
+	uint32_t len;
+	const uint8_t *m = pb_get_bytes(msg->payload, msg->len, F_MENU_SWITCH_REPLY, &len);
+	struct sys_menu_item *it;
+
+	if (m == NULL || menu == NULL || menu_wait == SYS_MENU_NONE) {
+		return; /* "no pending request, drop" */
+	}
+	it = &menu->items[menu_wait];
+	if (pb_get_varint(m, len, 1, 0) != menu->ids[menu_wait] ||
+	    pb_get_varint(m, len, 2, 0) != menu->sub_ids[menu_wait][it->pending]) {
+		return; /* "id mismatch, stale, drop" */
+	}
+	if (pb_get_varint(m, len, 3, 0) == 0) {
+		it->checked = it->pending;
+	}
+	menu_settle();
+}
+
+/* a name of the menu message (checked: at most MENU_NAME bytes) */
+static void menu_name(char *out, const struct pb_field *f)
+{
+	size_t n = MIN(f->len, MENU_NAME);
+
+	memcpy(out, f->data, n);
+	out[n] = '\0';
+}
+
+/* one MenuItemProperty {1 ItemName, 2 ItemID, 3 Position, 4 SubItems[], 5 CheckedIndex} */
+static void menu_item(uint8_t i, const uint8_t *m, uint32_t len)
+{
+	struct sys_menu_item *it = &menu->items[i];
+	struct pb_reader r, rs;
+	struct pb_field f, fs;
+	uint32_t checked = 0;
+	uint8_t k = 0;
+
+	pb_reader_init(&r, m, len);
+	while (pb_next(&r, &f)) {
+		if (f.wire == PB_WIRE_VARINT) {
+			if (f.num == 2) {
+				menu->ids[i] = f.varint;
+			} else if (f.num == 3) {
+				it->pos = (uint8_t)MIN(f.varint, UINT8_MAX);
+			} else if (f.num == 5) {
+				checked = f.varint;
+			}
+		} else if (f.wire == PB_WIRE_BYTES && f.num == 1) {
+			menu_name(menu->names[i], &f);
+		} else if (f.wire == PB_WIRE_BYTES && f.num == 4 && k < MENU_SUBS) {
+			pb_reader_init(&rs, f.data, f.len);
+			while (pb_next(&rs, &fs)) {
+				if (fs.num == 1 && fs.wire == PB_WIRE_BYTES) {
+					menu_name(menu->subs[i][k], &fs);
+				} else if (fs.num == 2 && fs.wire == PB_WIRE_VARINT) {
+					menu->sub_ids[i][k] = fs.varint;
+				}
+			}
+			menu->opts[i][k] = menu->subs[i][k];
+			k++;
+		}
+	}
+	it->name = menu->names[i];
+	it->id = i + 1;
+	it->options = k ? menu->opts[i] : NULL;
+	it->option_count = k;
+	/* CheckedIndex counts from 1; 0, or one past the sub-items, marks none */
+	it->checked = checked != 0 && checked <= k ? (uint8_t)(checked - 1) : SYS_MENU_NONE;
+	it->pending = SYS_MENU_NONE;
+}
+
+/* The page's menu after a create or rebuild (checked by check_menu()): its items in the
+ * feature menu, or the fixed rows alone without one. BLE work thread. */
+static void menu_apply(const uint8_t *m, uint32_t len)
+{
+	struct pb_reader r;
+	struct pb_field f;
+	uint32_t item_len;
+	bool items = m != NULL && pb_get_bytes(m, len, 1, &item_len) != NULL;
+	uint8_t n = 0;
+
+	/* "menu apply: cancel in-flight switch pairing" */
+	menu_settle();
+	atomic_clear(&menu_pick);
+	if (items && menu == NULL) {
+		menu = k_malloc(sizeof(*menu));
+	}
+	if (!items || menu == NULL) {
+		/* "no custom menu carried, register default (fixed items only)" */
+		sys_menu_set_app_items(SID_EVENHUB, NULL, 0, 0, NULL);
+		return;
+	}
+	memset(menu, 0, sizeof(*menu));
+	pb_reader_init(&r, m, len);
+	while (n < MENU_ITEMS && pb_next(&r, &f)) {
+		if (f.num == 1 && f.wire == PB_WIRE_BYTES) {
+			menu_item(n++, f.data, f.len);
+		}
+	}
+	menu->n = n;
+	sys_menu_set_app_items(SID_EVENHUB, menu->items, n, 0, menu_picked);
+}
+
+/* the page has gone: its menu with it */
+static void menu_drop(void)
+{
+	sys_menu_clear_app_items(SID_EVENHUB);
+	menu_wait = SYS_MENU_NONE;
+	atomic_clear(&menu_pick);
+	k_free(menu);
+	menu = NULL;
+}
+
 /* ---- the page ---- */
 
 /* the motion reports on or off; the timer that wakes evenhub_tick() runs either way, faster
@@ -316,6 +532,7 @@ static void page_gone(void)
 	eh.imu_on = false;
 	k_timer_stop(&eh.timer);
 	image_drop();
+	menu_drop();
 	push_sys(HUB_EVT_SYSTEM_EXIT, 0);
 }
 
@@ -490,6 +707,11 @@ static void evenhub_tick(struct ble_context *ctx)
 		eh.imu_next_ms = MAX(eh.imu_next_ms, now - eh.imu_ms) + eh.imu_ms;
 		push_imu();
 	}
+	menu_send_pick();
+	if (menu_wait != SYS_MENU_NONE && now - menu_asked_ms > MENU_WAIT_MS) {
+		/* no answer: the loading ends (0x4f84ea -> eh_menu_handle_timeout 0x4f8406) */
+		menu_settle();
+	}
 }
 
 static void timer_fn(struct k_timer *t)
@@ -511,6 +733,8 @@ struct eh_page {
 	bool bad; /* a container that cannot be made */
 	bool bad_menu;
 	bool has_session;
+	const uint8_t *menu; /* MenuContainerProperty, NULL: none */
+	uint32_t menu_len;
 	uint32_t total; /* ContainerTotalNum */
 	uint32_t widget;
 	uint32_t session;
@@ -815,6 +1039,8 @@ static bool parse_page(struct eh_page *pg, const struct link_msg *msg, bool crea
 		} else if (f.wire != PB_WIRE_BYTES) {
 			continue;
 		} else if (f.num == (create ? 6 : 5)) {
+			pg->menu = f.data;
+			pg->menu_len = f.len;
 			check_menu(pg, f.data, f.len);
 		} else if (k < ARRAY_SIZE(kinds)) {
 			if (pg->count[k] == max[k]) {
@@ -891,13 +1117,13 @@ static uint32_t build_page(struct eh_page *pg, bool create)
 		}
 	}
 	image_drop();
-	if (create) {
-		/* the glasses' menu over the page: its fixed rows (ui/sys_menu.h); the page's
-		 * own MenuObject entries are not shown yet */
-		sys_menu_set_app_items(SID_EVENHUB, NULL, 0, 0, NULL);
-	}
 	err = create ? hub_open_containers(SID_EVENHUB, pg->c, pg->n, 0, on_event)
 		     : hub_rebuild(SID_EVENHUB, pg->c, pg->n);
+	if (err == 0) {
+		/* the glasses' menu over the page: its fixed rows and the page's own items
+		 * (evenhub_menu_apply, after the containers are built) */
+		menu_apply(pg->menu, pg->menu_len);
+	}
 	if (err == 0 && eh.asking) {
 		/* the question stays over the rebuilt page */
 		hub_question_open(SID_EVENHUB);
@@ -1394,6 +1620,9 @@ static void handle_evenhub(struct ble_context *ctx, struct link_msg *msg, uint32
 	case EH_AUDIO:
 	case EH_IMU:
 		handle_running(msg, cmd, magic);
+		break;
+	case EH_MENU_SWITCH_REPLY:
+		handle_menu_answer(msg);
 		break;
 	default:
 		/* "receive unknown command, exit.": nothing */
