@@ -32,12 +32,6 @@ void quicklist_request(uint8_t event);
 void quicklist_push_pending(void);
 
 /*
- * The key of the note app's voice draft (service 0x12) pressed (down) and let go. Any
- * thread. (No gesture calls it: on a G2 a long press does nothing.)
- */
-void note_draft_key(bool down);
-
-/*
  * The menu (service 0x03): the built-in apps of the list the app sent last, as their app ids
  * (4 notifications, 11 conversate, 6 teleprompt, 5 translate, 8 navigate, 7 Even AI,
  * 1 dashboard, 266 silent mode, 48 terminal) in the app's order. Returns how many: 0 when no

@@ -17,6 +17,7 @@ target_sources(app PRIVATE
   svc_logger.c
   svc_module.c
   svc_navigation.c
+  svc_note.c
   svc_notification.c
   svc_onboarding.c
   svc_ota.c

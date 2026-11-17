@@ -30,6 +30,7 @@
 #include "ui/screen_ids.h"
 #include "comm/g2/svc_dashboard.h"
 #include "comm/g2/svc_lists.h"
+#include "comm/g2/svc_note.h"
 #include "comm/g2/svc_settings.h"
 #include "comm/g2/svc_navigation.h"
 #include "comm/g2/svc_speech.h"
