@@ -411,7 +411,6 @@ enum qstate {
 static struct {
 	uint8_t state;
 	bool over; /* the panel lies over the dashboard, which comes back after it */
-	bool final; /* the app's final text came while the pad was still held */
 	const char *hint;
 } q;
 
@@ -1875,7 +1874,6 @@ static void quick_start(void)
 	k_msgq_purge(&note_evq);
 	na.ui = UI_QUICK;
 	draft_reset();
-	q.final = false;
 	if (!link_authenticated() || na.net_down) {
 		q.state = Q_ERROR;
 		quick_draw(link_authenticated() ? TXT_NET : TXT_BT);
@@ -1900,12 +1898,10 @@ static void quick_start(void)
 }
 
 /*
- * The release (or a double tap, or something coming over the panel; 0x5ff134): the voice
- * input stops (STOP_MANUAL; STOP_TIMEOUT after 60 s) and the final text is waited for 10 s.
- * Nothing heard: the draft is dropped at once. A final text that came while the pad was held
- * is the note: it is kept now. (A G2 keeps it when it comes, before the release, and sends no
- * STOP then: 0x5ff696 -> 0x5ff34c -> 0x5ff2c0; tests/reg/ref_g2/note_draft.ref claims STOP and
- * SAVE after the release.)
+ * The release (or a double tap, or something coming over the panel; capture_stop 0x5ff134): the
+ * voice input stops (STOP_MANUAL; STOP_TIMEOUT after 60 s) and the final text is waited for
+ * 10 s. Nothing heard: the draft is dropped at once. Only while it records: after a final text
+ * the note is kept already, and the release finds nothing to stop ("STOP ignored").
  */
 static void quick_stop(bool timeout)
 {
@@ -1917,7 +1913,7 @@ static void quick_stop(bool timeout)
 	na.dstate = D_WAIT;
 	disarm(T_REC);
 	disarm(T_BAR);
-	if (dm.live_len == 0 || q.final) {
+	if (dm.live_len == 0) {
 		quick_finish();
 		return;
 	}
@@ -1955,11 +1951,11 @@ static void quick_asr(const uint8_t *m, uint32_t len)
 	}
 	dm.live_len = from + n;
 	if (pb_get_varint(m, len, 4, 0) != 0) {
-		if (na.dstate == D_WAIT) {
-			quick_finish();
-			return;
-		}
-		q.final = true;
+		/* a final text is the note, whether the pad is still held or not: the microphone
+		 * goes and the note is kept at once, no STOP sent (0x5ff696 -> 0x5ff34c ->
+		 * 0x5ff2c0) */
+		quick_finish();
+		return;
 	}
 	quick_draw(NULL);
 }

@@ -182,7 +182,6 @@ places, sizes, texts and grey levels, and send what a G2 sends (167 / 168, 162 t
 | T28 | What lies under a page that covers the Note app | Dimmed to 30 % (opa 0x4c) under every overlay but the system hint (0x60093e): the dialog, the close question, the menu | Half of its levels (the hub's dimming): under "Save changes?", the close question and the menu | A dimming level per container |
 | T29 | Dialog input | A slide at most every 300 ms; input locked until the dialog shows (2 s guard) | Every slide moves the focus | Nothing |
 | T30 | QuickNote over the Note app's list | The QUICK_NOTE pad's long press over the list starts QuickNote's panel over it ("browser shortcut open", 0x5fe888) | Nothing happens | The panel as an overlay of the list |
-| T31 | QuickNote's final text before the release | Ends the note at once: SAVE, no 168 STOP, the panel goes (0x5ff696 -> 0x5ff34c -> 0x5ff2c0) | Kept as the note; at the release STOP_MANUAL and SAVE (what `note_draft.ref` claims) | The test (see the report of 2026-11-16) |
 
 ## Navigation (`src/comm/g2/svc_navigation.c`, `nav_art.c`)
 
@@ -378,7 +377,7 @@ gave the places of the images.
 - Notes: the Note app's list with three notes (focus on "Create new note" and on a note, the thumb),
   the draft page (empty, recording, with two paragraphs), "Save changes?" over the draft, the close
   question over the list, "Connection time out", and QuickNote's panel over the dashboard (one and
-  two lines) with its "Note saved" (entries T20 to T31 say what differs).
+  two lines) with its "Note saved" (entries T20 to T30 say what differs).
 
 ## Not compared yet
 
