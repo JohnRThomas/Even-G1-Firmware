@@ -1192,18 +1192,20 @@ bool hub_interruptible(void)
 /* the screen comes (FOREGROUND_ENTER) or goes (FOREGROUND_EXIT) with a page open */
 static void screen_shown(bool shown)
 {
-	hub_event_cb cb = NULL;
-	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE};
+	hub_event_cb cb = NULL, gcb = NULL;
+	struct hub_event e = {.index = -1, .kind = HUB_KIND_NONE}, g = e;
 
 	LOCK();
 	hub.shown = shown;
 	if (hub_guest_page.owner != HUB_OWNER_NONE && on_master()) {
-		/* the page under the guest is covered: it is the guest that comes or goes */
-		cb = gst.cb;
-		e.owner = hub_guest_page.owner;
-		e.reason = shown && !gst.seen ? HUB_ENTER_FIRST : 0;
+		gcb = gst.cb;
+		g.owner = hub_guest_page.owner;
+		g.reason = shown && !gst.seen ? HUB_ENTER_FIRST : 0;
 		gst.seen |= shown;
-	} else if (hub_page.owner != HUB_OWNER_NONE && on_master()) {
+	}
+	/* the page under a guest hears the screen go (silent mode ends its app), not come: it
+	 * stays covered */
+	if (hub_page.owner != HUB_OWNER_NONE && on_master() && (!shown || gcb == NULL)) {
 		cb = hub.cb;
 		e.owner = hub_page.owner;
 		e.reason = shown && !hub.seen ? HUB_ENTER_FIRST : 0;
@@ -1211,6 +1213,7 @@ static void screen_shown(bool shown)
 	}
 	UNLOCK();
 	post_event(cb, shown ? HUB_EVT_FOREGROUND_ENTER : HUB_EVT_FOREGROUND_EXIT, &e);
+	post_event(gcb, shown ? HUB_EVT_FOREGROUND_ENTER : HUB_EVT_FOREGROUND_EXIT, &g);
 }
 
 void hub_screen_enter(void)

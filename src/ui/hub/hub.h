@@ -386,7 +386,8 @@ bool hub_overlay_up(void);
  * - Events: the page's owner hears FOREGROUND_EXIT when the guest comes and FOREGROUND_ENTER
  *   when it goes, as for the system overlay. The guest's owner hears FOREGROUND_ENTER
  *   (HUB_ENTER_FIRST) when it is on the panel, the screen's FOREGROUND_EXIT / _ENTER while it
- *   is there, and SYSTEM_EXIT when it is taken away: with the page (closed: HUB_EXIT_SYSTEM,
+ *   is there (the page's owner hears the screen's FOREGROUND_EXIT too, not its _ENTER), and
+ *   SYSTEM_EXIT when it is taken away: with the page (closed: HUB_EXIT_SYSTEM,
  *   replaced by another owner's: HUB_EXIT_REPLACED; a G2 stops the foreground app for a new
  *   background one), or by a system overlay (HUB_EXIT_REPLACED).
  * - One of them at a time over the page, as a G2's foreground layer holds one app: the guest
