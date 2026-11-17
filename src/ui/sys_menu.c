@@ -307,6 +307,17 @@ static struct {
 	uint8_t rows;
 	uint8_t step; /* the brightness page's */
 	sys_menu_answer_cb answer; /* the question's */
+	/* entries the app registered anew while its menu was up: the menu goes on showing the
+	 * ones it opened with, and these are the ones the next opening shows (a G2's
+	 * menu_set_custom 0x45ed92 does not rebuild an open menu: navigation's travel mode
+	 * row is ticked in the open menu after the route's page gave way) */
+	struct {
+		struct sys_menu_item *items;
+		sys_menu_pick_cb cb;
+		uint8_t n;
+		uint8_t flags;
+		bool set;
+	} next;
 } fm;
 
 static void menu_event(const struct hub_event *e);
@@ -456,6 +467,8 @@ static void menu_open(void)
  * "Switching travel mode" and its rerouting, the teleprompter's file list arriving): it is put
  * back as it was, the same level and row in focus, with the entries' marks as they are now.
  */
+static void menu_gone(void);
+
 static void menu_reopen(void)
 {
 	uint8_t sel = mv.sel;
@@ -470,6 +483,28 @@ static void menu_reopen(void)
 	if (view_open(HUB_OWNER_NONE, fm.names, fm.marks, fm.rows, sel < fm.rows ? sel : 0, true,
 		      menu_text_width(), 0, menu_event) == 0) {
 		fm.up = UP_MENU;
+	} else {
+		menu_gone();
+	}
+}
+
+/* the app's entries from now on */
+static void items_set(uint8_t owner, struct sys_menu_item *items, uint8_t n, uint8_t flags,
+		      sys_menu_pick_cb cb)
+{
+	fm.owner = owner;
+	fm.items = items;
+	fm.n = items != NULL ? MIN(n, SYS_MENU_ROWS_MAX - 3) : 0;
+	fm.flags = flags;
+	fm.cb = cb;
+	fm.next.set = false;
+}
+
+/* the menu has gone: what the app registered meanwhile is what it has now */
+static void menu_gone(void)
+{
+	if (fm.next.set) {
+		items_set(fm.owner, fm.next.items, fm.next.n, fm.next.flags, fm.next.cb);
 	}
 }
 
@@ -480,6 +515,7 @@ static void overlay_close(void)
 		mv.owner = HUB_OWNER_NONE;
 		hub_overlay_close();
 	}
+	menu_gone();
 }
 
 /* whatever lies over the app's page goes, the launcher (ui/sys_pages.c) too */
@@ -488,6 +524,7 @@ static void overlay_clear(void)
 	fm.up = UP_NONE;
 	mv.owner = HUB_OWNER_NONE;
 	hub_overlay_close();
+	menu_gone();
 }
 
 /* "MENU: send system exit notify" 500 ms after the menu closed (0x464700): the app ends
@@ -985,6 +1022,8 @@ static void menu_event(const struct hub_event *e)
 			if (e->reason == HUB_EXIT_REPLACED && fm.owner != HUB_OWNER_NONE &&
 			    hub_owner() == fm.owner && !hub_overlay_up()) {
 				menu_reopen();
+			} else {
+				menu_gone();
 			}
 			break;
 		default:
@@ -1028,15 +1067,21 @@ void sys_menu_set_app_items(uint8_t owner, struct sys_menu_item *items, uint8_t 
 			    sys_menu_pick_cb cb)
 {
 	k_mutex_lock(&lock, K_FOREVER);
+	if (fm.up == UP_MENU && fm.owner == owner) {
+		/* its own menu is up: it stays as it is, these come with the next opening */
+		fm.next.items = items;
+		fm.next.n = n;
+		fm.next.flags = flags;
+		fm.next.cb = cb;
+		fm.next.set = true;
+		k_mutex_unlock(&lock);
+		return;
+	}
 	if (fm.up == UP_MENU) {
-		/* its rows are the old entries' */
+		/* another app's entries: its rows are not this app's */
 		overlay_close();
 	}
-	fm.owner = owner;
-	fm.items = items;
-	fm.n = items != NULL ? MIN(n, SYS_MENU_ROWS_MAX - 3) : 0;
-	fm.flags = flags;
-	fm.cb = cb;
+	items_set(owner, items, n, flags, cb);
 	k_mutex_unlock(&lock);
 }
 
@@ -1050,6 +1095,7 @@ void sys_menu_clear_app_items(uint8_t owner)
 		fm.owner = HUB_OWNER_NONE;
 		fm.n = 0;
 		fm.cb = NULL;
+		fm.next.set = false;
 	}
 	k_mutex_unlock(&lock);
 }
