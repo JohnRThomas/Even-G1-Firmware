@@ -47,6 +47,11 @@ bool sys_pages_dashboard_back(void);
 /* The menu or a page opened over the dashboard lies over it: the dashboard still counts as
  * running. Any thread. */
 bool sys_page_over_dashboard(void);
+/* A page that lay over the dashboard has closed and nothing is displayed while the dashboard
+ * comes back (at most DASHBOARD_BACK_MS): it still counts as running, as on a G2, where the
+ * page was an overlay and the dashboard never closed. Any thread. */
+#define DASHBOARD_BACK_MS 2000
+bool sys_page_dashboard_returning(void);
 /*
  * The dashboard's screen opened (event 0x1e) or closed (0x1f) on this lens: true if that is
  * to be reported. The master reports for both lenses, and not when the dashboard only makes

@@ -76,6 +76,11 @@ static void running_apps(uint8_t *bg, uint8_t *fg)
 	default:
 		break;
 	}
+	/* between a page that lay over the dashboard and the dashboard back from under it (the
+	 * hub's screen without a page, or nothing displayed) */
+	if (*bg == 0 && *fg == 0 && sys_page_dashboard_returning()) {
+		*bg = SID_DASHBOARD;
+	}
 }
 
 /* {3 {1 backgroundAppID, 2 foregroundAppID}}: always there, the ids at 0 left out */

@@ -81,6 +81,7 @@ static struct {
 	uint8_t over_owner;  /* the owner sys_page_open_over_dashboard() opened that page for */
 	uint8_t under_menu;  /* the owner of the page the launcher lies over as the overlay */
 	bool covered;        /* ... and the dashboard's "closed" report was held back for it */
+	int64_t back_until;  /* the dashboard is coming back from under a page until then */
 	bool hint_off;       /* the menu was opened over this dashboard: no hint */
 	uint8_t presses;     /* long presses in the hint's window */
 	int64_t press_ms;    /* the first of them */
@@ -103,6 +104,8 @@ static void closed(atomic_val_t then, bool back)
 {
 	if (then == 0 && back && sp.over_dashboard) {
 		then = PEND_DASHBOARD;
+		/* the moment the screen takes to bring it up is not a closed dashboard */
+		sp.back_until = k_uptime_get() + DASHBOARD_BACK_MS;
 	}
 	if (sp.covered && !(then & PEND_DASHBOARD)) {
 		/* the dashboard does not come back: it has closed after all */
@@ -555,6 +558,12 @@ bool sys_page_over_dashboard(void)
 	       (owner == SID_MENU || owner == SID_NOTIFICATION || over_page(owner));
 }
 
+bool sys_page_dashboard_returning(void)
+{
+	return screen() != SCREEN_DASHBOARD && hub_owner() == HUB_OWNER_NONE &&
+	       k_uptime_get() < sp.back_until;
+}
+
 bool sys_page_dashboard_event(uint8_t event)
 {
 	uint8_t owner = hub_owner();
@@ -574,6 +583,8 @@ bool sys_page_dashboard_event(uint8_t event)
 		sp.presses = 0;
 		return true;
 	}
+	/* it is up again: a close from now on is one */
+	sp.back_until = 0;
 	if (sp.covered) {
 		sp.covered = false;
 		return false;
