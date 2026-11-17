@@ -264,6 +264,39 @@ slide no length, so the console's scrolling was read in the code only.
 | R17 | A slide where nothing slides | Nothing (the notice of a waiting session takes a tap only) | The left bar's tap, the slide forward elsewhere, opens the notice's session as the right bar's does | Nothing |
 | R18 | Moving the focus of a box | Not more often than every 300 ms | Every slide counts | Nothing |
 
+## Translate, Conversate and Transcribe (`src/comm/g2/svc_speech.c`, `speech_art.c`)
+
+Translate's and Conversate's pages are pages of the hub at the places of the G2's layout code,
+firmware 2.3.2.14: Translate's page (`translate_ui_action_display_main_page` 0x626bcc, its boxes
+0x625d10 / 0x625e1c / 0x625fc6, the text's update 0x626ce8, the switch of views 0x6272d4);
+Conversate's loading page (0x5e0568), main page (0x5e0200), buttons (0x5dc830), note list
+(0x5e3494), cue card (0x5e3aa8) and note page (0x5e4c9c); the end notices
+(`common_exit_prompt_show` 0x5b5bb0); the menus' entries (0x626ed0, 0x5dd618) (notes
+`ai_helpers/fw2/g2fw/notes/pages_nav_translate_conversate.md` and `pages_conversate.md`, written
+from 2.3.0.24). Checked in the simulator, on both lenses, against frames of the G2 firmware in
+the emulator (`ai_helpers/fw2/g2emu`, the phone taken as connected). The emulator draws no
+images, so the listening mark, the buttons' icons and the menu's marks were placed by the
+layout code alone.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| S1 | Texts | Its background font (line 27, baseline 22) | The G1's 26-px glyphs on the G2 font's advances and kerning: a line is as wide as on a G2, the letters differ | The G2 font |
+| S2 | Translate: the language pair | "EN>ES" in a font of 19 px (capitals 14 px high), 16 px right of the listening mark | The same text in the G1's 26-px font: on the G2's base line under the status row at y 166 (capitals 2 px taller); 5 px lower in the row at the top of the second view, where a text cannot begin above the canvas | A small font |
+| S3 | Listening mark | Six frames of 20 x 20 played once a second: a line of 2 px that spreads from the middle; in Conversate at a fifth of white | A still mark of those shapes: a bar of 4 px in the middle and a dot at either end; the pause mark (two bars) as on a G2 | Animate it (cosmetic) |
+| S4 | Translate: switching the view | The source text fades in and the status row slides to the top over 300 ms; the app hears the mode when that is over | At once, the mode with it | Animations (cosmetic) |
+| S5 | A page under the glasses' menu, the close question or a notification | Goes on being drawn, dimmed: new lines, a new cue's button, a card that pops up, a focus that times out | The lines go on. What needs other containers waits until what covers the page has gone: Translate's second view growing by a line, a cue's button, a card that pops up by itself, the main page after an "Interface" switch, the end of a focus | An overlay that stays over a rebuilt page |
+| S6 | Conversate: the buttons' icons | Pictures of 24 x 24: the prepared note, "Skip & Start", one for each of the four cue types | Drawn here in the same boxes (`speech_art.c`): a sheet with a pencil, an arrow, and for the cue types 1 to 4 a book, a question mark, a person and a light bulb | The G2's pictures |
+| S7 | Conversate: fades and moves | The main page fades in over 250 ms; a button's focus blends over 250 ms; the cue list's rows fade in one after the other; a card grows out of its button over 300 ms and shrinks back into it; outlines with anti-aliased corners | At once; hard-edged corners | Animations (cosmetic) |
+| S8 | A slide on a cue's card or the prepared note | Moves the text by the slide's length to whole lines, animated; a slide back likewise | A slide has no length here (entry 50): forward and back (the triple tap) each move the text by a box less one line | A swipe |
+| S9 | The prepared note | Up to 14000 bytes, each line cut at 128 bytes | The first 4000 bytes (kernel heap); a line is as long as it is | More heap |
+| S10 | Cues kept in a session | All of them; the newest 20 as buttons | The newest 20, fewer when their texts are long: 2400 bytes for all | More heap |
+| S11 | Note list: a title | Up to 128 bytes; the loading page names the note picked in full | The first 63 bytes are kept (a row shows 390 px of it); the loading page names it as far as that | Nothing known (the app's titles are short) |
+| S12 | Menu: the switches of "Interface", the tick of a language | A switch picture per row; a tick picture at the language in force, a spinner while the app is asked | The menu's own marks: a tick for a switch that is on and for the language in force, "..." while the app is asked | The G2's pictures |
+| S13 | Transcribe (service 0x0A) | Not served: firmware 2.3.2.14 has no handler and no page for it | Served as the app defines it, on Translate's first view: the listening mark, the speaker's name in the pair's place, three lines at the bottom | Nothing (the app 2.4.0 does not use it with a G2) |
+| S14 | Translate: lines kept | Four lines of up to 1024 bytes each, per language | 512 bytes of translation and 384 of source text: more than the four lines shown, less than four lines of the longest kind | More RAM |
+| S15 | Time-outs | Counted on display ticks, which lag: the focus, the loading page, a card's countdown, a switch asked in the menu (6600 ms) | The same times, on the clock | Nothing known |
+| S16 | Conversate: the clock | Follows the minute on the next display tick | The same, within a second | Nothing |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -300,6 +333,14 @@ gave the places of the images.
   the arrival, the start on the glasses with the location list and the travel modes, the
   notices, and the menu's rows over the waiting page and over the map page (entries V1 to V15
   say what differs).
+- Translate: the page after the app's open, a line while it is spoken and when it is finished,
+  both views with the translation at two, three and four lines, the pair's label, the menu
+  with "Translate from" and its languages, the close question over the page. Conversate: the
+  loading page, the main page with its clock and its "Prep notes" button, a cue's button in
+  focus, the focus on "Prep notes" with the cue list below, a cue's card of one line and of
+  eight (its scroll bar), the note list with the focus on several rows, the menu over the main
+  page and over the note list with "Translation" and "Interface" (entries S1 to S16 say what
+  differs).
 
 ## Not compared yet
 
@@ -313,9 +354,10 @@ gave the places of the images.
   not take), the stocks page with more than three quotes (its page dots), a scrolled
   calendar or article (its slide carries no distance), the news list's end item, the
   Even AI's skill results and a long dialog, a slide on a teleprompter script or the
-  terminal's console, the terminal's end notices that stay 750 ms, navigation's compass
-  calibration page and its maps (the frames have no images), translate, conversate and
-  QuickNote pages, the onboarding.
+  terminal's console, the end notices of the terminal, Translate and Conversate that stay
+  750 ms, navigation's compass calibration page and its maps (the frames have no images),
+  Conversate's page of the prepared note and a cue's card that pops up by itself with its
+  countdown (the emulator's clock runs past them), the QuickNote pages, the onboarding.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
