@@ -751,9 +751,13 @@ static K_WORK_DELAYABLE_DEFINE(pg_work, pg_poll);
 
 static void page_event(const struct hub_event *e)
 {
+	/* another page took the display (an event that comes after the page was opened again
+	 * is an old one) */
 	if (e->type == HUB_EVT_SYSTEM_EXIT || e->type == HUB_EVT_ABNORMAL_EXIT) {
 		k_mutex_lock(&pg_lock, K_FOREVER);
-		pg.open = false;
+		if (hub_owner() != SID_ONBOARDING) {
+			pg.open = false;
+		}
 		k_mutex_unlock(&pg_lock);
 	}
 }

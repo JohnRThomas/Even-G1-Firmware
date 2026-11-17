@@ -295,6 +295,29 @@ layout code alone.
 | S15 | Time-outs | Counted on display ticks, which lag: the focus, the loading page, a card's countdown, a switch asked in the menu (6600 ms) | The same times, on the clock | Nothing known |
 | S16 | Conversate: the clock | Follows the minute on the next display tick | The same, within a second | Nothing |
 
+## Onboarding (`src/ui/screens/ui_onboarding.c`, `src/comm/g2/svc_onboarding.c`)
+
+The page of a G2's onboarding app (0x10) while the app sets the glasses up, firmware 2.3.2.14
+(`app\gui\onboarding\*`: the steps 0x4bb3ec, the tutorial's pages 0x4bb7c0 with their
+templates ROM 0x7ecfd0, the gestures 0x4b9e80 / 0x4ba9a6, the pages' timing 0x4baf6c, the end
+0x4b9914; notes `ai_helpers/fw2/g2fw/notes/pages_onboarding_2_3_2_14.md`). A hub page whose
+texts are containers and whose mock dashboard, stock page and menu box are drawn under them.
+Checked in the simulator, on both lenses, against the emulator's frames of "Setting up…", the
+tutorial's pages 0 to 16 and its last text, walked with the same gestures.
+
+| # | Element | G2 | Ours | To close |
+|---|---|---|---|---|
+| O1 | Page 2's tip | "Swipe down to switch widgets"; a slide forward goes on | "Tap the left side to switch widgets"; the left bar's tap goes on (entry 50) | A swipe; or other words (the owner's choice) |
+| O2 | Page 16's tip | "Scroll to select the option “Close” to exit the feature"; slides move the focus, a click on "Close" goes on | "Tap the left side to select “Close”, then tap the right side to exit the feature": the left bar's tap moves the focus, the triple tap moves it back, the right bar's tap on "Close" goes on | A swipe; or other words (the owner's choice) |
+| O3 | The tip's gesture picture | A 24 x 24 animation of the gesture, four loops of 18 to 47 frames at 50 ms | Our still drawings: two rings (double tap), a ring (tap), a tap over a held bar (tap then long press), an arrow to the left (the left bar's tap) | Animations (cosmetic) |
+| O4 | Fades and slides | The dashboard fades in and out, the tile widens into the stock page and shrinks back, the menus slide in and out, the texts fade, 250 ms each; gestures made meanwhile wait for the end | Each page shows the end of its change at once; the pages that go on by themselves keep the G2's times (1.5 s, the last 3.75 s) | Animations (cosmetic) |
+| O5 | Mock menu | 24 x 24 icons before the entries; image chevrons on "Translate from" and "Brightness" | No icons, the names in their place (entry 53); the font's ">" for the chevrons (entry 54) | Icons |
+| O6 | Pictures of the mock dashboard and the stock page | The G2's weather, battery, bell, news and trend images | The G1's icons and our drawings as on the real dashboard (entries 1 to 30); the G1's "up" mark at every stock, where the G2 has its up arrow (ROM 0x7cdcf0) at all three | The G2's pictures |
+| O7 | The bottom row's icon ("Setting up…", the reminder) | A 24 x 24 picture of a list (ROM 0x7c5d68) | Our drawing of three rows | The G2's picture |
+| O8 | Texts | The glasses' language (the module's i18n texts, 33 languages) | English | The G2's string tables |
+| O9 | The connect screen | "Setup your glasses using the Even Realities app.", one language every 6 s, when the onboarding app starts by itself (glasses worn whose onboarding is pending: new, or after a factory reset) | The page starts only with the app's CONFIG (a CONFIG with processId 0 shows the row in English); unbound glasses show the G1's binding tip (screen 14) | An onboarding-pending flag, kept over a factory reset |
+| O10 | The reconnect reminder | Comes with the BLE status callback; the tutorial's timing goes on under it | The right lens looks at the link every 100 ms; the tutorial waits under the reminder | Nothing known |
+
 ## Compared with the emulator
 
 Laid beside frames of firmware 2.3.2.14 from the emulator (2026-11-16), with the same data and
@@ -355,7 +378,8 @@ gave the places of the images.
   terminal's console, the end notices of the terminal, Translate and Conversate that stay
   750 ms, navigation's compass calibration page and its maps (the frames have no images),
   Conversate's page of the prepared note and a cue's card that pops up by itself with its
-  countdown (the emulator's clock runs past them), the QuickNote pages, the onboarding.
+  countdown (the emulator's clock runs past them), the QuickNote pages, the onboarding's
+  connect screen, reconnect reminder and head-up step.
 - The real glasses: everything above was compared in the simulator. The G1 panel shows 4-bit
   grey levels where the G2 has 8-bit ones; the dim levels (dots, unlit battery bars, bar dots,
   ticked tasks, scroll bars) need a look on hardware.
