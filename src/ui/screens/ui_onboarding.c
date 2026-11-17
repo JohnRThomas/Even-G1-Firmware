@@ -211,10 +211,10 @@ struct ob_view {
 /* ---- what is drawn ---- */
 
 /*
- * The page's texts are containers of its hub page (laid out on the G2 font's advances, as every
- * hub text: lines break where a G2's do); the rest is drawn under them as the page's backdrop
- * (onboarding_picture_draw()): the mock dashboard, the stock widget's page, the menu's box,
- * the marks.
+ * The page's texts and the menu's panel are containers of its hub page (the texts laid out on
+ * the G2 font's advances, as every hub text: lines break where a G2's do; the panel over
+ * Translate's texts, which it hides as a G2's does); the rest is drawn under them as the page's
+ * backdrop (onboarding_picture_draw()): the mock dashboard, the stock widget's page, the marks.
  */
 enum ob_cont {
 	C_STATE = 1, /* no box: its name carries the page's state */
@@ -222,6 +222,8 @@ enum ob_cont {
 	C_TIP_FRAME,
 	C_TIP_GLYPH,
 	C_TEXT,      /* the tip's text, the bottom row's, the last page's */
+	C_MENU_BOX,  /* the menu's black box: it hides what lies under it */
+	C_MENU_FRAME,
 	C_MENU,      /* the menu's labels */
 	C_MENU_SUBS, /* the feature menu's chevrons */
 	C_PAIR,      /* Translate: the language pair */
@@ -359,13 +361,6 @@ static uint8_t level_of(uint8_t opa, uint8_t g)
 	return (uint8_t)((g * opa + 127) / 255);
 }
 
-/* the side of the canvas a G2 moves its boxes to on this lens: the right lens's (role 1)
- * keep 16 px of padding on their right, the left lens's on their left */
-static bool right_lens(void)
-{
-	return get_dashboard_state()->is_master == 1;
-}
-
 /* the width of the widest of n names in the menu's font */
 static int names_w(const char *const *names, int n)
 {
@@ -385,18 +380,6 @@ static int menu_entry_w(uint8_t level)
 			   : CLAMP(names_w(feature_names, ARRAY_SIZE(feature_names)), 142, 205);
 
 	return (w + 85) & ~1;
-}
-
-/* the menu's box and frame: black, at x 0 on the right lens, 16 on the left one */
-static void draw_menu(uint8_t level, uint8_t opa)
-{
-	int entry = menu_entry_w(level);
-	int fx = right_lens() ? 0 : 16;
-
-	dg_opacity(255);
-	dg_fill(0, 0, entry + 17, HUB_CANVAS_H - 1, 0);
-	dg_opacity(opa);
-	dg_frame(fx, 0, fx + entry + 1, HUB_CANVAS_H - 1, DG_WHITE);
 }
 
 /* the listening mark of Translate's page at (0, 166) (svc_speech.c's) */
@@ -495,9 +478,6 @@ static void draw_view(const struct ob_view *v)
 	}
 	if (p->feature) {
 		draw_feature(p->feature);
-	}
-	if (p->menu) {
-		draw_menu(p->menu, p->menu_opa);
 	}
 }
 
@@ -650,9 +630,14 @@ static void add_tip(const struct ob_page *p)
 	c->eye_dx = 16;
 }
 
-/* the menu's labels (0x52a2ba: white in focus, 0x555554 otherwise, at the menu's opacity), 60
- * px into an entry after the icon's place (the G1 has no menu icons) or 24 px in the feature
- * menu, whose second and third entries carry a chevron (the G1's ">") 24 px from the right */
+/*
+ * The menu (0x52a20c, 0x52a2ba): a black box 18 px wider than an entry over the page's left
+ * side, in it the frame (white, 1 px, radius 6; 2 px wider than an entry) at x 0 on the right
+ * lens, 16 on the left one; the labels white in focus, 0x555554 otherwise, all at the menu's
+ * opacity, 60 px into an entry after the icon's place (the G1 has no menu icons) or 24 px in
+ * the feature menu, whose second and third entries carry a chevron (the G1's ">") 24 px from
+ * the right.
+ */
 static void add_menu(uint8_t level, uint8_t sel, uint8_t opa)
 {
 	const char *const *names = level == 1 ? menu_names : feature_names;
@@ -660,6 +645,18 @@ static void add_menu(uint8_t level, uint8_t sel, uint8_t opa)
 	int lx = 1 + (level == 1 ? 60 : 24);
 	char *m = pc.menu, *s = pc.subs;
 	struct hub_container_def *c;
+
+	c = add(C_MENU_BOX);
+	c->flags = HUB_CF_OPAQUE;
+	c->w = entry + 18;
+	c->h = HUB_CANVAS_H;
+	c = add(C_MENU_FRAME);
+	c->border_width = 1;
+	c->border_color = level_of(opa, DG_WHITE);
+	c->border_radius = 6;
+	c->eye_dx = 16;
+	c->w = entry + 2;
+	c->h = HUB_CANVAS_H;
 
 	for (int i = 0; i < MENU_SHOWN; i++) {
 		uint8_t g = level_of(opa, i == sel ? DG_WHITE : OB_ITEM);
