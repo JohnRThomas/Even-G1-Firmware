@@ -450,6 +450,29 @@ static void menu_open(void)
 	}
 }
 
+/*
+ * The app the menu belongs to replaced its page's containers under it, which took the menu's
+ * away. On a G2 the menu stays over the app whose page changes behind it (navigation's
+ * "Switching travel mode" and its rerouting, the teleprompter's file list arriving): it is put
+ * back as it was, the same level and row in focus, with the entries' marks as they are now.
+ */
+static void menu_reopen(void)
+{
+	uint8_t sel = mv.sel;
+
+	if (fm.level == 1 &&
+	    (fm.items == NULL || fm.item >= fm.n || fm.items[fm.item].options == NULL)) {
+		/* the entry whose options were up is not there any more */
+		fm.level = 0;
+		sel = 0;
+	}
+	fill_rows();
+	if (view_open(HUB_OWNER_NONE, fm.names, fm.marks, fm.rows, sel < fm.rows ? sel : 0, true,
+		      menu_text_width(), 0, menu_event) == 0) {
+		fm.up = UP_MENU;
+	}
+}
+
 static void overlay_close(void)
 {
 	if (fm.up != UP_NONE) {
@@ -955,9 +978,14 @@ static void menu_event(const struct hub_event *e)
 			}
 			break;
 		case HUB_EVT_SYSTEM_EXIT:
-			/* the page under it closed or was rebuilt */
+			/* the page under it closed, another app's took its place, or its own app
+			 * rebuilt it: in that last case the menu comes back over it */
 			fm.up = UP_NONE;
 			mv.owner = HUB_OWNER_NONE;
+			if (e->reason == HUB_EXIT_REPLACED && fm.owner != HUB_OWNER_NONE &&
+			    hub_owner() == fm.owner && !hub_overlay_up()) {
+				menu_reopen();
+			}
 			break;
 		default:
 			break;
