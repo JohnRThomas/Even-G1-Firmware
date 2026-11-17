@@ -689,8 +689,7 @@ static uint8_t quicknote_bar = BAR_NONE;
 /*
  * The long press of the pad the app gave a shortcut (firmware 2.3.2.14: the idle start
  * 0x467134, shortcut_decide 0x46bab4 over a page): its app starts as from the menu.
- * Pages this firmware has no start of its own for (the quicklist and the notes from the
- * glasses) count as no shortcut.
+ * Pages this firmware has no start of its own for (the quicklist) count as no shortcut.
  */
 static const uint8_t shortcut_service[] = {
 	[SHORTCUT_EVEN_AI] = SID_EVEN_AI,
@@ -699,6 +698,7 @@ static const uint8_t shortcut_service[] = {
 	[SHORTCUT_TELEPROMPT] = SID_TELEPROMPTER,
 	[SHORTCUT_NAVIGATE] = SID_NAVIGATION,
 	[SHORTCUT_TERMINAL] = SID_TERMINAL,
+	[SHORTCUT_NOTE] = SID_NOTE,
 };
 
 /* nothing displayed, or the dashboard: true if the pad's app started */
@@ -735,6 +735,11 @@ static bool shortcut_start(uint8_t bar)
 	if (app == SHORTCUT_TERMINAL) {
 		/* "Connecting to host", or without the phone its notice */
 		terminal_menu_start();
+		return true;
+	}
+	if (app == SHORTCUT_NOTE) {
+		/* the Note app (0x113), as from the menu's "QuickNote" */
+		note_menu_start();
 		return true;
 	}
 	if (app == SHORTCUT_TRANSLATE || app == SHORTCUT_CONVERSATE) {

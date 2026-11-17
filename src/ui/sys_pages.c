@@ -30,6 +30,7 @@
 #include "comm/g2/svc_lists.h"
 #include "comm/g2/svc_onboarding.h"
 #include "comm/g2/svc_navigation.h"
+#include "comm/g2/svc_note.h"
 #include "comm/g2/svc_speech.h"
 #include "comm/g2/svc_teleprompter.h"
 #include "comm/g2/svc_terminal.h"
@@ -231,9 +232,8 @@ static void menu_pick(int index)
 		__fallthrough;
 	default:
 		/* an app's start is its service's: Even AI wakes the app up; the others take
-		 * the event when they have a start of their own on the glasses (the note
-		 * service has none yet: "QuickNote" closes the menu, as a G2's does while the
-		 * phone is away) */
+		 * the event when they have a start of their own on the glasses ("QuickNote":
+		 * the Note app, svc_note.c) */
 		sp.start_app = sp.apps[index] == APP_NOTE ? SID_NOTE : (uint8_t)sp.apps[index];
 		then = PEND_APP;
 		break;
@@ -425,6 +425,10 @@ void sys_page_menu_gesture(void)
 
 const char *sys_page_app_name(uint16_t app)
 {
+	/* the Note app's pages belong to the note service */
+	if (app == SID_NOTE) {
+		app = APP_NOTE;
+	}
 	for (int i = 0; i < ARRAY_SIZE(menu_entries); i++) {
 		if (menu_entries[i].app == app) {
 			return menu_entries[i].name;
@@ -562,6 +566,9 @@ void sys_pages_idle(void)
 		navigation_menu_start();
 	} else if (p & PEND_APP && sp.start_app == SID_TERMINAL) {
 		terminal_menu_start();
+	} else if (p & PEND_APP && sp.start_app == SID_NOTE) {
+		/* the Note app (the G2's 0x113, the menu's "QuickNote") */
+		note_menu_start();
 	} else if (p & PEND_APP &&
 		   (sp.start_app == SID_TRANSLATE || sp.start_app == SID_CONVERSATE)) {
 		/* the same for Translate and Conversate */
