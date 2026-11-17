@@ -31,6 +31,7 @@ being rebased and the hashes change.
 | 4 | A controller ping at boot that never completes reboots the master | fixed | fixed | found on the released 1.6.6 only | `e8a8c735` (both lines), `5f6ddda5` (2.0.0) |
 | 5 | `component_init()` stops at a PMIC that does not answer; touch and panel stay uninitialised | yes | fixed | open on 1.6.7 | 2.0.0: "component_init() goes on past a PMIC that does not answer" (`src/main.c` only: ports to 1.6.7 by hand) |
 | 6 | The production-test picture reader does not check the BMP's width: a picture wider than 640 px overflows two heap buffers | yes | fixed | open on 1.6.7 | 2.0.0: "The demo picture reader refuses a BMP wider than the panel" |
+| 7 | The lens link goes quiet for 2 s and the left lens gives a touch event up: the press is lost | no lens bus | yes | open: root cause not found | none |
 
 ## 1. The slave drops a display sync that arrives before the phone data
 
@@ -230,3 +231,32 @@ here.
 **Fixed on 2.0.0.** A width outside 1..640 is refused with a log line, like an unsupported bit
 depth. Not run: no test puts a picture into the flash; the change is a bounds check in front
 of the loop.
+
+## 7. The lens link goes quiet for 2 s and a left-pad press is lost
+
+**Symptom.** A press on the left lens's pad does nothing: the right lens never hears of it.
+Seen once, in `teleprompt_file_list` (the long press that should start the teleprompter's
+file list, `push(M, 0x06, {1: 162})` at 14..16.5 s: nothing came).
+
+**Mechanism, as far as known.** The left lens queued the press as a lens bus message (type 6,
+5 bytes, one frame) at about 14.0 s and logged at 16.04 s `lens bus: type 6, 5 bytes given up
+after 2009 ms (1 of 1 frames sent)` (`give_up_head()`, `src/comm/esb/lens_bus.c`: a message
+without progress for `LB_STALL_MS` 2000 ms is dropped). The right lens logged no receipt.
+Neither lens logged anything else in between. The left lens is the ESB PRX: its frames go out
+only as acknowledgement payloads to the right lens's packets in a shared timeslot
+(`net_core/src/app_esb.c`, `timeslot.c`; slots about every 50 ms). A frame that waits 2 s
+therefore means the two lenses' timeslots did not meet, or the right lens's packets were not
+received, for 2 s. Why is not known: the run's log has no radio-level trace. In the 11,058
+lens bus deliveries of the kept runs of 2026-11-16/17 the slowest took 891 ms; this is the only
+give-up.
+
+**Repro.** `teleprompt_file_list`, seed 1072930673, on the image of
+`ai_helpers/fw2/work/coord/scratch/defect7/r2.zip` (2.0.0 with the "Connection lost" commits; the
+seed holds for that image only). Log: `ai_helpers/fw2/work/coord/scratch/defect7/g2reg-teleprompt_file_list-go3oshe4/`.
+Reruns of the test on other seeds pass.
+
+**Open.** Find what kept the slots apart (timeslot requests refused while Bluetooth was busy,
+the left lens losing the right lens's timing and taking 2 s to find it again, or the
+simulator's radio or MPSL model), then fix it in the network core. Separately, decide what a
+press that cannot be delivered within the stall time should do (today it is lost silently).
+
