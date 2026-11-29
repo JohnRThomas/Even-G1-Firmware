@@ -23,7 +23,7 @@
 static struct k_mutex st25dv_mutex;
 
 struct device global_st25dv_context;
-const struct device *global_st25dv_context_ptr;
+const struct device* global_st25dv_context_ptr;
 
 static struct eeprom_st25dv_config st25dv_device = {
   .bus = DEVICE_DT_GET(DT_NODELABEL(i2c1)),
@@ -34,7 +34,7 @@ static void i2c_delay(void) {
   k_sleep(K_MSEC(1));
 }
 
-static int st25dv_write(const struct eeprom_st25dv_config *config, uint16_t addr, off_t offset, const uint8_t *buf,
+static int st25dv_write(const struct eeprom_st25dv_config* config, uint16_t addr, off_t offset, const uint8_t* buf,
                         size_t len) {
   uint8_t block[len + 2];
   struct i2c_msg msg;
@@ -57,10 +57,10 @@ static int st25dv_write(const struct eeprom_st25dv_config *config, uint16_t addr
   return ret;
 }
 
-int eeprom_st25dv_write(const struct device *dev, off_t offset, const void *buf, size_t len) {
-  const struct eeprom_st25dv_config *config = dev->config;
-  struct k_mutex *lock = dev->data;
-  const uint8_t *data = buf;
+int eeprom_st25dv_write(const struct device* dev, off_t offset, const void* buf, size_t len) {
+  const struct eeprom_st25dv_config* config = dev->config;
+  struct k_mutex* lock = dev->data;
+  const uint8_t* data = buf;
   off_t pos = offset;
   size_t remaining = len;
   int ret = 0;
@@ -92,7 +92,7 @@ int eeprom_st25dv_write(const struct device *dev, off_t offset, const void *buf,
   return ret;
 }
 
-static int st25dv_read(const struct device *bus, uint16_t addr, off_t offset, uint8_t *buf, size_t len) {
+static int st25dv_read(const struct device* bus, uint16_t addr, off_t offset, uint8_t* buf, size_t len) {
   uint8_t wr_addr[2];
   struct i2c_msg msgs[2];
   int ret;
@@ -116,9 +116,9 @@ static int st25dv_read(const struct device *bus, uint16_t addr, off_t offset, ui
   return ret;
 }
 
-int eeprom_st25dv_read(const struct device *dev, off_t offset, void *buf, size_t len) {
-  const struct eeprom_st25dv_config *config = dev->config;
-  struct k_mutex *lock = dev->data;
+int eeprom_st25dv_read(const struct device* dev, off_t offset, void* buf, size_t len) {
+  const struct eeprom_st25dv_config* config = dev->config;
+  struct k_mutex* lock = dev->data;
   int retries = ST25DV_RETRIES;
   int ret;
 
@@ -143,17 +143,17 @@ int eeprom_st25dv_read(const struct device *dev, off_t offset, void *buf, size_t
   return ret;
 }
 
-static int st25dv_write_sys(const struct eeprom_st25dv_config *config, off_t offset, const void *buf, size_t len) {
+static int st25dv_write_sys(const struct eeprom_st25dv_config* config, off_t offset, const void* buf, size_t len) {
   return st25dv_write(config, config->addr | ST25DV_ADDR_SYST_I2C_BIT, offset, buf, len);
 }
 
-static int st25dv_read_sys(const struct eeprom_st25dv_config *config, off_t offset, void *buf, size_t len) {
+static int st25dv_read_sys(const struct eeprom_st25dv_config* config, off_t offset, void* buf, size_t len) {
   return st25dv_read(config->bus, config->addr | ST25DV_ADDR_SYST_I2C_BIT, offset, buf, len);
 }
 
-int eeprom_st25dv_read_sys(const struct device *dev, off_t offset, void *buf, size_t len) {
-  const struct eeprom_st25dv_config *config = dev->config;
-  struct k_mutex *lock = dev->data;
+int eeprom_st25dv_read_sys(const struct device* dev, off_t offset, void* buf, size_t len) {
+  const struct eeprom_st25dv_config* config = dev->config;
+  struct k_mutex* lock = dev->data;
   int retries = ST25DV_RETRIES;
   int ret;
 
@@ -179,9 +179,9 @@ int eeprom_st25dv_read_sys(const struct device *dev, off_t offset, void *buf, si
   return ret;
 }
 
-int eeprom_st25dv_write_sys(const struct device *dev, off_t offset, const void *buf, size_t len) {
-  const struct eeprom_st25dv_config *config = dev->config;
-  struct k_mutex *lock = dev->data;
+int eeprom_st25dv_write_sys(const struct device* dev, off_t offset, const void* buf, size_t len) {
+  const struct eeprom_st25dv_config* config = dev->config;
+  struct k_mutex* lock = dev->data;
   int retries = ST25DV_RETRIES;
   int ret;
 
@@ -208,7 +208,7 @@ int eeprom_st25dv_write_sys(const struct device *dev, off_t offset, const void *
 }
 
 /* read the RF->host mailbox message: *buf (256 bytes) receives it, *len its length - 1 */
-int eeprom_st25dv_read_i2c_mb_mailbox_ram(const struct device *dev, uint8_t **buf, uint32_t *len) {
+int eeprom_st25dv_read_i2c_mb_mailbox_ram(const struct device* dev, uint8_t** buf, uint32_t* len) {
   uint8_t mb_ctrl;
   uint32_t mb_len;
 
@@ -242,7 +242,7 @@ int eeprom_st25dv_read_i2c_mb_mailbox_ram(const struct device *dev, uint8_t **bu
   return 0;
 }
 
-int eeprom_st25dv_write_i2c_mb_mailbox_ram(const struct device *dev, const void *buf, size_t len) {
+int eeprom_st25dv_write_i2c_mb_mailbox_ram(const struct device* dev, const void* buf, size_t len) {
   uint8_t mb_ctrl;
 
   if (!dev || !buf || !len) {
@@ -274,8 +274,8 @@ int eeprom_st25dv_write_i2c_mb_mailbox_ram(const struct device *dev, const void 
   return 0;
 }
 
-static size_t eeprom_st25dv_size(const struct device *dev) {
-  const struct eeprom_st25dv_config *config = dev->config;
+static size_t eeprom_st25dv_size(const struct device* dev) {
+  const struct eeprom_st25dv_config* config = dev->config;
 
   return config->size;
 }
@@ -286,7 +286,7 @@ static const struct eeprom_driver_api st25dv_callbacks = {
   .size = eeprom_st25dv_size,
 };
 
-const struct device *eeprom_st25dv_init(void) {
+const struct device* eeprom_st25dv_init(void) {
   global_st25dv_context.api = &st25dv_callbacks;
   st25dv_device.bus_addr = ST25DV_ADDR_DATA_I2C;
   st25dv_device.addr = ST25DV_ADDR_DATA_I2C;
@@ -313,14 +313,14 @@ const struct device *eeprom_st25dv_init(void) {
 }
 
 /* Lock / unlock with dev->data; both always return 0. */
-uint8_t eeprom_st25dv_lock(const struct device *dev) {
+uint8_t eeprom_st25dv_lock(const struct device* dev) {
   if (dev != NULL) {
     k_mutex_lock(dev->data, K_FOREVER);
   }
   return 0;
 }
 
-uint8_t eeprom_st25dv_unlock(const struct device *dev) {
+uint8_t eeprom_st25dv_unlock(const struct device* dev) {
   if (dev != NULL) {
     k_mutex_unlock(dev->data);
   }

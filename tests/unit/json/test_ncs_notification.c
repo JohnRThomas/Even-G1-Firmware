@@ -7,7 +7,7 @@ static struct notif_msg msg;
 static char json_buf[2048];
 
 /* 0xaa shows cleared vs untouched */
-static void parse(const char *json) {
+static void parse(const char* json) {
   zassert_true(strlen(json) < sizeof(json_buf));
   strcpy(json_buf, json);
   memset(&msg, 0xaa, sizeof(msg));
@@ -186,8 +186,8 @@ ZTEST(json, test_ncs_utf8_title_cut_does_not_split_a_character) {
 /* the message keeps the 0xaa fill of parse() */
 ZTEST(json, test_ncs_invalid_json_or_missing_node_leaves_the_message_untouched) {
   static const struct {
-    const char *what;
-    const char *json;
+    const char* what;
+    const char* json;
   } rows[] = {
     {"truncated JSON (e.g. a lost second 0x4B chunk)",
      "{\"ncs_notification\":{\"msg_id\":413,\"action\":0,"

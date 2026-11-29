@@ -8,7 +8,7 @@
 FAKE_VOID_FUNC(ext_flash_power_up);
 FAKE_VOID_FUNC(ext_flash_power_down);
 
-static void ext_flash_before(void *fixture) {
+static void ext_flash_before(void* fixture) {
   ARG_UNUSED(fixture);
   RESET_FAKE(ext_flash_power_up);
   RESET_FAKE(ext_flash_power_down);
@@ -18,7 +18,7 @@ ZTEST_SUITE(ext_flash, NULL, NULL, ext_flash_before, NULL, NULL);
 
 static const uint8_t zeros[4];
 
-static struct GlassesState *gs(void) {
+static struct GlassesState* gs(void) {
   return g1_state();
 }
 
@@ -66,7 +66,7 @@ ZTEST(ext_flash, test_write_lands_at_its_address_and_reads_back_unaligned) {
 }
 
 ZTEST(ext_flash, test_erase_clears_whole_sectors_only) {
-  uint8_t *mem = g1_nor_mem(0x1fff, 0x1002);
+  uint8_t* mem = g1_nor_mem(0x1fff, 0x1002);
 
   memset(mem, 0x00, 0x1002);
 
@@ -133,7 +133,7 @@ ZTEST(ext_flash, test_power_hooks_are_skipped_while_the_flash_module_is_on) {
 
 static int writer_ret;
 
-static void writer_entry(void *arg, void *unused1, void *unused2) {
+static void writer_entry(void* arg, void* unused1, void* unused2) {
   static const uint8_t data[4] = {0xa5, 0xa5, 0xa5, 0xa5};
 
   ARG_UNUSED(arg);

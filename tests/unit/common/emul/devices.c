@@ -14,7 +14,7 @@
 /* flash.bin may survive from an earlier run */
 static int soc_flash_boot_erase(void) {
   size_t size;
-  uint8_t *mem = flash_simulator_get_memory(DEVICE_DT_GET(DT_CHOSEN(zephyr_flash_controller)), &size);
+  uint8_t* mem = flash_simulator_get_memory(DEVICE_DT_GET(DT_CHOSEN(zephyr_flash_controller)), &size);
 
   memset(mem, 0xff, size);
   return 0;
@@ -35,7 +35,7 @@ DT_FOREACH_STATUS_OKAY(vnd_g1_unit_i2c_chip, G1_STUB_DEVICE)
  */
 struct npm1300_regulator_config {
   struct regulator_common_config common;
-  const struct device *mfd;
+  const struct device* mfd;
 };
 
 static const struct npm1300_regulator_config ldo_config = {
@@ -50,10 +50,10 @@ DEVICE_DT_DEFINE(DT_NODELABEL(pmic_ldo2), NULL, NULL, NULL, &ldo_config, POST_KE
 /* the devices a test made not ready, once per call */
 #define NOT_READY_MAX 16
 
-static const struct device *not_ready[NOT_READY_MAX];
+static const struct device* not_ready[NOT_READY_MAX];
 static int not_ready_count;
 
-void g1_device_set_ready(const struct device *dev, bool ready) {
+void g1_device_set_ready(const struct device* dev, bool ready) {
   /* device_is_ready() checks init_res */
   dev->state->init_res = ready ? 0 : (uint8_t)EIO;
   if (!ready) {
@@ -62,8 +62,8 @@ void g1_device_set_ready(const struct device *dev, bool ready) {
   }
 }
 
-void g1_gpio_port_reset(const struct device *port) {
-  const struct gpio_driver_config *config = port->config;
+void g1_gpio_port_reset(const struct device* port) {
+  const struct gpio_driver_config* config = port->config;
   int ret;
 
   for (gpio_pin_t pin = 0; pin < 32; pin++) {
@@ -83,22 +83,22 @@ void g1_gpio_port_reset(const struct device *port) {
   }
 }
 
-void g1_gpio_remove_callback(const struct device *port, struct gpio_callback *callback) {
+void g1_gpio_remove_callback(const struct device* port, struct gpio_callback* callback) {
   /* asserts on a NULL handler */
   if (callback->handler != NULL) {
     (void)gpio_remove_callback(port, callback);
   }
 }
 
-gpio_flags_t g1_gpio_flags(const struct device *port, gpio_pin_t pin) {
+gpio_flags_t g1_gpio_flags(const struct device* port, gpio_pin_t pin) {
   gpio_flags_t flags = 0;
 
   zassert_ok(gpio_emul_flags_get(port, pin, &flags), "gpio_emul_flags_get(%s, %u)", port->name, pin);
   return flags;
 }
 
-gpio_port_value_t g1_gpio_outputs(const struct device *port) {
-  const struct gpio_driver_config *config = port->config;
+gpio_port_value_t g1_gpio_outputs(const struct device* port) {
+  const struct gpio_driver_config* config = port->config;
   gpio_port_value_t values = 0;
 
   zassert_ok(gpio_emul_output_get_masked(port, config->port_pin_mask, &values), "gpio_emul_output_get_masked(%s)",
@@ -106,11 +106,11 @@ gpio_port_value_t g1_gpio_outputs(const struct device *port) {
   return values;
 }
 
-DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_read, const struct device *, uint8_t, uint8_t, uint8_t *);
-DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_write, const struct device *, uint8_t, uint8_t, uint8_t);
-DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_set_timer, const struct device *, uint32_t);
+DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_read, const struct device*, uint8_t, uint8_t, uint8_t*);
+DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_write, const struct device*, uint8_t, uint8_t, uint8_t);
+DEFINE_FAKE_VALUE_FUNC(int, mfd_npm1300_set_timer, const struct device*, uint32_t);
 
-static int read_zero(const struct device *dev, uint8_t base, uint8_t offset, uint8_t *data) {
+static int read_zero(const struct device* dev, uint8_t base, uint8_t offset, uint8_t* data) {
   ARG_UNUSED(dev);
   ARG_UNUSED(base);
   ARG_UNUSED(offset);

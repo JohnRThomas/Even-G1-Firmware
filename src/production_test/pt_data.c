@@ -18,19 +18,19 @@
 
 /* current production-test transport */
 static struct {
-  void *nfc;                       /* st25dv context */
-  const struct device *uart;       /* lpuart */
+  void* nfc;                       /* st25dv context */
+  const struct device* uart;       /* lpuart */
   enum pt_comm_type type;
 } pt_comm;
 
-#define PT_COMM_DEV() ((pt_comm.type == PT_COMM_NFC) ? pt_comm.nfc : (const void *)pt_comm.uart)
+#define PT_COMM_DEV() ((pt_comm.type == PT_COMM_NFC) ? pt_comm.nfc : (const void*)pt_comm.uart)
 
 /* the largest reply (0x1b, 249 bytes) with the lpuart frame header and checksum */
 #define PT_RESP_BUF_SIZE 256
 static uint8_t pt_resp_buf[PT_RESP_BUF_SIZE];
 static uint8_t pt_req_buf[256];
 
-int setUARTDevice(const struct device *dev) {
+int setUARTDevice(const struct device* dev) {
   if (dev == NULL) {
     return -1;
   }
@@ -41,7 +41,7 @@ int setUARTDevice(const struct device *dev) {
   return 0;
 }
 
-int setNFCDevice(void *nfc) {
+int setNFCDevice(void* nfc) {
   if (nfc == NULL) {
     return -1;
   }
@@ -69,7 +69,7 @@ int unlock_sensor_mutex(void) {
 }
 
 /* true when the last of the len bytes is the 8-bit sum of the bytes before it */
-static bool pt_req_has_sum(const uint8_t *req, uint32_t len) {
+static bool pt_req_has_sum(const uint8_t* req, uint32_t len) {
   uint8_t sum = 0;
 
   for (uint32_t i = 0; (i + 1U) < len; i++) {
@@ -78,8 +78,8 @@ static bool pt_req_has_sum(const uint8_t *req, uint32_t len) {
   return req[len - 1U] == sum;
 }
 
-int process_pt_data(void *arg) {
-  uint8_t *p;
+int process_pt_data(void* arg) {
+  uint8_t* p;
   uint8_t cmd;
   int ret;
 
@@ -91,8 +91,8 @@ int process_pt_data(void *arg) {
 
   uint32_t resp_len = 0;
   uint32_t req_len = 0;
-  uint8_t *req = pt_req_buf;
-  uint8_t *resp = pt_resp_buf;
+  uint8_t* req = pt_req_buf;
+  uint8_t* resp = pt_resp_buf;
 
   pt_comm_busy_set();
   if (comm_read(pt_comm.type, PT_COMM_DEV(), &req, &req_len) != 0) {
@@ -109,7 +109,7 @@ int process_pt_data(void *arg) {
     req_len++;
   }
 
-  if (process_pt_protocol(pt_comm.type, pt_req_buf, (uint8_t)req_len, &resp, (uint8_t *)&resp_len, arg) != 0) {
+  if (process_pt_protocol(pt_comm.type, pt_req_buf, (uint8_t)req_len, &resp, (uint8_t*)&resp_len, arg) != 0) {
     printk("process_pt_protocol is failed\n");
     pt_comm_busy_clear();
     return -3;
@@ -143,7 +143,7 @@ int process_pt_data(void *arg) {
     k_msleep(1000);
     p[9] = 0;
     resp_len--;
-    pt_resp_checksum(&resp, (uint8_t *)&resp_len);
+    pt_resp_checksum(&resp, (uint8_t*)&resp_len);
     pt_comm_busy_set();
     comm_write(pt_comm.type, PT_COMM_DEV(), resp, (uint8_t)resp_len);
     pt_comm_busy_clear();

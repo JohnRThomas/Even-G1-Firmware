@@ -49,7 +49,7 @@ struct st25dv_emul_data {
   bool nak;
   int fail_next;
   uint32_t write_time_ms;
-  const struct device *gpo_port;
+  const struct device* gpo_port;
   uint8_t gpo_pin;
 
   int xfers;
@@ -141,7 +141,7 @@ static int mb_enable(bool on) {
 }
 
 /* a message from the host (HOST_PUT_MSG | HOST_CURRENT_MSG) or the reader (RF_*) */
-static void mb_put(const uint8_t *msg, size_t len, uint8_t flags) {
+static void mb_put(const uint8_t* msg, size_t len, uint8_t flags) {
   memcpy(chip.mailbox, msg, len);
   chip.mb_len = (uint8_t)(len - 1);
   chip.mb_ctrl &= ST25DV_EMUL_MB_EN | ST25DV_EMUL_HOST_MISS_MSG | ST25DV_EMUL_RF_MISS_MSG;
@@ -180,7 +180,7 @@ uint8_t st25dv_emul_get_dyn(uint16_t addr) {
   }
 }
 
-static uint8_t read_user(uint16_t addr, bool *rf_msg_done) {
+static uint8_t read_user(uint16_t addr, bool* rf_msg_done) {
   uint8_t value;
 
   if (addr < chip.user_size) {
@@ -213,7 +213,7 @@ static void program(int64_t now, int rows) {
 }
 
 /* password, validation code, password again */
-static int write_password(const uint8_t *cmd, size_t len, int64_t now) {
+static int write_password(const uint8_t* cmd, size_t len, int64_t now) {
   if (len != PWD_CMD_LEN) {
     return -EIO;
   }
@@ -236,7 +236,7 @@ static int write_password(const uint8_t *cmd, size_t len, int64_t now) {
   return -EIO;
 }
 
-static int write_sys(uint16_t addr, const uint8_t *bytes, size_t len, int64_t now) {
+static int write_sys(uint16_t addr, const uint8_t* bytes, size_t len, int64_t now) {
   if (addr == ST25DV_EMUL_SYS_I2C_PWD) {
     return write_password(bytes, len, now);
   }
@@ -291,7 +291,7 @@ static int write_dyn(uint16_t addr, uint8_t value) {
   }
 }
 
-static int write_user(uint16_t addr, const uint8_t *bytes, size_t len, int64_t now) {
+static int write_user(uint16_t addr, const uint8_t* bytes, size_t len, int64_t now) {
   if (addr < chip.user_size) {
     uint8_t prot = chip.sys[ST25DV_EMUL_SYS_I2CSS] & 0x03;
 
@@ -317,9 +317,9 @@ static int write_user(uint16_t addr, const uint8_t *bytes, size_t len, int64_t n
 }
 
 /* one I2C transaction, ended by a STOP */
-static int transfer(struct i2c_msg *msgs, int num_msgs, bool sys, struct st25dv_emul_xfer *log) {
+static int transfer(struct i2c_msg* msgs, int num_msgs, bool sys, struct st25dv_emul_xfer* log) {
   int64_t now = k_uptime_get();
-  uint16_t *ptr = &chip.ptr[sys ? 1 : 0];
+  uint16_t* ptr = &chip.ptr[sys ? 1 : 0];
   uint8_t written[2 + SEQ_WRITE_MAX + 1];
   size_t written_len = 0; /* address bytes included */
   bool too_long = false;
@@ -334,7 +334,7 @@ static int transfer(struct i2c_msg *msgs, int num_msgs, bool sys, struct st25dv_
     return -EIO;
   }
   for (int index = 0; index < num_msgs; index++) {
-    struct i2c_msg *msg = &msgs[index];
+    struct i2c_msg* msg = &msgs[index];
 
     if (msg->flags & I2C_MSG_READ) {
       if (written_len == 1) {
@@ -394,8 +394,8 @@ static int transfer(struct i2c_msg *msgs, int num_msgs, bool sys, struct st25dv_
   return ret;
 }
 
-static int st25dv_emul_transfer(const struct emul *target, struct i2c_msg *msgs, int num_msgs, int addr) {
-  struct st25dv_emul_xfer *log = NULL;
+static int st25dv_emul_transfer(const struct emul* target, struct i2c_msg* msgs, int num_msgs, int addr) {
+  struct st25dv_emul_xfer* log = NULL;
   int ret;
 
   ARG_UNUSED(target);
@@ -416,7 +416,7 @@ static const struct i2c_emul_api st25dv_emul_bus_api = {
   .transfer = st25dv_emul_transfer,
 };
 
-static int st25dv_emul_init(const struct emul *target, const struct device *parent) {
+static int st25dv_emul_init(const struct emul* target, const struct device* parent) {
   ARG_UNUSED(parent);
   ARG_UNUSED(target);
   st25dv_emul_reset(false);
@@ -434,7 +434,7 @@ void st25dv_emul_rf_field(bool on) {
   rf_event(ST25DV_EMUL_GPO1_FIELD_CHANGE_EN, on ? ST25DV_EMUL_IT_FIELD_RISING : ST25DV_EMUL_IT_FIELD_FALLING);
 }
 
-int st25dv_emul_rf_put_msg(const uint8_t *msg, size_t len) {
+int st25dv_emul_rf_put_msg(const uint8_t* msg, size_t len) {
   if (len == 0 || len > ST25DV_EMUL_MB_SIZE) {
     return -EINVAL;
   }
@@ -449,7 +449,7 @@ int st25dv_emul_rf_put_msg(const uint8_t *msg, size_t len) {
   return 0;
 }
 
-int st25dv_emul_rf_get_msg(uint8_t *buf, size_t cap) {
+int st25dv_emul_rf_get_msg(uint8_t* buf, size_t cap) {
   size_t len;
 
   if (!(chip.mb_ctrl & ST25DV_EMUL_MB_EN) || !(chip.mb_ctrl & ST25DV_EMUL_HOST_PUT_MSG)) {
@@ -496,7 +496,7 @@ void st25dv_emul_set_write_time_ms(uint32_t ms) {
   chip.write_time_ms = ms;
 }
 
-uint8_t *st25dv_emul_user_mem(void) {
+uint8_t* st25dv_emul_user_mem(void) {
   return chip.user;
 }
 
@@ -513,7 +513,7 @@ void st25dv_emul_set_sys(uint16_t addr, uint8_t value) {
   }
 }
 
-const uint8_t *st25dv_emul_mailbox(void) {
+const uint8_t* st25dv_emul_mailbox(void) {
   return chip.mailbox;
 }
 
@@ -525,7 +525,7 @@ void st25dv_emul_set_password(const uint8_t pwd[8]) {
   memcpy(chip.password, pwd, PWD_LEN);
 }
 
-void st25dv_emul_connect_gpo(const struct device *port, uint8_t pin) {
+void st25dv_emul_connect_gpo(const struct device* port, uint8_t pin) {
   chip.gpo_port = port;
   chip.gpo_pin = pin;
   (void)gpio_emul_input_set(port, pin, 1); /* idle high (pulled up) */
@@ -535,7 +535,7 @@ int st25dv_emul_xfers(void) {
   return chip.xfers;
 }
 
-const struct st25dv_emul_xfer *st25dv_emul_xfer(int index) {
+const struct st25dv_emul_xfer* st25dv_emul_xfer(int index) {
   __ASSERT(index >= 0 && index < MIN(chip.xfers, ST25DV_EMUL_LOG), "transfer %d not logged", index);
   return &chip.log[index];
 }

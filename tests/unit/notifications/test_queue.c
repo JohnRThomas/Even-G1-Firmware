@@ -270,7 +270,7 @@ ZTEST(notifications, test_mark_cur_message_read_leaves_a_read_message_alone) {
 
 /* ---- parse_message_type ---- */
 
-static uint8_t type_of(const char *app) {
+static uint8_t type_of(const char* app) {
   put_slot(0, 1, app, T0, 0, 0);
   return parse_message_type(0);
 }

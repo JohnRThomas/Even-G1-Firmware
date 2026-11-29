@@ -30,7 +30,7 @@ static const struct battery_model battery_model = {
 static uint8_t zero_current_count;
 static bool fuel_gauge_ready;          /* the library was initialised */
 
-static int read_sensors(const struct device *charger, float *voltage, float *current, float *temp) {
+static int read_sensors(const struct device* charger, float* voltage, float* current, float* temp) {
   struct sensor_value value;
   int ret;
 
@@ -51,7 +51,7 @@ static int read_sensors(const struct device *charger, float *voltage, float *cur
   return 0;
 }
 
-int fuel_gauge_init(const struct device *charger) {
+int fuel_gauge_init(const struct device* charger) {
   struct sensor_value value;
   struct nrf_fuel_gauge_init_parameters parameters = {.model = &battery_model};
   int ret;
@@ -75,7 +75,7 @@ int fuel_gauge_init(const struct device *charger) {
 }
 
 bool is_old_board(void) {
-  const char *hw = get_glasses_name();
+  const char* hw = get_glasses_name();
 
   if ((hw[4] == 'E') && (hw[5] == 'G') && (hw[6] == 'P')) {
     if (hw[7] == '0') {
@@ -88,7 +88,7 @@ bool is_old_board(void) {
   return false;
 }
 
-int fuel_gauge_update(const struct device *charger) {
+int fuel_gauge_update(const struct device* charger) {
   float voltage;
   float current;
   float temp;

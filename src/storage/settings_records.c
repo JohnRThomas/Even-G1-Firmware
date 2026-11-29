@@ -22,7 +22,7 @@
 char SERIAL_NUMBER[32] = "S100demodevice";
 char glasses_name[32] = "S100demoglasses";
 
-int save_sys_settings(struct GlassesState *gs, int force) {
+int save_sys_settings(struct GlassesState* gs, int force) {
   ARG_UNUSED(force);
   struct sys_settings s = {0};
 
@@ -58,7 +58,7 @@ int save_sys_settings(struct GlassesState *gs, int force) {
   return 0;
 }
 
-int load_sys_setting(struct GlassesState *gs) {
+int load_sys_setting(struct GlassesState* gs) {
   struct sys_settings s;
 
   memset(&s, 0, sizeof(s));
@@ -152,7 +152,7 @@ int load_sys_setting(struct GlassesState *gs) {
   return 0;
 }
 
-int save_usr_settings(struct GlassesState *gs, int unused) {
+int save_usr_settings(struct GlassesState* gs, int unused) {
   ARG_UNUSED(unused);
   struct usr_settings s = {0};
 
@@ -182,7 +182,7 @@ int save_usr_settings(struct GlassesState *gs, int unused) {
   return 0;
 }
 
-int clear_user_settings(struct GlassesState *gs) {
+int clear_user_settings(struct GlassesState* gs) {
   gs->display_mode = DISPLAY_MODE_NORMAL;
   gs->panel.panel_brightness_level = 0x15;
   gs->imu.dof3_enable = 1;
@@ -210,7 +210,7 @@ int clear_user_settings(struct GlassesState *gs) {
   return 0;
 }
 
-int load_usr_setting(struct GlassesState *gs) {
+int load_usr_setting(struct GlassesState* gs) {
   struct usr_settings s;
   uint8_t test_mode;
 
@@ -304,7 +304,7 @@ static int erase_legacy_usage_stats(void) {
   return flash_settings_write_and_verify(LEGACY_USAGE_STATS_ADDR, blank, sizeof(blank));
 }
 
-void reset_all_usr_data(struct GlassesState *gs, int reboot) {
+void reset_all_usr_data(struct GlassesState* gs, int reboot) {
   int i;
 
   cleanNotesIndex();
@@ -339,7 +339,7 @@ void reset_all_usr_data(struct GlassesState *gs, int reboot) {
   k_msleep(1000);
 }
 
-int get_settings_from_flash(struct GlassesState *gs) {
+int get_settings_from_flash(struct GlassesState* gs) {
   gs->store.write("dashboard_ts", gs->dashboard_ts, sizeof(struct dashboard_ts_context));
   gs->store.write("countdown_ts", gs->countdown_ts, sizeof(struct countdown_ts_context));
   gs->store.write("brightness_level", &gs->panel.panel_brightness_level, sizeof(uint8_t));
@@ -350,25 +350,25 @@ int get_settings_from_flash(struct GlassesState *gs) {
   return 0;
 }
 
-char *get_serial_number(void) {
+char* get_serial_number(void) {
   return SERIAL_NUMBER;
 }
 
-char *get_glasses_name(void) {
+char* get_glasses_name(void) {
   return glasses_name;
 }
 
-int save_serial_number(const char *sn) {
+int save_serial_number(const char* sn) {
   snprintf(SERIAL_NUMBER, 16, "%s", sn);
   return 0;
 }
 
-int dump_serial_number(const char *name) {
+int dump_serial_number(const char* name) {
   snprintf(glasses_name, 16, "%s", name);
   return 0;
 }
 
-int read_sys_settting_from_flash(struct sys_settings *out) {
+int read_sys_settting_from_flash(struct sys_settings* out) {
   struct sys_settings s;
 
   memset(&s, 0, sizeof(s));
@@ -412,7 +412,7 @@ int read_sys_settting_from_flash(struct sys_settings *out) {
   return 0;
 }
 
-int read_usr_settting_from_flash(struct usr_settings *out) {
+int read_usr_settting_from_flash(struct usr_settings* out) {
   struct usr_settings s;
 
   memset(&s, 0, sizeof(s));
@@ -427,7 +427,7 @@ int read_usr_settting_from_flash(struct usr_settings *out) {
   return 0;
 }
 
-int load_settings_from_flash(struct GlassesState *gs) {
+int load_settings_from_flash(struct GlassesState* gs) {
   if ((load_sys_setting(gs) == 0) && (load_usr_setting(gs) == 0)) {
     countdown_reset(get_dashboard_state()->countdown_ts);
   }

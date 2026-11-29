@@ -14,21 +14,21 @@
 #include "g1_log.h"
 #include "notify.h"
 
-void dump_template_gyro_info(void *arg) {
-  struct GlassesState *state = get_dashboard_state();
+void dump_template_gyro_info(void* arg) {
+  struct GlassesState* state = get_dashboard_state();
   double yaw = state->ui.ypr.yaw;
   double pitch = state->ui.ypr.pitch;
   double roll = state->ui.ypr.roll;
 
-  G1_LOG_INF("screen_id: %d, ypr: %.2f, %.2f, %.2f\n", ((uint8_t *)arg)[1], yaw, pitch, roll);
+  G1_LOG_INF("screen_id: %d, ypr: %.2f, %.2f, %.2f\n", ((uint8_t*)arg)[1], yaw, pitch, roll);
 }
 
-int draw_template_gyro_page(struct jbd_panel_context *panel, void *arg) {
-  uint8_t **fb = panel->panel_buffer;
+int draw_template_gyro_page(struct jbd_panel_context* panel, void* arg) {
+  uint8_t** fb = panel->panel_buffer;
   uint16_t count;
   char buf[10] = {0};
-  const uint16_t *codes;
-  struct GlassesState *state;
+  const uint16_t* codes;
+  struct GlassesState* state;
   float ypr[3];
 
   ARG_UNUSED(arg);

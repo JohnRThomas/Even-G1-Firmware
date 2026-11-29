@@ -9,7 +9,7 @@
 #include "panel_support.h"
 #include "sensors_audio/sensors_audio.h"
 
-static const char *const VENDOR_JOURNAL[] = {
+static const char* const VENDOR_JOURNAL[] = {
   /* init */
   "66",
   "99",
@@ -58,9 +58,9 @@ static const char *const VENDOR_JOURNAL[] = {
 FAKE_VALUE_FUNC(int, getDeviceRole);
 FAKE_VALUE_FUNC(int, power_for_panel);
 FAKE_VALUE_FUNC(int, power_down_panel);
-FAKE_VALUE_FUNC(int, opt3007_chip_init, struct opt3007_context *);
+FAKE_VALUE_FUNC(int, opt3007_chip_init, struct opt3007_context*);
 FAKE_VOID_FUNC(opt3007_chip_deinit);
-FAKE_VALUE_FUNC(int, panel_related, struct jbd_panel_context *, enum screen_id, void *);
+FAKE_VALUE_FUNC(int, panel_related, struct jbd_panel_context*, enum screen_id, void*);
 
 /* SPIM log index at each fake's last call, -1 if none */
 static struct panel_calls {
@@ -80,7 +80,7 @@ static int power_down_panel_record(void) {
   return 0;
 }
 
-static int opt3007_chip_init_record(struct opt3007_context *ctx) {
+static int opt3007_chip_init_record(struct opt3007_context* ctx) {
   ARG_UNUSED(ctx);
   panel_calls.opt_init_at = g1_fake_spim.count;
   return 0;
@@ -90,7 +90,7 @@ static void opt3007_chip_deinit_record(void) {
   panel_calls.opt_deinit_at = g1_fake_spim.count;
 }
 
-static void power_fakes_reset(void *fixture) {
+static void power_fakes_reset(void* fixture) {
   ARG_UNUSED(fixture);
   RESET_FAKE(getDeviceRole);
   RESET_FAKE(power_for_panel);
@@ -108,7 +108,7 @@ ZTEST_SUITE(panel_init, NULL, NULL, power_fakes_reset, NULL, NULL);
 ZTEST_SUITE(panel_power, NULL, NULL, power_fakes_reset, NULL, NULL);
 
 ZTEST(panel_init, test_boot_and_suspend_match_the_vendor_recording) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
   panel_answer_id();
@@ -133,7 +133,7 @@ ZTEST(panel_init, test_panel_init_waits_out_every_sync) {
   panel_init();
 
   for (int index = 0; index + 1 < g1_fake_spim.xfers; index++) {
-    const struct g1_spim_entry *entry = panel_xfer(index);
+    const struct g1_spim_entry* entry = panel_xfer(index);
 
     if (entry->mosi[0] == SPI_SYNC) {
       uint32_t gap = panel_xfer(index + 1)->t_us - entry->t_us;
@@ -144,7 +144,7 @@ ZTEST(panel_init, test_panel_init_waits_out_every_sync) {
 }
 
 ZTEST(panel_init, test_boot_init_reads_the_panel_id) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
   panel_answer_id();
@@ -156,7 +156,7 @@ ZTEST(panel_init, test_boot_init_reads_the_panel_id) {
 }
 
 ZTEST(panel_init, test_boot_init_fails_when_the_panel_does_not_answer) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
 
@@ -169,7 +169,7 @@ ZTEST(panel_init, test_boot_init_fails_when_the_panel_does_not_answer) {
 }
 
 ZTEST(panel_init, test_boot_init_applies_the_stored_brightness) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
   panel_answer_id();
@@ -183,7 +183,7 @@ ZTEST(panel_init, test_boot_init_applies_the_stored_brightness) {
 }
 
 static void suspended_panel(void) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_running();
   zassert_equal(panel->suspend_cb(panel), 0);
@@ -192,7 +192,7 @@ static void suspended_panel(void) {
 }
 
 ZTEST(panel_power, test_suspend_sends_deep_power_down_with_its_dummy_byte) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_running();
   zassert_equal(panel->suspend_cb(panel), 0);
@@ -201,7 +201,7 @@ ZTEST(panel_power, test_suspend_sends_deep_power_down_with_its_dummy_byte) {
 }
 
 ZTEST(panel_power, test_suspend_releases_the_spi_then_cuts_the_rail) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
   int b9, uninit;
 
   panel_running();
@@ -217,7 +217,7 @@ ZTEST(panel_power, test_suspend_releases_the_spi_then_cuts_the_rail) {
 }
 
 ZTEST(panel_power, test_suspend_marks_panel_and_spi_down) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_running();
   zassert_equal(panel->suspend_cb(panel), 0);
@@ -227,7 +227,7 @@ ZTEST(panel_power, test_suspend_marks_panel_and_spi_down) {
 }
 
 ZTEST(panel_power, test_suspend_stops_the_light_sensor_before_the_rail_on_the_master) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   getDeviceRole_fake.return_val = 0;
   panel_running();
@@ -238,7 +238,7 @@ ZTEST(panel_power, test_suspend_stops_the_light_sensor_before_the_rail_on_the_ma
 }
 
 ZTEST(panel_power, test_suspend_leaves_the_light_sensor_alone_on_the_slave) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   getDeviceRole_fake.return_val = 1;
   panel_running();
@@ -249,7 +249,7 @@ ZTEST(panel_power, test_suspend_leaves_the_light_sensor_alone_on_the_slave) {
 }
 
 ZTEST(panel_power, test_off_with_the_spi_down_does_nothing) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   zassert_equal(panel->off_cb(panel), 0);
 
@@ -259,7 +259,7 @@ ZTEST(panel_power, test_off_with_the_spi_down_does_nothing) {
 }
 
 ZTEST(panel_power, test_on_powers_the_rail_then_opens_the_spi_then_inits) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
   int init, first;
 
   zassert_equal(panel->on_cb(panel), 0);
@@ -275,7 +275,7 @@ ZTEST(panel_power, test_on_powers_the_rail_then_opens_the_spi_then_inits) {
 }
 
 ZTEST(panel_power, test_on_starts_the_light_sensor_after_the_panel_on_the_master) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   getDeviceRole_fake.return_val = 0;
   zassert_equal(panel->on_cb(panel), 0);
@@ -285,7 +285,7 @@ ZTEST(panel_power, test_on_starts_the_light_sensor_after_the_panel_on_the_master
 }
 
 ZTEST(panel_power, test_on_leaves_the_light_sensor_alone_on_the_slave) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   getDeviceRole_fake.return_val = 1;
   zassert_equal(panel->on_cb(panel), 0);
@@ -295,7 +295,7 @@ ZTEST(panel_power, test_on_leaves_the_light_sensor_alone_on_the_slave) {
 }
 
 ZTEST(panel_power, test_on_with_the_spi_up_does_nothing) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
   zassert_equal(panel->on_cb(panel), 0);
@@ -305,7 +305,7 @@ ZTEST(panel_power, test_on_with_the_spi_up_does_nothing) {
 }
 
 ZTEST(panel_power, test_resume_after_suspend_restarts_the_panel_with_its_brightness) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   suspended_panel();
 
@@ -318,7 +318,7 @@ ZTEST(panel_power, test_resume_after_suspend_restarts_the_panel_with_its_brightn
 }
 
 ZTEST(panel_power, test_resume_with_the_spi_up_reinitialises_and_reads_the_id) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_spi_up();
   panel_answer_id();
@@ -332,7 +332,7 @@ ZTEST(panel_power, test_resume_with_the_spi_up_reinitialises_and_reads_the_id) {
 }
 
 ZTEST(panel_power, test_resume_is_refused_without_the_panel_module_bit) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   suspended_panel();
   g1_state()->module_mask &= ~(uint16_t)WORK_MODULE_PANEL;
@@ -345,7 +345,7 @@ ZTEST(panel_power, test_resume_is_refused_without_the_panel_module_bit) {
 }
 
 ZTEST(panel_power, test_resume_is_refused_while_the_panel_is_on) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_running();
 

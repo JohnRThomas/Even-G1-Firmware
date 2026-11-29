@@ -47,11 +47,11 @@ struct proxy_voice_manager {
 
 /* proxy_thread.c */
 extern struct k_msgq proxy_msgq;
-int start_proxy_thread_handler(void *gs);
-int send_response_data_to_msgqueue(const void *data, uint32_t len);
+int start_proxy_thread_handler(void* gs);
+int send_response_data_to_msgqueue(const void* data, uint32_t len);
 int send_response_data_to_ble(void);
 int sendAudioStreamFileToApp(uint8_t cmd, uint8_t block);
-void proxy_thread_handler(void *p1, void *p2, void *p3);
+void proxy_thread_handler(void* p1, void* p2, void* p3);
 int requestAudioInfoToApp(uint8_t cmd);
 int SendPowerInfoToSlave(uint8_t on);
 int SendSystemLanguageInfoToSlave(enum language lang);

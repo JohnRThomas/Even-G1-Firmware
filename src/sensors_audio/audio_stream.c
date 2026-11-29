@@ -76,9 +76,9 @@ static uint8_t audio_record_state;
 static uint8_t audio_block_num;
 static uint8_t audio_cache[VOICE_SECTOR_SIZE];
 
-#define VOICE_MGR ((struct voice_manager *)audio_cache)
+#define VOICE_MGR ((struct voice_manager*)audio_cache)
 
-static int getAudioMessageQueueCacheData(void *msg) {
+static int getAudioMessageQueueCacheData(void* msg) {
   if (k_msgq_get(&audio_stream_msgq, msg, K_NO_WAIT) != 0) {
     G1_LOG_ERR("dequeue_dmic failed\r\n\n");
     return -1;
@@ -140,7 +140,7 @@ int clearAudioMessageQueue(void) {
   return ret;
 }
 
-int sendAudioStram2Cache(const void *data) {
+int sendAudioStram2Cache(const void* data) {
   struct audio_stream_msg msg;
   uint32_t used;
 

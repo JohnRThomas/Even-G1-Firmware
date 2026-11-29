@@ -15,21 +15,21 @@
 #include "ipc.h"
 #include "net_common.h"
 
-static struct ipc_ops *g_ops;
+static struct ipc_ops* g_ops;
 static int ipc_ready;
 static struct ipc_ept ipc_ept;
 
 static K_SEM_DEFINE(ept_bound_sem, 0, 1);
 
-static void ipc_ept_recv(const void *data, size_t len, void *priv) {
+static void ipc_ept_recv(const void* data, size_t len, void* priv) {
   ARG_UNUSED(priv);
 
-  const uint8_t *p = data;
+  const uint8_t* p = data;
   uint8_t id = p[0];
-  struct ipc_ops *ops = g_ops;
+  struct ipc_ops* ops = g_ops;
 
   for (int i = 0; i < ops->count; i++) {
-    struct ipc_ep *ep = ops->eps[i];
+    struct ipc_ep* ep = ops->eps[i];
 
     if ((ep != NULL) && (ep->id == id)) {
       ep->cb(CONTAINER_OF(ops, struct net_ctx, ipc), p + 1, len - 1);
@@ -38,8 +38,8 @@ static void ipc_ept_recv(const void *data, size_t len, void *priv) {
   }
 }
 
-static int ipc_register(struct ipc_ep *ep) {
-  struct ipc_ops *ops = g_ops;
+static int ipc_register(struct ipc_ep* ep) {
+  struct ipc_ops* ops = g_ops;
 
   if (ops->count < IPC_EP_MAX) {
     ops->eps[ops->count] = ep;
@@ -51,7 +51,7 @@ static int ipc_register(struct ipc_ep *ep) {
   return -1;
 }
 
-static int ipc_send(const void *data, size_t len) {
+static int ipc_send(const void* data, size_t len) {
   if (ipc_ready == 1) {
     int ret = ipc_service_send(&ipc_ept, data, len);
     if (ret < 0) {
@@ -63,7 +63,7 @@ static int ipc_send(const void *data, size_t len) {
   return -1;
 }
 
-static void ipc_ept_bound(void *priv) {
+static void ipc_ept_bound(void* priv) {
   ARG_UNUSED(priv);
 
   k_sem_give(&ept_bound_sem);
@@ -79,7 +79,7 @@ static struct ipc_ept_cfg ipc_ept_cfg = {
 };
 
 int ipc_init(void) {
-  const struct device *ipc_instance = DEVICE_DT_GET(DT_NODELABEL(ipc0));
+  const struct device* ipc_instance = DEVICE_DT_GET(DT_NODELABEL(ipc0));
   int err;
 
   err = ipc_service_open_instance(ipc_instance);
@@ -100,7 +100,7 @@ int ipc_init(void) {
   return 0;
 }
 
-int ipc_ops_init(struct ipc_ops *ops) {
+int ipc_ops_init(struct ipc_ops* ops) {
   ops->send = ipc_send;
   ops->reg = ipc_register;
   g_ops = ops;

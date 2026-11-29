@@ -28,22 +28,22 @@ extern int net_log_level;
 struct net_ctx;
 
 /* Endpoint multiplexed over the "ipc0" IPC endpoint: first payload byte = id. */
-typedef int (*ipc_ep_cb_t)(struct net_ctx *ctx, const uint8_t *data, size_t len);
+typedef int (*ipc_ep_cb_t)(struct net_ctx* ctx, const uint8_t* data, size_t len);
 
 struct ipc_ep {
   uint8_t id;
-  const char *name;
+  const char* name;
   ipc_ep_cb_t cb;
 };
 
 #define IPC_EP_MAX 22
 
 struct ipc_ops {
-  void *priv;
+  void* priv;
   int count;
-  struct ipc_ep *eps[IPC_EP_MAX];
-  int (*send)(const void *data, size_t len);
-  int (*reg)(struct ipc_ep *ep);
+  struct ipc_ep* eps[IPC_EP_MAX];
+  int (*send)(const void* data, size_t len);
+  int (*reg)(struct ipc_ep* ep);
 };
 
 #define ESB_OPS_BUF_SIZE 0x100
@@ -51,7 +51,7 @@ struct ipc_ops {
 struct esb_ops {
   void (*start)(void);                    /* starts the ESB thread */
   struct ipc_ep ep;
-  uint8_t *buf;                           /* ESB_OPS_BUF_SIZE bytes */
+  uint8_t* buf;                           /* ESB_OPS_BUF_SIZE bytes */
 };
 
 struct net_ctx {

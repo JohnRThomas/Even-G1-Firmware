@@ -26,7 +26,7 @@
 
 struct opt3007_emul_data opt3007_emul;
 
-static void power_on(struct opt3007_emul_data *data) {
+static void power_on(struct opt3007_emul_data* data) {
   memset(data, 0, sizeof(*data));
   data->config = OPT3007_EMUL_CONFIG_RESET;
   data->high_limit = 0xbfff;
@@ -35,20 +35,20 @@ static void power_on(struct opt3007_emul_data *data) {
   data->conv_end = -1;
 }
 
-static unsigned int mode(const struct opt3007_emul_data *data) {
+static unsigned int mode(const struct opt3007_emul_data* data) {
   return (data->config & CFG_M_MASK) >> CFG_M_SHIFT;
 }
 
-static unsigned int range(const struct opt3007_emul_data *data) {
+static unsigned int range(const struct opt3007_emul_data* data) {
   return data->config >> CFG_RN_SHIFT;
 }
 
-static int64_t conv_ms(const struct opt3007_emul_data *data) {
+static int64_t conv_ms(const struct opt3007_emul_data* data) {
   return (data->config & CFG_CT) ? OPT3007_EMUL_CONV_800_MS : OPT3007_EMUL_CONV_100_MS;
 }
 
 /* at 0 lux (datasheet Equation 2) the mantissa is 0 and only a manual range's exponent shows */
-static uint16_t conversion(const struct opt3007_emul_data *data) {
+static uint16_t conversion(const struct opt3007_emul_data* data) {
   if (data->fixed_result) {
     return data->fixed;
   }
@@ -56,7 +56,7 @@ static uint16_t conversion(const struct opt3007_emul_data *data) {
 }
 
 /* latch conversions that ended by now */
-static void advance(struct opt3007_emul_data *data, int64_t now) {
+static void advance(struct opt3007_emul_data* data, int64_t now) {
   if (data->conv_end < 0 || now < data->conv_end || mode(data) == M_SHUTDOWN) {
     return;
   }
@@ -71,7 +71,7 @@ static void advance(struct opt3007_emul_data *data, int64_t now) {
   }
 }
 
-static uint16_t *reg_of(struct opt3007_emul_data *data, uint8_t reg) {
+static uint16_t* reg_of(struct opt3007_emul_data* data, uint8_t reg) {
   switch (reg) {
     case OPT3007_EMUL_REG_RESULT:
       return &data->result;
@@ -90,8 +90,8 @@ static uint16_t *reg_of(struct opt3007_emul_data *data, uint8_t reg) {
   }
 }
 
-static uint16_t reg_read(struct opt3007_emul_data *data, uint8_t reg, int64_t now) {
-  uint16_t *value = reg_of(data, reg);
+static uint16_t reg_read(struct opt3007_emul_data* data, uint8_t reg, int64_t now) {
+  uint16_t* value = reg_of(data, reg);
   uint16_t result;
 
   advance(data, now);
@@ -102,7 +102,7 @@ static uint16_t reg_read(struct opt3007_emul_data *data, uint8_t reg, int64_t no
   return result;
 }
 
-static void reg_write(struct opt3007_emul_data *data, uint8_t reg, uint16_t val, int64_t now) {
+static void reg_write(struct opt3007_emul_data* data, uint8_t reg, uint16_t val, int64_t now) {
   if (data->writes < OPT3007_EMUL_WRITE_LOG) {
     data->write_reg[data->writes] = reg;
     data->write_val[data->writes] = val;
@@ -124,8 +124,8 @@ static void reg_write(struct opt3007_emul_data *data, uint8_t reg, uint16_t val,
   }
 }
 
-static int opt3007_emul_transfer(const struct emul *target, struct i2c_msg *msgs, int num_msgs, int addr) {
-  struct opt3007_emul_data *data = target->data;
+static int opt3007_emul_transfer(const struct emul* target, struct i2c_msg* msgs, int num_msgs, int addr) {
+  struct opt3007_emul_data* data = target->data;
   int64_t now = k_uptime_get();
 
   ARG_UNUSED(addr);
@@ -134,7 +134,7 @@ static int opt3007_emul_transfer(const struct emul *target, struct i2c_msg *msgs
     return -EIO;
   }
   for (int index = 0; index < num_msgs; index++) {
-    struct i2c_msg *msg = &msgs[index];
+    struct i2c_msg* msg = &msgs[index];
 
     if (msg->flags & I2C_MSG_READ) {
       uint8_t value[2];
@@ -161,7 +161,7 @@ static const struct i2c_emul_api opt3007_emul_bus_api = {
   .transfer = opt3007_emul_transfer,
 };
 
-static int opt3007_emul_init(const struct emul *target, const struct device *parent) {
+static int opt3007_emul_init(const struct emul* target, const struct device* parent) {
   ARG_UNUSED(parent);
   power_on(target->data);
   return 0;

@@ -168,22 +168,22 @@ struct put_pkt_hdr {
    ((uint64_t)(p)[4] << 32U) | ((uint64_t)(p)[5] << 40U) | ((uint64_t)(p)[6] << 48U) | ((uint64_t)(p)[7] << 56U))
 
 /* response of a post request: cmd, u16 length, seq, sub command, status, ... */
-#define POST_RESP_LEN(r) (*(uint16_t *)&(r)[1])
+#define POST_RESP_LEN(r) (*(uint16_t*)&(r)[1])
 
 static K_THREAD_STACK_DEFINE(ble_work_thread_stack, BLE_WORK_THREAD_STACK_SIZE);
 static struct k_thread ble_work_thread_data;
 static struct k_timer DashboardLockTimer;
 
-static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data);
-static int ble_process_report_response(struct ble_context *ctx, const struct ble_req_hdr *hdr, const uint8_t *data);
+static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data);
+static int ble_process_report_response(struct ble_context* ctx, const struct ble_req_hdr* hdr, const uint8_t* data);
 static int set_esb_recv_state(uint8_t a, uint8_t b, int sel);
 static void set_esb_up_recv_state(uint8_t a, uint8_t b);
 static void lock_nav_map_mutex(k_timeout_t timeout);
 static void unlock_nav_map_mutex(void);
-static int spec_ble_command_hook(const uint8_t *data, uint32_t len);
+static int spec_ble_command_hook(const uint8_t* data, uint32_t len);
 
-static int save_esb_snapshot(const void *data, size_t len, uint8_t arg, int sel) {
-  uint8_t *buf;
+static int save_esb_snapshot(const void* data, size_t len, uint8_t arg, int sel) {
+  uint8_t* buf;
 
   if (sel != 0) {
     buf = get_dashboard_state()->esb_up_snapshot;
@@ -194,7 +194,7 @@ static int save_esb_snapshot(const void *data, size_t len, uint8_t arg, int sel)
   buf[ESB_SNAPSHOT_SEQ] = arg;
   return 0;
 }
-enum ble_resp parse_receiver_pack_pkcs7(uint8_t *origin_data, const uint8_t *req, uint16_t req_len) {
+enum ble_resp parse_receiver_pack_pkcs7(uint8_t* origin_data, const uint8_t* req, uint16_t req_len) {
   uint8_t cmd;
   uint8_t total;
   uint8_t idx;
@@ -256,7 +256,7 @@ enum ble_resp parse_receiver_pack_pkcs7(uint8_t *origin_data, const uint8_t *req
  * Length of the string at s including its terminating NUL, 0 if the string
  * does not end within max bytes.
  */
-static uint32_t nav_field_len(const uint8_t *s, uint32_t max) {
+static uint32_t nav_field_len(const uint8_t* s, uint32_t max) {
   uint32_t len;
 
   for (len = 0; len < max; len++) {
@@ -290,7 +290,7 @@ static bool dashboard_sub_is_chunked(enum ble_dashboard_sub sub) {
 }
 
 /* whether the data of a pane's chunk packet fits behind the used bytes of its buffer of cap bytes */
-static bool put_chunk_fits(const char *pane, uint32_t data_len, size_t used, size_t cap) {
+static bool put_chunk_fits(const char* pane, uint32_t data_len, size_t used, size_t cap) {
   bool fits = (data_len >= PUT_CHUNK_HDR_LEN) && (used <= cap) && ((data_len - PUT_CHUNK_HDR_LEN) <= (cap - used));
 
   if (!fits) {
@@ -300,10 +300,10 @@ static bool put_chunk_fits(const char *pane, uint32_t data_len, size_t used, siz
   return fits;
 }
 
-static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data) {
-  struct GlassesState *globle = CONTAINER_OF(ctx, struct GlassesState, ble_context);
-  uint8_t *tx = ctx->tx_buf;
-  uint8_t *msg;
+static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data) {
+  struct GlassesState* globle = CONTAINER_OF(ctx, struct GlassesState, ble_context);
+  uint8_t* tx = ctx->tx_buf;
+  uint8_t* msg;
   uint8_t resp[20] = {0};
   uint8_t rx[0x100];
   int ret;
@@ -331,7 +331,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       ctx->write(resp, 20);
       break;
     case BLE_CMD_HEAD_UP_CALIBRATION:
-      dlen = *(uint16_t *)&data[1];
+      dlen = *(uint16_t*)&data[1];
       resp[1] = 6;
       resp[3] = data[3];
       resp[2] = 0;
@@ -377,7 +377,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
     case BLE_CMD_HEAD_UP_ACTION_SET: {
       enum ble_head_up_action_sub sub;
 
-      data_len = *(uint16_t *)&data[1];
+      data_len = *(uint16_t*)&data[1];
       if ((data_len != hdr->len) || (data_len > sizeof(resp))) {
         G1_LOG_WRN("packet length error,input data length = %d,packet data length = "
                    "%d\n",
@@ -417,18 +417,18 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         ctx->write(resp, 20);
         break;
       }
-      *(uint32_t *)&msg[0] = *(uint32_t *)&data[1];
+      *(uint32_t*)&msg[0] = *(uint32_t*)&data[1];
       msg[4] = data[5];
-      ((struct ble_req_hdr *)tx)->len = 5;
+      ((struct ble_req_hdr*)tx)->len = 5;
       ctx->tx_len = 9;
-      G1_LOG_INF("countdown expect_ts:%d, enable:%d\n", *(uint32_t *)&msg[0], msg[4]);
+      G1_LOG_INF("countdown expect_ts:%d, enable:%d\n", *(uint32_t*)&msg[0], msg[4]);
       G1_LOG_INF("msg_data: %02x,%02x,%02x,%02x,%02x\n", msg[0], msg[1], msg[2], msg[3], msg[4]);
       spim_transfer(ctx, rx, 8);
       resp[1] = BLE_RESP_OK;
       ctx->write(resp, 20);
       break;
     case BLE_CMD_DASHBOARD_SET: {
-      const struct put_pkt_hdr *ph = (const struct put_pkt_hdr *)data;
+      const struct put_pkt_hdr* ph = (const struct put_pkt_hdr*)data;
 
       data_len = ph->len;
       if (data_len != hdr->len) {
@@ -449,12 +449,12 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       }
       switch ((enum ble_dashboard_sub)data[4]) {
         case DASHBOARD_SUB_TIME_WEATHER: {
-          int64_t ms_ts = ((struct put_time_sync *)data)->ms_ts;
+          int64_t ms_ts = ((struct put_time_sync*)data)->ms_ts;
           uint32_t sec_ts;
           struct g1_date date;
 
           set_wall_clock_ms(ms_ts);
-          sec_ts = ((struct put_time_sync *)data)->sec_ts;
+          sec_ts = ((struct put_time_sync*)data)->sec_ts;
           G1_LOG_INF("origin ms timestamp = %lld,origin second timestamp = %d\n", ms_ts, sec_ts);
           globle->dashboard_ts->weather_icon = data[0x11];
           globle->dashboard_ts->temperature = data[0x12];
@@ -464,7 +464,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           timestamp_to_date(sec_ts, &date);
           G1_LOG_INF("date: %u: %04d/%02d/%02d-%02d:%02d:%02d\n", sec_ts, date.year, date.month, date.day, date.hour,
                      date.minute, date.second);
-          accumulate_elapsed_seconds((uint32_t *)(void *)globle->dashboard_ts, 0, 1);
+          accumulate_elapsed_seconds((uint32_t*)(void*)globle->dashboard_ts, 0, 1);
           globle->dashboard_ts->temp_unit = data[0x13];
           globle->dashboard_ts->time_disp_mode = data[0x14];
           if ((data_len > 0x15U) && (globle->dashboard_ts->date_format != data[0x15])) {
@@ -511,10 +511,10 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           ctx->write(resp, 6);
           break;
         case DASHBOARD_SUB_PANE_CALENDAR: /* schedule */
-          idx = *(uint16_t *)&data[7];
-          total = *(uint16_t *)&data[5];
+          idx = *(uint16_t*)&data[7];
+          total = *(uint16_t*)&data[5];
           if (total == 1) {
-            const uint8_t *p;
+            const uint8_t* p;
 
             get_dashboard_state()->dashboard_ts->disp_mode = data[9];
             get_dashboard_state()->dashboard_ts->area = (enum dashboard_pane)data[10];
@@ -523,7 +523,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                        globle->dashboard_ts->area);
             G1_LOG_INF("schedule display mode = %d\n", get_dashboard_state()->dashboard_ts->sched_mode);
             if (get_dashboard_state()->dashboard_ts->sched_mode == 3) {
-              struct schedule_item *item;
+              struct schedule_item* item;
               uint8_t i;
               uint8_t num;
 
@@ -635,7 +635,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             PUT_RSP(9, 0);
             POST_TO_HOST(10);
           } else if (idx == total) {
-            const uint8_t *p;
+            const uint8_t* p;
 
             if ((sched_cnt != (idx - 1)) || (sched_total != idx)) {
               G1_LOG_WRN("There is a packet order error, current packet order "
@@ -666,7 +666,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                        globle->dashboard_ts->area);
             G1_LOG_INF("schedule display mode = %d\n", get_dashboard_state()->dashboard_ts->sched_mode);
             if (get_dashboard_state()->dashboard_ts->sched_mode == 3) {
-              struct schedule_item *item;
+              struct schedule_item* item;
               uint8_t i;
               uint8_t num;
 
@@ -740,8 +740,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           }
           return;
         case DASHBOARD_SUB_PANE_STOCK: /* stocks */
-          idx = *(uint16_t *)&data[7];
-          total = *(uint16_t *)&data[5];
+          idx = *(uint16_t*)&data[7];
+          total = *(uint16_t*)&data[5];
           if (total == 1) {
             get_dashboard_state()->dashboard_ts->disp_mode = data[9];
             get_dashboard_state()->dashboard_ts->area = (enum dashboard_pane)data[10];
@@ -765,8 +765,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 memset(&stock_items[num - 1], 0, sizeof(stock_items[0]));
                 cleanStocksIndex();
               } else {
-                struct stock_item *st;
-                const uint8_t *p;
+                struct stock_item* st;
+                const uint8_t* p;
                 uint8_t i;
 
                 /* the image length is checked before any field is changed */
@@ -774,7 +774,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 for (i = 1; (i < 7) && (p[0] == i); i++) {
                   p += p[1] + 2;
                 }
-                if ((p[0] == 7) && (*(uint16_t *)&p[1] > sizeof(st->image))) {
+                if ((p[0] == 7) && (*(uint16_t*)&p[1] > sizeof(st->image))) {
                   G1_LOG_ERR("stocks image format oversize !!!\n");
                   PUT_RSP(9, 1);
                   POST_TO_HOST(10);
@@ -901,7 +901,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                   return;
                 }
                 if (p[0] == 7) {
-                  uint16_t img_len = *(uint16_t *)&p[1];
+                  uint16_t img_len = *(uint16_t*)&p[1];
 
                   if (img_len > sizeof(st->image)) {
                     G1_LOG_ERR("stocks image format oversize !!!\n");
@@ -1021,15 +1021,15 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 PUT_RSP(9, 0);
                 POST_TO_HOST(10);
               } else {
-                const uint8_t *p = &stock_buf[5];
-                struct stock_item *st;
+                const uint8_t* p = &stock_buf[5];
+                struct stock_item* st;
                 uint8_t i;
 
                 /* the image length is checked before any field is changed */
                 for (i = 1; (i < 7) && (p[0] == i); i++) {
                   p += p[1] + 2;
                 }
-                if ((p[0] == 7) && (*(uint16_t *)&p[1] > sizeof(st->image))) {
+                if ((p[0] == 7) && (*(uint16_t*)&p[1] > sizeof(st->image))) {
                   G1_LOG_ERR("stocks image format oversize !!!\n");
                   PUT_RSP(9, 1);
                   POST_TO_HOST(10);
@@ -1157,7 +1157,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                   return;
                 }
                 if (p[0] == 7) {
-                  uint16_t img_len = *(uint16_t *)&p[1];
+                  uint16_t img_len = *(uint16_t*)&p[1];
 
                   if (img_len > sizeof(st->image)) {
                     G1_LOG_ERR("stocks image format oversize !!!\n");
@@ -1192,8 +1192,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           }
           break;
         case DASHBOARD_SUB_PANE_NEWS: /* news */
-          total = *(uint16_t *)&data[5];
-          idx = *(uint16_t *)&data[7];
+          total = *(uint16_t*)&data[5];
+          idx = *(uint16_t*)&data[7];
           if (total == 1) {
             get_dashboard_state()->dashboard_ts->disp_mode = data[9];
             get_dashboard_state()->dashboard_ts->area = (enum dashboard_pane)data[10];
@@ -1217,8 +1217,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 memset(&news_items[num - 1], 0, sizeof(news_items[0]));
                 cleanNewsIndex();
               } else {
-                const uint8_t *p = &data[0xe];
-                struct news_item *nw;
+                const uint8_t* p = &data[0xe];
+                struct news_item* nw;
 
                 if (p[0] == 1) {
                   if (p[1] > 0x40) {
@@ -1241,7 +1241,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                   return;
                 }
                 if (p[0] == 2) {
-                  uint16_t txt_len = *(uint16_t *)&p[1];
+                  uint16_t txt_len = *(uint16_t*)&p[1];
 
                   if (txt_len >= sizeof(nw->text)) {
                     G1_LOG_ERR("news txt format oversize !!!\n");
@@ -1360,8 +1360,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 PUT_RSP(9, 0);
                 POST_TO_HOST(10);
               } else {
-                const uint8_t *p = &news_buf[5];
-                struct news_item *nw;
+                const uint8_t* p = &news_buf[5];
+                struct news_item* nw;
 
                 if (p[0] == 1) {
                   if (p[1] > 0x40) {
@@ -1384,7 +1384,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                   return;
                 }
                 if (p[0] == 2) {
-                  uint16_t txt_len = *(uint16_t *)&p[1];
+                  uint16_t txt_len = *(uint16_t*)&p[1];
 
                   if (txt_len >= sizeof(nw->text)) {
                     G1_LOG_ERR("news txt format oversize !!!\n");
@@ -1423,8 +1423,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         case DASHBOARD_SUB_PANE_CANVAS: /* citywalk */
           memcpy(resp, data, 9);
           resp[9] = 0;
-          total = *(uint16_t *)&data[5];
-          idx = *(uint16_t *)&data[7];
+          total = *(uint16_t*)&data[5];
+          idx = *(uint16_t*)&data[7];
           if (total == 1) {
             get_dashboard_state()->dashboard_ts->disp_mode = data[9];
             get_dashboard_state()->dashboard_ts->area = (enum dashboard_pane)data[10];
@@ -1444,11 +1444,11 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
                 G1_LOG_ERR("citywalk arrow packet too short!\n");
                 return;
               }
-              get_dashboard_state()->dashboard_ts->arrow_x = *(uint16_t *)&data[0xc];
+              get_dashboard_state()->dashboard_ts->arrow_x = *(uint16_t*)&data[0xc];
               if (get_dashboard_state()->dashboard_ts->arrow_x & 1U) {
                 get_dashboard_state()->dashboard_ts->arrow_x--;
               }
-              get_dashboard_state()->dashboard_ts->arrow_y = *(uint16_t *)&data[0xe];
+              get_dashboard_state()->dashboard_ts->arrow_y = *(uint16_t*)&data[0xe];
               if (get_dashboard_state()->dashboard_ts->disp_mode == 0) {
                 if ((get_dashboard_state()->dashboard_ts->arrow_x > 0x108) ||
                     (get_dashboard_state()->dashboard_ts->arrow_y > 0x68)) {
@@ -1591,10 +1591,10 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       break;
     }
     case BLE_CMD_STATUS:
-      if (*(uint16_t *)&data[1] != hdr->len) {
+      if (*(uint16_t*)&data[1] != hdr->len) {
         G1_LOG_ERR("dashboard information packet length error,input data length = "
                    "%d,packet data length = %d\n",
-                   hdr->len, *(uint16_t *)&data[1]);
+                   hdr->len, *(uint16_t*)&data[1]);
         break;
       }
       G1_LOG_INF("received sync id = %d\n", data[3]);
@@ -1608,7 +1608,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       }
       break;
     case BLE_CMD_TELEPROMPTER_INFO: { /* teleprompter */
-      const struct put_pkt_hdr *ph = (const struct put_pkt_hdr *)data;
+      const struct put_pkt_hdr* ph = (const struct put_pkt_hdr*)data;
       enum ble_teleprompter_sub sub;
 
       data_len = ph->len;
@@ -1623,11 +1623,11 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         case TELEPROMPTER_SUB_INIT:
           G1_LOG_INF("received teleprompter init  packet ....\n");
           memset(msg, 0, sizeof(struct teleprompter_info));
-          total = *(uint16_t *)&data[5];
-          idx = *(uint16_t *)&data[7];
+          total = *(uint16_t*)&data[5];
+          idx = *(uint16_t*)&data[7];
           if (total == 1) {
             int64_t now;
-            struct teleprompter_info *tp;
+            struct teleprompter_info* tp;
 
             G1_LOG_INF("received teleprompter init packet,total packet = 1\n");
             if (data_len < 0x14U) {
@@ -1636,7 +1636,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
               POST_TO_HOST(10);
               return;
             }
-            tp = (struct teleprompter_info *)msg;
+            tp = (struct teleprompter_info*)msg;
             globle->esb_down_id = data[3];
             set_esb_recv_state(data[3], 0, 0);
             tp->action = 1;
@@ -1655,7 +1655,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             G1_LOG_ERR("*******************------ received app send timestamp = "
                        "%lld,current system timestamp = %lld\n",
                        tp->ts, now);
-            ((struct ble_req_hdr *)tx)->len = hdr->len;
+            ((struct ble_req_hdr*)tx)->len = hdr->len;
             ctx->tx_len = hdr->len + 4;
             spim_transfer(ctx, rx, 8);
             PUT_RSP(9, 0);
@@ -1703,7 +1703,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
               multi_packet_total = 0;
               multi_packet_cnt = 0;
               multi_packet_len = 0;
-              memset((void *)&tp_buf, 0, sizeof(tp_buf));
+              memset((void*)&tp_buf, 0, sizeof(tp_buf));
               PUT_RSP_NC(9, 1);
               POST_TO_HOST(10);
               return;
@@ -1735,7 +1735,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
               multi_packet_total = 0;
               multi_packet_cnt = 0;
               multi_packet_len = 0;
-              memset((void *)&tp_buf, 0, sizeof(tp_buf));
+              memset((void*)&tp_buf, 0, sizeof(tp_buf));
               PUT_RSP_NC(9, 1);
               POST_TO_HOST(10);
               return;
@@ -1780,8 +1780,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         case TELEPROMPTER_SUB_MARK_POSITION:
           globle->esb_down_id = data[3];
           set_esb_recv_state(data[3], 0, 0);
-          ctx->tx_len = ((struct ble_req_hdr *)tx)->len + 4;
-          globle->teleprompter->mark_pos = *(uint16_t *)&data[6];
+          ctx->tx_len = ((struct ble_req_hdr*)tx)->len + 4;
+          globle->teleprompter->mark_pos = *(uint16_t*)&data[6];
           globle->teleprompter->scroll_pct = data[5];
           globle->teleprompter->action = 2;
           globle->teleprompter->ts = GET_LE64(&data[data_len - 8U]);
@@ -1796,8 +1796,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         case TELEPROMPTER_SUB_TEXT_UPGRADE:
         case TELEPROMPTER_SUB_TEXT_UPGRADE_SCROLL:
           G1_LOG_INF("received teleprompter text upgrade packet ....\n");
-          total = *(uint16_t *)&data[5];
-          idx = *(uint16_t *)&data[7];
+          total = *(uint16_t*)&data[5];
+          idx = *(uint16_t*)&data[7];
           if (total == 1) {
             int64_t now;
 
@@ -1807,7 +1807,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             globle->teleprompter->action = 3;
             globle->teleprompter->ready = 1;
             globle->teleprompter->scroll_pct = data[9];
-            globle->teleprompter->mark_pos = *(uint16_t *)&data[10];
+            globle->teleprompter->mark_pos = *(uint16_t*)&data[10];
             memset(globle->teleprompter->text, 0, sizeof(globle->teleprompter->text));
             memcpy(globle->teleprompter->text, &data[0xc], data_len - 0x14U);
             globle->teleprompter->len = data_len - 0x14U;
@@ -1820,7 +1820,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             if (sub == TELEPROMPTER_SUB_TEXT_UPGRADE_SCROLL) {
               tp_scroll_pending = 1;
             }
-            ((struct ble_req_hdr *)tx)->len = hdr->len;
+            ((struct ble_req_hdr*)tx)->len = hdr->len;
             ctx->tx_len = hdr->len + 4;
             PUT_RSP(9, 0);
             if (is_master() == 1) {
@@ -1859,12 +1859,12 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
               multi_packet_total = 0;
               multi_packet_cnt = 0;
               multi_packet_len = 0;
-              memset((void *)&tp_buf, 0, sizeof(tp_buf));
+              memset((void*)&tp_buf, 0, sizeof(tp_buf));
               PUT_RSP_NC(9, 1);
               POST_TO_HOST(10);
               return;
             }
-            memcpy((uint8_t *)&tp_buf + multi_packet_len, &data[0xc], data_len - 0xcU);
+            memcpy((uint8_t*)&tp_buf + multi_packet_len, &data[0xc], data_len - 0xcU);
             multi_packet_len += data_len - 0xcU;
             G1_LOG_INF("ACTION ID = 3,Successfully received the subpackage "
                        "content, the packet sequence is %d\n",
@@ -1892,14 +1892,14 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
               multi_packet_total = 0;
               multi_packet_cnt = 0;
               multi_packet_len = 0;
-              memset((void *)&tp_buf, 0, sizeof(tp_buf));
+              memset((void*)&tp_buf, 0, sizeof(tp_buf));
               PUT_RSP_NC(9, 1);
               POST_TO_HOST(10);
               return;
             }
             globle->esb_down_id = data[3];
             set_esb_recv_state(data[3], 0, 0);
-            memcpy((uint8_t *)&tp_buf + multi_packet_len, &data[0xc], data_len - 0x14U);
+            memcpy((uint8_t*)&tp_buf + multi_packet_len, &data[0xc], data_len - 0x14U);
             multi_packet_len += data_len - 0x14U;
             multi_packet_cnt++;
             memset(globle->teleprompter->text, 0, sizeof(globle->teleprompter->text));
@@ -1907,7 +1907,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             globle->teleprompter->len = multi_packet_len;
             globle->teleprompter->action = 3;
             globle->teleprompter->scroll_pct = data[9];
-            globle->teleprompter->mark_pos = *(uint16_t *)&data[10];
+            globle->teleprompter->mark_pos = *(uint16_t*)&data[10];
             G1_LOG_INF("ACTIION ID = 3,Successfully assembled multiple packages "
                        "of data, and updated the complete content to the UI "
                        "thread for data update.\n");
@@ -1944,7 +1944,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
             globle->esb_down_id = data[3];
             set_esb_recv_state(data[3], 0, 0);
             memset(msg, 0, sizeof(struct teleprompter_info));
-            ctx->tx_len = ((struct ble_req_hdr *)tx)->len + 4;
+            ctx->tx_len = ((struct ble_req_hdr*)tx)->len + 4;
             spim_transfer(ctx, rx, 8);
           }
           memset(resp, 0, sizeof(resp));
@@ -1957,7 +1957,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       break;
     }
     case BLE_CMD_TELEPROMPTER_SUSPEND: {
-      data_len = *(uint16_t *)&data[1];
+      data_len = *(uint16_t*)&data[1];
       if (data_len != hdr->len) {
         G1_LOG_ERR("teleprompter packet length error,input data length = %d,packet "
                    "data length = %d\n",
@@ -1978,7 +1978,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       globle->teleprompter->ts = GET_LE64(&data[data_len - 0xcU]);
       globle->teleprompter->counter = GET_LE32(&data[data_len - 4U]);
       G1_LOG_INF("SUSPEND status ,app send counter time = %d\n", globle->teleprompter->counter);
-      ctx->tx_len = ((struct ble_req_hdr *)tx)->len + 4;
+      ctx->tx_len = ((struct ble_req_hdr*)tx)->len + 4;
       memset(resp, 0, sizeof(resp));
       memcpy(resp, data, 6);
       if (is_master() == 1) {
@@ -1989,23 +1989,23 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       break;
     }
     case BLE_CMD_TELEPROMPTER_POSITION_SET:
-      if (*(uint16_t *)&data[1] != hdr->len) {
+      if (*(uint16_t*)&data[1] != hdr->len) {
         G1_LOG_ERR("teleprompter packet length error,input data length = %d,packet "
                    "data length = %d\n",
-                   hdr->len, *(uint16_t *)&data[1]);
+                   hdr->len, *(uint16_t*)&data[1]);
         break;
       }
       if ((enum ble_teleprompter_sub)data[4] == TELEPROMPTER_SUB_APP_SYNC) {
         G1_LOG_INF("received app send sync packet ....\n");
         tp_app_sync_count++;
-        ctx->tx_len = ((struct ble_req_hdr *)tx)->len + 4;
+        ctx->tx_len = ((struct ble_req_hdr*)tx)->len + 4;
         memset(resp, 0, sizeof(resp));
         memcpy(resp, data, 6);
         POST_TO_HOST(6);
       }
       break;
     case BLE_CMD_QUICK_NOTE_CONTROL: { /* quick note / audio */
-      const struct put_pkt_hdr *ph = (const struct put_pkt_hdr *)data;
+      const struct put_pkt_hdr* ph = (const struct put_pkt_hdr*)data;
 
       data_len = ph->len;
       if (data_len != hdr->len) {
@@ -2050,8 +2050,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           }
           break;
         case QUICK_NOTE_SUB_NOTE_DATA:
-          total = *(uint16_t *)&data[5];
-          idx = *(uint16_t *)&data[7];
+          total = *(uint16_t*)&data[5];
+          idx = *(uint16_t*)&data[7];
           if (total == 1) {
             int num = (int)(data[9] & 0xfU);
             uint8_t flag = data[10];
@@ -2230,15 +2230,15 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           ctx->write(resp, 6);
           break;
         case QUICK_NOTE_SUB_SHOW_TEXT: {
-          struct put_pkt_hdr *rh = (struct put_pkt_hdr *)resp;
+          struct put_pkt_hdr* rh = (struct put_pkt_hdr*)resp;
 
           quicknote_timeout_reset();
           memcpy(resp, data, 9);
           resp[1] = 10;
           resp[2] = 0;
           resp[9] = 0;
-          idx = *(uint16_t *)&data[7];
-          total = *(uint16_t *)&data[5];
+          idx = *(uint16_t*)&data[7];
+          total = *(uint16_t*)&data[5];
           if (total == 1) {
             G1_LOG_INF("received quick note packet,total packet = 1\n");
             data_len -= 0xbU;
@@ -2378,8 +2378,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       break;
     }
     case BLE_CMD_NAVIGATION_INFO: { /* navigation */
-      const struct put_pkt_hdr *ph = (const struct put_pkt_hdr *)data;
-      struct nav_info *nav;
+      const struct put_pkt_hdr* ph = (const struct put_pkt_hdr*)data;
+      struct nav_info* nav;
 
       data_len = ph->len;
       if (data_len != hdr->len) {
@@ -2506,8 +2506,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           break;
         }
         case NAVIGATION_SUB_OVERVIEW_MAP:
-          idx = *(uint16_t *)&data[7];
-          total = *(uint16_t *)&data[5];
+          idx = *(uint16_t*)&data[7];
+          total = *(uint16_t*)&data[5];
           if (idx == 1) {
             G1_LOG_INF("Received multiple initialization packets, currently the "
                        "first packet of data,total packet = %d\n",
@@ -2636,8 +2636,8 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           break;
         case NAVIGATION_SUB_PANORAMIC_MAP:
           G1_LOG_INF("received navigation panoramic map data packet ....\n");
-          idx = *(uint16_t *)&data[7];
-          total = *(uint16_t *)&data[5];
+          idx = *(uint16_t*)&data[7];
+          total = *(uint16_t*)&data[5];
           if (idx == 1) {
             pano_total = total;
             pano_cnt = 0;
@@ -2761,7 +2761,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           G1_LOG_INF("received navigation func exit packet ....\n");
           nav = get_dashboard_state()->nav;
           globle->esb_down_id = data[3];
-          memset((uint8_t *)nav + 1, 0, sizeof(*nav) - 1U);
+          memset((uint8_t*)nav + 1, 0, sizeof(*nav) - 1U);
           nav->running = 0;
           PUT_RSP(5, 1);
           ctx->write(resp, 6);
@@ -2827,9 +2827,9 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         globle->translate_src->char_pos = data[6] + (data[5] * 256);
       }
       n = MIN(hdr->len - 7u, sizeof(globle->translate_src->data) - globle->translate_src->len);
-      memcpy((uint8_t *)globle->translate_src + globle->translate_src->len + 6, text_packet_buf, n);
+      memcpy((uint8_t*)globle->translate_src + globle->translate_src->len + 6, text_packet_buf, n);
       globle->translate_src->len += n;
-      ((struct ble_req_hdr *)tx)->len = hdr->len;
+      ((struct ble_req_hdr*)tx)->len = hdr->len;
       ctx->tx_len = hdr->len + 4;
       if (data[3] == (data[2] - 1)) {
         spim_transfer(ctx, rx, 8);
@@ -2880,9 +2880,9 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
         globle->translate_dst->char_pos = data[6] + (data[5] * 256);
       }
       n = MIN(hdr->len - 7u, sizeof(globle->translate_dst->data) - globle->translate_dst->len);
-      memcpy((uint8_t *)globle->translate_dst + globle->translate_dst->len + 6, text_packet_buf, n);
+      memcpy((uint8_t*)globle->translate_dst + globle->translate_dst->len + 6, text_packet_buf, n);
       globle->translate_dst->len += n;
-      ((struct ble_req_hdr *)tx)->len = hdr->len;
+      ((struct ble_req_hdr*)tx)->len = hdr->len;
       ctx->tx_len = hdr->len + 4;
       if (data[3] == (data[2] - 1)) {
         spim_transfer(ctx, rx, 8);
@@ -2998,7 +2998,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       resp[2] = data[2];
       resp[3] = data[3];
       resp[4] = data[4];
-      if (*(uint32_t *)rx != LAST_FILE_CRC) {
+      if (*(uint32_t*)rx != LAST_FILE_CRC) {
         resp[5] = BLE_RESP_ERR;
       } else {
         resp[5] = BLE_RESP_OK;
@@ -3043,7 +3043,7 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       break;
     }
     case BLE_CMD_HARDWARE_SET:
-      dlen = *(uint16_t *)&data[1];
+      dlen = *(uint16_t*)&data[1];
       resp[1] = 6;
       resp[3] = data[3];
       resp[2] = 0;
@@ -3151,12 +3151,12 @@ static void ble_process_put_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       G1_LOG_WRN("@tx error put req_type: %d\n", hdr->cmd);
       resp[1] = BLE_RESP_ERR;
       resp[2] = 0x15;
-      strcpy((char *)&resp[2], "error put req.");
+      strcpy((char*)&resp[2], "error put req.");
       ctx->write(resp, 20);
       break;
   }
 }
-static void DashboardLockTimerExpiry_callback(struct k_timer *timer) {
+static void DashboardLockTimerExpiry_callback(struct k_timer* timer) {
   ARG_UNUSED(timer);
   G1_LOG_INF("dashboard lock timeout,release .\n");
   atomic_clear_bit(&dashboard_lock_requested, DASHBOARD_LOCK_BIT);
@@ -3169,8 +3169,8 @@ static void lock_nav_map_mutex(k_timeout_t timeout) {
 static void unlock_nav_map_mutex(void) {
   k_mutex_unlock(&nav_map_mutex);
 }
-int spim_transfer(struct ble_context *ctx, uint8_t *buf, uint32_t len) {
-  struct GlassesState *state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
+int spim_transfer(struct ble_context* ctx, uint8_t* buf, uint32_t len) {
+  struct GlassesState* state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
   int ret;
 
   if (LOG_LEVEL == 5) {
@@ -3178,24 +3178,24 @@ int spim_transfer(struct ble_context *ctx, uint8_t *buf, uint32_t len) {
            ctx->tx_buf[2], ctx->tx_buf[3], ctx->tx_buf[0], ctx->tx_buf[1], ctx->tx_buf[2], ctx->tx_buf[3]);
   }
   // cppcheck-suppress [misra-c2012-11.2] ; the request header overlays the transfer buffer
-  ret = master_process_put_req(state, (struct ble_req *)ctx->tx_buf, buf, len);
+  ret = master_process_put_req(state, (struct ble_req*)ctx->tx_buf, buf, len);
   if (LOG_LEVEL == 5) {
     printk("spim ret(len=%u): %02x,%02x,%02x,%02x, %02x,%02x,%02x,%02x\n", len, buf[0], buf[1], buf[2], buf[3], buf[0],
            buf[1], buf[2], buf[3]);
   }
   return ret;
 }
-static void ble_dispatch_raw_packet(uint8_t *data, uint32_t len) {
+static void ble_dispatch_raw_packet(uint8_t* data, uint32_t len) {
   struct ble_req_hdr hdr;
 
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
 
   hdr.cmd = data[0];
   hdr.source = 1;
   hdr.len = len;
   ble_process_req_dispatch(ctx, &hdr, data);
 }
-enum ble_resp parse_receiver_msg_pack_pkcs7(uint8_t *origin_data, const uint8_t *req, uint16_t req_len) {
+enum ble_resp parse_receiver_msg_pack_pkcs7(uint8_t* origin_data, const uint8_t* req, uint16_t req_len) {
   uint8_t cmd;
   uint8_t msg_id;
   uint8_t total;
@@ -3282,7 +3282,7 @@ static int debug_init(void) {
   }
   return ret;
 }
-static int enqueue_debug(const void *msg) {
+static int enqueue_debug(const void* msg) {
   int ret;
 
   if (debug_msgq.used_msgs == (uint32_t)DEBUG_MSGQ_MAX) {
@@ -3296,7 +3296,7 @@ static int enqueue_debug(const void *msg) {
   }
   return ret;
 }
-int send_dmic_msg(struct ble_context *ctx) {
+int send_dmic_msg(struct ble_context* ctx) {
   uint8_t buf[203] = {0};
 
   buf[0] = BLE_CMD_AUDIO;
@@ -3346,8 +3346,8 @@ int send_dmic_msg(struct ble_context *ctx) {
   } while (dmic_seq & 3U);
   return 0;
 }
-static void ble_process_get_req(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data) {
-  struct GlassesState *globle = CONTAINER_OF(ctx, struct GlassesState, ble_context);
+static void ble_process_get_req(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data) {
+  struct GlassesState* globle = CONTAINER_OF(ctx, struct GlassesState, ble_context);
   uint8_t resp[21] = {0};
   uint8_t rx[0x11c];
 
@@ -3462,10 +3462,10 @@ static void ble_process_get_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       ctx->write(resp, 20);
       return;
     case BLE_CMD_RUNNING_APP_GET:
-      if (*(uint16_t *)&data[1] != hdr->len) {
+      if (*(uint16_t*)&data[1] != hdr->len) {
         G1_LOG_ERR("get device  information packet length error,input data length = "
                    "%d,packet data length = %d\n",
-                   hdr->len, *(uint16_t *)&data[1]);
+                   hdr->len, *(uint16_t*)&data[1]);
         memset(&resp[6], 0, 15);
         memcpy(resp, data, 5);
         resp[5] = 0xff;
@@ -3498,7 +3498,7 @@ static void ble_process_get_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       ctx->write(resp, 20);
       return;
     case BLE_CMD_LANGUAGE_SET: {
-      uint16_t data_len = *(uint16_t *)&data[1];
+      uint16_t data_len = *(uint16_t*)&data[1];
       enum language lang;
       uint8_t master;
 
@@ -3560,12 +3560,12 @@ static void ble_process_get_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       G1_LOG_WRN("#tx error get req_type: %d\n", hdr->cmd);
       resp[1] = BLE_RESP_ERR;
       resp[2] = 20;
-      strcpy((char *)&resp[2], "error get req.");
+      strcpy((char*)&resp[2], "error get req.");
       ctx->write(resp, 20);
       return;
   }
 }
-static int dequeue_debug(void *msg) {
+static int dequeue_debug(void* msg) {
   uint8_t buf[DEBUG_MSG_SIZE];
   int ret;
 
@@ -3576,8 +3576,8 @@ static int dequeue_debug(void *msg) {
   return ret;
 }
 /* not inlined, so buf stays off the stack of g1_printk()'s printk() path */
-static __noinline void ble_vprintk(const char *fmt, va_list ap) {
-  struct ble_context *ctx = get_ble_context();
+static __noinline void ble_vprintk(const char* fmt, va_list ap) {
+  struct ble_context* ctx = get_ble_context();
   char buf[DEBUG_MSG_SIZE];
 
   memset(buf, 0, sizeof(buf));
@@ -3589,14 +3589,14 @@ static __noinline void ble_vprintk(const char *fmt, va_list ap) {
     k_sem_give(&ctx->rx_sem);
   }
 }
-void ble_printk(const char *fmt, ...) {
+void ble_printk(const char* fmt, ...) {
   va_list ap;
 
   va_start(ap, fmt);
   ble_vprintk(fmt, ap);
   va_end(ap);
 }
-void g1_printk(const char *fmt, ...) {
+void g1_printk(const char* fmt, ...) {
   va_list ap;
 
   va_start(ap, fmt);
@@ -3607,10 +3607,10 @@ void g1_printk(const char *fmt, ...) {
   }
   va_end(ap);
 }
-static void ble_work_thread(void *p1, void *p2, void *p3) {
+static void ble_work_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct ble_context *ctx = p1;
+  struct ble_context* ctx = p1;
   struct bt_data_msg msg;
   int err;
 
@@ -3708,8 +3708,8 @@ static int set_esb_recv_state(uint8_t a, uint8_t b, int sel) {
   }
   return 0;
 }
-int deal_event_to_phone(struct ble_context *ctx, const uint8_t *evt) {
-  struct GlassesState *state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
+int deal_event_to_phone(struct ble_context* ctx, const uint8_t* evt) {
+  struct GlassesState* state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
   uint8_t buf[21] = {0};
 
   switch ((enum ble_event)evt[1]) {
@@ -3790,7 +3790,7 @@ int deal_event_to_phone(struct ble_context *ctx, const uint8_t *evt) {
   ctx->write(buf, sizeof(buf));
   return 0;
 }
-int ble_process_req_dispatch(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data) {
+int ble_process_req_dispatch(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data) {
   enum ble_cmd cmd = (enum ble_cmd)hdr->cmd;
 
   if ((cmd >= BLE_CMD_PUT_FIRST) && (cmd <= BLE_CMD_PUT_LAST)) {
@@ -3811,7 +3811,7 @@ int ble_process_req_dispatch(struct ble_context *ctx, struct ble_req_hdr *hdr, u
   ctx->write("NN", 3);
   return 0;
 }
-int send_debug_msg(struct ble_context *ctx) {
+int send_debug_msg(struct ble_context* ctx) {
   char buf[DEBUG_MSG_SIZE + 4];
 
   while (1) {
@@ -3824,7 +3824,7 @@ int send_debug_msg(struct ble_context *ctx) {
   }
   return 0;
 }
-void ble_handle_rx_data(uint8_t *data, uint32_t len, int dump) {
+void ble_handle_rx_data(uint8_t* data, uint32_t len, int dump) {
   if (len == 0U) {
     return;
   }
@@ -3835,7 +3835,7 @@ void ble_handle_rx_data(uint8_t *data, uint32_t len, int dump) {
     ble_dispatch_raw_packet(data, len);
   }
 }
-int subcontracing_send_data_pkcs7(const uint8_t *data, int len, enum ble_cmd cmd, ble_send_fn_t send) {
+int subcontracing_send_data_pkcs7(const uint8_t* data, int len, enum ble_cmd cmd, ble_send_fn_t send) {
   uint8_t buf[20] = {0};
   int integer_num = len / 17;
   int tail_len = len % 17;
@@ -3870,15 +3870,15 @@ int subcontracing_send_data_pkcs7(const uint8_t *data, int len, enum ble_cmd cmd
   return 0;
 }
 /* unaligned little-endian 16-bit field of a request packet */
-static inline uint16_t ble_get_u16(const uint8_t *p) {
+static inline uint16_t ble_get_u16(const uint8_t* p) {
   uint16_t v;
 
   memcpy(&v, p, sizeof(v));
   return v;
 }
-static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data) {
-  uint8_t *tx = ctx->tx_buf;
-  uint8_t *payload = tx + 4;
+static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data) {
+  uint8_t* tx = ctx->tx_buf;
+  uint8_t* payload = tx + 4;
   uint8_t resp[20] = {0};
   uint8_t rx[128];
 
@@ -3888,7 +3888,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
 
   switch ((enum ble_cmd)hdr->cmd) {
     case BLE_CMD_NOTIFICATION_SEND:
-      post_notification_cmd_process(ctx, (uint8_t *)hdr, data);
+      post_notification_cmd_process(ctx, (uint8_t*)hdr, data);
       return 0;
     case BLE_CMD_SYNC_DISPLAY:
       memcpy(ctx->tx_buf, hdr, sizeof(*hdr));
@@ -3898,7 +3898,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       resp[1] = BLE_RESP_OK;
       break;
     case BLE_CMD_BT_UNPAIR: {
-      struct bt_conn *conn;
+      struct bt_conn* conn;
       int err;
 
       G1_LOG_WRN("*****will unbond current bt connection*****\n\n");
@@ -3917,7 +3917,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       return 0;
     }
     case BLE_CMD_TEXT_SET: {
-      struct dash_data_buf *dash;
+      struct dash_data_buf* dash;
       size_t n;
 
       if ((hdr->len < 9) || (hdr->len > (MULTI_PACKET_BUF_SIZE + 9))) {
@@ -3949,7 +3949,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       n = MIN(hdr->len - 9u, sizeof(dash->data) - dash->len);
       memcpy(&dash->data[get_dashboard_state()->dash_buf->len], multi_packet_buf, n);
       get_dashboard_state()->dash_buf->len += n;
-      ((struct ble_req_hdr *)tx)->len = hdr->len;
+      ((struct ble_req_hdr*)tx)->len = hdr->len;
       ctx->tx_len = hdr->len + 4;
       if (data[3] == (data[2] - 1)) {
         uint8_t kind;
@@ -4332,7 +4332,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
           total = ble_get_u16(&data[5]);
           if (total == 1) {
             int n;
-            const uint8_t *body;
+            const uint8_t* body;
 
             G1_LOG_INF("received evenai_v2 packet,total packet = 1\n");
             n = data_len - hlen;
@@ -4576,7 +4576,7 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
       G1_LOG_WRN("@tx error post req_type: %d\n", hdr->cmd);
       resp[1] = BLE_RESP_ERR;
       resp[2] = 0x15;
-      strcpy((char *)&resp[2], "error post req.");
+      strcpy((char*)&resp[2], "error post req.");
       break;
   }
   ctx->write(resp, sizeof(resp));
@@ -4586,10 +4586,10 @@ static int ble_process_post_req(struct ble_context *ctx, struct ble_req_hdr *hdr
 #define NOTIF_CHUNK_HDR_SIZE  4
 #define NOTIF_CHUNK_DATA_SIZE (BLE_SMALL_PKT_MAX - NOTIF_CHUNK_HDR_SIZE)
 
-static int mobile_send_notification_to_ble_device_test(const char *title, const char *message, ble_send_fn_t send) {
-  cJSON *notif = cJSON_CreateObject();
-  cJSON *root;
-  char *str;
+static int mobile_send_notification_to_ble_device_test(const char* title, const char* message, ble_send_fn_t send) {
+  cJSON* notif = cJSON_CreateObject();
+  cJSON* root;
+  char* str;
   uint8_t chunk[BLE_SMALL_PKT_MAX] = {0};
   int len;
   int total;
@@ -4620,7 +4620,7 @@ static int mobile_send_notification_to_ble_device_test(const char *title, const 
   return 0;
 }
 static void simulator_ancs_calendar_schedule_trigger(void) {
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
 
   G1_LOG_INF("enter\n");
   memset(&ctx->notif, 0, sizeof(ctx->notif));
@@ -4643,11 +4643,11 @@ static void set_esb_up_recv_state(uint8_t a, uint8_t b) {
 /* audio upload test ("#a"): payload bytes per packet */
 #define AUDIO_TEST_CHUNK_LEN 0x68
 
-static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
-  struct ble_context *ctx = get_ble_context();
-  struct GlassesState *state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
+static int spec_ble_command_hook(const uint8_t* data, uint32_t len) {
+  struct ble_context* ctx = get_ble_context();
+  struct GlassesState* state = CONTAINER_OF(ctx, struct GlassesState, ble_context);
   char buf[256] = {0};
-  char *pos;
+  char* pos;
   int val;
 
   memcpy(buf, data, MIN(len, sizeof(buf) - 1U));
@@ -4655,7 +4655,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
   if (strcmp(buf, "#c") == 0) {
     G1_LOG_INF("test:BLE_REQ_POST_BT_UNPAIR\n\n");
     buf[0] = BLE_CMD_BT_UNPAIR;
-    ble_dispatch_raw_packet((uint8_t *)buf, 1);
+    ble_dispatch_raw_packet((uint8_t*)buf, 1);
     return 0;
   }
 
@@ -4663,7 +4663,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
   if (pos == buf) {
     char title[32] = {0};
     char message[128] = {0};
-    const char *p;
+    const char* p;
 
     pos += 3;
     p = strchr(pos, '@');
@@ -4684,7 +4684,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     buf[0] = BLE_CMD_DEBUG_CONTROL;
     buf[1] = 1;
     buf[2] = val != 0;
-    ble_dispatch_raw_packet((uint8_t *)buf, 3);
+    ble_dispatch_raw_packet((uint8_t*)buf, 3);
     return 0;
   }
 
@@ -4696,7 +4696,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     buf[0] = BLE_CMD_DEBUG_CONTROL;
     buf[1] = 3;
     buf[2] = val;
-    ble_dispatch_raw_packet((uint8_t *)buf, 3);
+    ble_dispatch_raw_packet((uint8_t*)buf, 3);
     return 0;
   }
 
@@ -4710,15 +4710,15 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     buf[0] = BLE_CMD_DEBUG_CONTROL;
     buf[1] = 2;
     buf[2] = val;
-    ble_dispatch_raw_packet((uint8_t *)buf, 3);
+    ble_dispatch_raw_packet((uint8_t*)buf, 3);
     return 0;
   }
 
   pos = strstr(buf, "#5@");
   if (pos == buf) {
     char str[16] = {0};
-    const char *p;
-    const char *q;
+    const char* p;
+    const char* q;
     int sec;
     int enable;
 
@@ -4747,13 +4747,13 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     enable = (int)strtol(en, NULL, 10);
     buf[5] = enable;
     G1_LOG_INF("enable: %d, sec:%d\n\n", enable, sec);
-    ble_dispatch_raw_packet((uint8_t *)buf, 6);
+    ble_dispatch_raw_packet((uint8_t*)buf, 6);
     return 0;
   }
 
   pos = strstr(buf, "#cmd@");
   if (pos == buf) {
-    const char *p;
+    const char* p;
     int n;
     int cmd;
 
@@ -4762,7 +4762,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     char cmd_type[4] = {0};
     char value[128] = {0};
 
-    dump_hex("ble", (uint8_t *)pos, 8);
+    dump_hex("ble", (uint8_t*)pos, 8);
     p = strchr(pos, '@');
     if (p == NULL) {
       return -1;
@@ -4782,13 +4782,13 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
       strcpy(json, "{\"whitelist_app\":\"com.apple.MobileSMS:com.tencent.xin:com.tencent.mqq\"}");
       n = (int)strlen(json);
       G1_LOG_INF("cmd_type:%s, value=%s, tx_len=%d, jstr_len=%d, jsonstr=%s\n\n", cmd_type, value, 0, n, json);
-      subcontracing_send_data_pkcs7((uint8_t *)json, n, BLE_CMD_NOTIFI_WHITELIST_SET, ble_dispatch_raw_packet);
+      subcontracing_send_data_pkcs7((uint8_t*)json, n, BLE_CMD_NOTIFI_WHITELIST_SET, ble_dispatch_raw_packet);
       return 0;
     }
     if (cmd == 9) {
-      cJSON *info;
-      cJSON *root;
-      char *str;
+      cJSON* info;
+      cJSON* root;
+      char* str;
 
       G1_LOG_INF("simulator->BLE_REQ_PUT_TELEPROMPTER_INFO.\n\n");
       info = cJSON_CreateObject();
@@ -4801,14 +4801,14 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
       str = cJSON_Print(root);
       n = (int)strlen(str);
       G1_LOG_INF("cmd_type:%s, value=%s, tx_len=%d, jstr_len=%d, jsonstr=%s\n\n", cmd_type, value, 0, n, str);
-      subcontracing_send_data_pkcs7((uint8_t *)str, n, BLE_CMD_TELEPROMPTER_INFO, ble_dispatch_raw_packet);
+      subcontracing_send_data_pkcs7((uint8_t*)str, n, BLE_CMD_TELEPROMPTER_INFO, ble_dispatch_raw_packet);
       cJSON_Delete(root);
       return 0;
     }
     if (cmd == 10) {
-      cJSON *info;
-      cJSON *root;
-      char *str;
+      cJSON* info;
+      cJSON* root;
+      char* str;
 
       G1_LOG_INF("simulator->BLE_REQ_PUT_NAVIGATION_INFO.\n\n");
       info = cJSON_CreateObject();
@@ -4820,7 +4820,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
       str = cJSON_Print(root);
       n = (int)strlen(str);
       G1_LOG_INF("cmd_type:%s, value=%s, tx_len=%d, jstr_len=%d, jsonstr=%s\n\n", cmd_type, value, 0, n, str);
-      subcontracing_send_data_pkcs7((uint8_t *)str, n, BLE_CMD_NAVIGATION_INFO, ble_dispatch_raw_packet);
+      subcontracing_send_data_pkcs7((uint8_t*)str, n, BLE_CMD_NAVIGATION_INFO, ble_dispatch_raw_packet);
       cJSON_Delete(root);
       return 0;
     }
@@ -4832,7 +4832,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     if (cmd == 0x4b) {
       char title[32];
       char msg[128];
-      const char *q;
+      const char* q;
 
       p++;
       strncpy(value, p, sizeof(value) - 1U);
@@ -4852,7 +4852,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
     buf[0] = cmd;
     buf[1] = (int)strtol(value, NULL, 10);
     G1_LOG_INF("**cmd_type:%s, value=%s, tx_len=%d\n\n", cmd_type, value, 2);
-    ble_dispatch_raw_packet((uint8_t *)buf, 2);
+    ble_dispatch_raw_packet((uint8_t*)buf, 2);
     return 0;
   }
 
@@ -4878,7 +4878,7 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
       k_sem_take(&ctx->tx_sem, K_FOREVER);
       printk("\n*****start upload audio*****\n");
       char audio[1024] = {0};
-      const char *p = audio;
+      const char* p = audio;
 
       for (i = 0; (size_t)i < sizeof(audio); i++) {
         audio[i] = (char)(((uint32_t)i & 0xfU) + '0');
@@ -5125,14 +5125,14 @@ static int spec_ble_command_hook(const uint8_t *data, uint32_t len) {
 
   return -1;
 }
-int start_ble_work_thread(struct ble_context *ctx) {
+int start_ble_work_thread(struct ble_context* ctx) {
   k_mutex_init(&nav_map_mutex);
   k_timer_init(&DashboardLockTimer, DashboardLockTimerExpiry_callback, NULL);
   k_thread_create(&ble_work_thread_data, ble_work_thread_stack, K_THREAD_STACK_SIZEOF(ble_work_thread_stack),
                   ble_work_thread, ctx, NULL, NULL, BLE_WORK_THREAD_PRIORITY, 0, K_NO_WAIT);
   return 0;
 }
-static int ble_process_report_response(struct ble_context *ctx, const struct ble_req_hdr *hdr, const uint8_t *data) {
+static int ble_process_report_response(struct ble_context* ctx, const struct ble_req_hdr* hdr, const uint8_t* data) {
   enum ble_cmd cmd = (enum ble_cmd)hdr->cmd;
   uint8_t resp[21] = {0};
 
@@ -5162,7 +5162,7 @@ static int ble_process_report_response(struct ble_context *ctx, const struct ble
   G1_LOG_WRN("@tx error post req_type: %d\n", cmd);
   resp[1] = BLE_RESP_ERR;
   resp[2] = 0x15;
-  strcpy((char *)&resp[2], "error post req.");
+  strcpy((char*)&resp[2], "error post req.");
   ctx->write(resp, 20);
   return 0;
 }

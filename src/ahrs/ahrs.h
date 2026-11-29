@@ -29,13 +29,13 @@ struct ahrs {
   float deltat;   /* s */
 };
 
-void Mahony_init(struct ahrs *a);
+void Mahony_init(struct ahrs* a);
 float Mahony_invSqrt(float x);
-void Mahony_updateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt, struct ahrs *a);
-float Mahony_deltatUpdate(struct ahrs *a);
-float Mahony_getRoll(struct ahrs *a);
-float Mahony_getPitch(struct ahrs *a);
-float Mahony_getYaw(struct ahrs *a);
-void Mahony_computeAngles(struct ahrs *a);
+void Mahony_updateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt, struct ahrs* a);
+float Mahony_deltatUpdate(struct ahrs* a);
+float Mahony_getRoll(struct ahrs* a);
+float Mahony_getPitch(struct ahrs* a);
+float Mahony_getYaw(struct ahrs* a);
+void Mahony_computeAngles(struct ahrs* a);
 
 #endif /* G1_AHRS_H_ */

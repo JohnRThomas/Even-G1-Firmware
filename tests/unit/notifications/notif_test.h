@@ -11,9 +11,7 @@ extern uint8_t g_curShowMsgIdx;
 
 #define PUSH_FIRST MSG_NORMAL_NUM
 
-static inline void make_msg(struct notif_msg *msg, uint32_t uid, const char *app,
-          const char *title)
-{
+static inline void make_msg(struct notif_msg* msg, uint32_t uid, const char* app, const char* title) {
   memset(msg, 0, sizeof(*msg));
   msg->uid = uid;
   msg->recv_time = get_date();
@@ -22,10 +20,8 @@ static inline void make_msg(struct notif_msg *msg, uint32_t uid, const char *app
   strncpy(msg->display_name, "Test", sizeof(msg->display_name) - 1);
 }
 
-static inline void put_slot(int slot, uint32_t uid, const char *app, uint32_t recv,
-          uint32_t show, int read)
-{
-  struct notif_msg *msg = &g_arrMsgContent[slot];
+static inline void put_slot(int slot, uint32_t uid, const char* app, uint32_t recv, uint32_t show, int read) {
+  struct notif_msg* msg = &g_arrMsgContent[slot];
 
   memset(msg, 0, sizeof(*msg));
   msg->uid = uid;
@@ -37,8 +33,7 @@ static inline void put_slot(int slot, uint32_t uid, const char *app, uint32_t re
   strncpy(msg->app_identifier, app, sizeof(msg->app_identifier) - 1);
 }
 
-static inline int slots_used(int from, int to)
-{
+static inline int slots_used(int from, int to) {
   int count = 0;
 
   for (int slot = from; slot < to; slot++) {
@@ -48,8 +43,7 @@ static inline int slots_used(int from, int to)
 }
 
 /* the slave has the queue head (sync state 4) and the phone confirms uid */
-static inline void confirm_synced_head(uint32_t uid)
-{
+static inline void confirm_synced_head(uint32_t uid) {
   set_msg_sync_state(PUSH_FIRST, 4);
   confirm_message(uid);
 }

@@ -16,15 +16,15 @@
 static uint8_t spim4_irq_connected;
 static uint8_t spim3_irq_connected;
 
-static void spim_event_handler(nrfx_spim_evt_t const *p_event, void *p_context) {
+static void spim_event_handler(nrfx_spim_evt_t const* p_event, void* p_context) {
   if (p_event->type == NRFX_SPIM_EVENT_DONE) {
-    struct spi_master_ctx *ctx = p_context;
+    struct spi_master_ctx* ctx = p_context;
 
     ctx->xfer_done = 1;
   }
 }
 
-static int spi_master_trans_data_tx_rx(struct spi_master_ctx *ctx, const uint8_t *tx, size_t tx_len, uint8_t *rx,
+static int spi_master_trans_data_tx_rx(struct spi_master_ctx* ctx, const uint8_t* tx, size_t tx_len, uint8_t* rx,
                                        size_t rx_len) {
   nrfx_spim_xfer_desc_t desc = NRFX_SPIM_XFER_TRX(tx, tx_len, rx, rx_len);
   nrfx_err_t err;
@@ -43,7 +43,7 @@ static int spi_master_trans_data_tx_rx(struct spi_master_ctx *ctx, const uint8_t
   return 0;
 }
 
-static int spi_master_deinit(struct spi_master_ctx *ctx) {
+static int spi_master_deinit(struct spi_master_ctx* ctx) {
   nrfx_spim_t spim3;
   nrfx_spim_t spim4;
   uint8_t bus;
@@ -87,7 +87,7 @@ static int spi_master_deinit(struct spi_master_ctx *ctx) {
   return 0;
 }
 
-static int spi_master_init(struct spi_master_ctx *ctx) {
+static int spi_master_init(struct spi_master_ctx* ctx) {
   nrfx_spim_t spim3 = NRFX_SPIM_INSTANCE(3);
   nrfx_spim_t spim4 = NRFX_SPIM_INSTANCE(4);
   nrfx_spim_config_t config = {
@@ -150,7 +150,7 @@ static int spi_master_init(struct spi_master_ctx *ctx) {
   return 0;
 }
 
-void spi_master_register_context(struct spi_master_ctx *ctx) {
+void spi_master_register_context(struct spi_master_ctx* ctx) {
   ctx->init_cb = spi_master_init;
   ctx->xfer_cb = spi_master_trans_data_tx_rx;
   ctx->deinit_cb = spi_master_deinit;

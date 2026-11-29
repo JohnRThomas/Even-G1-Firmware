@@ -50,7 +50,7 @@ static struct {
 } imu;
 
 /* uses up one of count failures; count < 0 never runs out */
-static bool take_fault(int *count) {
+static bool take_fault(int* count) {
   if (*count == 0) {
     return false;
   }
@@ -101,7 +101,7 @@ int fake_charger_fetch_count(void) {
   return charger.fetches;
 }
 
-static int charger_sample_fetch(const struct device *dev, enum sensor_channel chan) {
+static int charger_sample_fetch(const struct device* dev, enum sensor_channel chan) {
   ARG_UNUSED(chan);
   charger.fetches++;
   if (!device_is_ready(dev)) {
@@ -118,7 +118,7 @@ static int charger_sample_fetch(const struct device *dev, enum sensor_channel ch
   return 0;
 }
 
-static int charger_channel_get(const struct device *dev, enum sensor_channel chan, struct sensor_value *val) {
+static int charger_channel_get(const struct device* dev, enum sensor_channel chan, struct sensor_value* val) {
   ARG_UNUSED(dev);
   switch ((uint32_t)chan) {
     case SENSOR_CHAN_GAUGE_VOLTAGE:
@@ -146,8 +146,8 @@ static int charger_channel_get(const struct device *dev, enum sensor_channel cha
   return 0;
 }
 
-static int imu_attr_set(const struct device *dev, enum sensor_channel chan, enum sensor_attribute attr,
-                        const struct sensor_value *val) {
+static int imu_attr_set(const struct device* dev, enum sensor_channel chan, enum sensor_attribute attr,
+                        const struct sensor_value* val) {
   int ret = 0;
 
   if (!device_is_ready(dev)) {
@@ -157,7 +157,7 @@ static int imu_attr_set(const struct device *dev, enum sensor_channel chan, enum
     ret = imu.attr_fail_ret;
   }
   if (imu.attr_calls < IMU_ATTR_LOG) {
-    struct fake_imu_attr_call *call = &imu.attr_log[imu.attr_calls];
+    struct fake_imu_attr_call* call = &imu.attr_log[imu.attr_calls];
 
     call->chan = chan;
     call->attr = attr;
@@ -175,7 +175,7 @@ static int imu_attr_set(const struct device *dev, enum sensor_channel chan, enum
   return ret;
 }
 
-static int imu_sample_fetch(const struct device *dev, enum sensor_channel chan) {
+static int imu_sample_fetch(const struct device* dev, enum sensor_channel chan) {
   ARG_UNUSED(chan);
   imu.fetches++;
   if (!device_is_ready(dev)) {
@@ -188,7 +188,7 @@ static int imu_sample_fetch(const struct device *dev, enum sensor_channel chan) 
   return 0;
 }
 
-static int imu_channel_get(const struct device *dev, enum sensor_channel chan, struct sensor_value *val) {
+static int imu_channel_get(const struct device* dev, enum sensor_channel chan, struct sensor_value* val) {
   ARG_UNUSED(dev);
   imu.gets++;
   switch (chan) {

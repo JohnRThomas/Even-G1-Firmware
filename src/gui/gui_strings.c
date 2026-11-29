@@ -9,7 +9,7 @@
 #include "gui.h"
 #include "gui_strings.h"
 
-const char *get_string_in_language(enum language language, uint32_t string_id) {
+const char* get_string_in_language(enum language language, uint32_t string_id) {
   if (string_id > ((uint32_t)GUI_STRING_COUNT - 1U)) {
     return "ERR_STRING";
   }
@@ -34,7 +34,7 @@ const char *get_string_in_language(enum language language, uint32_t string_id) {
   }
 }
 
-const char *get_string(uint8_t string_id) {
+const char* get_string(uint8_t string_id) {
   enum language language = get_current_language();
 
   switch (language) {

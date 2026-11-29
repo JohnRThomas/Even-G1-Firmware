@@ -15,10 +15,10 @@
 #define WR_BUFFER_HDR_SIZE 5
 
 /* write the frame buffer to the panel cache at column col / row row */
-void spi_wr_buffer(uint16_t col, uint16_t row, uint8_t *buf, uint32_t len) {
+void spi_wr_buffer(uint16_t col, uint16_t row, uint8_t* buf, uint32_t len) {
   uint8_t rx[1] = {0};
-  struct jbd_panel_context *c = get_jdb_panel_context();
-  uint8_t *p = buf;
+  struct jbd_panel_context* c = get_jdb_panel_context();
+  uint8_t* p = buf;
   uint32_t addr = (((uint32_t)row << 10U) & 0x7fc00U) | ((uint32_t)col & 0x3ffU);
   uint8_t backup[WR_BUFFER_HDR_SIZE];
 
@@ -38,12 +38,12 @@ void spi_wr_buffer(uint16_t col, uint16_t row, uint8_t *buf, uint32_t len) {
 uint16_t spi_read_id(void) {
   uint32_t tx;
   uint8_t rx[4] = {0};
-  struct jbd_panel_context *c = get_jdb_panel_context();
+  struct jbd_panel_context* c = get_jdb_panel_context();
 
   tx = SPI_RD_ID;
 
   lock_lcd_mutex(K_FOREVER);
-  c->spi_callbacks->xfer_cb(c->spi_callbacks, (uint8_t *)&tx, 4, rx, 4);
+  c->spi_callbacks->xfer_cb(c->spi_callbacks, (uint8_t*)&tx, 4, rx, 4);
   unlock_lcd_mutex();
   G1_LOG_INF("jbd panel devicve id: %02x, %02x, %02x, %02x\n", rx[0], rx[1], rx[2], rx[3]);
   return sys_get_be16(&rx[2]);
@@ -55,7 +55,7 @@ void delay_ms(uint32_t ms) {
 
 void spi_send_cmd(uint8_t cmd) {
   uint8_t rx[1] = {0};
-  struct jbd_panel_context *c = get_jdb_panel_context();
+  struct jbd_panel_context* c = get_jdb_panel_context();
 
   lock_lcd_mutex(K_FOREVER);
   c->spi_callbacks->xfer_cb(c->spi_callbacks, &cmd, 1, rx, 1);
@@ -64,13 +64,13 @@ void spi_send_cmd(uint8_t cmd) {
 
 #define SPI_TX_CHUNK 0xf000U
 
-int spi_tx_data(const uint8_t *buf, uint32_t len) {
-  struct jbd_panel_context *c = get_jdb_panel_context();
+int spi_tx_data(const uint8_t* buf, uint32_t len) {
+  struct jbd_panel_context* c = get_jdb_panel_context();
   uint8_t rx[1] = {0};
   uint32_t whole = len / SPI_TX_CHUNK * SPI_TX_CHUNK;
   uint32_t rem = len - whole;
-  const uint8_t *end = buf + whole;
-  const uint8_t *cur = buf;
+  const uint8_t* end = buf + whole;
+  const uint8_t* cur = buf;
 
   for (; cur != end; cur += SPI_TX_CHUNK) {
     lock_lcd_mutex(K_FOREVER);
@@ -83,7 +83,7 @@ int spi_tx_data(const uint8_t *buf, uint32_t len) {
 }
 
 /* send one command frame: cmd followed by len parameter bytes */
-void spi_tx_frame(uint8_t cmd, const uint8_t *param, uint32_t len) {
+void spi_tx_frame(uint8_t cmd, const uint8_t* param, uint32_t len) {
   uint8_t buf[6];
 
   buf[0] = cmd;

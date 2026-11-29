@@ -44,7 +44,7 @@ ZTEST_SUITE(nfc_ndef, NULL, NULL, NULL, NULL, NULL);
 
 static uint8_t out[512];
 
-static uint32_t encode(const ndefRecord *rec) {
+static uint32_t encode(const ndefRecord* rec) {
   ndefBuffer buf = {out, sizeof(out)};
 
   zassert_equal(ndefRecordEncode(rec, &buf), ERR_NONE);
@@ -52,8 +52,8 @@ static uint32_t encode(const ndefRecord *rec) {
 }
 
 /* a well-known type record */
-static void record(ndefRecord *rec, const char *type, const uint8_t *payload, uint32_t len) {
-  ndefConstBuffer8 type_buf = {(const uint8_t *)type, (uint8_t)strlen(type)};
+static void record(ndefRecord* rec, const char* type, const uint8_t* payload, uint32_t len) {
+  ndefConstBuffer8 type_buf = {(const uint8_t*)type, (uint8_t)strlen(type)};
   ndefConstBuffer payload_buf = {payload, len};
 
   zassert_equal(ndefRecordReset(rec), ERR_NONE);
@@ -73,7 +73,7 @@ ZTEST(nfc_ndef, test_empty_record_is_mb_me_sr_tnf_empty_with_zero_lengths) {
 ZTEST(nfc_ndef, test_short_record_has_a_1_byte_payload_length) {
   ndefRecord rec;
 
-  record(&rec, "T", (const uint8_t *)"\xaa\xbb\xcc", 3);
+  record(&rec, "T", (const uint8_t*)"\xaa\xbb\xcc", 3);
   zassert_equal(ndefRecordGetHeaderLength(&rec), 4);
   zassert_equal(ndefRecordGetLength(&rec), 7);
   expect_bytes(out, encode(&rec), "d1 01 03 54 aa bb cc"); /* type "T" */
@@ -105,11 +105,11 @@ ZTEST(nfc_ndef, test_256_byte_payload_needs_a_4_byte_big_endian_length) {
 }
 
 ZTEST(nfc_ndef, test_id_sets_il_and_adds_the_id_length_and_the_id) {
-  ndefConstBuffer8 id = {(const uint8_t *)"id", 2};
+  ndefConstBuffer8 id = {(const uint8_t*)"id", 2};
   ndefConstBuffer8 none = {NULL, 0};
   ndefRecord rec;
 
-  record(&rec, "U", (const uint8_t *)"\x10\x20", 2);
+  record(&rec, "U", (const uint8_t*)"\x10\x20", 2);
   zassert_equal(ndefRecordSetId(&rec, &id), ERR_NONE);
   zassert_equal(ndefRecordGetHeaderLength(&rec), 4 + 1 + 2);
   expect_bytes(out, encode(&rec), "d9 01 02 02 55 69 64 10 20"); /* type "U", id "id" */
@@ -123,7 +123,7 @@ ZTEST(nfc_ndef, test_header_encoder_needs_7_bytes_of_room) {
   ndefBuffer buf = {small, sizeof(small)};
   ndefRecord rec;
 
-  record(&rec, "T", (const uint8_t *)"\x01", 1);
+  record(&rec, "T", (const uint8_t*)"\x01", 1);
   zassert_equal(ndefRecordEncodeHeader(&rec, &buf), ERR_NOMEM);
   zassert_equal(buf.length, NDEF_RECORD_HEADER_LEN);
 }
@@ -133,7 +133,7 @@ ZTEST(nfc_ndef, test_record_encoder_reports_the_length_it_needs) {
   ndefBuffer buf = {small, sizeof(small)};
   ndefRecord rec;
 
-  record(&rec, "T", (const uint8_t *)"\xaa\xbb\xcc", 3);
+  record(&rec, "T", (const uint8_t*)"\xaa\xbb\xcc", 3);
   zassert_equal(ndefRecordEncode(&rec, &buf), ERR_NOMEM);
   zassert_equal(buf.length, 7);
 }
@@ -215,11 +215,11 @@ ZTEST(nfc_ndef, test_truncated_record_is_a_protocol_error) {
 
 static ndefRecord recs[3];
 
-static void three_records(ndefMessage *msg) {
+static void three_records(ndefMessage* msg) {
   memset(msg, 0, sizeof(*msg));
-  record(&recs[0], "T", (const uint8_t *)"\x01", 1);
-  record(&recs[1], "U", (const uint8_t *)"\x02\x03", 2);
-  record(&recs[2], "Sp", (const uint8_t *)"\x04\x05\x06", 3);
+  record(&recs[0], "T", (const uint8_t*)"\x01", 1);
+  record(&recs[1], "U", (const uint8_t*)"\x02\x03", 2);
+  record(&recs[2], "Sp", (const uint8_t*)"\x04\x05\x06", 3);
   for (int index = 0; index < 3; index++) {
     zassert_equal(ndefMessageAppend(msg, &recs[index]), ERR_NONE);
   }
@@ -243,7 +243,7 @@ ZTEST(nfc_ndef, test_single_record_message_has_mb_and_me) {
   ndefMessage msg = {0};
   ndefRecord rec;
 
-  record(&rec, "T", (const uint8_t *)"\x01", 1);
+  record(&rec, "T", (const uint8_t*)"\x01", 1);
   zassert_equal(ndefMessageAppend(&msg, &rec), ERR_NONE);
   zassert_equal(rec.header & 0xc0, 0xc0);
 }
@@ -270,7 +270,7 @@ ZTEST(nfc_ndef, test_message_encoder_reports_the_length_it_needs) {
 
 ZTEST(nfc_ndef, test_message_decode_returns_the_encoded_records) {
   static const struct {
-    const char *type;
+    const char* type;
     uint32_t len;
     uint8_t first;
   } want[] = {{"T", 1, 0x01}, {"U", 2, 0x02}, {"Sp", 3, 0x04}};
@@ -278,7 +278,7 @@ ZTEST(nfc_ndef, test_message_decode_returns_the_encoded_records) {
   ndefMessage decoded;
   ndefBuffer buf = {out, sizeof(out)};
   ndefConstBuffer encoded;
-  const ndefRecord *rec;
+  const ndefRecord* rec;
   int index = 0;
 
   three_records(&msg);
@@ -304,13 +304,13 @@ ZTEST(nfc_ndef, test_message_decode_returns_the_encoded_records) {
 static ndefType type;
 static ndefRecord wlc;
 
-static uint32_t encode_cap(const ndefTypeRtdWlcCapability *cap) {
+static uint32_t encode_cap(const ndefTypeRtdWlcCapability* cap) {
   zassert_equal(ndefRtdWlcCapabilityInit(&type, cap), ERR_NONE);
   zassert_equal(ndefTypeToRecord(&type, &wlc), ERR_NONE);
   return encode(&wlc);
 }
 
-static uint32_t encode_stai(const ndefTypeRtdWlcStatusInfo *stai) {
+static uint32_t encode_stai(const ndefTypeRtdWlcStatusInfo* stai) {
   zassert_equal(ndefRtdWlcStatusInfoInit(&type, stai), ERR_NONE);
   zassert_equal(ndefTypeToRecord(&type, &wlc), ERR_NONE);
   return encode(&wlc);
@@ -422,7 +422,7 @@ ZTEST(nfc_ndef, test_wlc_record_builders_check_the_type) {
 /* ---- Type 5 tag (nfc_wlc) ---- */
 
 /* the tag's user memory from address 0 holds the bytes of hex */
-static void tag_holds(const char *hex) {
+static void tag_holds(const char* hex) {
   g1_hex(hex, st25dv_emul_user_mem(), ST25DV_EMUL_USER_MAX);
 }
 
@@ -466,7 +466,7 @@ ZTEST(nfc_wlc, test_cc_with_write_access_bits_set_is_a_formatted_tag) {
   tag_holds("e1 43 40 01 03 00");
   zassert_equal(NfcType5_NDEFDetection(), NDEF_OK);
 
-  zassert_equal(nfc_write_ndef((const uint8_t *)"\x12\x34", 2), NDEF_OK);
+  zassert_equal(nfc_write_ndef((const uint8_t*)"\x12\x34", 2), NDEF_OK);
   expect_bytes(st25dv_emul_user_mem(), 9, "e1 43 40 01 03 02 12 34 fe");
 }
 
@@ -498,14 +498,14 @@ ZTEST(nfc_wlc, test_tt5_init_writes_the_cc_and_an_empty_ndef_tlv) {
 }
 
 ZTEST(nfc_wlc, test_ndef_on_a_blank_tag_formats_it_then_writes_the_tlv) {
-  zassert_equal(nfc_write_ndef((const uint8_t *)"\xab\xcd\xef", 3), NDEF_OK);
+  zassert_equal(nfc_write_ndef((const uint8_t*)"\xab\xcd\xef", 3), NDEF_OK);
   expect_bytes(st25dv_emul_user_mem(), 10, "e1 40 40 01 03 03 ab cd ef fe");
 }
 
 ZTEST(nfc_wlc, test_ndef_on_a_formatted_tag_keeps_its_cc) {
   tag_holds("e1 40 40 05 03 00");
 
-  zassert_equal(nfc_write_ndef((const uint8_t *)"\x12\x34", 2), NDEF_OK);
+  zassert_equal(nfc_write_ndef((const uint8_t*)"\x12\x34", 2), NDEF_OK);
   expect_bytes(st25dv_emul_user_mem(), 9, "e1 40 40 05 03 02 12 34 fe");
 }
 

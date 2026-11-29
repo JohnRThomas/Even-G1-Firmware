@@ -2,8 +2,8 @@
 #include "screen_test.h"
 
 /* GlassesState->panel callbacks: each call logs its op ('S' suspend, 'R' resume), state and time */
-FAKE_VALUE_FUNC(int, g1_fake_panel_suspend, struct jbd_panel_context *);
-FAKE_VALUE_FUNC(int, g1_fake_panel_resume, struct jbd_panel_context *);
+FAKE_VALUE_FUNC(int, g1_fake_panel_suspend, struct jbd_panel_context*);
+FAKE_VALUE_FUNC(int, g1_fake_panel_resume, struct jbd_panel_context*);
 
 static struct {
   char op;
@@ -22,12 +22,12 @@ static int panel_call(char op) {
   return 0;
 }
 
-static int panel_suspend_logged(struct jbd_panel_context *panel) {
+static int panel_suspend_logged(struct jbd_panel_context* panel) {
   ARG_UNUSED(panel);
   return panel_call('S');
 }
 
-static int panel_resume_logged(struct jbd_panel_context *panel) {
+static int panel_resume_logged(struct jbd_panel_context* panel) {
   ARG_UNUSED(panel);
   return panel_call('R');
 }
@@ -90,7 +90,7 @@ ZTEST(screen_state, test_persist_update_from_wait_blow_head_sets_screen) {
 /* the update returns the status asked for and changes nothing */
 ZTEST(screen_state, test_persist_update_ignored_or_refused) {
   static const struct {
-    const char *why;
+    const char* why;
     uint8_t screen;
     uint8_t record_task;
     uint8_t record_status;
@@ -104,7 +104,7 @@ ZTEST(screen_state, test_persist_update_ignored_or_refused) {
   };
 
   for (size_t index = 0; index < ARRAY_SIZE(rows); index++) {
-    const char *why = rows[index].why;
+    const char* why = rows[index].why;
 
     gs->dashboard_mode = rows[index].screen;
     persist_task(rows[index].record_task, rows[index].record_status);
@@ -314,7 +314,7 @@ ZTEST(screen_state, test_is_idle_needs_stopped_record_screen_0_and_suspend) {
 
 static struct k_timer unlock_timer;
 
-static void unlock_expiry(struct k_timer *timer) {
+static void unlock_expiry(struct k_timer* timer) {
   ARG_UNUSED(timer);
   task_status_lock = 0;
 }

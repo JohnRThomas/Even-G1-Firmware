@@ -42,11 +42,11 @@ static struct i2c_dt_spec opt3001_i2c_device = {
   .addr = OPT3001_I2C_ADDR,
 };
 
-static struct opt3007_context *opt3007_ctx;
+static struct opt3007_context* opt3007_ctx;
 static bool opt3007_ready;
 static uint8_t als_level;
 
-static int opt3001_reg_read(uint8_t reg, uint16_t *val) {
+static int opt3001_reg_read(uint8_t reg, uint16_t* val) {
   uint8_t tx_buf[1];
   uint8_t value[2] = {0};
 
@@ -134,7 +134,7 @@ static uint8_t als_lux_to_level(int lux) {
  * (a0 unset or <= 60000) the raw lux is mapped piecewise; with one, the
  * calibrated lux moves the level between 0/3/6/12/19/26/42 with hysteresis.
  */
-uint8_t opt3007_get_brightness_level(struct opt3007_context *ctx) {
+uint8_t opt3007_get_brightness_level(struct opt3007_context* ctx) {
   int lux;
   uint8_t level;
   float l;
@@ -236,10 +236,10 @@ int opt3007_get_max_lux(void) {
   return (int)max_lux;
 }
 
-int opt3007_chip_init(struct opt3007_context *ctx) {
+int opt3007_chip_init(struct opt3007_context* ctx) {
   uint16_t value = 0;
 
-  struct opt3007_context *context = ctx;
+  struct opt3007_context* context = ctx;
 
   if (context == NULL) {
     context = &get_dashboard_state()->opt3007_context;
@@ -289,7 +289,7 @@ void opt3007_chip_deinit(void) {
   opt3007_ready = false;
 }
 
-void register_opt3007_context(struct opt3007_context *ctx) {
+void register_opt3007_context(struct opt3007_context* ctx) {
   ctx->init_cb = opt3007_chip_init;
   ctx->read_cb = opt3007_read;
 }

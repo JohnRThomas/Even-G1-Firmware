@@ -13,12 +13,12 @@
 #define QN_BLOCK      0x50f    /* sizeof(struct quicknote_ctx) */
 #define QN_QUEUE      20       /* QUICKNOTE_QUEUE_DEPTH */
 
-static struct quicknote_item *note(int slot) {
+static struct quicknote_item* note(int slot) {
   return &g1_state()->quicknote->notes[slot - 1];
 }
 
 /* sends a note in one packet: total 1, index 1, flag 01 (note present) */
-static void qn_send(uint8_t seq, uint8_t slot, const char *title, const char *text) {
+static void qn_send(uint8_t seq, uint8_t slot, const char* title, const char* text) {
   size_t title_len = strlen(title);
   size_t text_len = strlen(text);
   uint8_t pkt[96];
@@ -149,7 +149,7 @@ ZTEST(features, test_0x1e_note_survives_a_reboot_through_flash) {
 }
 
 ZTEST(features, test_quicknote_store_keeps_four_notes_apart) {
-  static const char *const titles[4] = {"one", "two", "three", "four"};
+  static const char* const titles[4] = {"one", "two", "three", "four"};
   char title[QN_TITLE];
   char text[QN_TEXT];
 
@@ -218,7 +218,7 @@ ZTEST(features, test_quicknote_store_skips_an_unchanged_note) {
 }
 
 ZTEST(features, test_0x51_enable_starts_the_quick_note_task) {
-  struct prompt_info *ts = g1_state()->ts_info;
+  struct prompt_info* ts = g1_state()->ts_info;
   int64_t now;
 
   g1_clock_advance_ms(1234);

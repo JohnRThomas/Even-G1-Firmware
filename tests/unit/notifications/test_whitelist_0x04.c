@@ -5,11 +5,11 @@
 #include "notif_test.h"
 
 /* the apps of the 0x04_whitelist vectors */
-static const char *const log_ids[] = {"nodomain.freeyourgadget.gadgetb", "com.discord", "com.google.android.gm"};
-static const char *const log_names[] = {"Gadgetbridge", "Discord", "Gmail"};
+static const char* const log_ids[] = {"nodomain.freeyourgadget.gadgetb", "com.discord", "com.google.android.gm"};
+static const char* const log_names[] = {"Gadgetbridge", "Discord", "Gmail"};
 
 static void assert_log_record(void) {
-  const struct app_whitelist *record = (const void *)get_app_whitelist_info();
+  const struct app_whitelist* record = (const void*)get_app_whitelist_info();
 
   zassert_equal(record->call_enable, 1);
   zassert_equal(record->msg_enable, 1);
@@ -43,7 +43,7 @@ ZTEST(notifications, test_0x04_whitelist_is_in_use_after_the_last_chunk) {
 }
 
 ZTEST(notifications, test_0x04_whitelist_is_written_to_flash_in_the_record_layout) {
-  const uint8_t *record = &g1_fake_flash_image[WHITELIST_FLASH_ADDR];
+  const uint8_t* record = &g1_fake_flash_image[WHITELIST_FLASH_ADDR];
 
   send_log_whitelist();
 
@@ -53,8 +53,8 @@ ZTEST(notifications, test_0x04_whitelist_is_written_to_flash_in_the_record_layou
   zassert_equal(record[0], 0x1f, "flags 0x%02x", record[0]);
   zassert_equal(record[1], 3);
   for (int app = 0; app < 3; app++) {
-    expect_str((const char *)record + 2 + app * 56, log_ids[app]);
-    expect_str((const char *)record + 2 + app * 56 + 40, log_names[app]);
+    expect_str((const char*)record + 2 + app * 56, log_ids[app]);
+    expect_str((const char*)record + 2 + app * 56 + 40, log_names[app]);
   }
   expect_fill(record + 2 + 3 * 56, 0x15e2 - (2 + 3 * 56), 0, "record after the 3 apps");
 }
@@ -74,7 +74,7 @@ ZTEST(notifications, test_0x2e_reads_the_stored_whitelist_back_in_17_byte_parts)
   zassert_true(count > 1, "%d frames", count);
   for (int index = 0; index < count; index++) {
     size_t frame_len;
-    const uint8_t *frame = g1_frame_peek(index, &frame_len);
+    const uint8_t* frame = g1_frame_peek(index, &frame_len);
 
     zassert_equal(frame[0], 0x2e, "frame %d", index);
     zassert_equal(frame[1], count, "frame %d count %u, %d frames", index, frame[1], count);

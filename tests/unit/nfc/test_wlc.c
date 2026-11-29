@@ -27,7 +27,7 @@ static void set_pin_mv(uint32_t mv) {
 }
 
 /* every nPM1300 read: BCHGCHARGESTATUS constant current, the charger is already charging */
-static int charger_charging(const struct device *dev, uint8_t base, uint8_t offset, uint8_t *value) {
+static int charger_charging(const struct device* dev, uint8_t base, uint8_t offset, uint8_t* value) {
   ARG_UNUSED(dev);
   ARG_UNUSED(base);
   ARG_UNUSED(offset);
@@ -35,7 +35,7 @@ static int charger_charging(const struct device *dev, uint8_t base, uint8_t offs
   return 0;
 }
 
-static void wlc_before(void *fixture) {
+static void wlc_before(void* fixture) {
   ARG_UNUSED(fixture);
   mfd_npm1300_reg_read_fake.custom_fake = charger_charging;
   st25dv_emul_set_write_time_ms(1);
@@ -45,7 +45,7 @@ static struct gpio_callback gpo_cb;
 static bool gpo_cb_added;
 static int gpo_falling;
 
-static void gpo_edge(const struct device *port, struct gpio_callback *callback, uint32_t pins) {
+static void gpo_edge(const struct device* port, struct gpio_callback* callback, uint32_t pins) {
   ARG_UNUSED(port);
   ARG_UNUSED(callback);
   ARG_UNUSED(pins);
@@ -63,7 +63,7 @@ static void gpo_line_attach(void) {
   gpo_falling = 0;
 }
 
-static void wlc_after(void *fixture) {
+static void wlc_after(void* fixture) {
   ARG_UNUSED(fixture);
   if (gpo_cb_added) {
     (void)gpio_pin_interrupt_configure(G1_GPIO1, GPO_PIN, GPIO_INT_DISABLE);
@@ -84,7 +84,7 @@ static uint32_t field_reading(void) {
   return mv;
 }
 
-static void listener_defaults(struct wlc_listener *listener) {
+static void listener_defaults(struct wlc_listener* listener) {
   static const uint8_t stai[9] = {1, 5, 0, 0, 0, 0, 0, 0, 0};
 
   memset(listener, 0, sizeof(*listener));
@@ -112,7 +112,7 @@ ZTEST(nfc_wlc, test_field_reading_is_ten_times_the_pin_millivolts_below_1_2v) {
   }
 }
 
-static int adc_fails(const struct device *dev, unsigned int chan, void *data, uint32_t *mv) {
+static int adc_fails(const struct device* dev, unsigned int chan, void* data, uint32_t* mv) {
   ARG_UNUSED(dev);
   ARG_UNUSED(chan);
   ARG_UNUSED(data);
@@ -385,12 +385,12 @@ ZTEST(nfc_wlc, test_init_starts_out_of_the_case) {
 /* ---- nfc_wlc_process() ---- */
 
 /* index of the first successful transfer to addr that wrote exactly hex, -1 if none */
-static int find_xfer(uint8_t addr, const char *hex) {
+static int find_xfer(uint8_t addr, const char* hex) {
   uint8_t want[ST25DV_EMUL_LOG_BYTES];
   int len = g1_hex(hex, want, sizeof(want));
 
   for (int index = 0; index < MIN(st25dv_emul_xfers(), ST25DV_EMUL_LOG); index++) {
-    const struct st25dv_emul_xfer *xfer = st25dv_emul_xfer(index);
+    const struct st25dv_emul_xfer* xfer = st25dv_emul_xfer(index);
 
     if (xfer->addr == addr && xfer->wr_len == len && memcmp(xfer->wr, want, len) == 0 && xfer->ret == 0) {
       return index;
@@ -429,7 +429,7 @@ ZTEST(nfc_wlc, test_tag_is_configured_on_the_first_pass_only) {
   nfc_wlc_process();
 
   for (int index = first; index < MIN(st25dv_emul_xfers(), ST25DV_EMUL_LOG); index++) {
-    const struct st25dv_emul_xfer *xfer = st25dv_emul_xfer(index);
+    const struct st25dv_emul_xfer* xfer = st25dv_emul_xfer(index);
 
     zassert_false(memcmp(xfer->wr, "\x09\x00", 2) == 0 && xfer->addr == 0x57, "password presented again (transfer %d)",
                   index);
@@ -502,7 +502,7 @@ ZTEST(nfc_wlc, test_it_status_of_a_silent_tag_is_tried_10_times) {
  * byte 5: battery level and receive voltage; (battery_voltage + 200) >> 8 = 1 for a voltage byte
  * of 56 or more). The level is the lens's at the time of the write, see the staleness test.
  */
-static void expect_detection_message(uint8_t battery, const char *ndef) {
+static void expect_detection_message(uint8_t battery, const char* ndef) {
   char hex[160];
 
   g1_state()->battery_left = battery;

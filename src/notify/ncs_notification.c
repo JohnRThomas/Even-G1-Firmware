@@ -17,7 +17,7 @@
 #include "notify.h"
 
 /* cut a UTF-8 sequence left incomplete at the end of s */
-static void utf8_drop_partial_tail(char *s) {
+static void utf8_drop_partial_tail(char* s) {
   size_t len = strlen(s);
   size_t lead = len;
   size_t need;
@@ -42,17 +42,17 @@ static void utf8_drop_partial_tail(char *s) {
 }
 
 /* returns 0, or -EINVAL with msg untouched when json holds no ncs_notification object */
-int parse_ncs_notification(const char *json, struct notif_msg *msg) {
-  cJSON *root;
-  const cJSON *ncs;
-  const cJSON *app_identifier;
-  const cJSON *title;
-  const cJSON *subtitle;
-  const cJSON *message;
-  const cJSON *date;
-  const cJSON *display_name;
-  const cJSON *msg_id;
-  const cJSON *action;
+int parse_ncs_notification(const char* json, struct notif_msg* msg) {
+  cJSON* root;
+  const cJSON* ncs;
+  const cJSON* app_identifier;
+  const cJSON* title;
+  const cJSON* subtitle;
+  const cJSON* message;
+  const cJSON* date;
+  const cJSON* display_name;
+  const cJSON* msg_id;
+  const cJSON* action;
 
   root = cJSON_Parse(json);
   if (root == NULL) {

@@ -18,7 +18,7 @@
 #define STAT_CC        BIT(3)
 #define STAT_CV        BIT(4)
 
-static void charger_box_before(void *fixture) {
+static void charger_box_before(void* fixture) {
   ARG_UNUSED(fixture);
   init_box_status();
 }
@@ -94,7 +94,7 @@ ZTEST(charger_box, test_enable_charger_sets_the_charging_enable_bit) {
 
 static uint8_t chg_stat;
 
-static int read_chg_stat(const struct device *dev, uint8_t base, uint8_t off, uint8_t *data) {
+static int read_chg_stat(const struct device* dev, uint8_t base, uint8_t off, uint8_t* data) {
   zassert_equal_ptr(dev, G1_NPM1300_DEV);
   zassert_equal(base, CHGR_BASE);
   zassert_equal(off, CHGR_CHG_STAT);
@@ -106,7 +106,7 @@ ZTEST(charger_box, test_charger_status_is_0_while_charging_and_1_otherwise) {
   static const struct {
     uint8_t stat;
     int ret;
-    const char *what;
+    const char* what;
   } rows[] = {
     {STAT_DETECTED | STAT_TRICKLE, 0, "trickle"},     {STAT_DETECTED | STAT_CC, 0, "constant current"},
     {STAT_DETECTED | STAT_CV, 0, "constant voltage"}, {STAT_DETECTED | STAT_COMPLETED, 1, "completed"},

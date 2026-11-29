@@ -82,7 +82,7 @@ int deleteQuickNoteData(int index) {
   return 0;
 }
 
-int getQuickNoteDataFromFlash(uint32_t index, void *title, int title_len, void *text, int text_len) {
+int getQuickNoteDataFromFlash(uint32_t index, void* title, int title_len, void* text, int text_len) {
   if (index >= QUICKNOTE_NUM) {
     G1_LOG_ERR("quicknote upgrade index out of range\n");
     return -1;
@@ -121,7 +121,7 @@ int getQuickNoteQueueNum(void) {
   return (int)k_msgq_num_used_get(&quicknote_msgq);
 }
 
-static int getQuickNoteBKPQueueCacheData(struct quicknote_msg *msg) {
+static int getQuickNoteBKPQueueCacheData(struct quicknote_msg* msg) {
   int ret;
 
   ret = k_msgq_get(&quicknote_msgq, msg, K_NO_WAIT);
@@ -133,9 +133,9 @@ static int getQuickNoteBKPQueueCacheData(struct quicknote_msg *msg) {
 
 int QuickNoteStoreHandler(void) {
   struct quicknote_msg msg;
-  struct quicknote_flash *note;
-  uint8_t *title;
-  uint8_t *text;
+  struct quicknote_flash* note;
+  uint8_t* title;
+  uint8_t* text;
   uint8_t index;
   int ret;
 

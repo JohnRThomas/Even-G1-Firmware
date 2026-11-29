@@ -4,7 +4,7 @@
 ZTEST_SUITE(persistence, NULL, NULL, NULL, NULL, NULL);
 
 /* every field differs from its default and from 0 */
-static void factory_values(struct GlassesState *gs) {
+static void factory_values(struct GlassesState* gs) {
   gs->aging_discharge_time_s = 0x11223344;
   gs->esb_channel = 0x2a;
   gs->imu.ref = -1234;
@@ -60,7 +60,7 @@ ZTEST(persistence, test_save_sys_settings_writes_the_record_at_0x130000_byte_by_
 }
 
 ZTEST(persistence, test_sys_settings_survive_a_reboot) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   factory_values(gs);
   save_sys_settings(gs, 0);
@@ -102,7 +102,7 @@ ZTEST(persistence, test_sys_settings_survive_a_reboot) {
 }
 
 ZTEST(persistence, test_first_boot_loads_the_defaults_and_writes_a_valid_record) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   zassert_equal(load_sys_setting(gs), 0);
 
@@ -131,7 +131,7 @@ ZTEST(persistence, test_first_boot_loads_the_defaults_and_writes_a_valid_record)
 }
 
 ZTEST(persistence, test_record_with_valid_0_is_a_first_boot) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   factory_values(gs);
   save_sys_settings(gs, 0);
@@ -149,7 +149,7 @@ ZTEST(persistence, test_record_with_valid_0_is_a_first_boot) {
 }
 
 ZTEST(persistence, test_corrupt_record_gets_safe_values_for_the_checked_fields) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   put_flash(FLASH_SYS_SETTINGS, "01 00 00 00");
 
@@ -167,7 +167,7 @@ ZTEST(persistence, test_corrupt_record_gets_safe_values_for_the_checked_fields) 
 }
 
 ZTEST(persistence, test_out_of_range_canvas_and_curve_values_are_replaced_on_load) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   factory_values(gs);
   gs->canvas_x = 21;
@@ -191,7 +191,7 @@ ZTEST(persistence, test_out_of_range_canvas_and_curve_values_are_replaced_on_loa
 
 ZTEST(persistence, test_canvas_limits_22_42_and_4_64_are_kept) {
   static const uint16_t limits[][2] = {{42, 64}, {22, 4}}; /* canvas_x, canvas_y */
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   for (int row = 0; row < ARRAY_SIZE(limits); row++) {
     factory_values(gs);
@@ -206,7 +206,7 @@ ZTEST(persistence, test_canvas_limits_22_42_and_4_64_are_kept) {
 }
 
 ZTEST(persistence, test_sys_settings_read_error_returns_minus_1_and_changes_nothing) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->esb_channel = 0x2a;
   gs->canvas_y = 0x10;
@@ -222,7 +222,7 @@ ZTEST(persistence, test_sys_settings_read_error_returns_minus_1_and_changes_noth
 }
 
 ZTEST(persistence, test_serial_number_is_stored_in_16_bytes) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   factory_values(gs);
   strcpy(SERIAL_NUMBER, "ABCDEFGHIJKLMNOPQRSTU");

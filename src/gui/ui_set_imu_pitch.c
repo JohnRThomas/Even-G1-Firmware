@@ -21,7 +21,7 @@ static struct {
 } imu_pitch_ui;
 
 static int set_imu_pitch_reflash(void) {
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
 
   if (gs->ui.gui.ui_action >= IMU_PITCH_STEP_MAX) {
     G1_LOG_ERR("set_imu_pitch:horiz_step over E_IMU_PITCH_STEP_MAX\n");
@@ -49,7 +49,7 @@ static int set_imu_pitch_reflash(void) {
   return 0;
 }
 
-int ui_set_imu_pitch_task(struct jbd_panel_context *ctx, void *arg, enum ui_event event) {
+int ui_set_imu_pitch_task(struct jbd_panel_context* ctx, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   get_dashboard_state();
   set_frame_buffer(ctx->panel_buffer);

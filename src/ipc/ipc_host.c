@@ -17,18 +17,18 @@
 #include <g1_log.h>
 #include <glasses_state.h>
 
-static int register_ipc_service_recv_callback(struct ipc_ep_cfg *ep);
+static int register_ipc_service_recv_callback(struct ipc_ep_cfg* ep);
 
-static struct ipc_service_context *GLOBAL_IPC_SERVICE_CONTEXT;
+static struct ipc_service_context* GLOBAL_IPC_SERVICE_CONTEXT;
 static int ipc_ready;
 static struct ipc_ept ipc0_ept;
 static int ipc_send_fail_cnt;
 
 static K_SEM_DEFINE(ipc0_bound_sem, 0, 1);
 
-static void ipc0_ept_recv(const void *data, size_t len, void *priv);
+static void ipc0_ept_recv(const void* data, size_t len, void* priv);
 
-int global_ipc_service_send(const void *data, size_t len) {
+int global_ipc_service_send(const void* data, size_t len) {
   int ret;
 
   if ((ipc_ready == 1) && (get_dashboard_state()->work_mode != 8) && (get_dashboard_state()->work_mode != 9)) {
@@ -50,7 +50,7 @@ int global_ipc_service_send(const void *data, size_t len) {
   return ret;
 }
 
-static void ipc0_ept_bound(void *priv) {
+static void ipc0_ept_bound(void* priv) {
   ARG_UNUSED(priv);
 
   k_sem_give(&ipc0_bound_sem);
@@ -66,7 +66,7 @@ static struct ipc_ept_cfg ipc0_ept_cfg = {
 };
 
 int serialization_init(void) {
-  const struct device *ipc0_instance = DEVICE_DT_GET(DT_NODELABEL(ipc0));
+  const struct device* ipc0_instance = DEVICE_DT_GET(DT_NODELABEL(ipc0));
   int ret;
 
   ret = ipc_service_open_instance(ipc0_instance);
@@ -93,11 +93,11 @@ int serialization_init(void) {
   return ret;
 }
 
-static void ipc0_ept_recv(const void *data, size_t len, void *priv) {
+static void ipc0_ept_recv(const void* data, size_t len, void* priv) {
   ARG_UNUSED(priv);
 
-  struct ipc_service_context *ctx = GLOBAL_IPC_SERVICE_CONTEXT;
-  const uint8_t *buf = data;
+  struct ipc_service_context* ctx = GLOBAL_IPC_SERVICE_CONTEXT;
+  const uint8_t* buf = data;
   uint8_t cmd;
   int i;
 
@@ -107,7 +107,7 @@ static void ipc0_ept_recv(const void *data, size_t len, void *priv) {
   }
   cmd = buf[0];
   for (i = 0; i < ctx->count; i++) {
-    struct ipc_ep_cfg *ep = ctx->receivers[i];
+    struct ipc_ep_cfg* ep = ctx->receivers[i];
     if (ep && (ep->id == cmd)) {
       ep->recv_cb(CONTAINER_OF(ctx, struct GlassesState, ipc_ctx), buf + 1, len - 1);
       return;
@@ -119,7 +119,7 @@ static void ipc0_ept_recv(const void *data, size_t len, void *priv) {
              cmd, ctx->count, len, cmd, buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7]);
 }
 
-int register_ipc_service_context(struct ipc_service_context *ctx) {
+int register_ipc_service_context(struct ipc_service_context* ctx) {
   ctx->send = global_ipc_service_send;
   ctx->register_recv_cb = register_ipc_service_recv_callback;
   GLOBAL_IPC_SERVICE_CONTEXT = ctx;
@@ -128,8 +128,8 @@ int register_ipc_service_context(struct ipc_service_context *ctx) {
   return 0;
 }
 
-static int register_ipc_service_recv_callback(struct ipc_ep_cfg *ep) {
-  struct ipc_service_context *ctx = GLOBAL_IPC_SERVICE_CONTEXT;
+static int register_ipc_service_recv_callback(struct ipc_ep_cfg* ep) {
+  struct ipc_service_context* ctx = GLOBAL_IPC_SERVICE_CONTEXT;
 
   if (ctx->count < IPC_RECEIVER_MAX) {
     ctx->receivers[ctx->count] = ep;

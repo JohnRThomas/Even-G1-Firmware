@@ -50,11 +50,11 @@ void quicknote_timeout_reset(void) {
   quicknote_prv.timeout_cnt = 0;
 }
 
-int ui_QuickNote_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_QuickNote_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
   enum language lang = get_current_language();
-  struct quicknote_prv_data *qn = &quicknote_prv;
+  struct quicknote_prv_data* qn = &quicknote_prv;
 
   set_frame_buffer(panel->panel_buffer);
   set_showing_notification_on_gui();
@@ -167,7 +167,7 @@ int ui_QuickNote_task(struct jbd_panel_context *panel, void *arg, enum ui_event 
                             gui_screen_x_offset() + 0x240, gui_screen_y_offset() + 0x88);
             }
             if (gs->ui.qn.mode == 0) {
-              const char *text = gs->ui.qn.text;
+              const char* text = gs->ui.qn.text;
 
               if (gs->ui.qn.scroll_line == 1) {
                 gui_utf_draw_scroll_line(0, text, 0, gui_screen_x_offset() + 100, gui_screen_y_offset(),
@@ -322,7 +322,7 @@ int day_of_week(int year, int month, int day) {
          7;
 }
 
-void draw_countdown_running_status(uint8_t **fb, void *arg, int a, int b, int c) {
+void draw_countdown_running_status(uint8_t** fb, void* arg, int a, int b, int c) {
   ARG_UNUSED(fb);
   ARG_UNUSED(arg);
   ARG_UNUSED(a);
@@ -330,7 +330,7 @@ void draw_countdown_running_status(uint8_t **fb, void *arg, int a, int b, int c)
   ARG_UNUSED(c);
 }
 
-int draw_template_bitmap_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_bitmap_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;

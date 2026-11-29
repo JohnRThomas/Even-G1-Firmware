@@ -50,11 +50,11 @@ static K_SEM_DEFINE(ipc_bound_sem, 0, 1);
 
 #define DBG_PIN BIT(30)
 
-static struct net_buf *hci_rpmsg_cmd_recv(uint8_t *pkt, size_t pkt_len) {
-  uint8_t *data = pkt;
+static struct net_buf* hci_rpmsg_cmd_recv(uint8_t* pkt, size_t pkt_len) {
+  uint8_t* data = pkt;
   size_t remaining = pkt_len;
-  const struct bt_hci_cmd_hdr *hdr = (const void *)data;
-  struct net_buf *buf;
+  const struct bt_hci_cmd_hdr* hdr = (const void*)data;
+  struct net_buf* buf;
 
   if (remaining < sizeof(*hdr)) {
     NET_ERR("wrong command header len\n");
@@ -87,11 +87,11 @@ static struct net_buf *hci_rpmsg_cmd_recv(uint8_t *pkt, size_t pkt_len) {
   return buf;
 }
 
-static struct net_buf *hci_rpmsg_acl_recv(uint8_t *pkt, size_t pkt_len) {
-  uint8_t *data = pkt;
+static struct net_buf* hci_rpmsg_acl_recv(uint8_t* pkt, size_t pkt_len) {
+  uint8_t* data = pkt;
   size_t remaining = pkt_len;
-  const struct bt_hci_acl_hdr *hdr = (const void *)data;
-  struct net_buf *buf;
+  const struct bt_hci_acl_hdr* hdr = (const void*)data;
+  struct net_buf* buf;
 
   if (remaining < sizeof(*hdr)) {
     NET_ERR("wrong ACL header len\n");
@@ -124,11 +124,11 @@ static struct net_buf *hci_rpmsg_acl_recv(uint8_t *pkt, size_t pkt_len) {
   return buf;
 }
 
-static struct net_buf *hci_rpmsg_iso_recv(uint8_t *pkt, size_t pkt_len) {
-  uint8_t *data = pkt;
+static struct net_buf* hci_rpmsg_iso_recv(uint8_t* pkt, size_t pkt_len) {
+  uint8_t* data = pkt;
   size_t remaining = pkt_len;
-  const struct bt_hci_iso_hdr *hdr = (const void *)data;
-  struct net_buf *buf;
+  const struct bt_hci_iso_hdr* hdr = (const void*)data;
+  struct net_buf* buf;
 
   if (remaining < sizeof(*hdr)) {
     NET_ERR("wrong ISO header len\n");
@@ -161,10 +161,10 @@ static struct net_buf *hci_rpmsg_iso_recv(uint8_t *pkt, size_t pkt_len) {
   return buf;
 }
 
-static void hci_rpmsg_rx(uint8_t *pkt, size_t len) {
-  uint8_t *data = pkt;
+static void hci_rpmsg_rx(uint8_t* pkt, size_t len) {
+  uint8_t* data = pkt;
   uint8_t pkt_indicator;
-  struct net_buf *buf = NULL;
+  struct net_buf* buf = NULL;
   size_t remaining = len;
 
   pkt_indicator = *data;
@@ -194,13 +194,13 @@ static void hci_rpmsg_rx(uint8_t *pkt, size_t len) {
   }
 }
 
-static void tx_thread(void *p1, void *p2, void *p3) {
+static void tx_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
 
   while (1) {
-    struct net_buf *buf;
+    struct net_buf* buf;
     int err;
 
     /* Wait until a buffer is available */
@@ -216,7 +216,7 @@ static void tx_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void hci_rpmsg_send(struct net_buf *buf) {
+static void hci_rpmsg_send(struct net_buf* buf) {
   uint8_t pkt_indicator;
   uint8_t retries = 0;
   int ret;
@@ -255,7 +255,7 @@ static void hci_rpmsg_send(struct net_buf *buf) {
 }
 
 #if defined(CONFIG_BT_CTLR_ASSERT_HANDLER)
-void bt_ctlr_assert_handle(char *file, uint32_t line) {
+void bt_ctlr_assert_handle(char* file, uint32_t line) {
   /* Disable interrupts, this is unrecoverable */
   (void)irq_lock();
 
@@ -266,13 +266,13 @@ void bt_ctlr_assert_handle(char *file, uint32_t line) {
 }
 #endif /* CONFIG_BT_CTLR_ASSERT_HANDLER */
 
-static void hci_ept_bound(void *priv) {
+static void hci_ept_bound(void* priv) {
   ARG_UNUSED(priv);
 
   k_sem_give(&ipc_bound_sem);
 }
 
-static void rx_thread(void *p1, void *p2, void *p3) {
+static void rx_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
@@ -280,7 +280,7 @@ static void rx_thread(void *p1, void *p2, void *p3) {
   k_sem_take(&ipc_bound_sem, K_FOREVER);
 
   while (1) {
-    struct net_buf *buf;
+    struct net_buf* buf;
 
     buf = net_buf_get(&rx_queue, K_FOREVER);
     NRF_P0->OUTSET = DBG_PIN;
@@ -289,10 +289,10 @@ static void rx_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void hci_ept_recv(const void *data, size_t len, void *priv) {
+static void hci_ept_recv(const void* data, size_t len, void* priv) {
   ARG_UNUSED(priv);
 
-  hci_rpmsg_rx((uint8_t *)data, len);
+  hci_rpmsg_rx((uint8_t*)data, len);
 }
 
 static struct ipc_ept_cfg hci_ept_cfg = {
@@ -306,7 +306,7 @@ static struct ipc_ept_cfg hci_ept_cfg = {
 
 int hci_rpmsg_init(void) {
   int err;
-  const struct device *hci_ipc_instance = DEVICE_DT_GET(DT_CHOSEN(zephyr_bt_hci_ipc));
+  const struct device* hci_ipc_instance = DEVICE_DT_GET(DT_CHOSEN(zephyr_bt_hci_ipc));
 
   /* Enable the raw interface, this will in turn open the HCI driver */
   bt_enable_raw(&rx_queue);
@@ -334,7 +334,7 @@ int hci_rpmsg_init(void) {
 }
 
 /* Read the random static address from FICR (cf. hci_vendor_read_static_addr). */
-int hci_rpmsg_get_static_addr(uint8_t *addr) {
+int hci_rpmsg_get_static_addr(uint8_t* addr) {
   struct bt_hci_vs_static_addr addrs[1];
 
   if (((NRF_FICR->DEVICEADDR[0] != UINT32_MAX) || ((NRF_FICR->DEVICEADDR[1] & UINT16_MAX) != UINT16_MAX)) &&

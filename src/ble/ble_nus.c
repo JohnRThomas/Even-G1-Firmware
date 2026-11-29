@@ -17,7 +17,7 @@
 #include <zephyr/sys/util.h>
 
 K_MSGQ_DEFINE(nus_data_msgq, sizeof(struct bt_data_msg), BT_DATA_MSGQ_MAX, 4);
-static struct ble_context *ble_ctx;
+static struct ble_context* ble_ctx;
 static struct k_mutex nus_mutex;
 
 static void bt_send_enabled(enum bt_nus_send_status status) {
@@ -29,7 +29,7 @@ static void bt_send_enabled(enum bt_nus_send_status status) {
   }
 }
 
-static int ble_write_thread(const uint8_t *data, uint16_t len) {
+static int ble_write_thread(const uint8_t* data, uint16_t len) {
   bool connected = get_current_conn();
   int err;
 
@@ -47,7 +47,7 @@ static int ble_write_thread(const uint8_t *data, uint16_t len) {
   return 0;
 }
 
-int enqueue_bt_data(const void *data, uint8_t len) {
+int enqueue_bt_data(const void* data, uint8_t len) {
   struct bt_data_msg msg;
   int err;
 
@@ -66,10 +66,10 @@ int enqueue_bt_data(const void *data, uint8_t len) {
 }
 
 // cppcheck-suppress constParameterCallback
-static void bt_receive_cb(struct bt_conn *conn, const uint8_t *const data, uint16_t len) {
+static void bt_receive_cb(struct bt_conn* conn, const uint8_t* const data, uint16_t len) {
   char addr[BT_ADDR_LE_STR_LEN] = {0};
   struct bt_data_msg msg;
-  struct ble_context *ctx = ble_ctx;
+  struct ble_context* ctx = ble_ctx;
 
   memset(&msg, 0, sizeof(msg));
   bt_addr_le_to_str(bt_conn_get_dst(conn), addr, ARRAY_SIZE(addr));
@@ -124,7 +124,7 @@ static void bt_receive_cb(struct bt_conn *conn, const uint8_t *const data, uint1
   k_sem_give(&ctx->rx_sem);
 }
 
-int dequeue_bt_data(struct bt_data_msg *out) {
+int dequeue_bt_data(struct bt_data_msg* out) {
   struct bt_data_msg msg;
   int err;
 
@@ -145,11 +145,11 @@ int init_nus(void) {
   return bt_nus_init(&nus_cb);
 }
 
-struct ble_context *get_ble_context(void) {
+struct ble_context* get_ble_context(void) {
   return ble_ctx;
 }
 
-void ble_context_init(struct ble_context *ctx) {
+void ble_context_init(struct ble_context* ctx) {
   ctx->init_cb = start_ble_work_thread;
   k_mutex_init(&nus_mutex);
   ctx->write = ble_write_thread;

@@ -26,7 +26,7 @@ int net_log_level = 2;
 static int sync_offset = -EBUSY;
 static uint8_t first_cfg_log = 1;
 
-static struct net_ctx *net_ctx;
+static struct net_ctx* net_ctx;
 static uint32_t esb_tx_ok_cnt;
 static uint32_t esb_tx_fail_cnt;
 static uint32_t esb_rx_cnt;
@@ -49,7 +49,7 @@ uint8_t esb_channel;
 static uint8_t rx_repeat;
 static uint8_t last_seq;
 
-static int hwid_received(struct net_ctx *ctx, const uint8_t *data, size_t len) {
+static int hwid_received(struct net_ctx* ctx, const uint8_t* data, size_t len) {
   uint8_t buf[16] = {0};
 
   switch (data[0]) {
@@ -149,7 +149,7 @@ void ipc_send_esb_status(uint8_t val) {
   } while (1);
 }
 
-int esb_tx_buf_set(const uint8_t *data, size_t len) {
+int esb_tx_buf_set(const uint8_t* data, size_t len) {
   memcpy(esb_tx_buf, data, len);
   tx_len = len;
   return 0;
@@ -179,10 +179,10 @@ static void esb_thread_wake(void) {
   }
 }
 
-static int esb_rx_msgq_put(const uint8_t *data);
+static int esb_rx_msgq_put(const uint8_t* data);
 
 /* Queues a received ESB packet and wakes the ESB thread. */
-static void esb_rx_enqueue(const uint8_t *data, size_t len) {
+static void esb_rx_enqueue(const uint8_t* data, size_t len) {
   uint8_t buf[252] = {0};
 
   memcpy(buf, data, len);
@@ -190,7 +190,7 @@ static void esb_rx_enqueue(const uint8_t *data, size_t len) {
   esb_thread_wake();
 }
 
-static void app_esb_event_handler(struct app_esb_evt *evt) {
+static void app_esb_event_handler(struct app_esb_evt* evt) {
   esb_evt_active = 1;
 
   switch (evt->type) {
@@ -258,7 +258,7 @@ static int rtc_sync_check(void) {
     return 1;
   }
   sync_offset = offset;
-  *(volatile uint32_t *)0x20070000 = 0xa5a5a5a5U;
+  *(volatile uint32_t*)0x20070000 = 0xa5a5a5a5U;
   NET_INF("SYNC, offset %d\n", sync_offset);
 
   return 0;
@@ -274,7 +274,7 @@ int esb_rx_msgq_init(void) {
   return err;
 }
 
-static int esb_rx_msgq_put(const uint8_t *data) {
+static int esb_rx_msgq_put(const uint8_t* data) {
   uint8_t buf[252];
   int err;
 
@@ -291,7 +291,7 @@ static int esb_rx_msgq_put(const uint8_t *data) {
   return err;
 }
 
-int esb_rx_msgq_get(uint8_t *data) {
+int esb_rx_msgq_get(uint8_t* data) {
   uint8_t buf[252];
   int err;
 
@@ -331,14 +331,14 @@ static int bt_send(void) {
 
   buf[0] = 1;
   buf[1] = 6;
-  strcpy((char *)&buf[2], G1_BUILD_TIME);
+  strcpy((char*)&buf[2], G1_BUILD_TIME);
   ret = net_ctx->ipc.send(buf, sizeof(buf));
   NET_INF("bt\n");
   return ret;
 }
 
 int main(void) {
-  struct net_ctx *ctx;
+  struct net_ctx* ctx;
   int cnt;
   uint8_t err;
   int ret;

@@ -5,13 +5,13 @@
 
 #include "threads/threads.h"
 
-DEFINE_FAKE_VALUE_FUNC(int, sync_to_slave, struct GlassesState *, enum sync_cmd, const void *, size_t);
-DEFINE_FAKE_VALUE_FUNC(unsigned int, sync_to_master, struct GlassesState *, enum slave_cmd, const void *, size_t);
+DEFINE_FAKE_VALUE_FUNC(int, sync_to_slave, struct GlassesState*, enum sync_cmd, const void*, size_t);
+DEFINE_FAKE_VALUE_FUNC(unsigned int, sync_to_master, struct GlassesState*, enum slave_cmd, const void*, size_t);
 
 struct g1_pkt_log g1_sync_to_slave_log;
 
-static int sync_to_slave_default(struct GlassesState *state, enum sync_cmd cmd, const void *data, size_t len) {
-  sync_to_slave_Fake *fake = &sync_to_slave_fake;
+static int sync_to_slave_default(struct GlassesState* state, enum sync_cmd cmd, const void* data, size_t len) {
+  sync_to_slave_Fake* fake = &sync_to_slave_fake;
 
   ARG_UNUSED(state);
   ARG_UNUSED(cmd);

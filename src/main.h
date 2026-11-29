@@ -10,7 +10,7 @@
 #include <zephyr/drivers/regulator.h>
 #include <zephyr/kernel.h>
 
-extern struct GlassesState *GLOBAL_STATE;
+extern struct GlassesState* GLOBAL_STATE;
 
 /*
  * Memory block at 0x2007fc00, retained across reboots / shared with the
@@ -50,7 +50,7 @@ extern int esb_tx_fail_count;
 extern int esb_tx_count;
 int power_for_panel(void);
 int power_down_panel(void);
-int runtime_info_sync(struct GlassesState *gs);
+int runtime_info_sync(struct GlassesState* gs);
 int getDeviceRole(void);
 uint8_t is_master(void);
 void set_ncs_mem_ts(uint32_t ts);

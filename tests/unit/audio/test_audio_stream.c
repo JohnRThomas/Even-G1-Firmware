@@ -9,9 +9,9 @@
 #define BLOCK_SZ 0x20000u
 #define MAGIC    0x5aa5aa5au
 
-static uint8_t *const manager = &g1_fake_flash_image[0x400000];
+static uint8_t* const manager = &g1_fake_flash_image[0x400000];
 
-static void stream_before(void *fixture) {
+static void stream_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   k_msgq_purge(&audio_stream_msgq);
@@ -60,7 +60,7 @@ static void drain(void) {
 }
 
 /* the audio of blocks first .. first + count - 1, AUDIO_STREAM_MSG_DATA bytes each */
-static void fill_audio(uint8_t *data, int first, int count) {
+static void fill_audio(uint8_t* data, int first, int count) {
   for (int pos = 0; pos < count * AUDIO_STREAM_MSG_DATA; pos++) {
     int block = first + pos / AUDIO_STREAM_MSG_DATA;
 
@@ -82,7 +82,7 @@ static void record(int count) {
 
 /* main() clears bit 2 only when the stream ends */
 ZTEST(audio_stream, test_request_dmic_stream_start_wakes_main_once) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   request_dmic_stream_start();
   zassert_true(gs->pending & BIT(2));

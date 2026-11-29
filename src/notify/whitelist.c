@@ -19,7 +19,7 @@
 #include "g1_log.h"
 #include "whitelist.h"
 
-static char *whitelist_buf;
+static char* whitelist_buf;
 static struct app_whitelist g_appWhiteListInfo;
 
 static void dump_whitelist(void);
@@ -30,7 +30,7 @@ static int store_whitelist(void) {
 
   do {
     ret =
-      write_whitelist_to_flash(WHITELIST_FLASH_ADDR, (const uint8_t *)&g_appWhiteListInfo, sizeof(g_appWhiteListInfo));
+      write_whitelist_to_flash(WHITELIST_FLASH_ADDR, (const uint8_t*)&g_appWhiteListInfo, sizeof(g_appWhiteListInfo));
     if (ret == 0) {
       dump_whitelist();
       break;
@@ -63,11 +63,11 @@ static int load_whitelist(void) {
 }
 
 /* raw record (sent to the phone app as is) */
-uint8_t *get_app_whitelist_info(void) {
-  return (uint8_t *)&g_appWhiteListInfo;
+uint8_t* get_app_whitelist_info(void) {
+  return (uint8_t*)&g_appWhiteListInfo;
 }
 
-uint8_t is_on_whitelist_by_identifier(const char *pkg_name) {
+uint8_t is_on_whitelist_by_identifier(const char* pkg_name) {
   if (pkg_name == NULL) {
     BLE_PRINTK("[%s-%d] pkg_name is NULL !\n", __func__, __LINE__);
     return 0;
@@ -116,7 +116,7 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name) {
   BLE_PRINTK("appcounts is %d \n", g_appWhiteListInfo.app_count);
   if (g_appWhiteListInfo.app_enable && g_appWhiteListInfo.app_count) {
     for (uint8_t i = 0; i < g_appWhiteListInfo.app_count; i++) {
-      const char *id = g_appWhiteListInfo.list[i].id;
+      const char* id = g_appWhiteListInfo.list[i].id;
 
       BLE_PRINTK("g_appWhiteListInfo.listAppInfo[%d].id is %s \n", i, id);
       if (strncmp(id, pkg_name, strlen(id)) == 0) {
@@ -130,8 +130,8 @@ uint8_t is_on_whitelist_by_identifier(const char *pkg_name) {
   return 1;
 }
 
-void put_whitelist_app_from_app(struct ble_context *ctx, const uint8_t *hdr, const uint8_t *data, uint16_t len,
-                                uint8_t *rsp) {
+void put_whitelist_app_from_app(struct ble_context* ctx, const uint8_t* hdr, const uint8_t* data, uint16_t len,
+                                uint8_t* rsp) {
   ARG_UNUSED(hdr);
   if (whitelist_buf == NULL) {
     whitelist_buf = malloc(PKCS7_PACK_BUF_SIZE);
@@ -142,7 +142,7 @@ void put_whitelist_app_from_app(struct ble_context *ctx, const uint8_t *hdr, con
     }
   }
   if (whitelist_buf != NULL) {
-    enum ble_resp ret = parse_receiver_pack_pkcs7((uint8_t *)whitelist_buf, data, len);
+    enum ble_resp ret = parse_receiver_pack_pkcs7((uint8_t*)whitelist_buf, data, len);
 
     rsp[1] = (uint8_t)ret;
     if (ret == BLE_RESP_OK) {
@@ -164,14 +164,14 @@ void put_whitelist_app_from_app(struct ble_context *ctx, const uint8_t *hdr, con
   ctx->write(rsp, 2);
 }
 
-int parse_app_white_list_json(const char *json) {
-  cJSON *root;
-  const cJSON *item;
-  const cJSON *app;
-  const cJSON *list;
-  const cJSON *single;
-  const cJSON *id;
-  const cJSON *name;
+int parse_app_white_list_json(const char* json) {
+  cJSON* root;
+  const cJSON* item;
+  const cJSON* app;
+  const cJSON* list;
+  const cJSON* single;
+  const cJSON* id;
+  const cJSON* name;
   bool call_enable;
   bool msg_enable;
   bool calendar_enable;
@@ -273,7 +273,7 @@ int parse_app_white_list_json(const char *json) {
   return 1;
 }
 
-int is_app_name_same(const char *id, const char *name) {
+int is_app_name_same(const char* id, const char* name) {
   if ((id == NULL) || (name == NULL)) {
     BLE_PRINTK("invalid param ! \n");
     return 0;
@@ -287,14 +287,14 @@ int is_app_name_same(const char *id, const char *name) {
   return 0;
 }
 
-int is_the_same_whitelist_app(const char *json) {
-  cJSON *root;
-  const cJSON *item;
-  const cJSON *app;
-  const cJSON *list;
-  const cJSON *single;
-  const cJSON *id;
-  const cJSON *name;
+int is_the_same_whitelist_app(const char* json) {
+  cJSON* root;
+  const cJSON* item;
+  const cJSON* app;
+  const cJSON* list;
+  const cJSON* single;
+  const cJSON* id;
+  const cJSON* name;
   char app_name[16];
   char app_id[40];
   uint8_t i;
@@ -406,12 +406,12 @@ out:
   return ret;
 }
 
-uint16_t convert_app_whitelist_to_json(char *buf) {
-  cJSON *root;
-  cJSON *app;
-  cJSON *list;
-  cJSON *item;
-  char *str;
+uint16_t convert_app_whitelist_to_json(char* buf) {
+  cJSON* root;
+  cJSON* app;
+  cJSON* list;
+  cJSON* item;
+  char* str;
   size_t len;
 
   if (buf == NULL) {
@@ -462,9 +462,9 @@ uint16_t convert_app_whitelist_to_json(char *buf) {
   return len;
 }
 
-void get_whitelist_app_from_device(struct ble_context *ctx, uint8_t *rsp) {
-  char *buf;
-  char *src;
+void get_whitelist_app_from_device(struct ble_context* ctx, uint8_t* rsp) {
+  char* buf;
+  char* src;
   int len;
   int rem;
   uint8_t pad;
@@ -511,7 +511,7 @@ void get_whitelist_app_from_device(struct ble_context *ctx, uint8_t *rsp) {
 }
 
 static void dump_whitelist(void) {
-  char *buf = malloc(WHITELIST_JSON_BUF_LEN);
+  char* buf = malloc(WHITELIST_JSON_BUF_LEN);
 
   if (buf == NULL) {
     BLE_PRINTK("[%s-%d] malloc failed !!\n", __func__, __LINE__);

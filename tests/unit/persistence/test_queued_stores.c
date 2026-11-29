@@ -219,8 +219,8 @@ static uint32_t slot(int index) {
   return FLASH_QUICKNOTES + index * QUICKNOTE_LEN;
 }
 
-static void note(int index, const char *title, const char *text) {
-  struct quicknote_item *item = &g1_state()->quicknote->notes[index];
+static void note(int index, const char* title, const char* text) {
+  struct quicknote_item* item = &g1_state()->quicknote->notes[index];
 
   strncpy(item->title, title, sizeof(item->title));
   strncpy(item->text, text, sizeof(item->text));

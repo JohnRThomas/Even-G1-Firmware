@@ -16,7 +16,7 @@ struct k_mutex lcd_mutex;
 
 int reflash_fb_data_to_lcd(uint32_t row, uint32_t column, int x_start, int y_start, int x_end, int y_end) {
   uint8_t rx[1] = {0};
-  struct jbd_panel_context *c = get_jdb_panel_context();
+  struct jbd_panel_context* c = get_jdb_panel_context();
   int x_last = x_end;
   int y_last = y_end;
   int y = y_start;
@@ -32,7 +32,7 @@ int reflash_fb_data_to_lcd(uint32_t row, uint32_t column, int x_start, int y_sta
     x_last = PANEL_WIDTH;
   }
   for (; y <= y_last; y++) {
-    uint8_t *p = c->current_buffer + (y * PANEL_FB_STRIDE) + (x_start / 2) - 5;
+    uint8_t* p = c->current_buffer + (y * PANEL_FB_STRIDE) + (x_start / 2) - 5;
     int len = (x_last / 2) - (x_start / 2) + 5;
     uint32_t addr = (((column + (uint32_t)y) << 10U) & 0x7fc00U) | (((uint32_t)x_start + row) & 0x3ffU);
     uint8_t backup[5];
@@ -61,7 +61,7 @@ int reflash_fb_data_to_lcd(uint32_t row, uint32_t column, int x_start, int y_sta
 int reflash_fb_data_to_lcd_ex(uint32_t row, uint32_t column, int x_start, int y_start, int x_end, int y_end,
                               int offset) {
   uint8_t rx[1] = {0};
-  struct jbd_panel_context *c = get_jdb_panel_context();
+  struct jbd_panel_context* c = get_jdb_panel_context();
   int x_last = x_end;
   int y_last = y_end;
   int y = y_start;
@@ -77,7 +77,7 @@ int reflash_fb_data_to_lcd_ex(uint32_t row, uint32_t column, int x_start, int y_
     x_last = PANEL_WIDTH;
   }
   for (; y <= y_last; y++) {
-    uint8_t *p = c->current_buffer + ((y + offset) * PANEL_FB_STRIDE) + (x_start / 2) - 5;
+    uint8_t* p = c->current_buffer + ((y + offset) * PANEL_FB_STRIDE) + (x_start / 2) - 5;
     int len = (x_last / 2) - (x_start / 2) + 5;
     uint32_t addr = (((column + (uint32_t)y) << 10U) & 0x7fc00U) | (((uint32_t)x_start + row) & 0x3ffU);
     uint8_t backup[5];
@@ -111,7 +111,7 @@ int jbd_panel_suspend(void) {
   return 0;
 }
 
-int jbd_panel_resume(struct jbd_panel_context *c) {
+int jbd_panel_resume(struct jbd_panel_context* c) {
   G1_LOG_INF("release from deep power down\n");
   panel_init();
   set_brightness_to_panel_reg(c->panel_brightness_level);

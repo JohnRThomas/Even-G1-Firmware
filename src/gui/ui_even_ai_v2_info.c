@@ -36,7 +36,7 @@ void even_ai_v2_info_timeout_reset(void) {
  * language (French, German, Spanish and Italian have their own layout).
  */
 static int even_ai_v2_info_reflash(enum ui_event event) {
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
   enum language lang = get_current_language();
   int x_off = 0;
   int text_w = 576;
@@ -496,9 +496,9 @@ static int even_ai_v2_info_reflash(enum ui_event event) {
   return 0;
 }
 
-int ui_even_ai_v2_info_task(struct jbd_panel_context *ctx, void *arg, enum ui_event event) {
+int ui_even_ai_v2_info_task(struct jbd_panel_context* ctx, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  const struct GlassesState *gs = get_dashboard_state();
+  const struct GlassesState* gs = get_dashboard_state();
 
   set_frame_buffer(ctx->panel_buffer);
   set_showing_notification_on_gui();

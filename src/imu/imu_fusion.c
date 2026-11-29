@@ -36,8 +36,8 @@
 static K_THREAD_STACK_DEFINE(imu_fusion_stack, IMU_FUSION_STACK_SIZE);
 static struct k_thread imu_fusion_thread_data;
 
-static void imu_fusion_thread(void *p1, void *p2, void *p3);
-static int imu_fusion_init(struct imu_ctx *c);
+static void imu_fusion_thread(void* p1, void* p2, void* p3);
+static int imu_fusion_init(struct imu_ctx* c);
 
 /* motion / still detection state */
 struct imu_motion {
@@ -92,7 +92,7 @@ static void send_dashboard_lock_info(void) {
   }
 }
 
-static int update_head_up_thresholds(struct imu_ctx *c) {
+static int update_head_up_thresholds(struct imu_ctx* c) {
   if ((c->ref != imu_last_ref) || (c->level != imu_last_level) || (c->wear != imu_last_wear) ||
       (c->div != imu_last_div) || (c->base != imu_last_base)) {
     int offset;
@@ -137,11 +137,11 @@ static int update_head_up_thresholds(struct imu_ctx *c) {
   return imu_angle_threshold;
 }
 
-static void imu_fusion_set(struct imu_ctx *c, uint32_t val) {
+static void imu_fusion_set(struct imu_ctx* c, uint32_t val) {
   c->sample_period_ms = val;
 }
 
-int update_imu_mode(struct imu_ctx *c, uint8_t mode) {
+int update_imu_mode(struct imu_ctx* c, uint8_t mode) {
   int retry;
   int ret;
 
@@ -214,17 +214,17 @@ int update_imu_mode(struct imu_ctx *c, uint8_t mode) {
   return 0;
 }
 
-static int imu_fusion_deinit(struct imu_ctx *c) {
+static int imu_fusion_deinit(struct imu_ctx* c) {
   ARG_UNUSED(c);
   return 0;
 }
 
-static int imu_fusion_get(struct imu_ctx *c) {
+static int imu_fusion_get(struct imu_ctx* c) {
   ARG_UNUSED(c);
   return 0;
 }
 
-int register_imu_funsion_context(struct imu_ctx *c) {
+int register_imu_funsion_context(struct imu_ctx* c) {
   c->init_cb = imu_fusion_init;
   c->deinit_cb = imu_fusion_deinit;
   c->get_cb = imu_fusion_get;
@@ -234,7 +234,7 @@ int register_imu_funsion_context(struct imu_ctx *c) {
   return 0;
 }
 
-static int imu_fusion_init(struct imu_ctx *c) {
+static int imu_fusion_init(struct imu_ctx* c) {
   int ret;
 
   if (c->inited) {
@@ -277,9 +277,9 @@ static int imu_fusion_init(struct imu_ctx *c) {
 }
 
 /* Head-up ("look up") / bow-head gesture detection. */
-static void imu_head_gesture(struct imu_ctx *c, int pitch, int yaw, int roll, const float *angles) {
-  struct GlassesState *gs = CONTAINER_OF(c, struct GlassesState, imu);
-  struct esb_sync_pkt *sync = &gs->sync;
+static void imu_head_gesture(struct imu_ctx* c, int pitch, int yaw, int roll, const float* angles) {
+  struct GlassesState* gs = CONTAINER_OF(c, struct GlassesState, imu);
+  struct esb_sync_pkt* sync = &gs->sync;
   int retry;
 
   if ((sync->screen_id == SCREEN_IDLE) && (abs(pitch - imu_last_pitch) < 50)) {
@@ -427,7 +427,7 @@ level_check:
 }
 
 /* Motion / still detection on the yaw/pitch/roll angles. */
-static void imu_motion_detect(const float *angles) {
+static void imu_motion_detect(const float* angles) {
   float diff[3] = {0};
   float out[3];
   int moved;
@@ -499,9 +499,9 @@ static void imu_motion_detect(const float *angles) {
   memcpy(imu_motion.prev, angles, 3U * sizeof(float));
 }
 
-static void imu_fusion_thread(void *p1, void *p2, void *p3) {
-  struct imu_ctx *c = p1;
-  struct GlassesState *gs;
+static void imu_fusion_thread(void* p1, void* p2, void* p3) {
+  struct imu_ctx* c = p1;
+  struct GlassesState* gs;
   float angles[3] = {0};
   struct sensor_value acc[3];
   struct sensor_value gyro[3];

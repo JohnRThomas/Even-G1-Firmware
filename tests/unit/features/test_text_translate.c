@@ -15,20 +15,20 @@
 #define NUS_RX_MAX         0x100 /* ble_context.rx_data */
 #define TEXT_PKT_BUF       0x158 /* ble_proto.c text_packet_buf */
 
-static struct dash_data_buf *dash(void) {
+static struct dash_data_buf* dash(void) {
   return g1_state()->dash_buf;
 }
 
-static struct translate_buf *translate_src(void) {
+static struct translate_buf* translate_src(void) {
   return g1_state()->translate_src;
 }
 
-static struct translate_buf *translate_dst(void) {
+static struct translate_buf* translate_dst(void) {
   return g1_state()->translate_dst;
 }
 
 static void translate_send(uint8_t cmd, uint8_t seq, uint8_t count, uint8_t index, uint8_t status, uint16_t pos,
-                           const void *text, size_t text_len) {
+                           const void* text, size_t text_len) {
   uint8_t pkt[NUS_RX_MAX];
 
   pkt[0] = cmd;
@@ -43,7 +43,7 @@ static void translate_send(uint8_t cmd, uint8_t seq, uint8_t count, uint8_t inde
 
 /* 0x4E is the 0x0D / 0x0F layout with page and pages in front of the text */
 static void text_send(uint8_t seq, uint8_t count, uint8_t index, uint8_t status, uint16_t pos, uint8_t page,
-                      uint8_t pages, const void *text, size_t text_len) {
+                      uint8_t pages, const void* text, size_t text_len) {
   uint8_t data[NUS_RX_MAX];
 
   data[0] = page;
@@ -52,7 +52,7 @@ static void text_send(uint8_t seq, uint8_t count, uint8_t index, uint8_t status,
   translate_send(0x4e, seq, count, index, status, pos, data, 2 + text_len);
 }
 
-static void text_send_str(uint8_t seq, uint8_t count, uint8_t index, uint8_t status, const char *text) {
+static void text_send_str(uint8_t seq, uint8_t count, uint8_t index, uint8_t status, const char* text) {
   text_send(seq, count, index, status, 0, 1, 1, text, strlen(text));
 }
 

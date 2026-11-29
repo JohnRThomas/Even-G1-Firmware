@@ -25,14 +25,14 @@ struct cjk_glyph_index {
 #include "font_bitmap_data.inc"
 
 /* picture table of get_demo_picture */
-static const uint8_t *const font_picture_table[2] = {demo_mark_right, NULL};
+static const uint8_t* const font_picture_table[2] = {demo_mark_right, NULL};
 
 static uint8_t small_glyph_buf[0x120];
 static uint8_t cjk_glyph_buf[0x1b0];
 static uint16_t unicode_buf[0x400];
 
 /* decode one 2 or 3 byte UTF-8 sequence into a unicode code point */
-uint16_t utf8_decode_char(const uint8_t *s, int len) {
+uint16_t utf8_decode_char(const uint8_t* s, int len) {
   uint8_t c = s[0];
   uint32_t hi;
   uint32_t lo;
@@ -64,7 +64,7 @@ uint16_t utf8_decode_char(const uint8_t *s, int len) {
 }
 
 /* UTF-8 string -> unicode array (ASCII, CR/LF, 2 and 3 byte sequences) */
-int utf8_to_unicode(const char *utf8, int len, uint16_t *out, int max) {
+int utf8_to_unicode(const char* utf8, int len, uint16_t* out, int max) {
   int k = 0;
   int i = 0;
 
@@ -80,10 +80,10 @@ int utf8_to_unicode(const char *utf8, int len, uint16_t *out, int max) {
       i++;
     } else if (((c & 0xf0U) == 0xe0U) && ((i + 2) < len) && (((uint8_t)utf8[i + 1] & 0xc0U) == 0x80U) &&
                (((uint8_t)utf8[i + 2] & 0xc0U) == 0x80U)) {
-      u = utf8_decode_char((const uint8_t *)&utf8[i], 3);
+      u = utf8_decode_char((const uint8_t*)&utf8[i], 3);
       i += 3;
     } else if (((c & 0xe0U) == 0xc0U) && ((i + 1) < len) && (((uint8_t)utf8[i + 1] & 0xc0U) == 0x80U)) {
-      u = utf8_decode_char((const uint8_t *)&utf8[i], 2);
+      u = utf8_decode_char((const uint8_t*)&utf8[i], 2);
       i += 2;
     } else {
       /* stray continuation byte, or a lead byte without its continuation bytes */
@@ -101,22 +101,22 @@ int utf8_to_unicode(const char *utf8, int len, uint16_t *out, int max) {
   return k;
 }
 
-uint16_t *utf8_to_unicode_buf(const char *utf8, uint16_t *count) {
+uint16_t* utf8_to_unicode_buf(const char* utf8, uint16_t* count) {
   memset(unicode_buf, 0, sizeof(unicode_buf));
   *count = utf8_to_unicode(utf8, (int)strlen(utf8), unicode_buf, 0x400);
   return unicode_buf;
 }
 
-void expand_1bpp_to_4bpp(const uint8_t *src, int len, uint8_t *dst) {
+void expand_1bpp_to_4bpp(const uint8_t* src, int len, uint8_t* dst) {
   for (int i = 0; i < len; i++) {
-    ((uint32_t *)dst)[i] = ((const uint32_t *)font_1bpp_to_4bpp)[src[i]];
+    ((uint32_t*)dst)[i] = ((const uint32_t*)font_1bpp_to_4bpp)[src[i]];
   }
 }
 
-const uint8_t *find_chinese_bitmap_by_unicode(int code, int w, int h) {
+const uint8_t* find_chinese_bitmap_by_unicode(int code, int w, int h) {
   uint16_t size = w * h;
   uint8_t buf[size];
-  const uint8_t *ret;
+  const uint8_t* ret;
   struct cjk_glyph_index idx;
 
   if ((code >= 0x20) && (code < 0x80)) {
@@ -154,7 +154,7 @@ const uint8_t *find_chinese_bitmap_by_unicode(int code, int w, int h) {
   return ret;
 }
 
-const uint8_t *get_small_glyph_bitmap(int glyph, int size) {
+const uint8_t* get_small_glyph_bitmap(int glyph, int size) {
   if (glyph == 4) {
     memcpy(small_glyph_buf, font_glyph4_4bpp, sizeof(small_glyph_buf));
   } else {
@@ -165,7 +165,7 @@ const uint8_t *get_small_glyph_bitmap(int glyph, int size) {
   return small_glyph_buf;
 }
 
-const uint8_t *get_demo_picture(int id, int *w, int *h) {
+const uint8_t* get_demo_picture(int id, int* w, int* h) {
   if (demo_mode) {
     *w = 0x27e;
     *h = 199;

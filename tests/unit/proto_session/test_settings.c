@@ -246,7 +246,7 @@ static __noinline void poison_stack(void) {
 
 /* The stack is poisoned first, so stale stack data would show in byte 3. */
 ZTEST(proto_session, test_0x4f_reply_byte_3_is_zero) {
-  const uint8_t *frame;
+  const uint8_t* frame;
 
   poison_stack();
   g1_send_vector("0x4f_auto_display");

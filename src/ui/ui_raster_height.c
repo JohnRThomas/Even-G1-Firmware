@@ -12,7 +12,7 @@
 static int CURRENT_HORIZONTAL_OFFSET = -1;
 static int CURRENT_VERTICAL_OFFSET = -1;
 
-void cal_panel_canvas_coord(int *horizontal_offset, int *vertical_offset) {
+void cal_panel_canvas_coord(int* horizontal_offset, int* vertical_offset) {
   if (horizontal_offset != NULL) {
     int old = *horizontal_offset;
 
@@ -64,7 +64,7 @@ void cal_panel_canvas_coord(int *horizontal_offset, int *vertical_offset) {
   }
 }
 
-int ui_raster_height_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_raster_height_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   int horizontal_offset = -1;
   int vertical_offset = -1;
 

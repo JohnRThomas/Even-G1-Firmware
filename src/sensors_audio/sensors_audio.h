@@ -14,26 +14,26 @@
 #include <zephyr/sys/atomic.h>
 
 /* ext_flash.c */
-typedef int (*ext_flash_read_t)(struct GlassesState *gs, uint32_t offset, void *data, size_t len);
-typedef int (*ext_flash_write_t)(struct GlassesState *gs, uint32_t offset, const void *data, size_t len);
-typedef int (*ext_flash_erase_t)(struct GlassesState *gs, uint32_t offset, size_t size);
+typedef int (*ext_flash_read_t)(struct GlassesState* gs, uint32_t offset, void* data, size_t len);
+typedef int (*ext_flash_write_t)(struct GlassesState* gs, uint32_t offset, const void* data, size_t len);
+typedef int (*ext_flash_erase_t)(struct GlassesState* gs, uint32_t offset, size_t size);
 
-int ext_flash_api_init(ext_flash_read_t *read, ext_flash_write_t *write, ext_flash_erase_t *erase);
+int ext_flash_api_init(ext_flash_read_t* read, ext_flash_write_t* write, ext_flash_erase_t* erase);
 
 /* opt3007.c */
-uint8_t opt3007_get_brightness_level(struct opt3007_context *ctx);
+uint8_t opt3007_get_brightness_level(struct opt3007_context* ctx);
 int opt3007_read(int arg);
 int opt3007_get_max_lux(void);
-int opt3007_chip_init(struct opt3007_context *ctx);
+int opt3007_chip_init(struct opt3007_context* ctx);
 void opt3007_chip_deinit(void);
-void register_opt3007_context(struct opt3007_context *ctx);
+void register_opt3007_context(struct opt3007_context* ctx);
 int enable_power_for_panel(void);
 int disable_power_for_panel(void);
 
 /* fuel_gauge.c */
-int fuel_gauge_init(const struct device *charger);
+int fuel_gauge_init(const struct device* charger);
 bool is_old_board(void);
-int fuel_gauge_update(const struct device *charger);
+int fuel_gauge_update(const struct device* charger);
 
 /* charger_box.c */
 enum {
@@ -54,10 +54,10 @@ void init_box_status(void);
 #define DMIC_MSG_SIZE 200
 extern atomic_t audio_stream_recording;
 extern uint8_t dmic_send_pending; /* pending 0xf1 dmic request */
-int enqueue_dmic(const void *msg);
+int enqueue_dmic(const void* msg);
 uint32_t get_dmic_num_messages(void);
-int dequeue_dmic(void *msg);
-void app_codec_lc3_test(void *pcm, int len);
+int dequeue_dmic(void* msg);
+void app_codec_lc3_test(void* pcm, int len);
 uint8_t dmic_get_stop_state(void);
 int dmic_stream_stop(void);
 int dmic_stream_pause(int pause);
@@ -73,7 +73,7 @@ enum {
 
 extern struct k_msgq audio_stream_msgq;
 int clearAudioMessageQueue(void);
-int sendAudioStram2Cache(const void *data);
+int sendAudioStram2Cache(const void* data);
 uint32_t getAudioMessageQueueNum(void);
 int startAudioStreamRecord(void);
 int stopAudioStreamRecord(void);

@@ -19,8 +19,8 @@ int pdm_driver_queued(void) {
 }
 
 void pdm_driver_reset(void) {
-  struct dmic_nrfx_pdm_drv_data *drv_data = &dmic_nrfx_pdm_data0;
-  void *buffer;
+  struct dmic_nrfx_pdm_drv_data* drv_data = &dmic_nrfx_pdm_data0;
+  void* buffer;
 
   if (drv_data->active) {
     (void)dmic_nrfx_pdm_trigger(DEVICE_DT_GET(PDM(0)), DMIC_TRIGGER_STOP);
@@ -34,10 +34,10 @@ void pdm_driver_reset(void) {
 
 /* The fake nrfx PDM below the driver */
 
-DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_init, nrfx_pdm_config_t const *, nrfx_pdm_event_handler_t);
+DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_init, nrfx_pdm_config_t const*, nrfx_pdm_event_handler_t);
 DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_start);
 DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_stop);
-DEFINE_FAKE_VOID_FUNC(nrf_pdm_gain_set, NRF_PDM_Type *, nrf_pdm_gain_t, nrf_pdm_gain_t);
+DEFINE_FAKE_VOID_FUNC(nrf_pdm_gain_set, NRF_PDM_Type*, nrf_pdm_gain_t, nrf_pdm_gain_t);
 /* IRQ_CONNECT() target; the fake raises its events directly */
 FAKE_VOID_FUNC(nrfx_pdm_irq_handler);
 
@@ -62,7 +62,7 @@ int g1_fake_pdm_log_find(enum g1_fake_pdm_op op) {
   return -1;
 }
 
-static void pdm_event(bool requested, int16_t *released, nrfx_pdm_error_t error) {
+static void pdm_event(bool requested, int16_t* released, nrfx_pdm_error_t error) {
   const nrfx_pdm_evt_t evt = {
     .buffer_requested = requested,
     .buffer_released = released,
@@ -79,12 +79,12 @@ static void pdm_event(bool requested, int16_t *released, nrfx_pdm_error_t error)
 
 /* STARTED: the DMA has latched the next buffer */
 static void pdm_irq_started(void) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
   uint8_t finished = pdm->active;
   uint8_t next = (~pdm->active) & 0x01;
 
   if (pdm->buffer[next] || pdm->op_state == G1_PDM_STARTING) {
-    int16_t *released = NULL;
+    int16_t* released = NULL;
 
     if (pdm->op_state == G1_PDM_STARTING) {
       pdm->op_state = G1_PDM_RUNNING;
@@ -101,13 +101,13 @@ static void pdm_irq_started(void) {
 
 /* STOPPED: releases the active buffer, then the other one */
 static void pdm_irq_stopped(void) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
   const uint8_t order[2] = {pdm->active, (~pdm->active) & 0x01};
 
   NRF_PDM0->ENABLE = 0;
   pdm->op_state = G1_PDM_IDLE;
   for (int turn = 0; turn < 2; turn++) {
-    int16_t *released = pdm->buffer[order[turn]];
+    int16_t* released = pdm->buffer[order[turn]];
 
     if (released) {
       pdm->buffer[order[turn]] = NULL;
@@ -118,7 +118,7 @@ static void pdm_irq_stopped(void) {
 }
 
 /* the PDM is idle here: the reset, nrfx_pdm_uninit() and nrfx_pdm_stop() leave it so */
-static nrfx_err_t pdm_init_default(nrfx_pdm_config_t const *cfg, nrfx_pdm_event_handler_t handler) {
+static nrfx_err_t pdm_init_default(nrfx_pdm_config_t const* cfg, nrfx_pdm_event_handler_t handler) {
   pdm_log(G1_PDM_OP_INIT, cfg->clock_freq, 0);
   if (g1_fake_pdm.initialized) {
     return NRFX_ERROR_INVALID_STATE;
@@ -143,7 +143,7 @@ void nrfx_pdm_uninit(void) {
 }
 
 static nrfx_err_t pdm_start_default(void) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
 
   pdm_log(G1_PDM_OP_START, 0, 0);
   pdm->gain_l_at_start = NRF_PDM0->GAINL;
@@ -156,8 +156,8 @@ static nrfx_err_t pdm_start_default(void) {
   return NRFX_SUCCESS;
 }
 
-nrfx_err_t nrfx_pdm_buffer_set(int16_t *buffer, uint16_t length) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
+nrfx_err_t nrfx_pdm_buffer_set(int16_t* buffer, uint16_t length) {
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
   uint8_t next;
 
   pdm_log(G1_PDM_OP_BUFFER_SET, (uintptr_t)buffer, length);
@@ -185,7 +185,7 @@ nrfx_err_t nrfx_pdm_buffer_set(int16_t *buffer, uint16_t length) {
 }
 
 static nrfx_err_t pdm_stop_default(void) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
 
   if (pdm->op_state != G1_PDM_RUNNING) {
     if (pdm->op_state == G1_PDM_IDLE || pdm->op_state == G1_PDM_STARTING) {
@@ -201,15 +201,15 @@ static nrfx_err_t pdm_stop_default(void) {
   return NRFX_SUCCESS;
 }
 
-static void pdm_gain_set_default(NRF_PDM_Type *p_reg, nrf_pdm_gain_t gain_l, nrf_pdm_gain_t gain_r) {
+static void pdm_gain_set_default(NRF_PDM_Type* p_reg, nrf_pdm_gain_t gain_l, nrf_pdm_gain_t gain_r) {
   pdm_log(G1_PDM_OP_GAIN_SET, gain_l, gain_r);
   p_reg->GAINL = gain_l;
   p_reg->GAINR = gain_r;
 }
 
-int g1_fake_pdm_capture(const int16_t *samples, size_t count) {
-  struct g1_fake_pdm *pdm = &g1_fake_pdm;
-  int16_t *buf = pdm->buffer[pdm->active];
+int g1_fake_pdm_capture(const int16_t* samples, size_t count) {
+  struct g1_fake_pdm* pdm = &g1_fake_pdm;
+  int16_t* buf = pdm->buffer[pdm->active];
   size_t len = pdm->length[pdm->active];
   size_t copy = MIN(count, len);
 
@@ -252,19 +252,19 @@ G1_UNIT_RESET_HOOK(pdm_fake_reset);
 
 /* Host glue for the driver: IRQ trampoline, clock and pins */
 
-__weak void nrfx_isr(const void *irq_handler) {
+__weak void nrfx_isr(const void* irq_handler) {
   ((void (*)(void))irq_handler)();
 }
 
 static struct onoff_manager g1_fake_clock_mgr;
 
-__weak struct onoff_manager *z_nrf_clock_control_get_onoff(clock_control_subsys_t sys) {
+__weak struct onoff_manager* z_nrf_clock_control_get_onoff(clock_control_subsys_t sys) {
   ARG_UNUSED(sys);
   return &g1_fake_clock_mgr;
 }
 
-__weak int pinctrl_lookup_state(const struct pinctrl_dev_config *config, uint8_t id,
-                                const struct pinctrl_state **state) {
+__weak int pinctrl_lookup_state(const struct pinctrl_dev_config* config, uint8_t id,
+                                const struct pinctrl_state** state) {
   for (uint8_t index = 0; index < config->state_cnt; index++) {
     if (config->states[index].id == id) {
       *state = &config->states[index];
@@ -274,7 +274,7 @@ __weak int pinctrl_lookup_state(const struct pinctrl_dev_config *config, uint8_t
   return -ENOENT;
 }
 
-__weak int pinctrl_configure_pins(const pinctrl_soc_pin_t *pins, uint8_t pin_cnt, uintptr_t reg) {
+__weak int pinctrl_configure_pins(const pinctrl_soc_pin_t* pins, uint8_t pin_cnt, uintptr_t reg) {
   ARG_UNUSED(pins);
   ARG_UNUSED(pin_cnt);
   ARG_UNUSED(reg);

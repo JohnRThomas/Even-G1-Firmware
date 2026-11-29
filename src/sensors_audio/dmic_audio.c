@@ -82,7 +82,7 @@ static int clean_dmic_msgq(void) {
   return ret;
 }
 
-int enqueue_dmic(const void *msg) {
+int enqueue_dmic(const void* msg) {
   struct dmic_msg data = {0};
   uint32_t used = dmic_msgq.used_msgs;
   int ret;
@@ -103,7 +103,7 @@ uint32_t get_dmic_num_messages(void) {
   return dmic_msgq.used_msgs;
 }
 
-int dequeue_dmic(void *msg) {
+int dequeue_dmic(void* msg) {
   struct dmic_msg data = {0};
   int ret;
 
@@ -116,14 +116,14 @@ int dequeue_dmic(void *msg) {
   return ret;
 }
 
-void app_codec_lc3_test(void *pcm, int len) {
-  const struct device *flash_dev = FLASH_DEV;
+void app_codec_lc3_test(void* pcm, int len) {
+  const struct device* flash_dev = FLASH_DEV;
   unsigned int enc_size = lc3_encoder_size(LC3_FRAME_US, LC3_SAMPLE_RATE);
   uint16_t frame_size = lc3_frame_samples(LC3_FRAME_US, LC3_SAMPLE_RATE) * 2;
-  void *enc_mem = malloc(enc_size);
-  void *pcm_buf = malloc(frame_size);
+  void* enc_mem = malloc(enc_size);
+  void* pcm_buf = malloc(frame_size);
   uint16_t frames = len / frame_size;
-  uint8_t *out = malloc(frames * LC3_FRAME_BYTES);
+  uint8_t* out = malloc(frames * LC3_FRAME_BYTES);
 
   if ((enc_mem == NULL) || (pcm_buf == NULL) || (out == NULL)) {
     G1_LOG_ERR("malloc error\r\n\n");
@@ -133,7 +133,7 @@ void app_codec_lc3_test(void *pcm, int len) {
     int ret = 0;
     lc3_encoder_t encoder = lc3_setup_encoder(LC3_FRAME_US, LC3_SAMPLE_RATE, 0, enc_mem);
     for (int i = 0; i < frames; i++) {
-      ret = lc3_encode(encoder, LC3_PCM_FORMAT_S16, (uint8_t *)pcm + (i * frame_size), 1, LC3_FRAME_BYTES,
+      ret = lc3_encode(encoder, LC3_PCM_FORMAT_S16, (uint8_t*)pcm + (i * frame_size), 1, LC3_FRAME_BYTES,
                        out + (i * LC3_FRAME_BYTES));
       if (ret != 0) {
         G1_LOG_ERR("lc3_encode did not return zero %d\n", ret);
@@ -205,8 +205,8 @@ int dmic_stream_pause(int pause) {
  * ret = -1 itself (after logging the driver's error code), so the success/"flash full" paths
  * return 0.
  */
-static int do_pdm_transfer(const struct device *dmic_dev) {
-  void *buffer = NULL;
+static int do_pdm_transfer(const struct device* dmic_dev) {
+  void* buffer = NULL;
   uint32_t size;
   int ret;
 
@@ -243,8 +243,8 @@ static int do_pdm_transfer(const struct device *dmic_dev) {
 }
 
 int dmic_stream_start(void) {
-  struct ble_context *ble = get_ble_context();
-  const struct device *const dmic_dev = DMIC_DEV;
+  struct ble_context* ble = get_ble_context();
+  const struct device* const dmic_dev = DMIC_DEV;
   int ret = 0;
   struct pcm_stream_cfg stream;
   struct dmic_cfg cfg;

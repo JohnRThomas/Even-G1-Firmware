@@ -11,7 +11,7 @@
 #define CUR_MAX      63
 #define LEVEL_MAX    0x2a
 
-static void panel_brightness_before(void *fixture) {
+static void panel_brightness_before(void* fixture) {
   ARG_UNUSED(fixture);
   JBD_LUM_REG_VAL = 0;
   JBD_CUR_REG_VAL = 0;
@@ -19,7 +19,7 @@ static void panel_brightness_before(void *fixture) {
 
 ZTEST_SUITE(panel_brightness, NULL, NULL, panel_brightness_before, NULL, NULL);
 
-static void curve(uint8_t level, uint16_t *lum, uint8_t *cur) {
+static void curve(uint8_t level, uint16_t* lum, uint8_t* cur) {
   *lum = 0xdead;
   *cur = 0xee;
   update_brightness_level_for_jdb_panel(level, lum, cur);
@@ -211,9 +211,9 @@ ZTEST(panel_brightness, test_running_change_skips_an_unchanged_register) {
 }
 
 /* the last LUM and CUR values written */
-static void panel_registers(uint16_t *lum, uint8_t *cur) {
+static void panel_registers(uint16_t* lum, uint8_t* cur) {
   for (int index = 0; index < g1_fake_spim.xfers; index++) {
-    const struct g1_spim_entry *entry = panel_xfer(index);
+    const struct g1_spim_entry* entry = panel_xfer(index);
 
     if (entry->len == 3 && entry->mosi[0] == SPI_WR_LUM_REG) {
       *lum = sys_get_be16(&entry->mosi[1]);
@@ -271,7 +271,7 @@ ZTEST(panel_brightness, test_running_change_after_a_direct_write_reaches_the_pan
 }
 
 ZTEST(panel_brightness, test_set_brightness_callback_stores_the_level_only) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel_running();
 

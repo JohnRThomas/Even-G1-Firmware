@@ -15,7 +15,7 @@ uint8_t watchdog_enabled;
 uint8_t fuel_gauge_stuck;
 static uint8_t whitelist[0x15e2];
 
-uint8_t *get_app_whitelist_info(void) {
+uint8_t* get_app_whitelist_info(void) {
   return whitelist;
 }
 
@@ -25,12 +25,12 @@ static const uint8_t glyph[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
 static struct local_store first_store;
 
-static void *flash_settings_setup(void) {
+static void* flash_settings_setup(void) {
   sett_init(&first_store);
   return NULL;
 }
 
-static void flash_settings_before(void *fixture) {
+static void flash_settings_before(void* fixture) {
   ARG_UNUSED(fixture);
   RESET_FAKE(watchdog_feed);
   watchdog_enabled = 0;
@@ -39,7 +39,7 @@ static void flash_settings_before(void *fixture) {
 
 ZTEST_SUITE(flash_settings, NULL, flash_settings_setup, flash_settings_before, NULL, NULL);
 
-static const struct g1_nor_stats *st(void) {
+static const struct g1_nor_stats* st(void) {
   return g1_nor_stats();
 }
 
@@ -319,7 +319,7 @@ ZTEST(flash_settings, test_crc_feeds_the_watchdog_only_when_it_runs_and_the_gaug
 /* 0x1379 from an independent CRC-16/USB */
 ZTEST(flash_settings, test_crc_over_300_bytes) {
   uint16_t crc = 0xffff;
-  uint8_t *mem = g1_nor_mem(0x140000, 300);
+  uint8_t* mem = g1_nor_mem(0x140000, 300);
 
   for (int offset = 0; offset < 300; offset++) {
     mem[offset] = (uint8_t)(offset * 13 + 5);
@@ -336,14 +336,14 @@ ZTEST(flash_settings, test_sett_init_mounts_the_settings_and_installs_the_local_
 }
 
 struct read_req {
-  void *dst;
+  void* dst;
   size_t len;
   int calls;
   int ret;
 };
 
-static ssize_t record_read(void *cb_arg, void *data, size_t len) {
-  struct read_req *req = cb_arg;
+static ssize_t record_read(void* cb_arg, void* data, size_t len) {
+  struct read_req* req = cb_arg;
 
   req->dst = data;
   req->len = len;
@@ -356,10 +356,10 @@ static ssize_t record_read(void *cb_arg, void *data, size_t len) {
 }
 
 ZTEST(flash_settings, test_sett_handler_loads_each_key_into_its_field) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
   const struct {
-    const char *key;
-    void *dst;
+    const char* key;
+    void* dst;
     size_t len;
   } keys[] = {
     {"ble_whitelist_app", whitelist, 0x15e2},
@@ -398,10 +398,10 @@ ZTEST(flash_settings, test_sett_handler_ignores_unknown_keys) {
 }
 
 ZTEST(flash_settings, test_sett_handler_skips_blocks_that_are_not_allocated) {
-  struct GlassesState *gs = g1_state();
-  void *dash = gs->dashboard_ts;
-  void *count = gs->countdown_ts;
-  void *sched = gs->user_sched_info;
+  struct GlassesState* gs = g1_state();
+  void* dash = gs->dashboard_ts;
+  void* count = gs->countdown_ts;
+  void* sched = gs->user_sched_info;
   struct read_req req = {0};
 
   gs->dashboard_ts = NULL;

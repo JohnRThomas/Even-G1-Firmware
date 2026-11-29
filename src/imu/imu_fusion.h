@@ -15,7 +15,7 @@ extern atomic_t dashboard_head_up_opened; /* imu/dashboard lock bits */
 extern uint32_t imu_roll_x100;
 extern uint32_t imu_yaw_x100;
 extern uint32_t imu_pitch_x100;
-int update_imu_mode(struct imu_ctx *c, uint8_t mode);
-int register_imu_funsion_context(struct imu_ctx *c);
+int update_imu_mode(struct imu_ctx* c, uint8_t mode);
+int register_imu_funsion_context(struct imu_ctx* c);
 
 #endif /* G1_IMU_FUSION_H_ */

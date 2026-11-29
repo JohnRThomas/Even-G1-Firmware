@@ -49,8 +49,8 @@ int set_display_wait_ms(int ms) {
   return 0;
 }
 
-int ui_task_handler(struct GlassesState *gs, enum screen_id screen_id, void *ctx, enum ui_event event) {
-  struct jbd_panel_context *panel;
+int ui_task_handler(struct GlassesState* gs, enum screen_id screen_id, void* ctx, enum ui_event event) {
+  struct jbd_panel_context* panel;
 
   if (get_pt_test_mode() == 1) {
     if (screen_id == SCREEN_DEMO_IMAGE) {
@@ -98,7 +98,7 @@ int ui_task_handler(struct GlassesState *gs, enum screen_id screen_id, void *ctx
   }
 }
 
-int display_reflash_handler(struct GlassesState *gs, enum screen_id screen_id, void *ctx, enum ui_event event) {
+int display_reflash_handler(struct GlassesState* gs, enum screen_id screen_id, void* ctx, enum ui_event event) {
   if (event == UI_EVT_EXIT) {
     if ((screen_id != disp_state.screen_id) && (disp_state.screen_id != SCREEN_IDLE)) {
       G1_LOG_ERR("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n");
@@ -162,7 +162,7 @@ void display_thread_restore_priority(void) {
   }
 }
 
-static void display_timer_expiry(struct k_timer *timer) {
+static void display_timer_expiry(struct k_timer* timer) {
   ARG_UNUSED(timer);
 
   display_reflash(NULL, 0);
@@ -175,10 +175,10 @@ static void display_thread_close(void) {
   display_thread_restore_priority();
 }
 
-void display_thread_handler(struct GlassesState *gs) {
+void display_thread_handler(struct GlassesState* gs) {
   struct disp_msg msg;
   bool received;
-  void *ctx = &gs->sync;
+  void* ctx = &gs->sync;
 
   memset(&msg, 0, sizeof(msg));
   k_timer_init(&display_timer, display_timer_expiry, NULL);
@@ -272,7 +272,7 @@ void display_thread_handler(struct GlassesState *gs) {
               display_thread_close();
               break;
             case DISP_MSG_DELAY_CLOSE:
-              display_delay_close_ms = *(int *)msg.data;
+              display_delay_close_ms = *(int*)msg.data;
               display_reflash_handler(gs, gs->sync.screen_id, ctx, UI_EVT_DELAY_CLOSE);
               break;
             case DISP_MSG_INPUT:
@@ -312,13 +312,13 @@ void display_thread_handler(struct GlassesState *gs) {
   }
 }
 
-int start_display_thread_handler(struct GlassesState *gs) {
+int start_display_thread_handler(struct GlassesState* gs) {
   display_tid = k_thread_create(&display_thread, display_stack, K_THREAD_STACK_SIZEOF(display_stack),
                                 (k_thread_entry_t)display_thread_handler, gs, NULL, NULL, -14, 0, K_NO_WAIT);
   return 0;
 }
 
-int display_reflash(const void *data, uint32_t len) {
+int display_reflash(const void* data, uint32_t len) {
   struct disp_msg msg;
 
   memset(&msg, 0, sizeof(msg));
@@ -341,7 +341,7 @@ int display_reflash(const void *data, uint32_t len) {
   return 0;
 }
 
-int display_close(const void *data, uint32_t len) {
+int display_close(const void* data, uint32_t len) {
   struct disp_msg msg;
 
   memset(&msg, 0, sizeof(msg));
@@ -382,7 +382,7 @@ int display_close_screen(enum screen_id screen_id) {
 int display_DelayClose(int ms) {
   struct disp_msg msg = {.type = DISP_MSG_DELAY_CLOSE, .len = 4};
 
-  *(int *)msg.data = ms;
+  *(int*)msg.data = ms;
   if (k_msgq_put(&display_msgq, &msg, K_NO_WAIT) != 0) {
     printk("message queue send failed %s\r\n", __func__);
     return -1;

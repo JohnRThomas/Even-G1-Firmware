@@ -7,7 +7,7 @@
 
 #define FILE_ADDR 0x300000
 
-static void file_storage_before(void *fixture) {
+static void file_storage_before(void* fixture) {
   ARG_UNUSED(fixture);
   file_addr = 0;
   file_buf_len = 0;
@@ -55,7 +55,7 @@ ZTEST(file_storage, test_enqueue_refuses_more_than_200_bytes) {
 
 static uint8_t payload[0x1200];
 
-static void chunk_next(uint8_t id, const uint8_t *data, size_t len) {
+static void chunk_next(uint8_t id, const uint8_t* data, size_t len) {
   uint8_t msg[FILE_MSG_LEN];
 
   msg[0] = id;
@@ -64,7 +64,7 @@ static void chunk_next(uint8_t id, const uint8_t *data, size_t len) {
   try_to_save_file(g1_state());
 }
 
-static void chunk_first(uint32_t addr, const uint8_t *data, size_t len) {
+static void chunk_first(uint32_t addr, const uint8_t* data, size_t len) {
   uint8_t body[FILE_MSG_LEN];
 
   sys_put_be32(addr, body);
@@ -81,7 +81,7 @@ static void chunk_end(void) {
 
 /* LAST_FILE_CRC: zlib.crc32 of the 4 address bytes + the data */
 ZTEST(file_storage, test_small_upload_is_stored_at_its_address_with_its_crc) {
-  chunk_first(FILE_ADDR, (const uint8_t *)"123456789abc", 12);
+  chunk_first(FILE_ADDR, (const uint8_t*)"123456789abc", 12);
   zassert_equal(g1_nor_stats()->calls[G1_NOR_WRITE], 0, "written before the end");
 
   chunk_end();
@@ -132,7 +132,7 @@ ZTEST(file_storage, test_save_with_an_empty_queue_starts_no_upload) {
 ZTEST(file_storage, test_save_with_an_empty_queue_keeps_the_upload_in_progress) {
   uint32_t crc;
 
-  chunk_first(FILE_ADDR, (const uint8_t *)"123456789abc", 12);
+  chunk_first(FILE_ADDR, (const uint8_t*)"123456789abc", 12);
   crc = LAST_FILE_CRC;
 
   try_to_save_file(g1_state());

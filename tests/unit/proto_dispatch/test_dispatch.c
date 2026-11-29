@@ -15,7 +15,7 @@ static void send_byte(uint8_t id) {
 }
 
 /* Unknown id in a handler's range: cmd, 0xCA, NUL-terminated text, zero-padded to 20. */
-static const uint8_t *error_reply(uint8_t cmd, const char *text) {
+static const uint8_t* error_reply(uint8_t cmd, const char* text) {
   static uint8_t reply[20];
 
   zassert_true(strlen(text) + 1 <= sizeof(reply) - 2, "text too long");
@@ -31,8 +31,8 @@ static const uint8_t *error_reply(uint8_t cmd, const char *text) {
 /* 0x11 has no case in ble_process_put_req; 0x45 ends the GET range. */
 ZTEST(proto_dispatch, test_unknown_ids_inside_a_range_get_the_range_error) {
   static const struct {
-    const char *ids;
-    const char *text;
+    const char* ids;
+    const char* text;
   } ranges[] = {
     {"0c 11 12 13 19 1a 1b 1d 21", "error put req."},
     {"2f 30 31 40 41 42 43 44 45", "error get req."},
@@ -53,9 +53,9 @@ ZTEST(proto_dispatch, test_unknown_ids_inside_a_range_get_the_range_error) {
 
 /* Byte 0 is covered by the test below. */
 ZTEST(proto_dispatch, test_report_range_ends_at_0xf6) {
-  const uint8_t *want = error_reply(0xf6, "error post req.");
+  const uint8_t* want = error_reply(0xf6, "error post req.");
   size_t len;
-  const uint8_t *frame;
+  const uint8_t* frame;
 
   send_byte(0xf6);
 
@@ -142,8 +142,8 @@ static void whitelist_hook_app(void) {
 }
 
 /* the notification the hook's 0x4B chunks were parsed into */
-static const struct notif_msg *hook_notification(void) {
-  return (const struct notif_msg *)&g1_ble()->tx_buf[4];
+static const struct notif_msg* hook_notification(void) {
+  return (const struct notif_msg*)&g1_ble()->tx_buf[4];
 }
 
 /* Pops the replies to the hook's 0x4B chunks, CB for each but the last, which gets C9; returns their number. */
@@ -153,7 +153,7 @@ static int expect_notification_replies(void) {
   zassert_true(count >= 2, "%d reply frames", count);
   for (int index = 0; index < count; index++) {
     size_t len;
-    const uint8_t *frame = g1_frame_peek(index, &len);
+    const uint8_t* frame = g1_frame_peek(index, &len);
     uint8_t want = index == count - 1 ? 0xc9 : 0xcb;
 
     zassert_true(len >= 2 && frame[0] == 0x4b, "frame %d: %02x", index, frame[0]);
@@ -165,7 +165,7 @@ static int expect_notification_replies(void) {
 
 ZTEST(proto_dispatch, test_0x23_1_title_message_goes_through_the_0x4b_path) {
   whitelist_hook_app();
-  g1_send((const uint8_t *)"#1@title@msg", strlen("#1@title@msg"));
+  g1_send((const uint8_t*)"#1@title@msg", strlen("#1@title@msg"));
 
   expect_notification_replies();
   expect_str(hook_notification()->title, "title");
@@ -173,7 +173,7 @@ ZTEST(proto_dispatch, test_0x23_1_title_message_goes_through_the_0x4b_path) {
 }
 
 ZTEST(proto_dispatch, test_0x23_1_without_second_at_stays_inside_the_packet) {
-  g1_send((const uint8_t *)"#1@no second at", strlen("#1@no second at"));
+  g1_send((const uint8_t*)"#1@no second at", strlen("#1@no second at"));
   zassert_true(g1_frame_count() <= 32);
 }
 
@@ -184,12 +184,12 @@ ZTEST(proto_dispatch, test_0x23_1_long_title_and_message_are_cut) {
   memcpy(pkt, "#1@", 3);
   memset(pkt + 3, 't', 40);
   pkt[43] = '@';
-  g1_send((const uint8_t *)pkt, sizeof(pkt) - 1);
+  g1_send((const uint8_t*)pkt, sizeof(pkt) - 1);
   zassert_true(g1_frame_count() > 0);
 }
 
 ZTEST(proto_dispatch, test_0x23_cmd_with_long_command_number_stays_inside_the_buffer) {
-  g1_send((const uint8_t *)"#cmd@123456789@1", strlen("#cmd@123456789@1"));
+  g1_send((const uint8_t*)"#cmd@123456789@1", strlen("#cmd@123456789@1"));
 }
 
 /* Leaves fill in the stack below the caller, where the uninitialised locals of its next call are. */
@@ -207,7 +207,7 @@ ZTEST(proto_dispatch, test_0x23_cmd_75_title_ends_at_the_hash) {
 
   whitelist_hook_app();
   stack_fill('~');
-  g1_send((const uint8_t *)text, strlen(text));
+  g1_send((const uint8_t*)text, strlen(text));
 
   expect_notification_replies();
   expect_str(hook_notification()->title, "Title");
@@ -219,7 +219,7 @@ ZTEST(proto_dispatch, test_0x23_cmd_75_without_a_hash_is_an_unknown_put) {
   static const char text[] = "#cmd@75@no separator";
 
   stack_fill('#');
-  g1_send((const uint8_t *)text, strlen(text));
+  g1_send((const uint8_t*)text, strlen(text));
 
   expect_only_frame_bytes(error_reply(0x23, "error put req."), 20);
 }
@@ -235,11 +235,11 @@ ZTEST(proto_dispatch, test_0x23_cmd_75_title_longer_than_31_characters_is_cut) {
   cut[sizeof(cut) - 1] = '\0';
   whitelist_hook_app();
   snprintf(text, sizeof(text), "#1@%s@msg", cut);
-  g1_send((const uint8_t *)text, strlen(text));
+  g1_send((const uint8_t*)text, strlen(text));
   chunks = expect_notification_replies();
 
   snprintf(text, sizeof(text), "#cmd@75@%s%s#msg", cut, cut);
-  g1_send((const uint8_t *)text, strlen(text));
+  g1_send((const uint8_t*)text, strlen(text));
 
   got = expect_notification_replies();
   zassert_equal(got, chunks, "%d chunks, \"#1@\" sent %d", got, chunks);
@@ -258,7 +258,7 @@ ZTEST(proto_dispatch, test_0x23_cmd_75_text_longer_than_127_characters_is_cut) {
   want[sizeof(want) - 1] = '\0';
   whitelist_hook_app();
 
-  g1_send((const uint8_t *)text, sizeof(text));
+  g1_send((const uint8_t*)text, sizeof(text));
 
   expect_notification_replies();
   expect_str(hook_notification()->title, "title");
@@ -272,7 +272,7 @@ ZTEST(proto_dispatch, test_0x23_cmd_75_hash_past_the_127_kept_characters_is_an_u
   memcpy(text, "#cmd@75@", strlen("#cmd@75@"));
   text[strlen("#cmd@75@") + 127] = '#';
 
-  g1_send((const uint8_t *)text, sizeof(text));
+  g1_send((const uint8_t*)text, sizeof(text));
 
   expect_only_frame_bytes(error_reply(0x23, "error put req."), 20);
 }
@@ -282,7 +282,7 @@ ZTEST(proto_dispatch, test_0x23_t_replies_200_bytes_of_build_info) {
 
   strcpy(net_build_time, "2025-10-22 14:21:16");
   JDB_PANEL_ID = 0x4010;
-  snprintf((char *)want, sizeof(want),
+  snprintf((char*)want, sizeof(want),
            "net build time: 2025-10-22 14:21:16, app build time %s, ver %d.%d.%d, "
            "JBD DeviceID 4010\n\r",
            G1_BUILD_TIME, APP_VERSION_MAJOR, APP_VERSION_MINOR, APP_PATCHLEVEL);
@@ -314,7 +314,7 @@ ZTEST(proto_dispatch, test_0x23_unterminated_255_byte_string_is_an_unknown_put) 
 ZTEST(proto_dispatch, test_0x23_t_in_an_unterminated_255_byte_string_replies_build_info) {
   uint8_t pkt[255];
   size_t len;
-  const uint8_t *frame;
+  const uint8_t* frame;
 
   memset(pkt, 'x', sizeof(pkt));
   pkt[0] = '#';
@@ -341,22 +341,22 @@ static struct {
   int init;
   int deinit;
   int flash;
-  struct spi_master_ctx *deinit_ctx;
+  struct spi_master_ctx* deinit_ctx;
 } spi_calls;
 
-static int spi_init_stub(struct spi_master_ctx *ctx) {
+static int spi_init_stub(struct spi_master_ctx* ctx) {
   ARG_UNUSED(ctx);
   spi_calls.init++;
   return 0;
 }
 
-static int spi_deinit_stub(struct spi_master_ctx *ctx) {
+static int spi_deinit_stub(struct spi_master_ctx* ctx) {
   spi_calls.deinit++;
   spi_calls.deinit_ctx = ctx;
   return 0;
 }
 
-static void flash_hook_stub(struct flash_ops *ops) {
+static void flash_hook_stub(struct flash_ops* ops) {
   ARG_UNUSED(ops);
   spi_calls.flash++;
 }
@@ -412,8 +412,8 @@ ZTEST(proto_dispatch, test_debug_marker_inside_a_packet_is_not_a_debug_command) 
   expect_only_frame("04 c9");
 }
 
-static void send_text(const char *text) {
-  g1_send((const uint8_t *)text, strlen(text));
+static void send_text(const char* text) {
+  g1_send((const uint8_t*)text, strlen(text));
 }
 
 /* "#i<n>": 0 and 1 switch auto brightness, 2 .. 42 set a manual level, anything else changes nothing. */

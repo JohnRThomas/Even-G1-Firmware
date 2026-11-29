@@ -60,14 +60,14 @@ enum {
 };
 
 /* forward declarations */
-static void discover_ancs_error_found_cb(struct bt_conn *conn, int err, void *ctx);
-static void discover_ancs_completed_cb(struct bt_gatt_dm *dm, void *ctx);
-static void discover_ancs_not_found_cb(struct bt_conn *conn, void *ctx);
-static void indicate_sc_cb(struct bt_gattp *gattp_client, const struct bt_gattp_handle_range *handle_range, int err);
-static void start_ancs_work_thread(struct ble_context *ctx);
+static void discover_ancs_error_found_cb(struct bt_conn* conn, int err, void* ctx);
+static void discover_ancs_completed_cb(struct bt_gatt_dm* dm, void* ctx);
+static void discover_ancs_not_found_cb(struct bt_conn* conn, void* ctx);
+static void indicate_sc_cb(struct bt_gattp* gattp_client, const struct bt_gattp_handle_range* handle_range, int err);
+static void start_ancs_work_thread(struct ble_context* ctx);
 
 /* current connection */
-static struct bt_conn *current_conn;
+static struct bt_conn* current_conn;
 static char device_name[32];
 static uint8_t manuf_data[20];
 static uint8_t bt_start_busy;
@@ -76,7 +76,7 @@ static uint8_t app_id_received;
 static uint8_t indicate_sc_count;
 static struct bt_ancs_client ancs_c;
 static struct bt_gattp gattp;
-static struct ble_context *ancs_ble_ctx;
+static struct ble_context* ancs_ble_ctx;
 static atomic_t ancs_discovery_flags;
 static struct bt_ancs_evt_notif notification_latest;
 static struct bt_ancs_attr notif_attr_app_id_latest;
@@ -99,11 +99,11 @@ static struct bt_data sd[] = {
 static K_THREAD_STACK_DEFINE(ancs_work_thread_stack, ANCS_THREAD_STACK_SIZE);
 static struct k_thread ancs_work_thread;
 
-static const char *lit_eventid[BT_ANCS_EVT_ID_COUNT] = {"Added", "Modified", "Removed"};
+static const char* lit_eventid[BT_ANCS_EVT_ID_COUNT] = {"Added", "Modified", "Removed"};
 
-static void bt_ancs_notification_source_handler(struct bt_ancs_client *client, int err,
-                                                const struct bt_ancs_evt_notif *notif);
-static void bt_ancs_data_source_handler(struct bt_ancs_client *client, const struct bt_ancs_attr_response *response);
+static void bt_ancs_notification_source_handler(struct bt_ancs_client* client, int err,
+                                                const struct bt_ancs_evt_notif* notif);
+static void bt_ancs_data_source_handler(struct bt_ancs_client* client, const struct bt_ancs_attr_response* response);
 
 static const struct bt_gatt_dm_cb discover_ancs_cb = {
   .completed = discover_ancs_completed_cb,
@@ -134,14 +134,14 @@ static void err_code_print(uint8_t err_code_np) {
   }
 }
 
-static void bt_ancs_write_response_handler(struct bt_ancs_client *client, uint8_t err) {
+static void bt_ancs_write_response_handler(struct bt_ancs_client* client, uint8_t err) {
   ARG_UNUSED(client);
   err_code_print(err);
 }
 
-static void discover_gattp_completed_cb(struct bt_gatt_dm *dm, void *ctx);
-static void discover_gattp_not_found_cb(struct bt_conn *conn, void *ctx);
-static void discover_gattp_error_found_cb(struct bt_conn *conn, int err, void *ctx);
+static void discover_gattp_completed_cb(struct bt_gatt_dm* dm, void* ctx);
+static void discover_gattp_not_found_cb(struct bt_conn* conn, void* ctx);
+static void discover_gattp_error_found_cb(struct bt_conn* conn, int err, void* ctx);
 
 static const struct bt_gatt_dm_cb discover_gattp_cb = {
   .completed = discover_gattp_completed_cb,
@@ -149,7 +149,7 @@ static const struct bt_gatt_dm_cb discover_gattp_cb = {
   .error_found = discover_gattp_error_found_cb,
 };
 
-static void discover_gattp(struct bt_conn *conn) {
+static void discover_gattp(struct bt_conn* conn) {
   int err;
 
   err = bt_gatt_dm_start(conn, BT_UUID_GATT, &discover_gattp_cb, &gattp);
@@ -158,7 +158,7 @@ static void discover_gattp(struct bt_conn *conn) {
   }
 }
 
-static void mtu_updated(struct bt_conn *conn, uint16_t tx, uint16_t rx) {
+static void mtu_updated(struct bt_conn* conn, uint16_t tx, uint16_t rx) {
   ARG_UNUSED(conn);
   printk("Updated MTU: TX: %d RX: %d bytes\n", tx, rx);
   if (tx >= 100) {
@@ -169,7 +169,7 @@ static void mtu_updated(struct bt_conn *conn, uint16_t tx, uint16_t rx) {
   }
 }
 
-static void bond_deleted(uint8_t id, const bt_addr_le_t *peer) {
+static void bond_deleted(uint8_t id, const bt_addr_le_t* peer) {
   ARG_UNUSED(id);
   char addr[BT_ADDR_LE_STR_LEN];
 
@@ -178,7 +178,7 @@ static void bond_deleted(uint8_t id, const bt_addr_le_t *peer) {
   ancs_ble_ctx->security_pending = 0;
 }
 
-static void check_bonded_addr(const struct bt_bond_info *info, void *user_data) {
+static void check_bonded_addr(const struct bt_bond_info* info, void* user_data) {
   ARG_UNUSED(user_data);
   char addr[BT_ADDR_LE_STR_LEN];
 
@@ -187,7 +187,7 @@ static void check_bonded_addr(const struct bt_bond_info *info, void *user_data) 
   G1_LOG_ERR("Got %s bind addr\n\n", addr);
 }
 
-static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason) {
+static void pairing_failed(struct bt_conn* conn, enum bt_security_err reason) {
   char addr[BT_ADDR_LE_STR_LEN];
 
   bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
@@ -196,7 +196,7 @@ static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason) {
   bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 }
 
-static void auth_cancel(struct bt_conn *conn) {
+static void auth_cancel(struct bt_conn* conn) {
   char addr[BT_ADDR_LE_STR_LEN];
 
   bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
@@ -205,7 +205,7 @@ static void auth_cancel(struct bt_conn *conn) {
   bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 }
 
-static void ancs_security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err err) {
+static void ancs_security_changed(struct bt_conn* conn, bt_security_t level, enum bt_security_err err) {
   char addr[BT_ADDR_LE_STR_LEN];
 
   bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
@@ -213,7 +213,7 @@ static void ancs_security_changed(struct bt_conn *conn, bt_security_t level, enu
   if (!err) {
     G1_LOG_INF("%s level %u\n\n", addr, level);
     if (bt_conn_get_security(conn) >= BT_SECURITY_L2) {
-      const bt_addr_le_t *dst;
+      const bt_addr_le_t* dst;
 
       ancs_discovery_flags = ATOMIC_INIT(0);
       dst = bt_conn_get_dst(conn);
@@ -235,9 +235,9 @@ static void ancs_security_changed(struct bt_conn *conn, bt_security_t level, enu
   }
 }
 
-static void ancs_connected(struct bt_conn *conn, uint8_t err) {
+static void ancs_connected(struct bt_conn* conn, uint8_t err) {
   char addr[BT_ADDR_LE_STR_LEN];
-  const bt_addr_le_t *dst = bt_conn_get_dst(conn);
+  const bt_addr_le_t* dst = bt_conn_get_dst(conn);
 
   bt_addr_le_to_str(dst, addr, sizeof(addr));
   printk("%s -- type: 0x%x, role:0x%x force_bind %d", addr, conn->type, conn->role, get_dashboard_state()->force_bind);
@@ -262,9 +262,9 @@ static void ancs_connected(struct bt_conn *conn, uint8_t err) {
 }
 
 // cppcheck-suppress constParameterCallback
-static void on_pairing_complete(struct bt_conn *conn, bool bonded) {
+static void on_pairing_complete(struct bt_conn* conn, bool bonded) {
   char addr[BT_ADDR_LE_STR_LEN];
-  const bt_addr_le_t *dst = bt_conn_get_dst(conn);
+  const bt_addr_le_t* dst = bt_conn_get_dst(conn);
 
   bt_addr_le_to_str(dst, addr, sizeof(addr));
   if (get_dashboard_state()->force_bind) {
@@ -295,7 +295,7 @@ static struct bt_gatt_cb gatt_callbacks = {.att_mtu_updated = mtu_updated};
 
 static uint32_t last_notif_uid = 0xffffffffU;
 
-static void discover_ancs(struct bt_conn *conn, bool retry) {
+static void discover_ancs(struct bt_conn* conn, bool retry) {
   int err;
 
   if ((get_dashboard_state()->is_master != 2) || (get_pt_test_mode() == 1)) {
@@ -326,28 +326,28 @@ static void discover_ancs(struct bt_conn *conn, bool retry) {
   }
 }
 
-static void discover_ancs_first(struct bt_conn *conn) {
+static void discover_ancs_first(struct bt_conn* conn) {
   discover_ancs(conn, false);
 }
 
-static void discover_ancs_again(struct bt_conn *conn) {
+static void discover_ancs_again(struct bt_conn* conn) {
   discover_ancs(conn, true);
 }
 
-static void discover_gattp_error_found_cb(struct bt_conn *conn, int err, void *ctx) {
+static void discover_gattp_error_found_cb(struct bt_conn* conn, int err, void* ctx) {
   ARG_UNUSED(ctx);
   printk("The discovery procedure for GATT Service failed, err %d\n", err);
   discover_ancs_first(conn);
 }
 
-static void discover_ancs_error_found_cb(struct bt_conn *conn, int err, void *ctx) {
+static void discover_ancs_error_found_cb(struct bt_conn* conn, int err, void* ctx) {
   ARG_UNUSED(ctx);
   printk("The discovery procedure for ANCS failed, err %d\n", err);
   atomic_clear_bit(&ancs_discovery_flags, DISCOVERY_ANCS_ONGOING);
   discover_ancs_again(conn);
 }
 
-static void enable_ancs_notifications(struct bt_ancs_client *client) {
+static void enable_ancs_notifications(struct bt_ancs_client* client) {
   int err;
 
   err = bt_ancs_subscribe_notification_source(client, bt_ancs_notification_source_handler);
@@ -361,10 +361,10 @@ static void enable_ancs_notifications(struct bt_ancs_client *client) {
   }
 }
 
-static void discover_ancs_completed_cb(struct bt_gatt_dm *dm, void *ctx) {
+static void discover_ancs_completed_cb(struct bt_gatt_dm* dm, void* ctx) {
   int err;
-  struct bt_ancs_client *client = (struct bt_ancs_client *)ctx;
-  struct bt_conn *conn = bt_gatt_dm_conn_get(dm);
+  struct bt_ancs_client* client = (struct bt_ancs_client*)ctx;
+  struct bt_conn* conn = bt_gatt_dm_conn_get(dm);
 
   printk("The discovery procedure for ANCS succeeded\n");
 
@@ -387,14 +387,14 @@ static void discover_ancs_completed_cb(struct bt_gatt_dm *dm, void *ctx) {
   discover_ancs_again(conn);
 }
 
-static void discover_ancs_not_found_cb(struct bt_conn *conn, void *ctx) {
+static void discover_ancs_not_found_cb(struct bt_conn* conn, void* ctx) {
   ARG_UNUSED(ctx);
   printk("ANCS could not be found during the discovery\n");
   atomic_clear_bit(&ancs_discovery_flags, DISCOVERY_ANCS_ONGOING);
   discover_ancs_again(conn);
 }
 
-static void enable_gattp_indications(struct bt_gattp *gattp_client) {
+static void enable_gattp_indications(struct bt_gattp* gattp_client) {
   int err;
 
   err = bt_gattp_subscribe_service_changed(gattp_client, indicate_sc_cb);
@@ -403,10 +403,10 @@ static void enable_gattp_indications(struct bt_gattp *gattp_client) {
   }
 }
 
-static void discover_gattp_completed_cb(struct bt_gatt_dm *dm, void *ctx) {
+static void discover_gattp_completed_cb(struct bt_gatt_dm* dm, void* ctx) {
   int err;
-  struct bt_gattp *gattp_client = (struct bt_gattp *)ctx;
-  struct bt_conn *conn = bt_gatt_dm_conn_get(dm);
+  struct bt_gattp* gattp_client = (struct bt_gattp*)ctx;
+  struct bt_conn* conn = bt_gatt_dm_conn_get(dm);
 
   /* Checks if the service is empty.
    * Discovery Manager handles empty services.
@@ -433,7 +433,7 @@ static void discover_gattp_completed_cb(struct bt_gatt_dm *dm, void *ctx) {
   discover_ancs_first(conn);
 }
 
-static void discover_gattp_not_found_cb(struct bt_conn *conn, void *ctx) {
+static void discover_gattp_not_found_cb(struct bt_conn* conn, void* ctx) {
   ARG_UNUSED(ctx);
   printk("GATT Service could not be found during the discovery\n");
   discover_ancs_first(conn);
@@ -446,7 +446,7 @@ static void clear_ancs_discovery_flags(void) {
 }
 
 // cppcheck-suppress constParameterCallback
-static void ancs_disconnected(struct bt_conn *conn, uint8_t reason) {
+static void ancs_disconnected(struct bt_conn* conn, uint8_t reason) {
   char addr[BT_ADDR_LE_STR_LEN];
 
   ancs_ble_ctx->connected = 0;
@@ -466,7 +466,7 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
   .security_changed = ancs_security_changed,
 };
 
-static void indicate_sc_cb(struct bt_gattp *gattp_client, const struct bt_gattp_handle_range *handle_range, int err) {
+static void indicate_sc_cb(struct bt_gattp* gattp_client, const struct bt_gattp_handle_range* handle_range, int err) {
   ARG_UNUSED(handle_range);
   if (!err) {
     indicate_sc_count++;
@@ -491,7 +491,7 @@ static int init_msgq_ancs(void) {
   return err;
 }
 
-static int enqueue_ancs(const struct notif_msg *data) {
+static int enqueue_ancs(const struct notif_msg* data) {
   struct notif_msg msg;
   int err;
 
@@ -532,9 +532,9 @@ static inline void ancs_wait_esb_idle(void) {
   }
 }
 
-static void bt_ancs_data_source_handler(struct bt_ancs_client *client, const struct bt_ancs_attr_response *response) {
+static void bt_ancs_data_source_handler(struct bt_ancs_client* client, const struct bt_ancs_attr_response* response) {
   ARG_UNUSED(client);
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
 
   G1_LOG_ERR("bt_ancs_data_source_handler response->command_id %d\n", response->command_id);
 
@@ -569,7 +569,7 @@ static void bt_ancs_data_source_handler(struct bt_ancs_client *client, const str
   }
 }
 
-static int dequeue_ancs(struct notif_msg *data) {
+static int dequeue_ancs(struct notif_msg* data) {
   struct notif_msg msg;
   int err;
 
@@ -596,7 +596,7 @@ static int init_msgq_uid(void) {
   return err;
 }
 
-static int enqueue_uid(const struct bt_ancs_evt_notif *notif) {
+static int enqueue_uid(const struct bt_ancs_evt_notif* notif) {
   struct bt_ancs_evt_notif local_data;
   int err;
 
@@ -617,10 +617,10 @@ static int enqueue_uid(const struct bt_ancs_evt_notif *notif) {
   return err;
 }
 
-static void bt_ancs_notification_source_handler(struct bt_ancs_client *client, int err,
-                                                const struct bt_ancs_evt_notif *notif) {
+static void bt_ancs_notification_source_handler(struct bt_ancs_client* client, int err,
+                                                const struct bt_ancs_evt_notif* notif) {
   ARG_UNUSED(client);
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
 
   if (err != 0) {
     return;
@@ -645,7 +645,7 @@ static void bt_ancs_notification_source_handler(struct bt_ancs_client *client, i
   k_sem_give(&ctx->ancs_get_attr_req_sem);
 }
 
-static int dequeue_uid(struct bt_ancs_evt_notif *notif) {
+static int dequeue_uid(struct bt_ancs_evt_notif* notif) {
   struct bt_ancs_evt_notif local_data;
   int err;
 
@@ -662,7 +662,7 @@ static int dequeue_uid(struct bt_ancs_evt_notif *notif) {
   return err;
 }
 
-static int ancs_c_init(struct notif_msg *data) {
+static int ancs_c_init(struct notif_msg* data) {
   int err;
 
   err = bt_ancs_client_init(&ancs_c);
@@ -716,7 +716,7 @@ static int gattp_init(void) {
 }
 
 static int request_ancs_attr_ext(void) {
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
   uint16_t retry_time = 0;
   bool app_id_ready = false;
   int err;
@@ -858,7 +858,7 @@ int bt_start(void) {
 }
 
 /* Rewrites an ANCS date "yyyyMMddTHHmmSS" in place as "MM-dd HH:mm". */
-static void format_ancs_date(uint8_t *s) {
+static void format_ancs_date(uint8_t* s) {
   s[0] = s[4];
   s[1] = s[5];
   s[2] = '-';
@@ -873,7 +873,7 @@ static void format_ancs_date(uint8_t *s) {
   s[11] = 0;
 }
 
-static void recv_ble_data(struct ble_context *ctx) {
+static void recv_ble_data(struct ble_context* ctx) {
   uint8_t hdr[4] = {BLE_CMD_NOTIFICATION_SEND, 0, 0, 0};
   struct notif_msg data;
 
@@ -906,14 +906,14 @@ static void recv_ble_data(struct ble_context *ctx) {
       strncpy(data.app_identifier, "com.apple.mobilephone_missed", sizeof(data.app_identifier));
     }
     format_ancs_date(data.date);
-    ble_process_req_dispatch(ctx, (struct ble_req_hdr *)hdr, (uint8_t *)&data);
+    ble_process_req_dispatch(ctx, (struct ble_req_hdr*)hdr, (uint8_t*)&data);
   }
 }
 
-static void ble_ancs_data_req_thread(void *p1, void *p2, void *p3) {
+static void ble_ancs_data_req_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct ble_context *ctx = p1;
+  struct ble_context* ctx = p1;
 
   G1_LOG_INF("enter\n");
   k_sem_init(&ctx->ancs_get_attr_req_sem, 0, 10);
@@ -959,7 +959,7 @@ static void ble_ancs_data_req_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-int ancs_main(struct ble_context *ctx) {
+int ancs_main(struct ble_context* ctx) {
   int err;
   int bt_retry_count = 5;
   int wait = 50;
@@ -1026,7 +1026,7 @@ int ancs_main(struct ble_context *ctx) {
   return err;
 }
 
-static void start_ancs_work_thread(struct ble_context *ctx) {
+static void start_ancs_work_thread(struct ble_context* ctx) {
   if ((get_dashboard_state()->is_master != 2) || (get_pt_test_mode() == 1)) {
     return;
   }
@@ -1036,7 +1036,7 @@ static void start_ancs_work_thread(struct ble_context *ctx) {
 }
 
 void ancs_delete_notification(uint32_t uid) {
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
   struct bt_ancs_evt_notif notif;
 
   notif.notif_uid = uid;
@@ -1068,7 +1068,7 @@ int set_ancs_enable(int enable) {
   return 0;
 }
 
-struct bt_conn *get_current_conn(void) {
+struct bt_conn* get_current_conn(void) {
   return current_conn;
 }
 

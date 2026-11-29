@@ -129,16 +129,16 @@ extern uint8_t panoramic_map_buf[PANORAMIC_MAP_SIZE]; /* panoramic map / citywal
 #define panoramic_map_mask     (&panoramic_map_buf[0x2068])
 
 /* ---- ble_proto.c ---- */
-int spim_transfer(struct ble_context *ctx, uint8_t *buf, uint32_t len);
-enum ble_resp parse_receiver_pack_pkcs7(uint8_t *origin_data, const uint8_t *req, uint16_t req_len);
-enum ble_resp parse_receiver_msg_pack_pkcs7(uint8_t *origin_data, const uint8_t *req, uint16_t req_len);
-int ble_process_req_dispatch(struct ble_context *ctx, struct ble_req_hdr *hdr, uint8_t *data);
-int start_ble_work_thread(struct ble_context *ctx);
-int send_dmic_msg(struct ble_context *ctx);
-int send_debug_msg(struct ble_context *ctx);
-int deal_event_to_phone(struct ble_context *ctx, const uint8_t *evt);
-typedef void (*ble_send_fn_t)(uint8_t *buf, uint32_t len);
-int subcontracing_send_data_pkcs7(const uint8_t *data, int len, enum ble_cmd cmd, ble_send_fn_t send);
-void ble_handle_rx_data(uint8_t *data, uint32_t len, int dump);
+int spim_transfer(struct ble_context* ctx, uint8_t* buf, uint32_t len);
+enum ble_resp parse_receiver_pack_pkcs7(uint8_t* origin_data, const uint8_t* req, uint16_t req_len);
+enum ble_resp parse_receiver_msg_pack_pkcs7(uint8_t* origin_data, const uint8_t* req, uint16_t req_len);
+int ble_process_req_dispatch(struct ble_context* ctx, struct ble_req_hdr* hdr, uint8_t* data);
+int start_ble_work_thread(struct ble_context* ctx);
+int send_dmic_msg(struct ble_context* ctx);
+int send_debug_msg(struct ble_context* ctx);
+int deal_event_to_phone(struct ble_context* ctx, const uint8_t* evt);
+typedef void (*ble_send_fn_t)(uint8_t* buf, uint32_t len);
+int subcontracing_send_data_pkcs7(const uint8_t* data, int len, enum ble_cmd cmd, ble_send_fn_t send);
+void ble_handle_rx_data(uint8_t* data, uint32_t len, int dump);
 
 #endif /* G1_BLE_PROTO_H_ */

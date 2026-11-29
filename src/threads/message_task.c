@@ -79,7 +79,7 @@ int send_msg_key_to_master(void) {
 
   msg_busy = 1;
   do {
-    const struct notif_msg *msg = get_message_by_index(10);
+    const struct notif_msg* msg = get_message_by_index(10);
     if (!msg->app_identifier[0] || !msg->pos) {
       break;
     }
@@ -179,7 +179,7 @@ static void clear_dashboard_flag(void) {
 #define IS_DFU(state) (((state)->work_mode == 1) || (get_dashboard_state()->work_mode == 8))
 
 /* stop the task on both sides */
-static void task_stop(struct GlassesState *state, const struct imu_ctx *ctx) {
+static void task_stop(struct GlassesState* state, const struct imu_ctx* ctx) {
   sync_to_slave(state, SYNC_CMD_EXIT_TASK, NULL, 0);
   if (ctx->mode == IMU_ATTITUDE_LOOK_UP) {
     update_persist_task_status_to_wait_blow_head(state);
@@ -202,11 +202,11 @@ static void task_stop(struct GlassesState *state, const struct imu_ctx *ctx) {
     data[1] = (state)->panel.canvas_distance_gear;                                                                     \
     data[2] = (state)->panel.raster_height_offset;                                                                     \
     sync_to_slave((state), SYNC_CMD_STATUS, data, 3);                                                                  \
-    cal_panel_canvas_coord(&(state)->panel.y_offset, (int *)&(state)->panel.current_column);                           \
+    cal_panel_canvas_coord(&(state)->panel.y_offset, (int*)&(state)->panel.current_column);                            \
   } while (0)
 
-static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx) {
-  struct msg_status *persist = state->task_status;
+static int process_for_IDLE(struct GlassesState* state, struct imu_ctx* ctx) {
+  struct msg_status* persist = state->task_status;
   int cnt;
   bool show;
 
@@ -396,7 +396,7 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx) {
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_wait_blow_head(struct GlassesState *state, struct imu_ctx *ctx) {
+static int process_for_wait_blow_head(struct GlassesState* state, struct imu_ctx* ctx) {
   trigger_screen_state_change("WAIT_BLOW_HEAD", state, 0);
   while (1) {
     if ((ctx->mode == IMU_ATTITUDE_BOW_HEAD) || (get_dashboard_state()->double_tap_customize == 4)) {
@@ -413,7 +413,7 @@ static int process_for_wait_blow_head(struct GlassesState *state, struct imu_ctx
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_countdown(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_countdown(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   while (1) {
     if (!state->countdown_ts->enabled || (state->display_mode != DISPLAY_MODE_NORMAL)) {
       task_stop(state, ctx);
@@ -426,7 +426,7 @@ static int process_for_countdown(struct GlassesState *state, struct imu_ctx *ctx
       update_persist_task_status_to_idle(state);
       TASK_EXIT("countdown:imu-trigger-off-imm");
     }
-    struct countdown_ts_context *cd = state->countdown_ts;
+    struct countdown_ts_context* cd = state->countdown_ts;
     if (cd->seconds == 0U) {
       cd->enabled = 0;
       update_persist_task_status(state, (enum screen_id)state->task_status->task, TASK_STOP);
@@ -451,7 +451,7 @@ static int process_for_countdown(struct GlassesState *state, struct imu_ctx *ctx
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_message_show(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_message_show(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   uint16_t wait = 1000;
   int cnt;
 
@@ -527,7 +527,7 @@ static int process_for_message_show(struct GlassesState *state, struct imu_ctx *
   }
 }
 
-static int dashboard_goto_persist_task(struct GlassesState *state) {
+static int dashboard_goto_persist_task(struct GlassesState* state) {
   if (!task_uses_mic((enum screen_id)state->task_status->task)) {
     dmic_stream_stop();
   }
@@ -536,7 +536,7 @@ static int dashboard_goto_persist_task(struct GlassesState *state) {
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_DASHBOARD_show(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   bool held = false;
   uint8_t d[2];
   bool do_close;
@@ -641,7 +641,7 @@ static int process_for_DASHBOARD_show(struct GlassesState *state, struct imu_ctx
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_unread_msg(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_unread_msg(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   state->schedule_notif_pending = 0;
   get_dashboard_state()->unread_msg_num = count_unread_messages();
   while (1) {
@@ -662,8 +662,8 @@ static int process_for_unread_msg(struct GlassesState *state, struct imu_ctx *ct
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_teleprompter(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
-  const struct teleprompter_info *blk = state->teleprompter;
+static int process_for_teleprompter(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
+  const struct teleprompter_info* blk = state->teleprompter;
 
   while (1) {
     if (IS_DFU(state)) {
@@ -699,8 +699,8 @@ static int process_for_teleprompter(struct GlassesState *state, struct imu_ctx *
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_navigation(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
-  const struct nav_info *blk = state->nav;
+static int process_for_navigation(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
+  const struct nav_info* blk = state->nav;
 
   while (1) {
     if (IS_DFU(state)) {
@@ -733,7 +733,7 @@ static int process_for_navigation(struct GlassesState *state, struct imu_ctx *ct
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_translate(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_translate(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   while (1) {
     if (IS_DFU(state)) {
       update_persist_task_status_to_idle(state);
@@ -764,7 +764,7 @@ static int process_for_translate(struct GlassesState *state, struct imu_ctx *ctx
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_quicknote(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_quicknote(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   while (1) {
     if (IS_DFU(state)) {
       update_persist_task_status_to_idle(state);
@@ -790,7 +790,7 @@ static int process_for_quicknote(struct GlassesState *state, struct imu_ctx *ctx
   }
 }
 
-static int process_for_not_disturb(struct GlassesState *state, const char **reason) {
+static int process_for_not_disturb(struct GlassesState* state, const char** reason) {
   state->bitmap_info->sync_pending = 0;
   while (1) {
     if (state->bitmap_info->enable && ((k_uptime_get() - state->bitmap_info->deadline) > 1500)) {
@@ -833,23 +833,23 @@ static int process_for_not_disturb(struct GlassesState *state, const char **reas
     k_msleep(50);                                                                                                      \
   }
 
-static int process_for_onboarding(struct GlassesState *state, const char **reason) {
+static int process_for_onboarding(struct GlassesState* state, const char** reason) {
   SIMPLE_TASK("onboarding", state->onboarding->active, 100)
 }
 
-static int process_for_raster_height(struct GlassesState *state, const char **reason) {
+static int process_for_raster_height(struct GlassesState* state, const char** reason) {
   SIMPLE_TASK("raster_height", state->raster_height_cfg[0], 500)
 }
 
-static int process_for_set_imu_pitch(struct GlassesState *state, const char **reason) {
+static int process_for_set_imu_pitch(struct GlassesState* state, const char** reason) {
   SIMPLE_TASK("set_imu_pitch", state->horiz_pitch_cfg[0], 500)
 }
 
-static int process_for_transcribe(struct GlassesState *state, const char **reason) {
+static int process_for_transcribe(struct GlassesState* state, const char** reason) {
   SIMPLE_TASK("transcribe", state->transcribe_buf->running, 500)
 }
 
-static int process_for_prompt(struct GlassesState *state, const char **reason) {
+static int process_for_prompt(struct GlassesState* state, const char** reason) {
   while (1) {
     if (IS_DFU(state)) {
       update_persist_task_status_to_idle(state);
@@ -874,7 +874,7 @@ static int process_for_prompt(struct GlassesState *state, const char **reason) {
 }
 
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_evenai(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_evenai(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   int cnt = 0;
 
   while (1) {
@@ -892,7 +892,7 @@ static int process_for_evenai(struct GlassesState *state, struct imu_ctx *ctx, c
         (get_dashboard_state()->dash_buf->type < 10)) {
       get_dashboard_state()->dash_buf->type = 10;
     }
-    const struct dash_data_buf *ai = state->dash_buf;
+    const struct dash_data_buf* ai = state->dash_buf;
     uint8_t st = state->dash_buf->type;
     if (!ai->data[0] || !get_dashboard_state()->dash_buf->type ||
         (((st == 8) || (st == 11)) && !state->stay_time_left_s)) {
@@ -916,7 +916,7 @@ static int process_for_evenai(struct GlassesState *state, struct imu_ctx *ctx, c
   }
 }
 
-static int process_for_even_ai_v2_show(struct GlassesState *state, const char **reason) {
+static int process_for_even_ai_v2_show(struct GlassesState* state, const char** reason) {
   if ((get_dashboard_state()->is_master == 2) && (k_sem_count_get(&get_dashboard_state()->sem_2) == 0U)) {
     k_sem_give(&get_dashboard_state()->sem_2);
   }
@@ -953,7 +953,7 @@ static int process_for_even_ai_v2_show(struct GlassesState *state, const char **
 
 /* screen 5: a new notification came in; show it until it times out or the user acts */
 // cppcheck-suppress [constParameterPointer] ; the screen handlers share one signature
-static int process_for_new_message_come_on(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int process_for_new_message_come_on(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   int cnt;
   uint32_t msg_id;
 
@@ -1019,9 +1019,9 @@ static int process_for_new_message_come_on(struct GlassesState *state, struct im
 
 /* Screen state machine of ble_msg_dispatch_thread: run the handler of the current
  * screen until a handler ends its task; a changed screen id dispatches again. */
-int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx) {
+int screen_task_dispatch(struct GlassesState* state, struct imu_ctx* ctx) {
   int ret = 0;
-  const char *reason = NULL;
+  const char* reason = NULL;
 
   do {
     memset(state->ui.buf, 0, sizeof(state->ui.buf));

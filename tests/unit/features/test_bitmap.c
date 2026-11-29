@@ -18,8 +18,8 @@ struct file_msg {
   uint8_t data[200];
   uint8_t len;
 };
-int dequeue_file(struct file_msg *out);
-void try_to_save_file(struct GlassesState *gs);
+int dequeue_file(struct file_msg* out);
+void try_to_save_file(struct GlassesState* gs);
 extern uint8_t BIT_MAP_CHUNK_ID;
 
 static uint8_t bmp[BMP_SIZE];
@@ -34,7 +34,7 @@ static void make_bmp(void) {
 
   zassert_equal(g1_hex_parse(hdr, bmp, sizeof(bmp)), BMP_HDR);
   for (int line = 0; line < 136; line++) {
-    uint8_t *row = &bmp[BMP_HDR + line * 72];
+    uint8_t* row = &bmp[BMP_HDR + line * 72];
 
     memset(row, line == 0 || line == 135 ? 0x00 : 0xff, 72);
     row[0] &= 0x7f;
@@ -59,7 +59,7 @@ static void send_upload(int number) {
   g1_send(pkt, hdr + len);
 }
 
-static void expect_queued_file_msg(const uint8_t *want, size_t len) {
+static void expect_queued_file_msg(const uint8_t* want, size_t len) {
   struct file_msg msg;
 
   zassert_equal(dequeue_file(&msg), 0, "nothing queued");

@@ -12,12 +12,12 @@ static const char log_whitelist_json[] = "{\"calendar_enable\":true,\"call_enabl
                                          "{\"id\":\"com.discord\",\"name\":\"Discord\"},"
                                          "{\"id\":\"com.google.android.gm\",\"name\":\"Gmail\"}],\"enable\":true}}";
 
-static void set_whitelist(const char *json) {
+static void set_whitelist(const char* json) {
   zassert_equal(parse_app_white_list_json(json), 1, "whitelist rejected: %s", json);
 }
 
-static const char *ncs_json(uint32_t msg_id, int action, const char *app, const char *title, const char *message,
-                            const char *name) {
+static const char* ncs_json(uint32_t msg_id, int action, const char* app, const char* title, const char* message,
+                            const char* name) {
   static char buf[1024];
   int len = snprintf(buf, sizeof(buf),
                      "{\"ncs_notification\":{\"msg_id\":%u,\"action\":%d,"
@@ -30,7 +30,7 @@ static const char *ncs_json(uint32_t msg_id, int action, const char *app, const 
   return buf;
 }
 
-static void send_4b_part(uint8_t count, uint8_t index, const char *part, size_t len) {
+static void send_4b_part(uint8_t count, uint8_t index, const char* part, size_t len) {
   uint8_t pkt[256] = {0x4b, 0x00, count, index};
 
   zassert_true(len + 4 <= sizeof(pkt));
@@ -39,7 +39,7 @@ static void send_4b_part(uint8_t count, uint8_t index, const char *part, size_t 
 }
 
 /* returns the number of chunks */
-static int send_ncs(const char *json, size_t chunk) {
+static int send_ncs(const char* json, size_t chunk) {
   size_t len = strlen(json);
   int total = DIV_ROUND_UP(len, chunk);
 
@@ -57,7 +57,7 @@ static void expect_4b_reply(uint8_t status) {
 }
 
 /* expects CB per chunk, C9 at the end */
-static void send_ncs_expect_ok(const char *json) {
+static void send_ncs_expect_ok(const char* json) {
   int total = send_ncs(json, NCS_CHUNK_JSON);
 
   for (int index = 0; index < total; index++) {
@@ -66,7 +66,7 @@ static void send_ncs_expect_ok(const char *json) {
   expect_no_frame();
 }
 
-static void assert_log_message(const struct notif_msg *msg) {
+static void assert_log_message(const struct notif_msg* msg) {
   zassert_not_null(msg);
   zassert_equal(msg->uid, LOG_UID);
   zassert_equal(msg->action, 0);
@@ -95,7 +95,7 @@ ZTEST(notifications, test_0x4b_two_chunks_reply_cb_then_c9) {
 }
 
 ZTEST(notifications, test_0x4b_two_chunks_queue_the_message_with_its_fields) {
-  struct notif_msg *msg;
+  struct notif_msg* msg;
 
   set_whitelist(log_whitelist_json);
   g1_clock_set_date(1762900000);
@@ -141,7 +141,7 @@ ZTEST(notifications, test_0x4b_three_chunks_reply_cb_cb_c9_and_queue_the_message
                              "\"message\":\"This is a test notification from Gadgetbridge\","
                              "\"time_s\":1749606217,\"date\":\"2025-06-10 18:43:37\","
                              "\"display_name\":\"Gadgetbridge\"}}";
-  struct notif_msg *msg;
+  struct notif_msg* msg;
 
   set_whitelist(log_whitelist_json);
   zassert_equal(strlen(json), 275);
@@ -159,7 +159,7 @@ ZTEST(notifications, test_0x4b_three_chunks_reply_cb_cb_c9_and_queue_the_message
 }
 
 ZTEST(notifications, test_0x4b_chunk_count_changing_mid_message_is_refused) {
-  const char *json = ncs_json(77, 0, "com.discord", "Ping", "hello", "Discord");
+  const char* json = ncs_json(77, 0, "com.discord", "Ping", "hello", "Discord");
 
   set_whitelist(log_whitelist_json);
   send_4b_part(3, 0, json, 100);
@@ -325,13 +325,13 @@ ZTEST(notifications, test_0x4c_unknown_id_is_passed_on_and_changes_no_message) {
 ZTEST(notifications, test_ancs_source_2_queues_the_struct_and_sends_nothing) {
   uint8_t req[4] = {0x4b, 2, 0, 0};
   struct notif_msg ancs;
-  struct notif_msg *msg;
+  struct notif_msg* msg;
 
   set_whitelist(log_whitelist_json);
   make_msg(&ancs, 900, "com.apple.MobileSMS", "Carol");
   strcpy(ancs.message, "on my way");
 
-  post_notification_cmd_process(g1_ble(), req, (uint8_t *)&ancs);
+  post_notification_cmd_process(g1_ble(), req, (uint8_t*)&ancs);
 
   expect_no_frame();
   msg = find_push_message_by_uid(900);
@@ -346,13 +346,13 @@ ZTEST(notifications, test_ancs_source_2_queues_the_struct_and_sends_nothing) {
 ZTEST(notifications, test_ancs_source_4_sets_the_schedule_notification_and_sends_nothing) {
   uint8_t req[4] = {0x4b, 4, 0, 0};
   struct notif_msg msg;
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   make_msg(&msg, 901, "com.apple.mobilecal", "Team meeting");
   strcpy(msg.message, "Room 4, 10:00");
   gs->schedule_notif->ts = 1234;
 
-  post_notification_cmd_process(g1_ble(), req, (uint8_t *)&msg);
+  post_notification_cmd_process(g1_ble(), req, (uint8_t*)&msg);
 
   expect_no_frame();
   expect_str(gs->schedule_notif->title, "Team meeting");
@@ -372,7 +372,7 @@ ZTEST(notifications, test_ancs_removal_takes_the_message_off_the_lens_once_confi
   make_msg(&msg, 424, "com.google.android.gm", "");
   msg.action = 2;
 
-  post_notification_cmd_process(g1_ble(), req, (uint8_t *)&msg);
+  post_notification_cmd_process(g1_ble(), req, (uint8_t*)&msg);
   expect_no_frame();
   zassert_equal(g_arrMsgContent[PUSH_FIRST].uid, 424);
   confirm_synced_head(424);

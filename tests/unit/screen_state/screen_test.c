@@ -9,9 +9,9 @@
 /* the screen handlers are static */
 #include "threads/message_task.c"
 
-DEFINE_FAKE_VALUE_FUNC(int, sync_to_slave, struct GlassesState *, enum sync_cmd, const void *, size_t);
+DEFINE_FAKE_VALUE_FUNC(int, sync_to_slave, struct GlassesState*, enum sync_cmd, const void*, size_t);
 /* send_msg_key_to_master() only */
-DEFINE_FAKE_VALUE_FUNC(unsigned int, sync_to_master, struct GlassesState *, enum slave_cmd, const void *, size_t);
+DEFINE_FAKE_VALUE_FUNC(unsigned int, sync_to_master, struct GlassesState*, enum slave_cmd, const void*, size_t);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, get_glasses_ble_status);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, count_unread_messages);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, count_messages);
@@ -20,20 +20,20 @@ DEFINE_FAKE_VOID_FUNC(mark_cur_message_read);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, get_msg_sync_state, int);
 DEFINE_FAKE_VALUE_FUNC(bool, is_message_showing);
 DEFINE_FAKE_VOID_FUNC(set_particle_pending);
-DEFINE_FAKE_VOID_FUNC(cal_panel_canvas_coord, int *, int *);
+DEFINE_FAKE_VOID_FUNC(cal_panel_canvas_coord, int*, int*);
 DEFINE_FAKE_VOID_FUNC(teleprompter_state_reset);
 DEFINE_FAKE_VALUE_FUNC(bool, is_ble_device_bound);
-DEFINE_FAKE_VOID_FUNC(g1_fake_imu_set, struct imu_ctx *, uint32_t);
+DEFINE_FAKE_VOID_FUNC(g1_fake_imu_set, struct imu_ctx*, uint32_t);
 __weak uint8_t new_msg_signal_received;
 struct g1_pkt_log g1_fake_sync_log;
 uint8_t g1_fake_msg_show_state;
 struct notif_msg g1_fake_msgs[MSG_TOTAL_NUM];
 int g1_fake_msg_bad_index;
 
-struct GlassesState *gs;
-uint8_t *const msg_timeout_flag_ptr = &msg_timeout_flag;
+struct GlassesState* gs;
+uint8_t* const msg_timeout_flag_ptr = &msg_timeout_flag;
 
-static int sync_to_slave_logged(struct GlassesState *state, enum sync_cmd cmd, const void *data, size_t len) {
+static int sync_to_slave_logged(struct GlassesState* state, enum sync_cmd cmd, const void* data, size_t len) {
   uint8_t pkt[1 + 4] = {(uint8_t)cmd};
   size_t data_len = (data && len) ? MIN(len, 4) : 0; /* sync_data holds 4 bytes */
 
@@ -57,7 +57,7 @@ __weak uint8_t g_arrMsgContent_count(void) {
   return gs->unread_msg_num;
 }
 
-__weak struct notif_msg *get_message_by_index(int idx) {
+__weak struct notif_msg* get_message_by_index(int idx) {
   static struct notif_msg spare_msg;
 
   if (idx < 0 || idx >= MSG_TOTAL_NUM) {
@@ -68,7 +68,7 @@ __weak struct notif_msg *get_message_by_index(int idx) {
   return &g1_fake_msgs[idx];
 }
 
-static void imu_set_period(struct imu_ctx *ctx, uint32_t period_ms) {
+static void imu_set_period(struct imu_ctx* ctx, uint32_t period_ms) {
   ctx->sample_period_ms = period_ms;
 }
 
@@ -108,25 +108,25 @@ static void screen_test_reset(bool keep_media) {
 
 G1_UNIT_RESET_HOOK(screen_test_reset);
 
-static void screen_after(void *fixture) {
+static void screen_after(void* fixture) {
   ARG_UNUSED(fixture);
   screen_stop();
 }
 
 ZTEST_SUITE(screen_state, NULL, NULL, NULL, screen_after, NULL);
 
-typedef int (*screen_fn)(struct GlassesState *state, struct imu_ctx *ctx, const char **reason);
+typedef int (*screen_fn)(struct GlassesState* state, struct imu_ctx* ctx, const char** reason);
 
 /* the handlers that take no IMU context */
 #define RUN_WITHOUT_CTX(name)                                                                                          \
-  static int run_##name(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {                        \
+  static int run_##name(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {                        \
     ARG_UNUSED(ctx);                                                                                                   \
     return process_for_##name(state, reason);                                                                          \
   }
 
 /* the handlers that give no exit reason */
 #define RUN_WITHOUT_REASON(name)                                                                                       \
-  static int run_##name(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {                        \
+  static int run_##name(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {                        \
     ARG_UNUSED(reason);                                                                                                \
     return process_for_##name(state, ctx);                                                                             \
   }
@@ -141,7 +141,7 @@ RUN_WITHOUT_CTX(prompt)
 RUN_WITHOUT_CTX(transcribe)
 RUN_WITHOUT_CTX(even_ai_v2_show)
 
-static int run_dispatch(struct GlassesState *state, struct imu_ctx *ctx, const char **reason) {
+static int run_dispatch(struct GlassesState* state, struct imu_ctx* ctx, const char** reason) {
   ARG_UNUSED(reason);
   return screen_task_dispatch(state, ctx);
 }
@@ -176,12 +176,12 @@ static volatile bool screen_done;
 static int64_t screen_done_ms;
 int screen_started;
 int screen_ret;
-const char *screen_reason;
+const char* screen_reason;
 int64_t screen_start_ms;
 
-static void screen_entry(void *arg, void *unused1, void *unused2) {
+static void screen_entry(void* arg, void* unused1, void* unused2) {
   screen_fn handler = (screen_fn)arg;
-  const char *reason = NULL;
+  const char* reason = NULL;
 
   ARG_UNUSED(unused1);
   ARG_UNUSED(unused2);
@@ -198,8 +198,8 @@ static void start_worker(screen_fn handler) {
   screen_reason = NULL;
   screen_started = gs->dashboard_mode;
   screen_start_ms = k_uptime_get();
-  k_thread_create(&screen_thread, screen_stack, K_THREAD_STACK_SIZEOF(screen_stack), screen_entry, (void *)handler,
-                  NULL, NULL, K_PRIO_PREEMPT(1), 0, K_NO_WAIT);
+  k_thread_create(&screen_thread, screen_stack, K_THREAD_STACK_SIZEOF(screen_stack), screen_entry, (void*)handler, NULL,
+                  NULL, K_PRIO_PREEMPT(1), 0, K_NO_WAIT);
   screen_alive = true;
 }
 
@@ -241,7 +241,7 @@ void screen_stop(void) {
   screen_alive = false;
 }
 
-const char *triggers(void) {
+const char* triggers(void) {
   static char out[2048];
   static const char prefix[] = "trigger_screen_state_change(): ";
   static const char on_text[] = ": trigger_on_screen -> ";
@@ -250,7 +250,7 @@ const char *triggers(void) {
 
   out[0] = '\0';
   for (int index = 0; index < g1_printk_count() && used < sizeof(out); index++) {
-    const char *line = g1_printk_line(index);
+    const char* line = g1_printk_line(index);
     const char *on, *ignore;
 
     if (strncmp(line, prefix, sizeof(prefix) - 1) != 0) {
@@ -270,7 +270,7 @@ const char *triggers(void) {
   return out;
 }
 
-const char *syncs(void) {
+const char* syncs(void) {
   static char out[1024];
   size_t used = 0;
 
@@ -304,14 +304,14 @@ void persist_task(int task, int status) {
   gs->sync_status.status = status;
 }
 
-void expect_dfu_exit(int work_mode, const char *reason) {
+void expect_dfu_exit(int work_mode, const char* reason) {
   gs->work_mode = work_mode;
   screen_start();
   expect_exit_within(10, RET_TASK_EXITED, reason);
   zassert_equal(gs->dashboard_mode, 0, "%s", reason);
 }
 
-void expect_wait_blow_head_exit(const char *reason) {
+void expect_wait_blow_head_exit(const char* reason) {
   start_screen_expect_running(100);
   gs->dashboard_mode = 1;
   expect_exit_within(POLL_MS + 1, RET_TASK_EXITED, reason);

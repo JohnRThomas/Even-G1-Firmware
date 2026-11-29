@@ -38,7 +38,7 @@
 #define ST25DV_MAILBOX_RAM_REG 0x2008
 
 struct eeprom_st25dv_config {
-  const struct device *bus;  /* i2c@9000 */
+  const struct device* bus;  /* i2c@9000 */
   uint16_t bus_addr;    /* 0x53 */
   uint16_t addr;      /* 0x53 */
   size_t size;      /* 512 */
@@ -56,30 +56,30 @@ struct st25dv_mem_size {
 
 /* the eeprom device and a pointer to it (set by nfc_init()) */
 extern struct device global_st25dv_context;
-extern const struct device *global_st25dv_context_ptr;
+extern const struct device* global_st25dv_context_ptr;
 
-int eeprom_st25dv_read(const struct device *dev, off_t offset, void *buf, size_t len);
-int eeprom_st25dv_write(const struct device *dev, off_t offset, const void *buf, size_t len);
-int eeprom_st25dv_read_sys(const struct device *dev, off_t offset, void *buf, size_t len);
-int eeprom_st25dv_write_sys(const struct device *dev, off_t offset, const void *buf, size_t len);
-int eeprom_st25dv_read_i2c_mb_mailbox_ram(const struct device *dev, uint8_t **buf, uint32_t *len);
-int eeprom_st25dv_write_i2c_mb_mailbox_ram(const struct device *dev, const void *buf, size_t len);
-const struct device *eeprom_st25dv_init(void);
-uint8_t eeprom_st25dv_lock(const struct device *dev);
-uint8_t eeprom_st25dv_unlock(const struct device *dev);
+int eeprom_st25dv_read(const struct device* dev, off_t offset, void* buf, size_t len);
+int eeprom_st25dv_write(const struct device* dev, off_t offset, const void* buf, size_t len);
+int eeprom_st25dv_read_sys(const struct device* dev, off_t offset, void* buf, size_t len);
+int eeprom_st25dv_write_sys(const struct device* dev, off_t offset, const void* buf, size_t len);
+int eeprom_st25dv_read_i2c_mb_mailbox_ram(const struct device* dev, uint8_t** buf, uint32_t* len);
+int eeprom_st25dv_write_i2c_mb_mailbox_ram(const struct device* dev, const void* buf, size_t len);
+const struct device* eeprom_st25dv_init(void);
+uint8_t eeprom_st25dv_lock(const struct device* dev);
+uint8_t eeprom_st25dv_unlock(const struct device* dev);
 
 /* st25dv.c */
-int st25dv_configure_gpo(const struct device *dev, uint8_t it_conf);
-int st25dv_read_it_pulse(const struct device *dev, uint8_t *it_time);
-int st25dv_write_it_pulse(const struct device *dev, uint8_t it_time);
-int ST25DV_GetUID(const struct device *dev, uint8_t *uid);
-int st25dv_read_ic_rev(const struct device *dev, uint8_t *ic_rev);
-int st25dv_read_id(const struct device *dev, uint8_t *ic_ref);
-int st25dv_read_mem_size(const struct device *dev, struct st25dv_mem_size *size);
-int st25dv_present_i2c_password(const struct device *dev, const struct st25dv_passwd *pwd);
-int st25dv_read_eh_ctrl_dyn(const struct device *dev, uint8_t *eh_ctrl);
-int st25dv_write_eh_ctrl_dyn(const struct device *dev, uint8_t eh_ctrl);
-int st25dv_read_itsts_dyn(const struct device *dev, uint8_t *it_status);
-int st25dv_read_i2c_security_session_dyn(const struct device *dev, uint8_t *session);
+int st25dv_configure_gpo(const struct device* dev, uint8_t it_conf);
+int st25dv_read_it_pulse(const struct device* dev, uint8_t* it_time);
+int st25dv_write_it_pulse(const struct device* dev, uint8_t it_time);
+int ST25DV_GetUID(const struct device* dev, uint8_t* uid);
+int st25dv_read_ic_rev(const struct device* dev, uint8_t* ic_rev);
+int st25dv_read_id(const struct device* dev, uint8_t* ic_ref);
+int st25dv_read_mem_size(const struct device* dev, struct st25dv_mem_size* size);
+int st25dv_present_i2c_password(const struct device* dev, const struct st25dv_passwd* pwd);
+int st25dv_read_eh_ctrl_dyn(const struct device* dev, uint8_t* eh_ctrl);
+int st25dv_write_eh_ctrl_dyn(const struct device* dev, uint8_t eh_ctrl);
+int st25dv_read_itsts_dyn(const struct device* dev, uint8_t* it_status);
+int st25dv_read_i2c_security_session_dyn(const struct device* dev, uint8_t* session);
 
 #endif /* G1_ST25DV_H_ */

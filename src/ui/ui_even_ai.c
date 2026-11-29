@@ -43,7 +43,7 @@ enum {
   EVEN_AI_OFFLINE_KO,
 };
 
-static const char *const even_ai_strings[EVEN_AI_OFFLINE_KO + 1] = {
+static const char* const even_ai_strings[EVEN_AI_OFFLINE_KO + 1] = {
   [EVEN_AI_LISTENING_EN] = "Even AI listening...\r\rRelease to Finish Recording",
   [EVEN_AI_OFFLINE_EN] = "Even AI is unable to connect to the network",
   [EVEN_AI_LISTENING_FR] = "Even IA écoute...\r\rRelâchez pour terminer l'enregistrement",
@@ -71,7 +71,7 @@ static int even_ai_page = -1;
     }                                                                                                                  \
   } while (0)
 
-static int even_ai_draw_status_icon(const uint8_t *status) {
+static int even_ai_draw_status_icon(const uint8_t* status) {
   uint8_t s = *status;
 
   if (s <= 5) {
@@ -105,13 +105,13 @@ static void even_ai_reset(void) {
   memset(&even_ai_prv, 0, sizeof(even_ai_prv));
 }
 
-int ui_even_ai_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_even_ai_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
   enum language lang = get_current_language();
-  uint8_t **fb = panel->panel_buffer;
-  const char *listening_str;
-  const char *offline_str;
+  uint8_t** fb = panel->panel_buffer;
+  const char* listening_str;
+  const char* offline_str;
 
   if (gs->ui.ai.status != 7) {
     even_ai_page = -1;
@@ -222,7 +222,7 @@ int ui_even_ai_task(struct jbd_panel_context *panel, void *arg, enum ui_event ev
       break;
 
     case UI_PAGE_RUNNING: {
-      const uint8_t *ai = &gs->ui.ai.status;
+      const uint8_t* ai = &gs->ui.ai.status;
 
       if (event == UI_EVT_ENTER) {
         uint8_t sub;
@@ -262,8 +262,8 @@ int ui_even_ai_task(struct jbd_panel_context *panel, void *arg, enum ui_event ev
           break;
         }
         if (sub == 4) {
-          struct GlassesState *g;
-          uint8_t **gfb;
+          struct GlassesState* g;
+          uint8_t** gfb;
 
           even_ai_page = gs->ui.ai.page;
           g = get_dashboard_state();
@@ -324,12 +324,12 @@ int ui_even_ai_task(struct jbd_panel_context *panel, void *arg, enum ui_event ev
             int y0 = gui_screen_y_offset();
             int y1 = gui_screen_y_offset() + 0x88;
             int xh = x0 / 2;
-            uint8_t **fbl = g->panel.panel_buffer + y0;
+            uint8_t** fbl = g->panel.panel_buffer + y0;
 
             for (int row = 0; row < (y1 - y0); row++) {
               for (int col = 0; col < (x1 - x0) / 2; col++) {
                 const uint8_t steps[8] = {1, 2, 3, 4, 5, 6, 7, 7};
-                uint8_t *line = fbl[row];
+                uint8_t* line = fbl[row];
                 uint8_t pix = line[xh + col];
 
                 if (pix != 0) {

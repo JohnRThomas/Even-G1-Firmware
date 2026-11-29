@@ -7,16 +7,15 @@
 #define IPC0 DEVICE_DT_GET(DT_NODELABEL(ipc0))
 
 /* IPC service fakes: register_endpoint() keeps the endpoint, send() returns len */
-FAKE_VALUE_FUNC(int, ipc_service_open_instance, const struct device *);
-FAKE_VALUE_FUNC(int, ipc_service_register_endpoint, const struct device *, struct ipc_ept *,
-                const struct ipc_ept_cfg *);
-FAKE_VALUE_FUNC(int, ipc_service_send, struct ipc_ept *, const void *, size_t);
+FAKE_VALUE_FUNC(int, ipc_service_open_instance, const struct device*);
+FAKE_VALUE_FUNC(int, ipc_service_register_endpoint, const struct device*, struct ipc_ept*, const struct ipc_ept_cfg*);
+FAKE_VALUE_FUNC(int, ipc_service_send, struct ipc_ept*, const void*, size_t);
 
-static const struct ipc_ept_cfg *ipc0_cfg;
+static const struct ipc_ept_cfg* ipc0_cfg;
 /* the network core binds as soon as the endpoint is registered */
 static bool bind_on_register;
 
-static int register_endpoint(const struct device *instance, struct ipc_ept *ept, const struct ipc_ept_cfg *cfg) {
+static int register_endpoint(const struct device* instance, struct ipc_ept* ept, const struct ipc_ept_cfg* cfg) {
   ARG_UNUSED(instance);
   ARG_UNUSED(ept);
   ipc0_cfg = cfg;
@@ -26,20 +25,20 @@ static int register_endpoint(const struct device *instance, struct ipc_ept *ept,
   return 0;
 }
 
-static int send_len(struct ipc_ept *ept, const void *data, size_t len) {
+static int send_len(struct ipc_ept* ept, const void* data, size_t len) {
   ARG_UNUSED(ept);
   ARG_UNUSED(data);
   return (int)len;
 }
 
 /* the network core sends a packet on ipc0 */
-static void deliver(const void *data, size_t len) {
+static void deliver(const void* data, size_t len) {
   zassert_not_null(ipc0_cfg, "no endpoint registered");
   ipc0_cfg->cb.received(data, len, ipc0_cfg->priv);
 }
 
-FAKE_VALUE_FUNC(int, recv_a, struct GlassesState *, const uint8_t *, size_t);
-FAKE_VALUE_FUNC(int, recv_b, struct GlassesState *, const uint8_t *, size_t);
+FAKE_VALUE_FUNC(int, recv_a, struct GlassesState*, const uint8_t*, size_t);
+FAKE_VALUE_FUNC(int, recv_b, struct GlassesState*, const uint8_t*, size_t);
 
 static struct ipc_ep_cfg ep_a = {.id = 1, .name = "cpuapp-hw-id", .recv_cb = recv_a};
 static struct ipc_ep_cfg ep_b = {.id = 4, .name = "cpunet-esbs", .recv_cb = recv_b};
@@ -47,7 +46,7 @@ static struct ipc_ep_cfg ep_b = {.id = 4, .name = "cpunet-esbs", .recv_cb = recv
 /* a packet for receiver 1 */
 static const uint8_t packet[4] = {1, 8, 0, 0};
 
-static void ipc_host_before(void *fixture) {
+static void ipc_host_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   RESET_FAKE(ipc_service_open_instance);
@@ -77,7 +76,7 @@ static void ipc_up(void) {
 }
 
 ZTEST(ipc_host, test_context_gets_the_send_and_register_functions) {
-  struct ipc_service_context *ctx = &g1_state()->ipc_ctx;
+  struct ipc_service_context* ctx = &g1_state()->ipc_ctx;
 
   zassert_equal_ptr(ctx->send, global_ipc_service_send);
   zassert_not_null(ctx->register_recv_cb);
@@ -85,7 +84,7 @@ ZTEST(ipc_host, test_context_gets_the_send_and_register_functions) {
 }
 
 ZTEST(ipc_host, test_receivers_register_up_to_the_table_size) {
-  struct ipc_service_context *ctx = &g1_state()->ipc_ctx;
+  struct ipc_service_context* ctx = &g1_state()->ipc_ctx;
   static struct ipc_ep_cfg eps[IPC_RECEIVER_MAX + 1];
 
   for (int index = 0; index < IPC_RECEIVER_MAX; index++) {
@@ -143,7 +142,7 @@ ZTEST(ipc_host, test_init_fails_when_the_endpoint_cannot_be_registered) {
 static volatile int init_ret;
 static volatile bool init_done;
 
-static void init_entry(void *arg, void *unused1, void *unused2) {
+static void init_entry(void* arg, void* unused1, void* unused2) {
   ARG_UNUSED(arg);
   ARG_UNUSED(unused1);
   ARG_UNUSED(unused2);
@@ -180,7 +179,7 @@ ZTEST(ipc_host, test_init_reboots_when_the_network_core_never_binds) {
 }
 
 ZTEST(ipc_host, test_packet_goes_to_the_receiver_of_its_first_byte) {
-  struct ipc_service_context *ctx = &g1_state()->ipc_ctx;
+  struct ipc_service_context* ctx = &g1_state()->ipc_ctx;
   static const uint8_t pkt[] = {0x04, 0xaa, 0xbb, 0xcc};
 
   ctx->register_recv_cb(&ep_a);
@@ -196,7 +195,7 @@ ZTEST(ipc_host, test_packet_goes_to_the_receiver_of_its_first_byte) {
 }
 
 ZTEST(ipc_host, test_packet_for_an_unknown_receiver_is_dropped) {
-  struct ipc_service_context *ctx = &g1_state()->ipc_ctx;
+  struct ipc_service_context* ctx = &g1_state()->ipc_ctx;
   static const uint8_t pkt[] = {0x09, 1, 2, 3, 4, 5, 6, 7};
 
   ctx->register_recv_cb(&ep_a);
@@ -210,7 +209,7 @@ ZTEST(ipc_host, test_packet_for_an_unknown_receiver_is_dropped) {
 }
 
 ZTEST(ipc_host, test_empty_packet_is_dropped) {
-  struct ipc_service_context *ctx = &g1_state()->ipc_ctx;
+  struct ipc_service_context* ctx = &g1_state()->ipc_ctx;
   static const uint8_t stale[] = {0x04};
 
   ctx->register_recv_cb(&ep_b);

@@ -16,7 +16,7 @@ FAKE_VALUE_FUNC(int, upgradeLongpressTapCustomizeToFlash, uint32_t);
 FAKE_VALUE_FUNC(atomic_val_t, setAudioBlockInUse, atomic_val_t);
 FAKE_VALUE_FUNC(atomic_val_t, clearAudioBlockInUse);
 
-static void proxy_before(void *fixture) {
+static void proxy_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   k_msgq_purge(&proxy_msgq);
@@ -42,7 +42,7 @@ static void proxy_before(void *fixture) {
   RESET_FAKE(clearAudioBlockInUse);
 }
 
-static void proxy_after(void *fixture) {
+static void proxy_after(void* fixture) {
   ARG_UNUSED(fixture);
 
   if (proxy_tid) {
@@ -55,8 +55,8 @@ static void proxy_after(void *fixture) {
 
 ZTEST_SUITE(proxy_thread, NULL, NULL, proxy_before, proxy_after, NULL);
 
-static struct GlassesState *proxy_start(void) {
-  struct GlassesState *gs = g1_state();
+static struct GlassesState* proxy_start(void) {
+  struct GlassesState* gs = g1_state();
 
   zassert_equal(start_proxy_thread_handler(gs), 0);
   g1_clock_advance_ms(1);
@@ -64,14 +64,14 @@ static struct GlassesState *proxy_start(void) {
 }
 
 /* queues the bytes of hex as the response the next send_response_data_to_ble() writes */
-static int load_response(const char *hex) {
+static int load_response(const char* hex) {
   uint8_t data[PROXY_MSG_DATA_MAX];
 
   return send_response_data_to_msgqueue(data, g1_hex(hex, data, sizeof(data)));
 }
 
 /* sync_to_slave() call index sent sync command 6 with the bytes of hex */
-static void expect_sync(int index, const char *hex) {
+static void expect_sync(int index, const char* hex) {
   expect_pkt(&g1_sync_to_slave_log, index, hex);
   zassert_equal_ptr(sync_to_slave_fake.arg0_history[index], g1_state());
   zassert_equal(sync_to_slave_fake.arg1_history[index], 6, "call %d: sync command %d", index,
@@ -79,7 +79,7 @@ static void expect_sync(int index, const char *hex) {
 }
 
 /* starts the proxy thread; the master forwards value to the slave once, as sync 6 {sub, value} */
-static void send_and_expect_sync(int (*send)(uint8_t value), uint8_t value, const char *sync) {
+static void send_and_expect_sync(int (*send)(uint8_t value), uint8_t value, const char* sync) {
   proxy_start();
   zassert_equal(send(value), 0);
   g1_clock_advance_ms(1);
@@ -210,7 +210,7 @@ STORED_SETTING_TEST(long_press_action_syncs_sub_13_and_stores_it, SendLongpressT
                     upgradeLongpressTapCustomizeToFlash)
 
 ZTEST(proxy_thread, test_double_click_with_dashboard_action_opens_the_dashboard) {
-  struct GlassesState *gs = proxy_start();
+  struct GlassesState* gs = proxy_start();
 
   gs->double_tap_customize = 4;
   gs->dashboard_mode = 0;
@@ -224,7 +224,7 @@ ZTEST(proxy_thread, test_double_click_with_dashboard_action_opens_the_dashboard)
 }
 
 ZTEST(proxy_thread, test_double_click_on_the_open_dashboard_closes_it) {
-  struct GlassesState *gs = proxy_start();
+  struct GlassesState* gs = proxy_start();
 
   gs->double_tap_customize = 4;
   gs->dashboard_mode = 6;
@@ -241,7 +241,7 @@ ZTEST(proxy_thread, test_double_click_on_the_open_dashboard_closes_it) {
 }
 
 ZTEST(proxy_thread, test_double_click_with_another_action_syncs_nothing) {
-  struct GlassesState *gs = proxy_start();
+  struct GlassesState* gs = proxy_start();
 
   gs->double_tap_customize = 1;
   gs->dashboard_mode = 0;
@@ -281,7 +281,7 @@ ZTEST(proxy_thread, test_sync_acknowledged_on_the_second_try_stores_once) {
 }
 
 ZTEST(proxy_thread, test_forwarding_waits_until_the_app_is_connected) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->module_mask &= ~BIT(7);
   proxy_start();
@@ -297,7 +297,7 @@ ZTEST(proxy_thread, test_forwarding_waits_until_the_app_is_connected) {
 }
 
 ZTEST(proxy_thread, test_forwarding_waits_while_in_dfu_mode) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->work_mode = 1;
   proxy_start();
@@ -321,7 +321,7 @@ static void put_manager(void) {
 
 static void put_recorded_block(int index, uint32_t start, uint32_t end, uint32_t ts, uint32_t crc) {
   const uint32_t fields[5] = {2, start, end, ts, crc};
-  uint8_t *record = &g1_fake_flash_image[VOICE_MGR_ADDR + 8 + index * 20];
+  uint8_t* record = &g1_fake_flash_image[VOICE_MGR_ADDR + 8 + index * 20];
 
   for (int field = 0; field < 5; field++) {
     sys_put_le32(fields[field], &record[field * 4]);

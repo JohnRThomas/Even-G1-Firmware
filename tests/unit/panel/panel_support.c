@@ -5,10 +5,10 @@
 
 /* The fake nrfx SPIM under spim.c */
 
-DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_spim_init, nrfx_spim_t const *, nrfx_spim_config_t const *,
-                       nrfx_spim_evt_handler_t, void *);
-DEFINE_FAKE_VOID_FUNC(nrfx_spim_uninit, nrfx_spim_t const *);
-DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_spim_xfer, nrfx_spim_t const *, nrfx_spim_xfer_desc_t const *, uint32_t);
+DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_spim_init, nrfx_spim_t const*, nrfx_spim_config_t const*,
+                       nrfx_spim_evt_handler_t, void*);
+DEFINE_FAKE_VOID_FUNC(nrfx_spim_uninit, nrfx_spim_t const*);
+DEFINE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_spim_xfer, nrfx_spim_t const*, nrfx_spim_xfer_desc_t const*, uint32_t);
 FAKE_VOID_FUNC(nrfx_spim_3_irq_handler);
 FAKE_VOID_FUNC(nrfx_spim_4_irq_handler);
 
@@ -16,13 +16,13 @@ NRF_SPIM_Type g1_fake_nrf_spim3;
 NRF_SPIM_Type g1_fake_nrf_spim4;
 struct g1_fake_spim g1_fake_spim;
 
-static uint8_t spim_inst(nrfx_spim_t const *spim) {
+static uint8_t spim_inst(nrfx_spim_t const* spim) {
   zassert_true(spim->p_reg == NRF_SPIM3 || spim->p_reg == NRF_SPIM4, "not SPIM3 or SPIM4");
   return spim->p_reg == NRF_SPIM3 ? 3 : 4;
 }
 
-static struct g1_spim_entry *spim_log(enum g1_fake_spim_op op, uint8_t inst, nrfx_err_t result) {
-  struct g1_spim_entry *entry;
+static struct g1_spim_entry* spim_log(enum g1_fake_spim_op op, uint8_t inst, nrfx_err_t result) {
+  struct g1_spim_entry* entry;
 
   zassert_true(g1_fake_spim.count < G1_FAKE_SPIM_LOG_MAX, "SPIM log full");
   entry = &g1_fake_spim.log[g1_fake_spim.count++];
@@ -45,7 +45,7 @@ int g1_fake_spim_find(enum g1_fake_spim_op op) {
 
 int g1_fake_spim_find_cmd(uint8_t opcode) {
   for (int index = 0; index < g1_fake_spim.count; index++) {
-    const struct g1_spim_entry *entry = &g1_fake_spim.log[index];
+    const struct g1_spim_entry* entry = &g1_fake_spim.log[index];
 
     if (entry->op == G1_SPIM_OP_XFER && entry->len > 0 && entry->mosi[0] == opcode) {
       return index;
@@ -61,8 +61,8 @@ void g1_fake_spim_clear_log(void) {
   g1_fake_spim.pool_used = 0;
 }
 
-static nrfx_err_t spim_init_default(nrfx_spim_t const *spim, nrfx_spim_config_t const *config,
-                                    nrfx_spim_evt_handler_t handler, void *context) {
+static nrfx_err_t spim_init_default(nrfx_spim_t const* spim, nrfx_spim_config_t const* config,
+                                    nrfx_spim_evt_handler_t handler, void* context) {
   uint8_t inst = spim_inst(spim);
   nrfx_err_t ret = NRFX_SUCCESS;
 
@@ -78,20 +78,20 @@ static nrfx_err_t spim_init_default(nrfx_spim_t const *spim, nrfx_spim_config_t 
   return ret;
 }
 
-static void spim_uninit_default(nrfx_spim_t const *spim) {
+static void spim_uninit_default(nrfx_spim_t const* spim) {
   uint8_t inst = spim_inst(spim);
 
   g1_fake_spim.inst[inst].initialized = false;
   spim_log(G1_SPIM_OP_UNINIT, inst, NRFX_SUCCESS);
 }
 
-static nrfx_err_t spim_xfer_default(nrfx_spim_t const *spim, nrfx_spim_xfer_desc_t const *desc, uint32_t flags) {
-  struct g1_fake_spim *fake = &g1_fake_spim;
+static nrfx_err_t spim_xfer_default(nrfx_spim_t const* spim, nrfx_spim_xfer_desc_t const* desc, uint32_t flags) {
+  struct g1_fake_spim* fake = &g1_fake_spim;
   uint8_t inst = spim_inst(spim);
   size_t len = MAX(desc->tx_length, desc->rx_length);
   nrfx_err_t ret = NRFX_SUCCESS;
-  struct g1_spim_entry *entry;
-  uint8_t *mosi;
+  struct g1_spim_entry* entry;
+  uint8_t* mosi;
 
   if (!fake->inst[inst].initialized) {
     ret = NRFX_ERROR_INVALID_STATE;
@@ -156,20 +156,20 @@ static void spim_fake_reset(bool keep_media) {
 
 G1_UNIT_RESET_HOOK(spim_fake_reset);
 
-struct jbd_panel_context *panel_ctx(void) {
+struct jbd_panel_context* panel_ctx(void) {
   return &g1_state()->panel;
 }
 
-struct spi_master_ctx *panel_spi(void) {
+struct spi_master_ctx* panel_spi(void) {
   return &g1_state()->spi;
 }
 
-uint8_t *panel_frame(void) {
+uint8_t* panel_frame(void) {
   return g1_state()->panel.current_buffer;
 }
 
 void panel_spi_up(void) {
-  struct spi_master_ctx *spi = panel_spi();
+  struct spi_master_ctx* spi = panel_spi();
 
   zassert_equal(spi->init_cb(spi), 0);
   zassert_equal(spi->is_initialized, 1, "SPI init failed");
@@ -191,7 +191,7 @@ void panel_answer_id(void) {
   g1_fake_spim.miso_len = sizeof(id);
 }
 
-const struct g1_spim_entry *panel_xfer(int index) {
+const struct g1_spim_entry* panel_xfer(int index) {
   for (int position = 0; position < g1_fake_spim.count; position++) {
     if (g1_fake_spim.log[position].op == G1_SPIM_OP_XFER && index-- == 0) {
       return &g1_fake_spim.log[position];
@@ -200,8 +200,8 @@ const struct g1_spim_entry *panel_xfer(int index) {
   return NULL;
 }
 
-bool panel_xfer_check(int index, const char *hex, char *msg, size_t msg_size) {
-  const struct g1_spim_entry *entry = panel_xfer(index);
+bool panel_xfer_check(int index, const char* hex, char* msg, size_t msg_size) {
+  const struct g1_spim_entry* entry = panel_xfer(index);
   unsigned int col, row, pixel_bytes;
   uint32_t addr;
   int used;
@@ -212,7 +212,7 @@ bool panel_xfer_check(int index, const char *hex, char *msg, size_t msg_size) {
   }
   if (entry->inst != 4 || entry->result != NRFX_SUCCESS || entry->mosi == NULL) {
     snprintf(msg, msg_size, "transfer %d: SPIM%u result 0x%x mosi %p, expected %s on SPIM4", index, entry->inst,
-             entry->result, (const void *)entry->mosi, hex);
+             entry->result, (const void*)entry->mosi, hex);
     return false;
   }
   if (sscanf(hex, "02 x=%u y=%u bytes=%u", &col, &row, &pixel_bytes) != 3) {
@@ -226,7 +226,7 @@ bool panel_xfer_check(int index, const char *hex, char *msg, size_t msg_size) {
   return entry->mosi[0] == SPI_WR_BUFFER && entry->len == pixel_bytes + 6 && (addr & 0x3ff) == col && addr >> 10 == row;
 }
 
-bool panel_xfers_check(const char *const *hex, int count, char *msg, size_t msg_size) {
+bool panel_xfers_check(const char* const* hex, int count, char* msg, size_t msg_size) {
   if (g1_fake_spim.xfers != count) {
     snprintf(msg, msg_size, "%d transfers, expected %d", g1_fake_spim.xfers, count);
     return false;
@@ -239,8 +239,8 @@ bool panel_xfers_check(const char *const *hex, int count, char *msg, size_t msg_
   return true;
 }
 
-const struct g1_spim_entry *expect_window(int index, const char *header) {
-  const struct g1_spim_entry *entry = panel_xfer(index);
+const struct g1_spim_entry* expect_window(int index, const char* header) {
+  const struct g1_spim_entry* entry = panel_xfer(index);
 
   zassert_not_null(entry, "no transfer %d", index);
   zassert_not_null(entry->mosi, "transfer %d failed", index);
@@ -248,8 +248,8 @@ const struct g1_spim_entry *expect_window(int index, const char *header) {
   return entry;
 }
 
-void expect_fill_window(int index, const char *header, uint8_t fill, size_t pixel_bytes) {
-  const struct g1_spim_entry *entry = expect_window(index, header);
+void expect_fill_window(int index, const char* header, uint8_t fill, size_t pixel_bytes) {
+  const struct g1_spim_entry* entry = expect_window(index, header);
 
   zassert_equal(entry->len, 5 + pixel_bytes + 1, "transfer %d: %zu bytes", index, entry->len);
   expect_fill(entry->mosi + 5, pixel_bytes, fill, header);
@@ -261,8 +261,8 @@ void expect_clear_windows(int first, uint8_t fill) {
   expect_fill_window(first + 2, "02 06 00 00 ff", fill, 96 * JBD_ROW_BYTES);
 }
 
-static void panel_rule_before(const struct ztest_unit_test *test, void *data) {
-  struct GlassesState *state = g1_state();
+static void panel_rule_before(const struct ztest_unit_test* test, void* data) {
+  struct GlassesState* state = g1_state();
 
   ARG_UNUSED(test);
   ARG_UNUSED(data);
@@ -285,8 +285,8 @@ static void panel_rule_before(const struct ztest_unit_test *test, void *data) {
   JDB_PANEL_ID = 0;
 }
 
-static void panel_rule_after(const struct ztest_unit_test *test, void *data) {
-  struct GlassesState *state = g1_state();
+static void panel_rule_after(const struct ztest_unit_test* test, void* data) {
+  struct GlassesState* state = g1_state();
 
   ARG_UNUSED(test);
   ARG_UNUSED(data);

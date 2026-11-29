@@ -33,7 +33,7 @@ static const struct gpio_dt_spec pmic_reset_gpio = {.port = GPIO0, .pin = 23, .d
 
 static const struct gpio_dt_spec button_irq_gpio_spec = GPIO_DT_SPEC_GET(DT_NODELABEL(sw0), gpios);
 
-static void button2_pressed(const struct device *dev, struct gpio_callback *cb, uint32_t pins) {
+static void button2_pressed(const struct device* dev, struct gpio_callback* cb, uint32_t pins) {
   ARG_UNUSED(dev);
   ARG_UNUSED(cb);
   ARG_UNUSED(pins);
@@ -52,7 +52,7 @@ static void button2_pressed(const struct device *dev, struct gpio_callback *cb, 
   }
 }
 
-static void button1_pressed(const struct device *dev, struct gpio_callback *cb, uint32_t pins) {
+static void button1_pressed(const struct device* dev, struct gpio_callback* cb, uint32_t pins) {
   ARG_UNUSED(dev);
   ARG_UNUSED(cb);
 

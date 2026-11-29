@@ -105,8 +105,8 @@ static uint16_t wlc_last_battery;
 #define NDEF_WLC_CAPABILITY_CONFIG_CAP_WT_INT_SHIFT      0U
 #define NDEF_WLC_CAPABILITY_CONFIG_CAP_WT_INT_MASK       0x1FU
 
-static const uint8_t *ndefRtdWlcCapabilityGetPayloadItem(const ndefType *type, ndefConstBuffer *bufItem, bool begin) {
-  const ndefTypeRtdWlcCapability *ndefData;
+static const uint8_t* ndefRtdWlcCapabilityGetPayloadItem(const ndefType* type, ndefConstBuffer* bufItem, bool begin) {
+  const ndefTypeRtdWlcCapability* ndefData;
 
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCCAP) || (bufItem == NULL)) {
     return NULL;
@@ -167,8 +167,8 @@ static const uint8_t *ndefRtdWlcCapabilityGetPayloadItem(const ndefType *type, n
   return bufItem->buffer;
 }
 
-static const uint8_t *ndefRtdWlcStatusInfoGetPayloadItem(const ndefType *type, ndefConstBuffer *bufItem, bool begin) {
-  const ndefTypeRtdWlcStatusInfo *ndefData;
+static const uint8_t* ndefRtdWlcStatusInfoGetPayloadItem(const ndefType* type, ndefConstBuffer* bufItem, bool begin) {
+  const ndefTypeRtdWlcStatusInfo* ndefData;
 
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCSTAI) || (bufItem == NULL)) {
     return NULL;
@@ -369,7 +369,7 @@ uint32_t BSP_NFCTAG_GetByteSize(void) {
   return (mem_size.blk_size + 1) * (mem_size.mem_size + 1);
 }
 
-int NfcType5_ReadCCFile(uint8_t *pCCBuffer) {
+int NfcType5_ReadCCFile(uint8_t* pCCBuffer) {
   int ret_value;
 
   /* Read 4 bytes of CC File */
@@ -459,7 +459,7 @@ int NfcType5_NDEFDetection(void) {
   return NDEF_ERROR_NOT_FORMATED;
 }
 
-int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t *pData) {
+int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t* pData) {
   uint8_t TLV_Header[4];
   uint8_t NDEF_end = NFCT5_TERMINATOR_TLV;
   uint8_t TLVHeaderLength;
@@ -480,7 +480,7 @@ int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t *pData) {
   TLV_Header[0] = type;
   if (Length >= 0xFFU) {
     TLV_Header[1] = NFCT5_3_BYTES_L_TLV;
-    *(uint16_t *)&TLV_Header[2] = sys_cpu_to_be16(Length);
+    *(uint16_t*)&TLV_Header[2] = sys_cpu_to_be16(Length);
     TLVHeaderLength = 4;
   } else {
     TLV_Header[1] = (uint8_t)Length;
@@ -508,7 +508,7 @@ int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t *pData) {
   return NDEF_OK;
 }
 
-int NfcType5_WriteCCFile(const uint8_t *pCCBuffer) {
+int NfcType5_WriteCCFile(const uint8_t* pCCBuffer) {
   int ret_value;
 
   /* Write first block of CCFile */
@@ -586,7 +586,7 @@ int NfcType5_TT5Init(void) {
   return NDEF_OK;
 }
 
-int nfc_write_ndef(const uint8_t *pData, uint32_t Length) {
+int nfc_write_ndef(const uint8_t* pData, uint32_t Length) {
   int status;
 
   status = NfcType5_WriteNDEF(Length, pData);
@@ -611,10 +611,10 @@ int nfc_write_ndef(const uint8_t *pData, uint32_t Length) {
 /* ndef_type_wlc.c: WLC Capability / Status and Information types      */
 /* ------------------------------------------------------------------ */
 
-static uint32_t ndefRtdWlcCapabilityGetPayloadLength(const ndefType *type);
-static uint32_t ndefRtdWlcStatusInfoGetPayloadLength(const ndefType *type);
+static uint32_t ndefRtdWlcCapabilityGetPayloadLength(const ndefType* type);
+static uint32_t ndefRtdWlcStatusInfoGetPayloadLength(const ndefType* type);
 
-ReturnCode ndefRtdWlcCapabilityToRecord(const ndefType *type, ndefRecord *record) {
+ReturnCode ndefRtdWlcCapabilityToRecord(const ndefType* type, ndefRecord* record) {
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCCAP) || (record == NULL)) {
     return ERR_PARAM;
   }
@@ -631,7 +631,7 @@ ReturnCode ndefRtdWlcCapabilityToRecord(const ndefType *type, ndefRecord *record
   return ERR_NONE;
 }
 
-ReturnCode ndefRtdWlcStatusInfoToRecord(const ndefType *type, ndefRecord *record) {
+ReturnCode ndefRtdWlcStatusInfoToRecord(const ndefType* type, ndefRecord* record) {
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCSTAI) || (record == NULL)) {
     return ERR_PARAM;
   }
@@ -648,7 +648,7 @@ ReturnCode ndefRtdWlcStatusInfoToRecord(const ndefType *type, ndefRecord *record
   return ERR_NONE;
 }
 
-void wlc_reset_info(struct wlc_listener *wlc) {
+void wlc_reset_info(struct wlc_listener* wlc) {
   wlc->cap_info[4] = 9;
   wlc->cap_info[5] = 9;
   wlc->f30[0] = 9;
@@ -662,7 +662,7 @@ void wlc_reset_info(struct wlc_listener *wlc) {
 /* ndef_message.c */
 #define NDEF_MAX_RECORD 10U
 
-static ndefRecord *ndefAllocRecord(void) {
+static ndefRecord* ndefAllocRecord(void) {
   static ndefRecord ndefRecordPool[NDEF_MAX_RECORD];
 
   if (ndefRecordPoolIndex >= NDEF_MAX_RECORD) {
@@ -672,7 +672,7 @@ static ndefRecord *ndefAllocRecord(void) {
   return &ndefRecordPool[ndefRecordPoolIndex++];
 }
 
-static ReturnCode ndefMessageInit(ndefMessage *message) {
+static ReturnCode ndefMessageInit(ndefMessage* message) {
   if (message == NULL) {
     return ERR_PARAM;
   }
@@ -690,7 +690,7 @@ static ReturnCode ndefMessageInit(ndefMessage *message) {
 /* WLCCAP (15 bytes), WLCSTAI (up to 19 bytes) and WLCFOD records */
 #define WLC_NDEF_MESSAGE_SIZE (15 + 19 + WLC_FOD_RECORD_SIZE)
 
-int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, const uint8_t *fod_info) {
+int wlc_write_ndef_message(const uint8_t* cap_info, const uint8_t* stai_info, const uint8_t* fod_info) {
   ndefBuffer bufPayload;
   ndefTypeRtdWlcStatusInfo wlcStatusInfo;
   ndefTypeRtdWlcCapability wlcCapability;
@@ -771,7 +771,7 @@ int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, co
   return (err | (uint16_t)nfc_write_ndef(bufPayload.buffer, bufPayload.length)) ? -1 : 0;
 }
 
-static uint32_t ndefRtdWlcCapabilityGetPayloadLength(const ndefType *type) {
+static uint32_t ndefRtdWlcCapabilityGetPayloadLength(const ndefType* type) {
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCCAP)) {
     return 0;
   }
@@ -779,14 +779,14 @@ static uint32_t ndefRtdWlcCapabilityGetPayloadLength(const ndefType *type) {
   return NDEF_TYPE_RTD_WLC_PAYLOAD_LENGTH;
 }
 
-static uint32_t ndefRtdWlcStatusInfoGetPayloadLength(const ndefType *type) {
+static uint32_t ndefRtdWlcStatusInfoGetPayloadLength(const ndefType* type) {
   uint32_t length;
 
   if ((type == NULL) || (type->id != NDEF_TYPE_ID_RTD_WLCSTAI)) {
     return 0;
   }
 
-  const ndefTypeRtdWlcStatusInfo *ndefData = &type->data.wlcStatusInfo;
+  const ndefTypeRtdWlcStatusInfo* ndefData = &type->data.wlcStatusInfo;
 
   length = sizeof(uint8_t); /* Control byte 1 */
 
@@ -800,12 +800,12 @@ static uint32_t ndefRtdWlcStatusInfoGetPayloadLength(const ndefType *type) {
   return length;
 }
 
-int NfcType5_WriteNDEF(uint16_t Length, const uint8_t *pData) {
+int NfcType5_WriteNDEF(uint16_t Length, const uint8_t* pData) {
   return NfcType5_WriteTLV(NFCT5_NDEF_MSG_TLV, Length, pData);
 }
 
 /* ndef_types.c */
-ReturnCode ndefTypeToRecord(const ndefType *type, ndefRecord *record) {
+ReturnCode ndefTypeToRecord(const ndefType* type, ndefRecord* record) {
   if (type == NULL) {
     return ERR_PARAM;
   }
@@ -821,7 +821,7 @@ ReturnCode ndefTypeToRecord(const ndefType *type, ndefRecord *record) {
 /* ndef_record.c                                                       */
 /* ------------------------------------------------------------------ */
 
-uint32_t ndefRecordGetHeaderLength(const ndefRecord *record) {
+uint32_t ndefRecordGetHeaderLength(const ndefRecord* record) {
   uint32_t length;
 
   if (record == NULL) {
@@ -844,7 +844,7 @@ uint32_t ndefRecordGetHeaderLength(const ndefRecord *record) {
   return length;
 }
 
-uint32_t ndefRecordGetPayloadLength(const ndefRecord *record) {
+uint32_t ndefRecordGetPayloadLength(const ndefRecord* record) {
   uint32_t payloadLength;
 
   if (record == NULL) {
@@ -860,7 +860,7 @@ uint32_t ndefRecordGetPayloadLength(const ndefRecord *record) {
   return payloadLength;
 }
 
-uint32_t ndefRecordGetLength(const ndefRecord *record) {
+uint32_t ndefRecordGetLength(const ndefRecord* record) {
   uint32_t length;
 
   length = ndefRecordGetHeaderLength(record);  /* Header */
@@ -869,7 +869,7 @@ uint32_t ndefRecordGetLength(const ndefRecord *record) {
   return length;
 }
 
-ReturnCode ndefRecordSetType(ndefRecord *record, uint8_t tnf, const ndefConstBuffer8 *bufType) {
+ReturnCode ndefRecordSetType(ndefRecord* record, uint8_t tnf, const ndefConstBuffer8* bufType) {
   if ((record == NULL) || (bufType == NULL) || ndefBufferIsInvalid(bufType)) {
     return ERR_PARAM;
   }
@@ -881,7 +881,7 @@ ReturnCode ndefRecordSetType(ndefRecord *record, uint8_t tnf, const ndefConstBuf
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordSetPayload(ndefRecord *record, const ndefConstBuffer *bufPayload) {
+ReturnCode ndefRecordSetPayload(ndefRecord* record, const ndefConstBuffer* bufPayload) {
   if ((record == NULL) || (bufPayload == NULL) || ndefBufferIsInvalid(bufPayload)) {
     return ERR_PARAM;
   }
@@ -893,7 +893,7 @@ ReturnCode ndefRecordSetPayload(ndefRecord *record, const ndefConstBuffer *bufPa
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordSetId(ndefRecord *record, const ndefConstBuffer8 *bufId) {
+ReturnCode ndefRecordSetId(ndefRecord* record, const ndefConstBuffer8* bufId) {
   if ((record == NULL) || (bufId == NULL) || ndefBufferIsInvalid(bufId)) {
     return ERR_PARAM;
   }
@@ -909,7 +909,7 @@ ReturnCode ndefRecordSetId(ndefRecord *record, const ndefConstBuffer8 *bufId) {
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordReset(ndefRecord *record) {
+ReturnCode ndefRecordReset(ndefRecord* record) {
   ndefConstBuffer8 bufEmpty8 = {NULL, 0};
   ndefConstBuffer bufEmpty = {NULL, 0};
 
@@ -932,7 +932,7 @@ ReturnCode ndefRecordReset(ndefRecord *record) {
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordDecode(const ndefConstBuffer *bufPayload, ndefRecord *record) {
+ReturnCode ndefRecordDecode(const ndefConstBuffer* bufPayload, ndefRecord* record) {
   uint32_t offset;
 
   if ((bufPayload == NULL) || (bufPayload->buffer == NULL) || (record == NULL)) {
@@ -1023,7 +1023,7 @@ ReturnCode ndefRecordDecode(const ndefConstBuffer *bufPayload, ndefRecord *recor
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordEncodeHeader(const ndefRecord *record, ndefBuffer *bufHeader) {
+ReturnCode ndefRecordEncodeHeader(const ndefRecord* record, ndefBuffer* bufHeader) {
   uint32_t offset;
   uint32_t payloadLength;
 
@@ -1075,7 +1075,7 @@ ReturnCode ndefRecordEncodeHeader(const ndefRecord *record, ndefBuffer *bufHeade
 }
 
 /* ndef_types.c */
-ReturnCode ndefRecordSetNdefType(ndefRecord *record, const ndefType *type) {
+ReturnCode ndefRecordSetNdefType(ndefRecord* record, const ndefType* type) {
   uint32_t payloadLength;
 
   if ((record == NULL) || (type == NULL) || (type->id == NDEF_TYPE_ID_NONE) || (type->id > NDEF_TYPE_ID_COUNT) ||
@@ -1092,7 +1092,7 @@ ReturnCode ndefRecordSetNdefType(ndefRecord *record, const ndefType *type) {
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordGetPayload(const ndefRecord *record, ndefConstBuffer *bufPayload) {
+ReturnCode ndefRecordGetPayload(const ndefRecord* record, ndefConstBuffer* bufPayload) {
   if ((record == NULL) || (bufPayload == NULL)) {
     return ERR_PARAM;
   }
@@ -1103,7 +1103,7 @@ ReturnCode ndefRecordGetPayload(const ndefRecord *record, ndefConstBuffer *bufPa
   return ERR_NONE;
 }
 
-const uint8_t *ndefRecordGetPayloadItem(const ndefRecord *record, ndefConstBuffer *bufPayloadItem, bool begin) {
+const uint8_t* ndefRecordGetPayloadItem(const ndefRecord* record, ndefConstBuffer* bufPayloadItem, bool begin) {
   if ((record == NULL) || (bufPayloadItem == NULL)) {
     return NULL;
   }
@@ -1122,7 +1122,7 @@ const uint8_t *ndefRecordGetPayloadItem(const ndefRecord *record, ndefConstBuffe
   return bufPayloadItem->buffer;
 }
 
-static ReturnCode ndefRecordEncodePayload(const ndefRecord *record, ndefBuffer *bufPayload) {
+static ReturnCode ndefRecordEncodePayload(const ndefRecord* record, ndefBuffer* bufPayload) {
   uint32_t payloadLength;
   uint32_t offset;
   bool begin;
@@ -1152,7 +1152,7 @@ static ReturnCode ndefRecordEncodePayload(const ndefRecord *record, ndefBuffer *
   return ERR_NONE;
 }
 
-ReturnCode ndefRecordEncode(const ndefRecord *record, ndefBuffer *bufRecord) {
+ReturnCode ndefRecordEncode(const ndefRecord* record, ndefBuffer* bufRecord) {
   ReturnCode err;
   ndefBuffer bufHeader;
   ndefBuffer bufPayload;
@@ -1205,8 +1205,8 @@ ReturnCode ndefRecordEncode(const ndefRecord *record, ndefBuffer *bufRecord) {
 /* ndef_message.c                                                      */
 /* ------------------------------------------------------------------ */
 
-ReturnCode ndefMessageGetInfo(const ndefMessage *message, ndefMessageInfo *info) {
-  const ndefRecord *record;
+ReturnCode ndefMessageGetInfo(const ndefMessage* message, ndefMessageInfo* info) {
+  const ndefRecord* record;
   uint32_t length = 0;
   uint32_t recordCount = 0;
 
@@ -1228,10 +1228,10 @@ ReturnCode ndefMessageGetInfo(const ndefMessage *message, ndefMessageInfo *info)
   return ERR_NONE;
 }
 
-ReturnCode ndefMessageEncode(const ndefMessage *message, ndefBuffer *bufPayload) {
+ReturnCode ndefMessageEncode(const ndefMessage* message, ndefBuffer* bufPayload) {
   ReturnCode err;
   ndefMessageInfo info;
-  ndefRecord *record;
+  ndefRecord* record;
   uint32_t offset;
   uint32_t remainingLength;
 
@@ -1271,7 +1271,7 @@ ReturnCode ndefMessageEncode(const ndefMessage *message, ndefBuffer *bufPayload)
   return ERR_NONE;
 }
 
-ReturnCode ndefMessageAppend(ndefMessage *message, ndefRecord *record) {
+ReturnCode ndefMessageAppend(ndefMessage* message, ndefRecord* record) {
   if ((message == NULL) || (record == NULL)) {
     return ERR_PARAM;
   }
@@ -1290,7 +1290,7 @@ ReturnCode ndefMessageAppend(ndefMessage *message, ndefRecord *record) {
 
     message->record = record;
   } else {
-    ndefRecord *current = message->record;
+    ndefRecord* current = message->record;
 
     /* Go through the list of records */
     while (current->next != NULL) {
@@ -1311,7 +1311,7 @@ ReturnCode ndefMessageAppend(ndefMessage *message, ndefRecord *record) {
 }
 
 /* unused */
-ReturnCode ndefMessageDecode(const ndefConstBuffer *bufPayload, ndefMessage *message) {
+ReturnCode ndefMessageDecode(const ndefConstBuffer* bufPayload, ndefMessage* message) {
   ReturnCode err;
   uint32_t offset;
 
@@ -1327,7 +1327,7 @@ ReturnCode ndefMessageDecode(const ndefConstBuffer *bufPayload, ndefMessage *mes
   offset = 0;
   while (offset < bufPayload->length) {
     ndefConstBuffer bufRecord;
-    ndefRecord *record = ndefAllocRecord();
+    ndefRecord* record = ndefAllocRecord();
 
     if (record == NULL) {
       return ERR_NOMEM;
@@ -1349,8 +1349,8 @@ ReturnCode ndefMessageDecode(const ndefConstBuffer *bufPayload, ndefMessage *mes
   return ERR_NONE;
 }
 
-ReturnCode ndefRtdWlcCapabilityInit(ndefType *type, const ndefTypeRtdWlcCapability *param) {
-  ndefTypeRtdWlcCapability *ndefData;
+ReturnCode ndefRtdWlcCapabilityInit(ndefType* type, const ndefTypeRtdWlcCapability* param) {
+  ndefTypeRtdWlcCapability* ndefData;
 
   if ((type == NULL) || (param == NULL)) {
     return ERR_PARAM;
@@ -1367,8 +1367,8 @@ ReturnCode ndefRtdWlcCapabilityInit(ndefType *type, const ndefTypeRtdWlcCapabili
   return ERR_NONE;
 }
 
-ReturnCode ndefRtdWlcStatusInfoInit(ndefType *type, const ndefTypeRtdWlcStatusInfo *param) {
-  ndefTypeRtdWlcStatusInfo *ndefData;
+ReturnCode ndefRtdWlcStatusInfoInit(ndefType* type, const ndefTypeRtdWlcStatusInfo* param) {
+  ndefTypeRtdWlcStatusInfo* ndefData;
 
   if ((type == NULL) || (param == NULL)) {
     return ERR_PARAM;
@@ -1393,7 +1393,7 @@ uint8_t nfc_is_tag_type_ok(void) {
 /* NFC field supervision and WLC listener                             */
 /* ------------------------------------------------------------------ */
 
-int nfc_read_field_mv(uint32_t *field_mv) {
+int nfc_read_field_mv(uint32_t* field_mv) {
   *field_mv = adc_nfc_run() * 10U;
   return 1;
 }
@@ -1402,7 +1402,7 @@ int nfc_init(void) {
   uint8_t uid[8] = {0};
   uint8_t ic_rev = 0;
   uint8_t ic_ref;
-  const struct eeprom_driver_api *api;
+  const struct eeprom_driver_api* api;
 
   global_st25dv_context_ptr = eeprom_st25dv_init();
   if (!global_st25dv_context_ptr || !global_st25dv_context_ptr->config || !global_st25dv_context_ptr->data ||
@@ -1432,7 +1432,7 @@ int nfc_init(void) {
   return 0;
 }
 
-void nfc_charge_update_state(struct nfc_charge *chg) {
+void nfc_charge_update_state(struct nfc_charge* chg) {
   /* states 1 and 4: the pass before had the field */
   int status = nfc_charge_status((chg->state == 1) || (chg->state == 4));
 
@@ -1457,7 +1457,7 @@ int nfc_charge_status(bool had_field) {
   return (get_dashboard_state()->battery_left >= 100) ? 1 : 0;
 }
 
-static void nfc_charge_update(struct nfc_charge *chg, struct wlc_listener *wlc) {
+static void nfc_charge_update(struct nfc_charge* chg, struct wlc_listener* wlc) {
   nfc_charge_update_state(chg);
 
   switch (chg->state) {
@@ -1541,7 +1541,7 @@ int nfc_field_check(void) {
   return ret;
 }
 
-void wlc_update_field_state(struct wlc_listener *wlc, uint8_t *present) {
+void wlc_update_field_state(struct wlc_listener* wlc, uint8_t* present) {
   int on = nfc_field_check();
 
   *present = on != 0;
@@ -1559,7 +1559,7 @@ void wlc_update_field_state(struct wlc_listener *wlc, uint8_t *present) {
   }
 }
 
-void nfc_charge_refresh(struct nfc_charge *chg, struct wlc_listener *wlc) {
+void nfc_charge_refresh(struct nfc_charge* chg, struct wlc_listener* wlc) {
   nfc_read_field_mv(&chg->field_mv);
   nfc_field_mv = chg->field_mv;
 
@@ -1645,7 +1645,7 @@ int nfc_wlc_process(void) {
   return 0;
 }
 
-static inline bool wlc_battery_changed(struct wlc_listener *wlc) {
+static inline bool wlc_battery_changed(struct wlc_listener* wlc) {
   int diff = wlc->stai_info[2] - wlc_last_battery;
 
   if (diff < 0) {
@@ -1658,7 +1658,7 @@ static inline bool wlc_battery_changed(struct wlc_listener *wlc) {
   return false;
 }
 
-void wlc_listener_process(struct wlc_listener *wlc) {
+void wlc_listener_process(struct wlc_listener* wlc) {
   wlc_update_field_state(wlc, &wlc_field_present);
   wlc_field_present = 1;
 
@@ -1755,7 +1755,7 @@ void wlc_listener_process(struct wlc_listener *wlc) {
 
 int init_nfc_comm(void) {
   // cppcheck-suppress [misra-c2012-11.8] ; the transport keeps its context as a plain void pointer
-  if (setNFCDevice((void *)global_st25dv_context_ptr) != 0) {
+  if (setNFCDevice((void*)global_st25dv_context_ptr) != 0) {
     printk("init_nfc_comm is failed\n");
     return -1;
   }
@@ -1763,7 +1763,7 @@ int init_nfc_comm(void) {
   return process_pt_data(NULL) ? -2 : 0;
 }
 
-int nfc_read_it_status(uint8_t *it_status) {
+int nfc_read_it_status(uint8_t* it_status) {
   int ret;
   int retries = 10;
 

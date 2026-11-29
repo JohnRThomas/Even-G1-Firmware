@@ -7,6 +7,6 @@
 #include <zephyr/kernel.h>
 
 /* spim.c */
-void spi_master_register_context(struct spi_master_ctx *ctx);
+void spi_master_register_context(struct spi_master_ctx* ctx);
 
 #endif /* G1_SPIM_H_ */

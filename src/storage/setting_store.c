@@ -191,7 +191,7 @@ int getSettingStorageQueueNum(void) {
   return (int)k_msgq_num_used_get(&setting_msgq);
 }
 
-static int getSettingStorageQueueCacheData(struct setting_msg *msg) {
+static int getSettingStorageQueueCacheData(struct setting_msg* msg) {
   int ret;
 
   ret = k_msgq_get(&setting_msgq, msg, K_NO_WAIT);

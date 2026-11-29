@@ -25,11 +25,11 @@
 #undef CONFIG_SENSOR_LOG_LEVEL
 #define CONFIG_SENSOR_LOG_LEVEL LOG_LEVEL_DBG
 
-int lsm6dso_power_on_init(const struct device *dev);
+int lsm6dso_power_on_init(const struct device* dev);
 
 #undef SENSOR_DEVICE_DT_INST_DEFINE
 #define SENSOR_DEVICE_DT_INST_DEFINE(inst, init_fn, ...)                                                               \
-  int lsm6dso_power_on_init(const struct device *dev) {                                                                \
+  int lsm6dso_power_on_init(const struct device* dev) {                                                                \
     return init_fn(dev);                                                                                               \
   }                                                                                                                    \
   SENSOR_DEVICE_DT_DEFINE(DT_DRV_INST(inst), NULL, __VA_ARGS__)

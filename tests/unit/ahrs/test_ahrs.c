@@ -17,7 +17,7 @@
 
 static struct ahrs filter;
 
-static void ahrs_before(void *fixture) {
+static void ahrs_before(void* fixture) {
   ARG_UNUSED(fixture);
   Mahony_init(&filter);
 }
@@ -31,7 +31,7 @@ static void run(float gx, float gy, float gz, float ax, float ay, float az, floa
   }
 }
 
-static void gravity(double roll_deg, double pitch_deg, float *ax, float *ay, float *az) {
+static void gravity(double roll_deg, double pitch_deg, float* ax, float* ay, float* az) {
   double phi = DEG2RAD(roll_deg);
   double theta = DEG2RAD(pitch_deg);
 

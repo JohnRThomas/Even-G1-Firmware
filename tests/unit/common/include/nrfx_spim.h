@@ -5,17 +5,17 @@
 #ifndef G1_UNIT_NRFX_SPIM_H_
 #define G1_UNIT_NRFX_SPIM_H_
 
+#include <nrfx.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <nrfx.h>
 
 typedef struct {
   uint32_t volatile reserved[0x400];
 } NRF_SPIM_Type;
 
 typedef struct {
-  NRF_SPIM_Type *p_reg;
+  NRF_SPIM_Type* p_reg;
   uint8_t drv_inst_idx;
 } nrfx_spim_t;
 
@@ -29,17 +29,17 @@ extern NRF_SPIM_Type g1_fake_nrf_spim4;
 #define NRFX_SPIM3_INST_IDX 0
 #define NRFX_SPIM4_INST_IDX 1
 
-#define NRFX_SPIM_INSTANCE(id)                                                                     \
-  {                                                                                          \
-    .p_reg = NRF_SPIM##id, .drv_inst_idx = NRFX_SPIM##id##_INST_IDX,                   \
+#define NRFX_SPIM_INSTANCE(id)                                                                                         \
+  {                                                                                                                    \
+    .p_reg = NRF_SPIM##id,                                                                                             \
+    .drv_inst_idx = NRFX_SPIM##id##_INST_IDX,                                                                          \
   }
 
 #define G1_FAKE_SPIM3_IRQ 21
 #define G1_FAKE_SPIM4_IRQ 22
 #ifndef NRFX_IRQ_NUMBER_GET
-#define NRFX_IRQ_NUMBER_GET(base_addr)                                                             \
-  ((const void *)(base_addr) == (const void *)NRF_SPIM3 ? G1_FAKE_SPIM3_IRQ                  \
-                     : G1_FAKE_SPIM4_IRQ)
+#define NRFX_IRQ_NUMBER_GET(base_addr)                                                                                 \
+  ((const void*)(base_addr) == (const void*)NRF_SPIM3 ? G1_FAKE_SPIM3_IRQ : G1_FAKE_SPIM4_IRQ)
 #endif
 
 #define NRF_SPIM_PIN_NOT_CONNECTED 0xFFFFFFFF
@@ -78,18 +78,20 @@ typedef struct {
 } nrfx_spim_config_t;
 
 typedef struct {
-  uint8_t const *p_tx_buffer;
+  uint8_t const* p_tx_buffer;
   size_t tx_length;
-  uint8_t *p_rx_buffer;
+  uint8_t* p_rx_buffer;
   size_t rx_length;
 } nrfx_spim_xfer_desc_t;
 
-#define NRFX_SPIM_SINGLE_XFER(p_tx, tx_len, p_rx, rx_len)                                          \
-  {                                                                                          \
-    .p_tx_buffer = (uint8_t const *)(p_tx), .tx_length = (tx_len),                     \
-    .p_rx_buffer = (p_rx), .rx_length = (rx_len),                                      \
+#define NRFX_SPIM_SINGLE_XFER(p_tx, tx_len, p_rx, rx_len)                                                              \
+  {                                                                                                                    \
+    .p_tx_buffer = (uint8_t const*)(p_tx),                                                                             \
+    .tx_length = (tx_len),                                                                                             \
+    .p_rx_buffer = (p_rx),                                                                                             \
+    .rx_length = (rx_len),                                                                                             \
   }
-#define NRFX_SPIM_XFER_TRX(p_tx_buf, tx_length, p_rx_buf, rx_length)                              \
+#define NRFX_SPIM_XFER_TRX(p_tx_buf, tx_length, p_rx_buf, rx_length)                                                   \
   NRFX_SPIM_SINGLE_XFER(p_tx_buf, tx_length, p_rx_buf, rx_length)
 
 #define NRFX_SPIM_FLAG_NO_XFER_EVT_HANDLER (1UL << 2)
@@ -103,13 +105,12 @@ typedef struct {
   nrfx_spim_xfer_desc_t xfer_desc;
 } nrfx_spim_evt_t;
 
-typedef void (*nrfx_spim_evt_handler_t)(nrfx_spim_evt_t const *p_event, void *p_context);
+typedef void (*nrfx_spim_evt_handler_t)(nrfx_spim_evt_t const* p_event, void* p_context);
 
-nrfx_err_t nrfx_spim_init(nrfx_spim_t const *p_instance, nrfx_spim_config_t const *p_config,
-        nrfx_spim_evt_handler_t handler, void *p_context);
-void nrfx_spim_uninit(nrfx_spim_t const *p_instance);
-nrfx_err_t nrfx_spim_xfer(nrfx_spim_t const *p_instance, nrfx_spim_xfer_desc_t const *p_xfer_desc,
-        uint32_t flags);
+nrfx_err_t nrfx_spim_init(nrfx_spim_t const* p_instance, nrfx_spim_config_t const* p_config,
+                          nrfx_spim_evt_handler_t handler, void* p_context);
+void nrfx_spim_uninit(nrfx_spim_t const* p_instance);
+nrfx_err_t nrfx_spim_xfer(nrfx_spim_t const* p_instance, nrfx_spim_xfer_desc_t const* p_xfer_desc, uint32_t flags);
 void nrfx_spim_3_irq_handler(void);
 void nrfx_spim_4_irq_handler(void);
 

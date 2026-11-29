@@ -32,7 +32,7 @@ static int esb_link_state = 1;
 static app_esb_cb_t app_evt_cb;
 static struct app_esb_evt app_evt;
 static int tx_count;
-static struct esb_ops *g_esb_ops;
+static struct esb_ops* g_esb_ops;
 
 static uint8_t tx_busy;
 static uint8_t esb_prx;
@@ -44,7 +44,7 @@ static struct esb_payload tx_payload;
 static K_THREAD_STACK_DEFINE(esb_thread_stack, 0x600);
 static struct k_thread esb_thread_data;
 
-static int esb_ipc_recv(struct net_ctx *ctx, const uint8_t *data, size_t len) {
+static int esb_ipc_recv(struct net_ctx* ctx, const uint8_t* data, size_t len) {
   ARG_UNUSED(ctx);
   uint8_t buf[252] = {0};
 
@@ -69,8 +69,8 @@ static int esb_ipc_recv(struct net_ctx *ctx, const uint8_t *data, size_t len) {
 }
 
 static void esb_thread(void) {
-  struct esb_ops *ops = g_esb_ops;
-  struct net_ctx *ctx = CONTAINER_OF(ops, struct net_ctx, esb);
+  struct esb_ops* ops = g_esb_ops;
+  struct net_ctx* ctx = CONTAINER_OF(ops, struct net_ctx, esb);
   uint8_t buf[252] = {0};
   uint8_t retry;
 
@@ -113,9 +113,9 @@ static void esb_thread_start(void) {
                   K_PRIO_COOP(5), 0, K_NO_WAIT);
 }
 
-void esb_ops_init(struct esb_ops *ops) {
-  struct net_ctx *ctx = CONTAINER_OF(ops, struct net_ctx, esb);
-  uint8_t *buf;
+void esb_ops_init(struct esb_ops* ops) {
+  struct net_ctx* ctx = CONTAINER_OF(ops, struct net_ctx, esb);
+  uint8_t* buf;
 
   ops->buf = k_malloc(ESB_OPS_BUF_SIZE);
   memset(ops->buf, 0, ESB_OPS_BUF_SIZE);
@@ -136,7 +136,7 @@ void esb_ops_init(struct esb_ops *ops) {
   g_esb_ops = ops;
 }
 
-static void event_handler(struct esb_evt const *event);
+static void event_handler(struct esb_evt const* event);
 
 static int esb_initialize(uint8_t prx) {
   int err;
@@ -255,7 +255,7 @@ static void esb_send_idle(void) {
   }
 }
 
-static void event_handler(struct esb_evt const *event) {
+static void event_handler(struct esb_evt const* event) {
   enum esb_evt_id id = event->evt_id;
 
   switch (id) {
@@ -298,7 +298,7 @@ static void event_handler(struct esb_evt const *event) {
 static int clocks_start(void) {
   int err;
   int res;
-  struct onoff_manager *clk_mgr;
+  struct onoff_manager* clk_mgr;
   struct onoff_client clk_cli;
 
   clk_mgr = z_nrf_clock_control_get_onoff(CLOCK_CONTROL_NRF_SUBSYS_HF);

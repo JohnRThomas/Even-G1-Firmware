@@ -5,8 +5,8 @@
 #ifndef DASH_TEST_H_
 #define DASH_TEST_H_
 
-#include "fakes.h"
 #include "ble/ble_proto.h"
+#include "fakes.h"
 
 #define DASH_SUB_CALENDAR  3
 #define DASH_SUB_STOCK     4
@@ -16,14 +16,12 @@
 
 #define DASH_CHUNK_DATA 180
 
-static inline struct dashboard_ts_context *dts(void)
-{
+static inline struct dashboard_ts_context* dts(void) {
   return g1_state()->dashboard_ts;
 }
 
 /* the 9-byte header of request, then status */
-static inline void expect_chunk_reply(const uint8_t *request, uint8_t status)
-{
+static inline void expect_chunk_reply(const uint8_t* request, uint8_t status) {
   uint8_t reply[10];
 
   memcpy(reply, request, 9);
@@ -31,16 +29,14 @@ static inline void expect_chunk_reply(const uint8_t *request, uint8_t status)
   expect_frame_bytes(reply, sizeof(reply));
 }
 
-static inline uint8_t *put_tlv8(uint8_t *pos, uint8_t type, const void *value, size_t len)
-{
+static inline uint8_t* put_tlv8(uint8_t* pos, uint8_t type, const void* value, size_t len) {
   *pos++ = type;
   *pos++ = (uint8_t)len;
   memcpy(pos, value, len);
   return pos + len;
 }
 
-static inline const char *repeat(char *buf, char fill, size_t len)
-{
+static inline const char* repeat(char* buf, char fill, size_t len) {
   memset(buf, fill, len);
   buf[len] = 0;
   return buf;

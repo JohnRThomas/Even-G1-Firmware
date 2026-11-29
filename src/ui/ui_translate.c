@@ -18,7 +18,7 @@
 
 #define TRANS_LANG_NUM 25
 
-static const char *trans_lang_name[TRANS_LANG_NUM] = {
+static const char* trans_lang_name[TRANS_LANG_NUM] = {
   "CN", "EN", "JP", "KR", "FR", "DE", "ES", "RU", "NL", "NO", "DK", "SV", "FI",
   "IT", "AR", "HI", "BN", "HK", "PL", "CZ", "TR", "PT", "UK", "EL", "HU",
 };
@@ -36,10 +36,10 @@ static struct {
 static char trans_text[0x1e0];
 static uint8_t trans_mode;
 
-int draw_template_translate_screen(struct jbd_panel_context *panel, void *arg) {
+int draw_template_translate_screen(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
-  struct trans_info *ti = &gs->ui.trans;
+  struct GlassesState* gs = get_dashboard_state();
+  struct trans_info* ti = &gs->ui.trans;
 
   set_frame_buffer(panel->panel_buffer);
 
@@ -114,11 +114,11 @@ void translate_draw_hint_page(int which) {
   }
 }
 
-int ui_translate_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_translate_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   int done = 0;
-  struct GlassesState *gs = get_dashboard_state();
-  struct trans_info *ti = &gs->ui.trans;
+  struct GlassesState* gs = get_dashboard_state();
+  struct trans_info* ti = &gs->ui.trans;
   set_frame_buffer(panel->panel_buffer);
   set_showing_notification_on_gui();
 
@@ -257,7 +257,7 @@ int ui_translate_task(struct jbd_panel_context *panel, void *arg, enum ui_event 
         }
 
         if ((trans_mode == 3) || (trans_mode == 4)) {
-          uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
+          uint8_t** fb = get_dashboard_state()->panel.panel_buffer;
 
           /* fade the old text out */
           for (int step = 5; step >= 4; step--) {
@@ -290,7 +290,7 @@ int ui_translate_task(struct jbd_panel_context *panel, void *arg, enum ui_event 
             for (int r = 0; r < (y1 - y0); r++) {
               for (int c = 0; c < (x1 - x0) / 2; c++) {
                 const uint8_t steps[8] = {1, 3, 5, 7, 7, 7, 7, 7};
-                uint8_t *line = fb[y0 + r] + xs;
+                uint8_t* line = fb[y0 + r] + xs;
 
                 if (line[c] != 0) {
                   line[c] &= gui_fade_mask_at(r % 26, steps[i], c);

@@ -32,7 +32,7 @@ static uint32_t duration_ref_ms[4];
 static int64_t time_base_uptime;
 static int64_t time_base;
 
-int timestamp_to_date(uint32_t timestamp, struct g1_date *date) {
+int timestamp_to_date(uint32_t timestamp, struct g1_date* date) {
   uint32_t days = timestamp / (uint32_t)SECONDS_PER_DAY;
   uint32_t secs = timestamp % (uint32_t)SECONDS_PER_DAY;
   uint16_t year = 1970;
@@ -71,7 +71,7 @@ int timestamp_to_date(uint32_t timestamp, struct g1_date *date) {
 }
 
 /* weekday name of a UTC timestamp */
-const char *get_weekday_name(uint32_t ts) {
+const char* get_weekday_name(uint32_t ts) {
   struct g1_date date = {0};
 
   timestamp_to_date(ts, &date);
@@ -82,11 +82,11 @@ const char *get_weekday_name(uint32_t ts) {
 }
 
 /* formats val with two decimals and a sign ("+1.23", "-0.05"); returns the length */
-int format_float_2dp(float val, char *buf) {
+int format_float_2dp(float val, char* buf) {
   int v = lrintf(val * 100.0f);
   uint32_t a = abs(v);
   char tmp[12] = {0};
-  char *p = buf;
+  char* p = buf;
   int mode;
   int n = 0;
   int i;
@@ -136,14 +136,14 @@ int format_float_2dp(float val, char *buf) {
   return n + 1;
 }
 
-void dump_ancs(const char *tag, struct notif_msg *n) {
+void dump_ancs(const char* tag, struct notif_msg* n) {
   ARG_UNUSED(tag);
   BLE_PRINTK("app_identifier:(%s)\n", n->app_identifier);
   BLE_PRINTK("message:(%s)\n", n->message);
   BLE_PRINTK("uid :(%d)\n", n->uid);
 }
 
-void dump_hex(const char *tag, const uint8_t *data, int len) {
+void dump_hex(const char* tag, const uint8_t* data, int len) {
   printk("dump_hex(%s):", tag);
   for (int i = 0; i < len; i++) {
     if (((uint32_t)i & 7U) == 0U) {
@@ -155,7 +155,7 @@ void dump_hex(const char *tag, const uint8_t *data, int len) {
 }
 
 /* accumulates whole seconds elapsed since the last call into *total_s */
-void accumulate_elapsed_seconds(uint32_t *total_s, int idx, int restart) {
+void accumulate_elapsed_seconds(uint32_t* total_s, int idx, int restart) {
   if (restart != 0) {
     duration_ref_ms[idx] = k_uptime_get();
   } else {
@@ -182,7 +182,7 @@ void set_wall_clock_ms(int64_t ts) {
 }
 
 /* current wall clock */
-void get_wall_clock_ms(int64_t *ts) {
+void get_wall_clock_ms(int64_t* ts) {
   *ts = k_uptime_get() - time_base_uptime + time_base;
 }
 
@@ -198,7 +198,7 @@ int get_boot_seconds(void) {
   return s;
 }
 
-int uint32_to_little_endian(uint8_t *buf, uint32_t val) {
+int uint32_to_little_endian(uint8_t* buf, uint32_t val) {
   if (buf == NULL) {
     G1_LOG_WRN("buf is NULL !\n");
     return 0;
@@ -213,7 +213,7 @@ int uint32_to_little_endian(uint8_t *buf, uint32_t val) {
 }
 
 /* generic CRC-16 (init, poly, xorout, reflect in / out) */
-uint16_t crc16_generic(uint16_t crc, uint16_t poly, uint16_t xorout, int refin, bool refout, const uint8_t *data,
+uint16_t crc16_generic(uint16_t crc, uint16_t poly, uint16_t xorout, int refin, bool refout, const uint8_t* data,
                        int len) {
   uint16_t reg = crc;
   int i;
@@ -265,7 +265,7 @@ uint16_t crc16_generic(uint16_t crc, uint16_t poly, uint16_t xorout, int refin, 
   return xorout ^ reg;
 }
 
-uint16_t crc16_usb(uint16_t crc, const uint8_t *buf, int len) {
+uint16_t crc16_usb(uint16_t crc, const uint8_t* buf, int len) {
   if ((buf == NULL) || (len <= 0)) {
     return 0;
   }
@@ -274,7 +274,7 @@ uint16_t crc16_usb(uint16_t crc, const uint8_t *buf, int len) {
 }
 
 /* (count, value) pair run-length decoder; returns the decoded length */
-int rle_decode(const uint8_t *src, uint32_t len, uint8_t *dst) {
+int rle_decode(const uint8_t* src, uint32_t len, uint8_t* dst) {
   int out = 0;
 
   /* a trailing count without its value is ignored */

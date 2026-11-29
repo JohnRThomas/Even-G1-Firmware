@@ -59,7 +59,7 @@ void onboarding_request_redraw(void) {
     for (int row = 0; row < 199; row++) {                                                                              \
       for (int col = 0; col < GUI_FB_ROW_BYTES; col++) {                                                               \
         const uint8_t steps[8] = {1, 3, 5, 7, 7, 7, 7, 7};                                                             \
-        uint8_t *line = (gs)->panel.panel_buffer[row];                                                                 \
+        uint8_t* line = (gs)->panel.panel_buffer[row];                                                                 \
                                                                                                                        \
         if (line[col] != 0) {                                                                                          \
           line[col] &= gui_fade_mask_at(row % 26, steps[fade_step], col);                                              \
@@ -73,7 +73,7 @@ void onboarding_request_redraw(void) {
                          GUI_SCREEN_WIDTH, 199)
 
 void onboarding_draw_static_page(void) {
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
 
   if (!page_redraw) {
     return;
@@ -152,7 +152,7 @@ void onboarding_draw_static_page(void) {
           gui_utf_draw(0, "*", 3, X0 + 0xde, Y0 + 3, X0 + 0xec, Y0 + 0x1e, 1, 0, 0, NULL, 0);
           gui_bmp_bitmap_draw(0x3c, X0 + 0xa6, Y0 + 0x23, 0, 0, 0);
 
-          const char *cnt;
+          const char* cnt;
 
           if (get_dashboard_state()->onboarding->action == 5) {
             cnt = "1";
@@ -555,9 +555,9 @@ void onboarding_check_step_finished(void) {
   }
 }
 
-int ui_onboarding_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_onboarding_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  const struct GlassesState *gs = get_dashboard_state();
+  const struct GlassesState* gs = get_dashboard_state();
 
   set_frame_buffer(panel->panel_buffer);
   set_showing_notification_on_gui();
@@ -618,7 +618,7 @@ int ui_onboarding_task(struct jbd_panel_context *panel, void *arg, enum ui_event
   return 0;
 }
 
-int onboarding_ble_process(struct GlassesState *gs, const struct ble_req_hdr *hdr, const uint8_t *req, uint8_t *rsp) {
+int onboarding_ble_process(struct GlassesState* gs, const struct ble_req_hdr* hdr, const uint8_t* req, uint8_t* rsp) {
   int rsp_len;
 
   if (req[1] > 0x17) {
@@ -718,7 +718,7 @@ int onboarding_ble_process(struct GlassesState *gs, const struct ble_req_hdr *hd
   return rsp_len;
 }
 
-int onboarding_sync_data(const uint8_t *data, uint32_t len) {
+int onboarding_sync_data(const uint8_t* data, uint32_t len) {
   uint32_t count = len;
 
   if (data == NULL) {

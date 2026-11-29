@@ -6,11 +6,11 @@
 
 static uint8_t before_img[FRAME_BYTES];
 
-static uint8_t **panel_fb(void) {
+static uint8_t** panel_fb(void) {
   return panel_ctx()->panel_buffer;
 }
 
-static uint8_t *fb_row(int row) {
+static uint8_t* fb_row(int row) {
   return panel_frame() + row * JBD_ROW_BYTES;
 }
 
@@ -28,7 +28,7 @@ static void fill_pattern(void) {
 ZTEST_SUITE(panel_fb, NULL, NULL, NULL, NULL, NULL);
 
 ZTEST(panel_fb, test_frame_rows_are_320_bytes_apart) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   for (int row = 0; row < FRAME_ROWS; row++) {
     zassert_equal_ptr(panel->panel_buffer[row], fb_row(row), "row %d", row);
@@ -221,8 +221,8 @@ ZTEST(panel_fb, test_copy_rows_scrolls_down_by_one_row) {
 }
 
 ZTEST(panel_fb, test_clear_panel_zeroes_exactly_the_frame) {
-  struct jbd_panel_context *panel = panel_ctx();
-  uint8_t *after = panel_frame() + FRAME_BYTES;
+  struct jbd_panel_context* panel = panel_ctx();
+  uint8_t* after = panel_frame() + FRAME_BYTES;
 
   fill_frame(0xff);
   memset(after, 0xa5, 3);

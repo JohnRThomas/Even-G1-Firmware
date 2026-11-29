@@ -63,6 +63,6 @@ typedef enum {
 #define G1_PDM_MODE_EDGE_POS      1
 
 /* not static inline, so it can be faked */
-void nrf_pdm_gain_set(NRF_PDM_Type *p_reg, nrf_pdm_gain_t gain_l, nrf_pdm_gain_t gain_r);
+void nrf_pdm_gain_set(NRF_PDM_Type* p_reg, nrf_pdm_gain_t gain_l, nrf_pdm_gain_t gain_r);
 
 #endif /* G1_UNIT_HAL_NRF_PDM_H_ */

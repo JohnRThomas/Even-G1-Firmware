@@ -25,7 +25,7 @@ static bool in_range(off_t addr, size_t len) {
   return addr >= 0 && len <= G1_NOR_SIZE && (size_t)addr <= G1_NOR_SIZE - len;
 }
 
-static bool injected(enum g1_nor_op op, int *ret) {
+static bool injected(enum g1_nor_op op, int* ret) {
   if (fail_count[op] == 0) {
     return false;
   }
@@ -40,7 +40,7 @@ static void record(enum g1_nor_op op, off_t addr, size_t len) {
   stats.last_len[op] = len;
 }
 
-static int nor_read(const struct device *dev, off_t addr, void *data, size_t len) {
+static int nor_read(const struct device* dev, off_t addr, void* data, size_t len) {
   int ret;
 
   ARG_UNUSED(dev);
@@ -61,8 +61,8 @@ static int nor_read(const struct device *dev, off_t addr, void *data, size_t len
   return 0;
 }
 
-static int nor_write(const struct device *dev, off_t addr, const void *data, size_t len) {
-  const uint8_t *src = data;
+static int nor_write(const struct device* dev, off_t addr, const void* data, size_t len) {
+  const uint8_t* src = data;
   int ret;
 
   ARG_UNUSED(dev);
@@ -82,7 +82,7 @@ static int nor_write(const struct device *dev, off_t addr, const void *data, siz
   return 0;
 }
 
-static int nor_erase(const struct device *dev, off_t addr, size_t len) {
+static int nor_erase(const struct device* dev, off_t addr, size_t len) {
   int ret;
 
   ARG_UNUSED(dev);
@@ -103,7 +103,7 @@ static const struct flash_parameters nor_parameters = {
   .erase_value = 0xff,
 };
 
-static const struct flash_parameters *nor_get_parameters(const struct device *dev) {
+static const struct flash_parameters* nor_get_parameters(const struct device* dev) {
   ARG_UNUSED(dev);
   return &nor_parameters;
 }
@@ -113,7 +113,7 @@ static const struct flash_pages_layout nor_layout = {
   .pages_size = G1_NOR_SECTOR,
 };
 
-static void nor_page_layout(const struct device *dev, const struct flash_pages_layout **layout, size_t *layout_size) {
+static void nor_page_layout(const struct device* dev, const struct flash_pages_layout** layout, size_t* layout_size) {
   ARG_UNUSED(dev);
   *layout = &nor_layout;
   *layout_size = 1;
@@ -127,7 +127,7 @@ static const struct flash_driver_api nor_api = {
   .page_layout = nor_page_layout,
 };
 
-static int nor_init(const struct device *dev) {
+static int nor_init(const struct device* dev) {
   ARG_UNUSED(dev);
   memset(nor_mem, 0xff, sizeof(nor_mem));
   return 0;
@@ -135,7 +135,7 @@ static int nor_init(const struct device *dev) {
 
 DEVICE_DT_DEFINE(DT_NODELABEL(mx25r64), nor_init, NULL, NULL, NULL, POST_KERNEL, CONFIG_FLASH_INIT_PRIORITY, &nor_api);
 
-uint8_t *g1_nor_mem(uint32_t addr, size_t len) {
+uint8_t* g1_nor_mem(uint32_t addr, size_t len) {
   __ASSERT(in_range(addr, len), "g1_nor_mem(0x%x, %u) outside the flash", addr, (unsigned int)len);
   mark_dirty(addr, len);
   return &nor_mem[addr];
@@ -147,14 +147,14 @@ void g1_nor_fail(enum g1_nor_op op, int count, int err) {
   fail_err[op] = err;
 }
 
-const struct g1_nor_stats *g1_nor_stats(void) {
+const struct g1_nor_stats* g1_nor_stats(void) {
   return &stats;
 }
 
 #pragma weak ext_flash_api_init
 
 static void nor_reset(bool keep_media) {
-  struct GlassesState *gs = get_dashboard_state();
+  struct GlassesState* gs = get_dashboard_state();
 
   if (!keep_media && dirty_lo < dirty_hi) {
     memset(&nor_mem[dirty_lo], 0xff, dirty_hi - dirty_lo);

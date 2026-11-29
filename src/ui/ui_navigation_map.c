@@ -66,11 +66,11 @@ void navigation_direction_img_display(int direction) {
     k_mutex_unlock(&nav_map_mutex);                                                                                    \
   } while (0)
 
-void navigation_overview_map_display(const uint8_t *nav) {
-  const struct nav_page *info = (const struct nav_page *)nav;
+void navigation_overview_map_display(const uint8_t* nav) {
+  const struct nav_page* info = (const struct nav_page*)nav;
 
   if (nav_prv.overview_shown == 0) {
-    uint8_t **fb;
+    uint8_t** fb;
 
     G1_LOG_INF("reflash overview map && text\n");
     fb = get_dashboard_state()->panel.panel_buffer;
@@ -165,11 +165,11 @@ void navigation_overview_map_display(const uint8_t *nav) {
     gui_utf_draw(0, (info)->total_distance, 0, X0, Y0 + 0x6d, X0 + 0x4c, Y0 + 0x88, 1, 0, 0, NULL, 0);                 \
   } while (0)
 
-void navigation_panoramic_map_display(const uint8_t *nav) {
-  const struct nav_page *info = (const struct nav_page *)nav;
+void navigation_panoramic_map_display(const uint8_t* nav) {
+  const struct nav_page* info = (const struct nav_page*)nav;
 
   if (nav_prv.panoramic_shown == 0) {
-    uint8_t **fb;
+    uint8_t** fb;
 
     G1_LOG_INF("reflash panoramic map to lcd\n");
     fb = get_dashboard_state()->panel.panel_buffer;
@@ -257,7 +257,7 @@ void navigation_panoramic_map_display(const uint8_t *nav) {
 
 /* ---- navigation task ---- */
 
-int draw_template_navigation_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_navigation_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;
@@ -271,10 +271,10 @@ void nav_draw_route_generating(void) {
   gui_utf_draw(0, get_string(0x47), 0, X0 + 0x24, Y0 + 0x37, X0 + 0x21c, Y0 + 0x6d, 2, 0, 0, NULL, 0);
 }
 
-int ui_navigation_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_navigation_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
-  const uint8_t *nav = gs->ui.buf;
+  struct GlassesState* gs = get_dashboard_state();
+  const uint8_t* nav = gs->ui.buf;
 
   set_frame_buffer(panel->panel_buffer);
   set_showing_notification_on_gui();

@@ -43,9 +43,9 @@ uint8_t calendar_index;
 static uint8_t new_msg_drawn;
 static uint8_t new_msg_entered;
 
-int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_new_message_come_on_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  const struct GlassesState *state = get_dashboard_state();
+  const struct GlassesState* state = get_dashboard_state();
   uint8_t type;
 
   if (get_msg_show_state() == 4) {
@@ -117,7 +117,7 @@ int ui_new_message_come_on_task(struct jbd_panel_context *panel, void *arg, enum
 void dashboard_draw_add_note_hint(void) {
   uint8_t flag = get_glasses_ble_status();
   enum language lang = get_current_language();
-  const char *str;
+  const char* str;
 
   if (flag == 1) {
     if (dashboard_prv.language != lang) {
@@ -210,7 +210,7 @@ enum dashboard_pane get_pane_mode(void) {
 }
 
 /* advances the dashboard clock by the whole seconds elapsed, keeping the phone's schedule time stamp in sync */
-void update_dashboard_clock(struct GlassesState *gs, uint32_t *total_s) {
+void update_dashboard_clock(struct GlassesState* gs, uint32_t* total_s) {
   if (gs->user_sched_info->ts != 0U) {
     gs->dashboard_ts->ts = gs->user_sched_info->ts;
   }
@@ -235,13 +235,13 @@ uint32_t set_date(uint32_t ts) {
 }
 
 /* no-op draw (task) callbacks of ui_task_table (notify/ui_notification.c): ids 3/6 and 8 */
-int draw_template_dashboard_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_dashboard_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;
 }
 
-int draw_template_schedule_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_schedule_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;
@@ -284,10 +284,10 @@ static inline void db_draw_clock(int x0, int y0, int x1, int y1) {
   gui_clock_draw(get_date(), DB_X(x0), DB_Y(y0), DB_X(x1), DB_Y(y1), 1, is_24h);
 }
 
-void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum ui_event event, uint8_t display_mode) {
-  struct dashboard_prv_data *ctx = &dashboard_prv;
+void DashBoard_Reflash(struct db_info* db, const struct GlassesState* gs, enum ui_event event, uint8_t display_mode) {
+  struct dashboard_prv_data* ctx = &dashboard_prv;
   uint32_t connected;
-  const char *s;
+  const char* s;
   int count;
   int i;
   int idx;
@@ -324,7 +324,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
 
       if (connected == 1U) {
         timestamp_to_date(get_date(), &date);
-        const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+        const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
         char date_str[20] = "";
 
         if (db->date_format == 0) {
@@ -348,7 +348,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
           G1_LOG_INF("weather icon num = %d\n", db->weather_icon);
           memset(str, 0, sizeof(str));
           if ((db->weather_icon != 0) && (db->weather_icon != 0xff)) {
-            const struct GlassesState *state;
+            const struct GlassesState* state;
             int temp;
             int width;
 
@@ -662,7 +662,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
         }
       } else {
         timestamp_to_date(get_date(), &date);
-        const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+        const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
         char date_str[20] = "";
 
         if (db->date_format == 0) {
@@ -755,7 +755,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
 
       if (connected == 1U) {
         timestamp_to_date(get_date(), &date);
-        const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+        const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
         char date_str[20] = "";
 
         if (db->date_format == 0) {
@@ -779,7 +779,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
           G1_LOG_INF("weather icon num = %d\n", db->weather_icon);
           memset(str, 0, sizeof(str));
           if ((db->weather_icon != 0) && (db->weather_icon != 0xff)) {
-            const struct GlassesState *state;
+            const struct GlassesState* state;
             int temp;
             int width;
 
@@ -1131,7 +1131,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
       }
 
       timestamp_to_date(get_date(), &date);
-      const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+      const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
       char date_str[20] = "";
 
       if (db->date_format == 0) {
@@ -1248,7 +1248,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
           G1_LOG_INF("weather icon num = %d\n", db->weather_icon);
           memset(str, 0, sizeof(str));
           if ((db->weather_icon != 0) && (db->weather_icon != 0xff)) {
-            const struct GlassesState *state;
+            const struct GlassesState* state;
             int temp;
             int width;
 
@@ -1295,7 +1295,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
         struct g1_date date = {0};
 
         timestamp_to_date(get_date(), &date);
-        const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+        const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
         char date_str[20] = "";
 
         if (db->date_format == 0) {
@@ -1329,7 +1329,7 @@ void DashBoard_Reflash(struct db_info *db, const struct GlassesState *gs, enum u
         struct g1_date date = {0};
 
         timestamp_to_date(get_date(), &date);
-        const char *week = get_string(day_of_week(date.year, date.month, date.day) + 40);
+        const char* week = get_string(day_of_week(date.year, date.month, date.day) + 40);
         char date_str[20] = "";
 
         if (db->date_format == 0) {
@@ -1483,11 +1483,11 @@ int sync_dashboard_key_event_to_app(void) {
     atomic_or(&dashboard_lock_reported, BIT(1));                                                                       \
   } while (0)
 
-int ui_DashBoard_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_DashBoard_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
-  struct db_info *db = &gs->ui.db;
-  struct dashboard_prv_data *prv = &dashboard_prv;
+  struct GlassesState* gs = get_dashboard_state();
+  struct db_info* db = &gs->ui.db;
+  struct dashboard_prv_data* prv = &dashboard_prv;
 
   set_frame_buffer(panel->panel_buffer);
 

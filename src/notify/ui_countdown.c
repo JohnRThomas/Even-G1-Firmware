@@ -14,7 +14,7 @@
 
 static uint32_t countdown_last_ms;
 
-void countdown_tick(struct countdown_ts_context *cd) {
+void countdown_tick(struct countdown_ts_context* cd) {
   uint32_t now;
 
   if (cd->reset == 1) {
@@ -33,20 +33,20 @@ void countdown_tick(struct countdown_ts_context *cd) {
 }
 
 /* One character of the remaining time: a 12 x 36 ASCII cell at byte column x. */
-static void draw_countdown_char(uint8_t **fb, int code, int x) {
+static void draw_countdown_char(uint8_t** fb, int code, int x) {
   copy_to_frame_buffer_raw(fb, find_chinese_bitmap_by_unicode(code, 12, 36), 12, 36, x, 12);
 }
 
-int draw_template_countdown_page(struct jbd_panel_context *panel, void *arg) {
-  uint8_t **fb = panel->panel_buffer;
-  struct GlassesState *state = get_dashboard_state();
-  const struct ui_timer_payload *timer = &state->ui.timer;
+int draw_template_countdown_page(struct jbd_panel_context* panel, void* arg) {
+  uint8_t** fb = panel->panel_buffer;
+  struct GlassesState* state = get_dashboard_state();
+  const struct ui_timer_payload* timer = &state->ui.timer;
   uint32_t hours = timer->seconds / 3600 % 24;
   uint32_t remain = timer->seconds % 3600;
   uint32_t secs = remain % 60U;
   bool done = (remain < 60U) && (hours == 0U) && (secs == 0U);
   uint16_t count = 0;
-  const uint16_t *codes;
+  const uint16_t* codes;
   int x;
 
   copy_to_frame_buffer_raw(fb, get_small_glyph_bitmap(done ? 4 : 9, 288), 12, 24, 12, 12);
@@ -92,13 +92,13 @@ int draw_template_countdown_page(struct jbd_panel_context *panel, void *arg) {
   return 0;
 }
 
-int draw_template_notification_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_notification_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;
 }
 
-void countdown_reset(struct countdown_ts_context *cd) {
+void countdown_reset(struct countdown_ts_context* cd) {
   cd->seconds = 60;
   cd->state = 0;
 }

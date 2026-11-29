@@ -76,7 +76,7 @@ static void set_timeslot_active_status(bool on) {
   }
 }
 
-static mpsl_timeslot_signal_return_param_t *mpsl_timeslot_callback(mpsl_timeslot_session_id_t session_id,
+static mpsl_timeslot_signal_return_param_t* mpsl_timeslot_callback(mpsl_timeslot_session_id_t session_id,
                                                                    uint32_t signal_type);
 
 /* To ensure thread safe operation, call all MPSL APIs from a non-preemptible
@@ -141,10 +141,10 @@ static void schedule_request(enum mpsl_timeslot_call api_call) {
   }
 }
 
-static mpsl_timeslot_signal_return_param_t *mpsl_timeslot_callback(mpsl_timeslot_session_id_t session_id,
+static mpsl_timeslot_signal_return_param_t* mpsl_timeslot_callback(mpsl_timeslot_session_id_t session_id,
                                                                    uint32_t signal_type) {
   ARG_UNUSED(session_id);
-  mpsl_timeslot_signal_return_param_t *p_ret_val = NULL;
+  mpsl_timeslot_signal_return_param_t* p_ret_val = NULL;
   uint8_t busy;
 
   NRF_P0->OUTSET = BIT(28);

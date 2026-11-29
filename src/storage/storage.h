@@ -85,32 +85,32 @@ struct app_setting {
 };
 
 /* flash_settings.c */
-void local_store_delete(const char *key);
-int local_store_write(const char *key, const void *val, size_t len);
-void sett_init(struct local_store *st);
-int flash_settings_read(uint32_t addr, void *buf, size_t len);
-int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len);
-int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size);
-int write_font(uint32_t addr, const void *data, size_t len);
-int calc_flash_crc(uint16_t *crc, int addr, uint32_t size);
+void local_store_delete(const char* key);
+int local_store_write(const char* key, const void* val, size_t len);
+void sett_init(struct local_store* st);
+int flash_settings_read(uint32_t addr, void* buf, size_t len);
+int flash_settings_write_and_verify(uint32_t addr, const void* data, size_t len);
+int write_whitelist_to_flash(uint32_t addr, const uint8_t* data, uint32_t size);
+int write_font(uint32_t addr, const void* data, size_t len);
+int calc_flash_crc(uint16_t* crc, int addr, uint32_t size);
 
 /* settings_records.c */
 extern char SERIAL_NUMBER[32];
 extern char glasses_name[32];
-int save_sys_settings(struct GlassesState *gs, int force);
-int load_sys_setting(struct GlassesState *gs);
-int save_usr_settings(struct GlassesState *gs, int unused);
-int clear_user_settings(struct GlassesState *gs);
-int load_usr_setting(struct GlassesState *gs);
-void reset_all_usr_data(struct GlassesState *gs, int reboot);
-int get_settings_from_flash(struct GlassesState *gs);
-char *get_serial_number(void);
-char *get_glasses_name(void); /* hardware version string */
-int save_serial_number(const char *sn);
-int dump_serial_number(const char *name);
-int read_sys_settting_from_flash(struct sys_settings *out);
-int read_usr_settting_from_flash(struct usr_settings *out);
-int load_settings_from_flash(struct GlassesState *gs);
+int save_sys_settings(struct GlassesState* gs, int force);
+int load_sys_setting(struct GlassesState* gs);
+int save_usr_settings(struct GlassesState* gs, int unused);
+int clear_user_settings(struct GlassesState* gs);
+int load_usr_setting(struct GlassesState* gs);
+void reset_all_usr_data(struct GlassesState* gs, int reboot);
+int get_settings_from_flash(struct GlassesState* gs);
+char* get_serial_number(void);
+char* get_glasses_name(void); /* hardware version string */
+int save_serial_number(const char* sn);
+int dump_serial_number(const char* name);
+int read_sys_settting_from_flash(struct sys_settings* out);
+int read_usr_settting_from_flash(struct usr_settings* out);
+int load_settings_from_flash(struct GlassesState* gs);
 
 /* file_storage.c */
 extern uint8_t sys_settings_dirty;
@@ -118,13 +118,13 @@ extern struct k_sem flash_ops_sem;
 extern uint32_t LAST_FILE_CRC;
 struct file_msg;
 int file_init(void);
-int enqueue_file(const void *data, size_t len);
-int dequeue_file(struct file_msg *out);
+int enqueue_file(const void* data, size_t len);
+int dequeue_file(struct file_msg* out);
 void crc32_init(void);
-uint32_t crc32(uint32_t crc, const uint8_t *buf, int len);
-void try_to_save_file(struct GlassesState *gs);
+uint32_t crc32(uint32_t crc, const uint8_t* buf, int len);
+void try_to_save_file(struct GlassesState* gs);
 void storage_commit_request(int cmd, uint8_t sys_dirty);
-void start_flash_storage_threads(struct GlassesState *gs);
+void start_flash_storage_threads(struct GlassesState* gs);
 
 /* setting_store.c */
 extern struct k_msgq setting_msgq;
@@ -148,7 +148,7 @@ extern struct k_msgq quicknote_msgq;
 int clearQuickNoteQueue(void);
 int upgradeQuickNoteDataToFlash(int index);
 int deleteQuickNoteData(int index);
-int getQuickNoteDataFromFlash(uint32_t index, void *title, int title_len, void *text, int text_len);
+int getQuickNoteDataFromFlash(uint32_t index, void* title, int title_len, void* text, int text_len);
 int getQuickNoteQueueNum(void);
 int QuickNoteStoreHandler(void);
 

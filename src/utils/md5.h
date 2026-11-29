@@ -11,10 +11,10 @@ typedef struct {
   unsigned char buffer[64]; /* input buffer */
 } mbedtls_md5_context;
 
-void mbedtls_md5_starts(mbedtls_md5_context *context);
+void mbedtls_md5_starts(mbedtls_md5_context* context);
 void mbedtls_internal_md5_process(uint32_t state[4], const unsigned char block[64]);
-void mbedtls_md5_update(mbedtls_md5_context *context, const unsigned char *input, unsigned int inputLen);
-void mbedtls_md5_finish(mbedtls_md5_context *context, unsigned char digest[16]);
-int mbedtls_md5(const unsigned char *input, size_t ilen, unsigned char output[16]);
+void mbedtls_md5_update(mbedtls_md5_context* context, const unsigned char* input, unsigned int inputLen);
+void mbedtls_md5_finish(mbedtls_md5_context* context, unsigned char digest[16]);
+int mbedtls_md5(const unsigned char* input, size_t ilen, unsigned char output[16]);
 
 #endif

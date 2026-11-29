@@ -19,7 +19,7 @@ struct g1_date {
   uint16_t second;
 };
 
-int timestamp_to_date(uint32_t timestamp, struct g1_date *date);
+int timestamp_to_date(uint32_t timestamp, struct g1_date* date);
 uint32_t get_date(void);
 uint32_t set_date(uint32_t ts);
 

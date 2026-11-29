@@ -20,7 +20,7 @@ enum pt_comm_type {
 };
 
 /* response frame: [cmd][1][3][payload len][payload...] */
-typedef int (*pt_cmd_handler_t)(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg);
+typedef int (*pt_cmd_handler_t)(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg);
 
 struct pt_cmd {
   uint8_t cmd;
@@ -28,17 +28,17 @@ struct pt_cmd {
 };
 
 /* pt_comm.c */
-int comm_write(enum pt_comm_type type, const void *ctx, const uint8_t *data, size_t len);
-int comm_read(enum pt_comm_type type, const void *ctx, uint8_t **data, uint32_t *len);
+int comm_write(enum pt_comm_type type, const void* ctx, const uint8_t* data, size_t len);
+int comm_read(enum pt_comm_type type, const void* ctx, uint8_t** data, uint32_t* len);
 
 /* production_test.c */
 extern const struct pt_cmd pt_cmd_table[48];
 extern struct k_sem mic_transm_sem;             /* mic_transm_thread trigger */
-int process_pt_protocol(enum pt_comm_type type, const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len,
-                        void *arg);
-int pt_resp_checksum(uint8_t **resp, uint8_t *resp_len);
+int process_pt_protocol(enum pt_comm_type type, const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len,
+                        void* arg);
+int pt_resp_checksum(uint8_t** resp, uint8_t* resp_len);
 int64_t set_pt_deadline(void);                   /* pt_timeout_ms = uptime + 10 s */
-void mic_transm_thread(void *p1, void *p2, void *p3);
+void mic_transm_thread(void* p1, void* p2, void* p3);
 void start_mic_transm_thread(void);
 void enable_charger_retry(void);
 uint8_t get_pt_level_flag(void);
@@ -59,19 +59,19 @@ void start_aging_mode_thread(void);
 uint8_t get_pt_version_major(void);
 
 /* pt_data.c */
-int setUARTDevice(const struct device *dev);
-int setNFCDevice(void *nfc);
+int setUARTDevice(const struct device* dev);
+int setNFCDevice(void* nfc);
 int lock_sensor_mutex(void);
 int unlock_sensor_mutex(void);
-int process_pt_data(void *arg);
+int process_pt_data(void* arg);
 
 /* serial_thread.c */
 int init_serial_comm(void);
 
 /* serial_port.c */
 void serial_rx_clear(void);
-int lpuart_async_a(const struct device *dev);
-int lpuart_async_b(const struct device *dev, const uint8_t *data, size_t len);
-int read_serial_data(const struct device *dev, uint8_t **data, uint32_t *len);
+int lpuart_async_a(const struct device* dev);
+int lpuart_async_b(const struct device* dev, const uint8_t* data, size_t len);
+int read_serial_data(const struct device* dev, uint8_t** data, uint32_t* len);
 
 #endif /* G1_PRODUCTION_TEST_H_ */

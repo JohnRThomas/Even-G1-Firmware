@@ -13,7 +13,7 @@ static uint8_t image[0x800];
 static char text[0x200];
 
 /* <type> <declared_len16> and len bytes of value */
-static uint8_t *put_tlv16(uint8_t *pos, uint8_t type, const void *value, size_t len, uint16_t declared_len) {
+static uint8_t* put_tlv16(uint8_t* pos, uint8_t type, const void* value, size_t len, uint16_t declared_len) {
   *pos++ = type;
   sys_put_le16(declared_len, pos);
   memcpy(pos + 2, value, len);
@@ -29,8 +29,8 @@ static size_t put_item_header(uint8_t pane, uint8_t item, uint8_t action) {
 }
 
 /* sets item; image_len is declared, image_sent bytes 01 02 03 ... (kept in image[]) are sent */
-static size_t stock_body(uint8_t item, const char *code, uint16_t image_len, size_t image_sent) {
-  uint8_t *pos = body + put_item_header(0x01, item, 0x01);
+static size_t stock_body(uint8_t item, const char* code, uint16_t image_len, size_t image_sent) {
+  uint8_t* pos = body + put_item_header(0x01, item, 0x01);
 
   pos = put_tlv8(pos, 1, code, strlen(code));
   pos = put_tlv8(pos, 2, "GameStop Corp", 13);
@@ -43,8 +43,8 @@ static size_t stock_body(uint8_t item, const char *code, uint16_t image_len, siz
   return pos - body;
 }
 
-static void assert_stock(int slot, const char *code, uint16_t image_len) {
-  struct stock_item *item = &stock_items[slot];
+static void assert_stock(int slot, const char* code, uint16_t image_len) {
+  struct stock_item* item = &stock_items[slot];
 
   zassert_equal(item->valid, 1, "stock %d not valid", slot);
   zassert_true(strcmp(item->code, code) == 0, "stock %d code %.32s", slot, item->code);
@@ -202,8 +202,8 @@ ZTEST(dashboard, test_0x06_stock_chunk_out_of_order_is_refused_with_status_1) {
 /* ---- news ---- */
 
 /* sets item: 01 <len> source, 02 <len16> text */
-static size_t news_body(uint8_t item, const char *source, const char *news_text) {
-  uint8_t *pos = body + put_item_header(0x02, item, 0x01);
+static size_t news_body(uint8_t item, const char* source, const char* news_text) {
+  uint8_t* pos = body + put_item_header(0x02, item, 0x01);
 
   pos = put_tlv8(pos, 1, source, strlen(source));
   pos = put_tlv16(pos, 2, news_text, strlen(news_text), strlen(news_text));
@@ -225,8 +225,8 @@ static void send_news_chunked(uint8_t seq, size_t len) {
   }
 }
 
-static void assert_news(int slot, const char *source, const char *news_text) {
-  struct news_item *item = &news_items[slot];
+static void assert_news(int slot, const char* source, const char* news_text) {
+  struct news_item* item = &news_items[slot];
 
   zassert_equal(item->valid, 1, "news %d not valid", slot);
   zassert_true(strcmp(item->source, source) == 0, "news %d source %.64s", slot, item->source);

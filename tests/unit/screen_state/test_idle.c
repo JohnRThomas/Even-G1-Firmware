@@ -175,7 +175,7 @@ ZTEST(screen_state, test_idle_slave_entry_gives_sem_2) {
 /* the master sets the 80 ms (0x50) IMU period on every idle poll; a 10 ms wait takes 11 ms here */
 static int64_t first_idle_poll_ms;
 
-static void record_first_poll(struct imu_ctx *ctx, uint32_t period_ms) {
+static void record_first_poll(struct imu_ctx* ctx, uint32_t period_ms) {
   if (period_ms == 0x50 && first_idle_poll_ms < 0) {
     first_idle_poll_ms = since_start();
   }

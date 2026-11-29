@@ -8,7 +8,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/toolchain.h>
 
-int trigger_screen_state_change(const char *who, struct GlassesState *state, uint8_t on) {
+int trigger_screen_state_change(const char* who, struct GlassesState* state, uint8_t on) {
   if (state->screen_on == on) {
     G1_LOG_WRN("%s: ignore:%d.\n", who, state->screen_on);
     return -1;
@@ -23,7 +23,7 @@ int trigger_screen_state_change(const char *who, struct GlassesState *state, uin
   return on;
 }
 
-int set_imu_on_state(struct GlassesState *state, uint32_t on) {
+int set_imu_on_state(struct GlassesState* state, uint32_t on) {
   if (state->imu.on != on) {
     state->imu.on = on;
     if ((state->display_mode == DISPLAY_MODE_NORMAL) && on && !state->imu_busy) {
@@ -35,7 +35,7 @@ int set_imu_on_state(struct GlassesState *state, uint32_t on) {
   return -1;
 }
 
-int trigger_imu_state_change(const void *dev, struct GlassesState *state, bool on) {
+int trigger_imu_state_change(const void* dev, struct GlassesState* state, bool on) {
   ARG_UNUSED(dev);
 
   set_imu_on_state(state, on);
@@ -43,7 +43,7 @@ int trigger_imu_state_change(const void *dev, struct GlassesState *state, bool o
   return 0;
 }
 
-int global_system_suspend(struct GlassesState *state) {
+int global_system_suspend(struct GlassesState* state) {
   if ((state->suspend_state == 0) || (state->suspend_state == 4)) {
     state->suspend_state = 2;
     G1_LOG_WRN("begin.\n");
@@ -55,7 +55,7 @@ int global_system_suspend(struct GlassesState *state) {
   return 0;
 }
 
-int global_system_resume(struct GlassesState *state) {
+int global_system_resume(struct GlassesState* state) {
   if ((state->suspend_state == 1) || (state->suspend_state == 5)) {
     state->suspend_state = 3;
     G1_LOG_WRN("begin.\n");

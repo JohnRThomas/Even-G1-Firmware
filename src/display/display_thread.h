@@ -49,16 +49,16 @@ struct disp_state {
 extern struct k_msgq display_msgq;
 extern enum screen_id last_ui_screen_id; /* screen id of the last ui_task_handler() call */
 int set_display_wait_ms(int ms);
-int ui_task_handler(struct GlassesState *gs, enum screen_id screen_id, void *ctx, enum ui_event event);
-int display_reflash_handler(struct GlassesState *gs, enum screen_id screen_id, void *ctx, enum ui_event event);
+int ui_task_handler(struct GlassesState* gs, enum screen_id screen_id, void* ctx, enum ui_event event);
+int display_reflash_handler(struct GlassesState* gs, enum screen_id screen_id, void* ctx, enum ui_event event);
 void display_timer_stop(void);
 int get_display_delay_close_ms(void);
 void display_thread_boost_priority(void);
 void display_thread_restore_priority(void);
-void display_thread_handler(struct GlassesState *gs);
-int start_display_thread_handler(struct GlassesState *gs);
-int display_reflash(const void *data, uint32_t len);
-int display_close(const void *data, uint32_t len);
+void display_thread_handler(struct GlassesState* gs);
+int start_display_thread_handler(struct GlassesState* gs);
+int display_reflash(const void* data, uint32_t len);
+int display_close(const void* data, uint32_t len);
 int display_close_screen(enum screen_id screen_id);
 int display_DelayClose(int ms);
 int display_inputEvent(uint8_t a, uint8_t b);

@@ -18,7 +18,7 @@ static uint32_t fake_dmic_num_messages(void) {
   return blocks_queued;
 }
 
-static int fake_dequeue_dmic(void *msg) {
+static int fake_dequeue_dmic(void* msg) {
   if (blocks_queued == 0) {
     return -ENOMSG;
   }
@@ -48,10 +48,10 @@ static void send_all_audio(void) {
   zassert_equal(blocks_queued, 0, "blocks left after 300 calls");
 }
 
-static void expect_debug_frame(const char *text) {
+static void expect_debug_frame(const char* text) {
   uint8_t want[DEBUG_MSG_SIZE + 2] = {0xf4};
 
-  strcpy((char *)&want[1], text);
+  strcpy((char*)&want[1], text);
   expect_frame_bytes(want, strlen(text) + 2);
 }
 
@@ -206,7 +206,7 @@ ZTEST(events, test_debug_line_longer_than_199_characters_is_cut_to_199_and_nul) 
 }
 
 ZTEST(events, test_debug_line_wakes_the_idle_ble_work_thread) {
-  struct ble_context *ctx = g1_ble();
+  struct ble_context* ctx = g1_ble();
 
   ctx->receiver_thd_is_running = 0;
   ble_printk("a\n");
@@ -218,7 +218,7 @@ ZTEST(events, test_debug_line_wakes_the_idle_ble_work_thread) {
 }
 
 ZTEST(events, test_debug_line_does_not_wake_the_running_ble_work_thread) {
-  struct ble_context *ctx = g1_ble();
+  struct ble_context* ctx = g1_ble();
 
   ctx->receiver_thd_is_running = 1;
   ble_printk("a\n");

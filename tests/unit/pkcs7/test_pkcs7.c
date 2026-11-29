@@ -16,14 +16,14 @@ static void reset_dst(void) {
   memset(dst, SENTINEL, SENTINEL_LEN);
 }
 
-static void pkcs7_before(void *fixture) {
+static void pkcs7_before(void* fixture) {
   ARG_UNUSED(fixture);
   reset_dst();
 }
 
 ZTEST_SUITE(pkcs7, NULL, NULL, pkcs7_before, NULL, NULL);
 
-static int hex_len(const char *hex) {
+static int hex_len(const char* hex) {
   uint8_t bytes[256];
 
   return g1_hex(hex, bytes, sizeof(bytes));
@@ -32,9 +32,9 @@ static int hex_len(const char *hex) {
 /* dst starts with the bytes of hex; a macro, so a failure names the test's line */
 #define expect_dst(hex) expect_bytes(dst, hex_len(hex), hex)
 
-typedef enum ble_resp (*parse_fn)(uint8_t *origin_data, const uint8_t *req, uint16_t req_len);
+typedef enum ble_resp (*parse_fn)(uint8_t* origin_data, const uint8_t* req, uint16_t req_len);
 
-static void expect_parse(parse_fn parse, const char *name, const char *hex, int want) {
+static void expect_parse(parse_fn parse, const char* name, const char* hex, int want) {
   uint8_t req[256];
   int len = g1_hex(hex, req, sizeof(req));
   int got = parse(dst, req, (uint16_t)len);
@@ -42,11 +42,11 @@ static void expect_parse(parse_fn parse, const char *name, const char *hex, int 
   zassert_equal(got, want, "%s(%s) = 0x%02x, want 0x%02x", name, hex, got, want);
 }
 
-static void expect_pack(const char *hex, int want) {
+static void expect_pack(const char* hex, int want) {
   expect_parse(parse_receiver_pack_pkcs7, "parse_receiver_pack_pkcs7", hex, want);
 }
 
-static void expect_msg(const char *hex, int want) {
+static void expect_msg(const char* hex, int want) {
   expect_parse(parse_receiver_msg_pack_pkcs7, "parse_receiver_msg_pack_pkcs7", hex, want);
 }
 
@@ -229,7 +229,7 @@ ZTEST(pkcs7, test_msg_duplicated_chunk_index_is_not_appended_twice) {
 
 /* ---- send: frames of cmd, frame count, index and 17 data bytes ---- */
 
-static void send_to_frames(uint8_t *buf, uint32_t len) {
+static void send_to_frames(uint8_t* buf, uint32_t len) {
   g1_ble()->write(buf, (uint16_t)len);
 }
 
@@ -246,7 +246,7 @@ static void send_a0_pattern(int len) {
 ZTEST(pkcs7, test_send_pads_the_last_frame_with_its_pad_length) {
   static const struct {
     int len;
-    const char *frames[2];
+    const char* frames[2];
   } rows[] = {
     {0, {"4b 01 00 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11"}},
     {1, {"4b 01 00 a0 10 10 10 10 10 10 10 10 10 10 10 10 10 10 10 10"}},

@@ -13,10 +13,10 @@
  * ASCII glyph in a cell of w bytes x h rows (4 bpp, as the CJK glyphs), drawn into cell: the
  * 26-row font B glyph at the left, centred vertically. A code without a glyph leaves the cell empty.
  */
-const uint8_t *font_ascii_lookup(uint8_t c, int w, int h, uint8_t *cell) {
+const uint8_t* font_ascii_lookup(uint8_t c, int w, int h, uint8_t* cell) {
   int glyph_w = 0;
   int glyph_h = 0;
-  const uint8_t *glyph = font_b_lookup(c, &glyph_w, &glyph_h);
+  const uint8_t* glyph = font_b_lookup(c, &glyph_w, &glyph_h);
   int top;
 
   memset(cell, 0, w * h);

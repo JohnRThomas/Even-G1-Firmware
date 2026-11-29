@@ -23,7 +23,7 @@ ZTEST(proto_session, test_0x26_sub_1_marks_the_user_data_for_reset) {
 }
 
 ZTEST(proto_session, test_0x26_sub_2_preview_applies_height_and_depth) {
-  struct GlassesState *state = g1_state();
+  struct GlassesState* state = g1_state();
 
   g1_send_vector("0x26_height_depth_preview"); /* 26 08 00 02 02 01 05 01 */
 

@@ -28,7 +28,7 @@ DEFINE_FAKE_VOID_FUNC(set_test_mode, uint8_t);
 
 DEFINE_FAKE_VOID_FUNC(system_reboot_delayed);
 DEFINE_FAKE_VALUE_FUNC(enum ble_event, get_wear_state_event);
-DEFINE_FAKE_VALUE_FUNC(int, trigger_imu_state_change, const void *, struct GlassesState *, bool);
+DEFINE_FAKE_VALUE_FUNC(int, trigger_imu_state_change, const void*, struct GlassesState*, bool);
 DEFINE_FAKE_VOID_FUNC(report_event_to_phone, enum ble_event);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, get_dashboard_startup_mode);
 DEFINE_FAKE_VALUE_FUNC(uint8_t, cur_message_show_state);
@@ -64,27 +64,27 @@ FAKE_VALUE_FUNC(enum language, get_current_language);
 /* harness reset zeroes it */
 __weak struct app_setting CURRENT_LANGUAGE;
 
-DEFINE_FAKE_VALUE_FUNC(int, g1_fake_panel_set_brightness, struct jbd_panel_context *, uint8_t);
+DEFINE_FAKE_VALUE_FUNC(int, g1_fake_panel_set_brightness, struct jbd_panel_context*, uint8_t);
 
 DEFINE_FAKE_VALUE_FUNC(int64_t, nfc_deadline_set, uint32_t);
 FAKE_VOID_FUNC(update_activity_time);
 FAKE_VOID_FUNC(enter_silent_mode);
 FAKE_VOID_FUNC(exit_silent_mode);
-FAKE_VALUE_FUNC(const struct device *, get_charger_device);
+FAKE_VALUE_FUNC(const struct device*, get_charger_device);
 __weak uint8_t can_enter_low_power;
 DEFINE_FAKE_VOID_FUNC(set_ncs_mem_pt_level, uint8_t);
 DEFINE_FAKE_VOID_FUNC(pt_comm_busy_set);
 DEFINE_FAKE_VOID_FUNC(pt_comm_busy_clear);
-FAKE_VOID_FUNC(aw9320x_diff_get, int32_t *);
-FAKE_VALUE_FUNC(int, calc_flash_crc, uint16_t *, int, uint32_t);
-FAKE_VALUE_FUNC(int, save_sys_settings, struct GlassesState *, int);
-DEFINE_FAKE_VALUE_FUNC(int, save_usr_settings, struct GlassesState *, int);
-FAKE_VALUE_FUNC(int, read_sys_settting_from_flash, struct sys_settings *);
-FAKE_VALUE_FUNC(int, read_usr_settting_from_flash, struct usr_settings *);
-FAKE_VALUE_FUNC(char *, get_serial_number);
-DEFINE_FAKE_VALUE_FUNC(char *, get_glasses_name);
-FAKE_VALUE_FUNC(int, save_serial_number, const char *);
-FAKE_VALUE_FUNC(int, dump_serial_number, const char *);
+FAKE_VOID_FUNC(aw9320x_diff_get, int32_t*);
+FAKE_VALUE_FUNC(int, calc_flash_crc, uint16_t*, int, uint32_t);
+FAKE_VALUE_FUNC(int, save_sys_settings, struct GlassesState*, int);
+DEFINE_FAKE_VALUE_FUNC(int, save_usr_settings, struct GlassesState*, int);
+FAKE_VALUE_FUNC(int, read_sys_settting_from_flash, struct sys_settings*);
+FAKE_VALUE_FUNC(int, read_usr_settting_from_flash, struct usr_settings*);
+FAKE_VALUE_FUNC(char*, get_serial_number);
+DEFINE_FAKE_VALUE_FUNC(char*, get_glasses_name);
+FAKE_VALUE_FUNC(int, save_serial_number, const char*);
+FAKE_VALUE_FUNC(int, dump_serial_number, const char*);
 FAKE_VALUE_FUNC(int, enable_power_for_panel);
 FAKE_VALUE_FUNC(int, disable_power_for_panel);
 FAKE_VALUE_FUNC(int, opt3007_read, int);
@@ -98,7 +98,7 @@ static uint8_t is_master_default(void) {
   return get_dashboard_state()->is_master;
 }
 
-static int panel_set_brightness_default(struct jbd_panel_context *panel, uint8_t level) {
+static int panel_set_brightness_default(struct jbd_panel_context* panel, uint8_t level) {
   if (panel->panel_brightness_level != level) {
     panel->panel_brightness_level = level;
   }

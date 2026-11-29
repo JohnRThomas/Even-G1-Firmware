@@ -14,7 +14,7 @@
 static uint8_t saved_auto_brightness;
 uint8_t task_status_lock;
 
-uint8_t is_persist_task_active(struct GlassesState *state, enum screen_id mode) {
+uint8_t is_persist_task_active(struct GlassesState* state, enum screen_id mode) {
   ARG_UNUSED(mode);
 
   while (task_status_lock) {
@@ -23,14 +23,14 @@ uint8_t is_persist_task_active(struct GlassesState *state, enum screen_id mode) 
   return state->task_status->status > TASK_STOP;
 }
 
-int is_task_running(const struct GlassesState *state) {
+int is_task_running(const struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
   return state->dashboard_mode > SCREEN_WAIT_BLOW_HEAD;
 }
 
-enum task_status update_persist_task_status(struct GlassesState *state, enum screen_id task, enum task_status status) {
+enum task_status update_persist_task_status(struct GlassesState* state, enum screen_id task, enum task_status status) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -83,7 +83,7 @@ enum task_status update_persist_task_status(struct GlassesState *state, enum scr
   return status;
 }
 
-enum task_status update_temp_task_status(struct GlassesState *state, enum screen_id task, enum task_status status) {
+enum task_status update_temp_task_status(struct GlassesState* state, enum screen_id task, enum task_status status) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -115,7 +115,7 @@ enum task_status update_temp_task_status(struct GlassesState *state, enum screen
   return status;
 }
 
-int update_persist_task_status_to_idle(struct GlassesState *state) {
+int update_persist_task_status_to_idle(struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -137,7 +137,7 @@ int update_persist_task_status_to_idle(struct GlassesState *state) {
   return 0;
 }
 
-int update_persist_task_status_to_wait_blow_head(struct GlassesState *state) {
+int update_persist_task_status_to_wait_blow_head(struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }

@@ -20,7 +20,7 @@ static void bitmap_state_reset(void) {
   bitmap_state = UI_PAGE_INIT;
 }
 
-int ui_bitmap_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_bitmap_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   set_frame_buffer(panel->panel_buffer);
   set_showing_notification_on_gui();
@@ -82,7 +82,7 @@ int ui_bitmap_task(struct jbd_panel_context *panel, void *arg, enum ui_event eve
   return 0;
 }
 
-static int not_disturb_sync_data(const uint8_t *data, uint8_t len) {
+static int not_disturb_sync_data(const uint8_t* data, uint8_t len) {
   uint8_t count = len;
 
   if (data == NULL) {

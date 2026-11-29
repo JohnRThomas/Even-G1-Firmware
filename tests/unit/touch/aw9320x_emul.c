@@ -38,7 +38,7 @@ static const struct gpio_dt_spec int_gpio = GPIO_DT_SPEC_GET(DT_NODELABEL(sw0), 
 static struct aw9320x_emul_data aw9320x_data;
 
 /* the SFR or SYS register word at addr, NULL elsewhere (SRAM is bytes) */
-static uint32_t *word_of(struct aw9320x_emul_data *data, uint16_t addr) {
+static uint32_t* word_of(struct aw9320x_emul_data* data, uint16_t addr) {
   if (addr >= SFR_BASE && addr < SFR_BASE + sizeof(data->sfr)) {
     return &data->sfr[(addr - SFR_BASE) / 4];
   }
@@ -49,8 +49,8 @@ static uint32_t *word_of(struct aw9320x_emul_data *data, uint16_t addr) {
 }
 
 /* no side effects (IRQSRC not cleared) */
-static uint32_t value_of(struct aw9320x_emul_data *data, uint16_t addr) {
-  uint32_t *word;
+static uint32_t value_of(struct aw9320x_emul_data* data, uint16_t addr) {
+  uint32_t* word;
 
   addr &= ~3u;
   if (addr == AW9320X_EMUL_REG_IRQSRC) {
@@ -72,8 +72,8 @@ static uint32_t value_of(struct aw9320x_emul_data *data, uint16_t addr) {
   return word ? *word : 0;
 }
 
-static void store(struct aw9320x_emul_data *data, uint16_t addr, uint32_t val) {
-  uint32_t *word;
+static void store(struct aw9320x_emul_data* data, uint16_t addr, uint32_t val) {
+  uint32_t* word;
 
   addr &= ~3u;
   if (addr < AW9320X_EMUL_SRAM_SIZE) {
@@ -86,7 +86,7 @@ static void store(struct aw9320x_emul_data *data, uint16_t addr, uint32_t val) {
   }
 }
 
-static void drive_int(struct aw9320x_emul_data *data) {
+static void drive_int(struct aw9320x_emul_data* data) {
   gpio_flags_t flags;
 
   if (gpio_emul_flags_get(int_gpio.port, int_gpio.pin, &flags) == 0 && (flags & GPIO_INPUT)) {
@@ -95,7 +95,7 @@ static void drive_int(struct aw9320x_emul_data *data) {
 }
 
 /* call last: a GPIO callback may switch threads */
-static void update_int(struct aw9320x_emul_data *data) {
+static void update_int(struct aw9320x_emul_data* data) {
   bool low = data->irqsrc != 0;
 
   if (low != data->int_low) {
@@ -104,11 +104,11 @@ static void update_int(struct aw9320x_emul_data *data) {
   }
 }
 
-static bool fw_valid(const struct aw9320x_emul_data *data) {
+static bool fw_valid(const struct aw9320x_emul_data* data) {
   return sys_get_be32(&data->flash[AW9320X_EMUL_CHECK_EN_ADDR]) == AW9320X_EMUL_CHECK_EN;
 }
 
-static void set_wst(struct aw9320x_emul_data *data) {
+static void set_wst(struct aw9320x_emul_data* data) {
   uint32_t wst = data->mode == AW9320X_EMUL_CMD_ACTIVE  ? AW9320X_EMUL_WST_ACTIVE
                  : data->mode == AW9320X_EMUL_CMD_SLEEP ? AW9320X_EMUL_WST_SLEEP
                                                         : AW9320X_EMUL_WST_DEEPSLEEP;
@@ -116,7 +116,7 @@ static void set_wst(struct aw9320x_emul_data *data) {
   store(data, AW9320X_EMUL_REG_WST, wst);
 }
 
-static void init_done(struct aw9320x_emul_data *data) {
+static void init_done(struct aw9320x_emul_data* data) {
   data->init_due = -1;
   if (!fw_valid(data)) {
     data->state = AW9320X_EMUL_BOOT_FAILED;
@@ -131,18 +131,18 @@ static void init_done(struct aw9320x_emul_data *data) {
   data->irqsrc |= AW9320X_EMUL_IRQ_INIT;
 }
 
-static void advance(struct aw9320x_emul_data *data, int64_t now) {
+static void advance(struct aw9320x_emul_data* data, int64_t now) {
   if (data->state == AW9320X_EMUL_INIT && data->init_due >= 0 && now >= data->init_due) {
     init_done(data);
   }
 }
 
-static void start_init(struct aw9320x_emul_data *data, int64_t now) {
+static void start_init(struct aw9320x_emul_data* data, int64_t now) {
   data->state = AW9320X_EMUL_INIT;
   data->init_due = now + AW9320X_EMUL_TINIT_MS;
 }
 
-static void soft_reset(struct aw9320x_emul_data *data, int64_t now) {
+static void soft_reset(struct aw9320x_emul_data* data, int64_t now) {
   data->soft_resets++;
   memset(data->sram, 0, sizeof(data->sram));
   memset(data->sfr, 0, sizeof(data->sfr));
@@ -151,7 +151,7 @@ static void soft_reset(struct aw9320x_emul_data *data, int64_t now) {
   start_init(data, now);
 }
 
-static void enter_boot_loader(struct aw9320x_emul_data *data) {
+static void enter_boot_loader(struct aw9320x_emul_data* data) {
   data->state = AW9320X_EMUL_BOOT_LOADER;
   data->init_due = -1;
   store(data, AW9320X_EMUL_REG_UPDATA_DIS,
@@ -165,17 +165,17 @@ static void enter_boot_loader(struct aw9320x_emul_data *data) {
 }
 
 /* NOR programming only clears bits */
-static void flash_program(struct aw9320x_emul_data *data, uint32_t offset, const uint8_t *src, size_t len) {
+static void flash_program(struct aw9320x_emul_data* data, uint32_t offset, const uint8_t* src, size_t len) {
   for (size_t index = 0; index < len; index++) {
     data->flash[offset + index] &= src[index];
   }
 }
 
-static void flash_erase_sector(struct aw9320x_emul_data *data, uint32_t offset) {
+static void flash_erase_sector(struct aw9320x_emul_data* data, uint32_t offset) {
   memset(&data->flash[offset & ~(AW9320X_EMUL_SECTOR_SIZE - 1u)], 0xff, AW9320X_EMUL_SECTOR_SIZE);
 }
 
-static void isp_go(struct aw9320x_emul_data *data) {
+static void isp_go(struct aw9320x_emul_data* data) {
   uint32_t cmd = value_of(data, AW9320X_EMUL_REG_ISPCMD) & 0xff;
   uint32_t offset = value_of(data, AW9320X_EMUL_REG_ISPADR) & ~3u;
   uint8_t word[4];
@@ -200,7 +200,7 @@ static void isp_go(struct aw9320x_emul_data *data) {
   }
 }
 
-static uint32_t pack_checksum(uint8_t module, uint8_t command, uint16_t length, const uint8_t *value) {
+static uint32_t pack_checksum(uint8_t module, uint8_t command, uint16_t length, const uint8_t* value) {
   uint32_t sum = module + command + length;
 
   for (uint32_t pos = 0; pos < length; pos += 4) {
@@ -216,12 +216,12 @@ static int32_t flash_offset(uint32_t addr, uint32_t len) {
   return (int32_t)(addr - AW9320X_EMUL_FLASH_BASE);
 }
 
-static void parse_packet(struct aw9320x_emul_data *data) {
+static void parse_packet(struct aw9320x_emul_data* data) {
   struct aw9320x_emul_cmd cmd = {0};
   uint32_t pkt = value_of(data, AW9320X_EMUL_REG_CMD_PACK) - AW9320X_EMUL_SRAM_BASE;
-  uint8_t *ack = &data->sram[AW9320X_EMUL_ACK_ADDR];
-  const uint8_t *packet;
-  const uint8_t *value;
+  uint8_t* ack = &data->sram[AW9320X_EMUL_ACK_ADDR];
+  const uint8_t* packet;
+  const uint8_t* value;
   int32_t offset;
 
   cmd.status = AW9320X_EMUL_STATUS_BAD_PACKET;
@@ -277,7 +277,7 @@ static void parse_packet(struct aw9320x_emul_data *data) {
   }
 }
 
-static void set_mode(struct aw9320x_emul_data *data, uint32_t mode) {
+static void set_mode(struct aw9320x_emul_data* data, uint32_t mode) {
   if (data->mode == AW9320X_EMUL_CMD_DEEPSLEEP && !data->host_wake) {
     return; /* asleep until HOSTCTRL1 wake */
   }
@@ -288,7 +288,7 @@ static void set_mode(struct aw9320x_emul_data *data, uint32_t mode) {
   set_wst(data);
 }
 
-static void cmd_write(struct aw9320x_emul_data *data, uint32_t val) {
+static void cmd_write(struct aw9320x_emul_data* data, uint32_t val) {
   switch (data->state) {
     case AW9320X_EMUL_APP:
       if (val == AW9320X_EMUL_CMD_ONLINE_UPGRADE) {
@@ -310,7 +310,7 @@ static void cmd_write(struct aw9320x_emul_data *data, uint32_t val) {
   }
 }
 
-static void mcfg_write(struct aw9320x_emul_data *data, uint32_t val, int64_t now) {
+static void mcfg_write(struct aw9320x_emul_data* data, uint32_t val, int64_t now) {
   if (val & MCFG_CPU_HALT) {
     data->state = AW9320X_EMUL_HALTED;
     data->init_due = -1;
@@ -324,7 +324,7 @@ static void mcfg_write(struct aw9320x_emul_data *data, uint32_t val, int64_t now
   }
 }
 
-static void reg_write(struct aw9320x_emul_data *data, uint16_t addr, uint32_t val, int64_t now) {
+static void reg_write(struct aw9320x_emul_data* data, uint16_t addr, uint32_t val, int64_t now) {
   if (data->writes < AW9320X_EMUL_WRITE_LOG) {
     data->write_addr[data->writes] = addr;
     data->write_val[data->writes] = val;
@@ -363,7 +363,7 @@ static void reg_write(struct aw9320x_emul_data *data, uint16_t addr, uint32_t va
   }
 }
 
-static uint32_t reg_read(struct aw9320x_emul_data *data, uint16_t addr, int64_t now) {
+static uint32_t reg_read(struct aw9320x_emul_data* data, uint16_t addr, int64_t now) {
   uint32_t value;
 
   advance(data, now);
@@ -374,7 +374,7 @@ static uint32_t reg_read(struct aw9320x_emul_data *data, uint16_t addr, int64_t 
   return value;
 }
 
-static bool nak_now(struct aw9320x_emul_data *data) {
+static bool nak_now(struct aw9320x_emul_data* data) {
   if (data->nak) {
     return true;
   }
@@ -389,8 +389,8 @@ static bool nak_now(struct aw9320x_emul_data *data) {
   return false;
 }
 
-static int aw9320x_emul_transfer(const struct emul *target, struct i2c_msg *msgs, int num_msgs, int addr) {
-  struct aw9320x_emul_data *data = target->data;
+static int aw9320x_emul_transfer(const struct emul* target, struct i2c_msg* msgs, int num_msgs, int addr) {
+  struct aw9320x_emul_data* data = target->data;
   int64_t now = k_uptime_get();
   int ret = 0;
 
@@ -400,7 +400,7 @@ static int aw9320x_emul_transfer(const struct emul *target, struct i2c_msg *msgs
     return -EIO;
   }
   for (int index = 0; index < num_msgs && ret == 0; index++) {
-    struct i2c_msg *msg = &msgs[index];
+    struct i2c_msg* msg = &msgs[index];
 
     if (msg->flags & I2C_MSG_READ) {
       uint32_t word = 0;
@@ -430,7 +430,7 @@ static const struct i2c_emul_api aw9320x_emul_bus_api = {
   .transfer = aw9320x_emul_transfer,
 };
 
-static void power_on(struct aw9320x_emul_data *data) {
+static void power_on(struct aw9320x_emul_data* data) {
   memset(data, 0, sizeof(*data));
   data->chip_id = AW9320X_EMUL_CHIP_ID;
   data->fw_version = AW9320X_EMUL_FW_VERSION;
@@ -444,7 +444,7 @@ static void power_on(struct aw9320x_emul_data *data) {
   init_done(data);
 }
 
-static int aw9320x_emul_init(const struct emul *target, const struct device *parent) {
+static int aw9320x_emul_init(const struct emul* target, const struct device* parent) {
   ARG_UNUSED(parent);
   power_on(target->data);
   return 0;
@@ -452,13 +452,13 @@ static int aw9320x_emul_init(const struct emul *target, const struct device *par
 
 EMUL_DT_DEFINE(DT_NODELABEL(aw93203), aw9320x_emul_init, &aw9320x_data, NULL, &aw9320x_emul_bus_api, NULL);
 
-struct aw9320x_emul_data *aw9320x_emul(void) {
+struct aw9320x_emul_data* aw9320x_emul(void) {
   advance(&aw9320x_data, k_uptime_get());
   return &aw9320x_data;
 }
 
 void aw9320x_emul_set_fw_version(uint32_t version) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
 
   data->fw_version = version;
   if (data->state == AW9320X_EMUL_APP) {
@@ -472,7 +472,7 @@ void aw9320x_emul_corrupt_fw(void) {
 
 /* NAKs the next count transfers once cmds boot loader commands are done */
 void aw9320x_emul_nak_after_cmds(int cmds, int count) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
 
   data->nak_after_armed = true;
   data->nak_after_cmds = cmds;
@@ -480,7 +480,7 @@ void aw9320x_emul_nak_after_cmds(int cmds, int count) {
 }
 
 bool aw9320x_emul_touch(bool down) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
   uint32_t bit = down ? AW9320X_EMUL_IRQ_PROX : AW9320X_EMUL_IRQ_PROX_EXIT;
   bool latched = data->state == AW9320X_EMUL_APP && data->mode == AW9320X_EMUL_CMD_ACTIVE &&
                  (value_of(data, AW9320X_EMUL_REG_IRQEN) & bit);
@@ -494,14 +494,14 @@ bool aw9320x_emul_touch(bool down) {
 }
 
 bool aw9320x_emul_int_asserted(void) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
 
   update_int(data);
   return data->int_low;
 }
 
 void aw9320x_emul_sync_int(void) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
 
   data->int_low = data->irqsrc != 0;
   drive_int(data);
@@ -512,7 +512,7 @@ uint32_t aw9320x_emul_get_reg(uint16_t addr) {
 }
 
 void aw9320x_emul_set_reg(uint16_t addr, uint32_t val) {
-  struct aw9320x_emul_data *data = aw9320x_emul();
+  struct aw9320x_emul_data* data = aw9320x_emul();
 
   if ((addr & ~3u) == AW9320X_EMUL_REG_IRQSRC) {
     data->irqsrc = val;
@@ -530,7 +530,7 @@ uint32_t aw9320x_emul_flash_word(uint32_t addr) {
 }
 
 int aw9320x_emul_find_write(uint16_t addr, int from) {
-  struct aw9320x_emul_data *data = &aw9320x_data;
+  struct aw9320x_emul_data* data = &aw9320x_data;
 
   for (int index = MAX(from, 0); index < MIN(data->writes, AW9320X_EMUL_WRITE_LOG); index++) {
     if (data->write_addr[index] == addr) {
@@ -541,7 +541,7 @@ int aw9320x_emul_find_write(uint16_t addr, int from) {
 }
 
 int aw9320x_emul_count_writes(uint16_t addr, uint32_t val) {
-  struct aw9320x_emul_data *data = &aw9320x_data;
+  struct aw9320x_emul_data* data = &aw9320x_data;
   int count = 0;
 
   for (int index = 0; index < MIN(data->writes, AW9320X_EMUL_WRITE_LOG); index++) {

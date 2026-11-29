@@ -27,7 +27,7 @@
 uint8_t demo_mode;
 static uint8_t demo_idx;
 
-uint8_t *line_buf;
+uint8_t* line_buf;
 static int line_idx;
 static int line_x;
 static uint8_t demo_shown = 0xff;
@@ -67,15 +67,15 @@ static __noinline void pixelto4bithex_for_flash(uint8_t pix, int width) {
   }
 }
 
-static uint32_t bmp_read_u32(const void *p) {
-  return (uint32_t)((const uint8_t *)p)[0] | (uint32_t)((const uint8_t *)p)[1] << 8U |
-         (uint32_t)((const uint8_t *)p)[2] << 16U | (uint32_t)((const uint8_t *)p)[3] << 24U;
+static uint32_t bmp_read_u32(const void* p) {
+  return (uint32_t)((const uint8_t*)p)[0] | (uint32_t)((const uint8_t*)p)[1] << 8U |
+         (uint32_t)((const uint8_t*)p)[2] << 16U | (uint32_t)((const uint8_t*)p)[3] << 24U;
 }
 
 void get_demo_image_source_from_flash(void) {
   struct bmp_file_header fh;
   struct bmp_info_header ih;
-  uint8_t *buf;
+  uint8_t* buf;
   uint32_t addr = FLASH_IMAGE_ADDR;
   int ret;
 
@@ -174,7 +174,7 @@ static void get_demo_image_source(uint32_t idx) {
   uint32_t image = idx;
   struct bmp_file_header fh;
   struct bmp_info_header ih;
-  uint8_t *buf;
+  uint8_t* buf;
   int ret;
 
   buf = malloc(BMP_READ_BUF_LEN);
@@ -262,7 +262,7 @@ void demo_image_next(void) {
   }
 }
 
-int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_demo_image_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   int w;
   int h;
@@ -280,7 +280,7 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, enum ui_event
       w = 6;
       h = 5;
       for (uint8_t i = 0; i < 9; i++) {
-        const uint8_t *mark;
+        const uint8_t* mark;
 
         switch (i) {
           default:
@@ -349,7 +349,7 @@ int ui_demo_image_task(struct jbd_panel_context *panel, void *arg, enum ui_event
   return 0;
 }
 
-int draw_template_new_message_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_new_message_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;

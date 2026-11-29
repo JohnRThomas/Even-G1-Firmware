@@ -28,15 +28,15 @@
     }                                                                                                                  \
   } while (0)
 
-static const struct device *ext_flash_dev;
+static const struct device* ext_flash_dev;
 static struct k_mutex ext_flash_mutex;
 
-static int ext_flash_erase(struct GlassesState *gs, uint32_t offset, size_t size);
-static int ext_flash_write(struct GlassesState *gs, uint32_t offset, const void *data, size_t len);
-static int ext_flash_read(struct GlassesState *gs, uint32_t offset, void *data, size_t len);
+static int ext_flash_erase(struct GlassesState* gs, uint32_t offset, size_t size);
+static int ext_flash_write(struct GlassesState* gs, uint32_t offset, const void* data, size_t len);
+static int ext_flash_read(struct GlassesState* gs, uint32_t offset, void* data, size_t len);
 
-int ext_flash_api_init(ext_flash_read_t *read, ext_flash_write_t *write, ext_flash_erase_t *erase) {
-  const struct device *dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
+int ext_flash_api_init(ext_flash_read_t* read, ext_flash_write_t* write, ext_flash_erase_t* erase) {
+  const struct device* dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
 
   k_mutex_init(&ext_flash_mutex);
   if (device_is_ready(dev)) {
@@ -53,7 +53,7 @@ int ext_flash_api_init(ext_flash_read_t *read, ext_flash_write_t *write, ext_fla
 }
 
 // cppcheck-suppress constParameterCallback
-static int ext_flash_erase(struct GlassesState *gs, uint32_t offset, size_t size) {
+static int ext_flash_erase(struct GlassesState* gs, uint32_t offset, size_t size) {
   int ret = 0;
 
   EXT_FLASH_POWER_ON(gs);
@@ -70,7 +70,7 @@ static int ext_flash_erase(struct GlassesState *gs, uint32_t offset, size_t size
 }
 
 // cppcheck-suppress constParameterCallback
-static int ext_flash_write(struct GlassesState *gs, uint32_t offset, const void *data, size_t len) {
+static int ext_flash_write(struct GlassesState* gs, uint32_t offset, const void* data, size_t len) {
   int ret = 0;
 
   EXT_FLASH_POWER_ON(gs);
@@ -87,7 +87,7 @@ static int ext_flash_write(struct GlassesState *gs, uint32_t offset, const void 
 }
 
 // cppcheck-suppress constParameterCallback
-static int ext_flash_read(struct GlassesState *gs, uint32_t offset, void *data, size_t len) {
+static int ext_flash_read(struct GlassesState* gs, uint32_t offset, void* data, size_t len) {
   int ret = 0;
 
   EXT_FLASH_POWER_ON(gs);

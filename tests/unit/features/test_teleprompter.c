@@ -6,13 +6,13 @@
 
 #define TP_TEXT 0x200 /* sizeof(teleprompter_info.text) */
 
-static struct teleprompter_info *tp(void) {
+static struct teleprompter_info* tp(void) {
   return g1_state()->teleprompter;
 }
 
 /* sends a chunk; b9..b11: countdown, mode, scroll (sub 1) or scroll, mark16 (sub 3) */
 static void tp_send(uint8_t seq, uint8_t sub, uint16_t total, uint16_t index, uint8_t b9, uint8_t b10, uint8_t b11,
-                    const char *text, bool with_ts, uint64_t ts) {
+                    const char* text, bool with_ts, uint64_t ts) {
   uint8_t pkt[0x100];
   uint8_t payload[sizeof(pkt) - G1_CHUNK_HDR_LEN] = {b9, b10, b11};
   size_t len = strlen(text);

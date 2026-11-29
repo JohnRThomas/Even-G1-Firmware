@@ -8,10 +8,10 @@
 #include "production_test/pt_data.c"
 
 /* nfc/eeprom_st25dv.c: a mailbox read gives mailbox_rx, the writes go to mailbox_tx */
-FAKE_VALUE_FUNC(int, eeprom_st25dv_read_i2c_mb_mailbox_ram, const struct device *, uint8_t **, uint32_t *);
-FAKE_VALUE_FUNC(int, eeprom_st25dv_write_i2c_mb_mailbox_ram, const struct device *, const void *, size_t);
-FAKE_VALUE_FUNC(uint8_t, eeprom_st25dv_lock, const struct device *);
-FAKE_VALUE_FUNC(uint8_t, eeprom_st25dv_unlock, const struct device *);
+FAKE_VALUE_FUNC(int, eeprom_st25dv_read_i2c_mb_mailbox_ram, const struct device*, uint8_t**, uint32_t*);
+FAKE_VALUE_FUNC(int, eeprom_st25dv_write_i2c_mb_mailbox_ram, const struct device*, const void*, size_t);
+FAKE_VALUE_FUNC(uint8_t, eeprom_st25dv_lock, const struct device*);
+FAKE_VALUE_FUNC(uint8_t, eeprom_st25dv_unlock, const struct device*);
 /* sensors_audio/charger_box.c and nfc/nfc_wlc.c */
 FAKE_VALUE_FUNC(int, enable_charger);
 FAKE_VOID_FUNC(set_box_status, uint8_t, uint8_t);
@@ -22,14 +22,14 @@ static uint8_t mailbox_rx[256];
 static uint32_t mailbox_rx_len;
 static struct g1_pkt_log mailbox_tx;
 
-static int mailbox_read(const struct device *dev, uint8_t **buf, uint32_t *len) {
+static int mailbox_read(const struct device* dev, uint8_t** buf, uint32_t* len) {
   ARG_UNUSED(dev);
   memcpy(*buf, mailbox_rx, mailbox_rx_len);
   *len = mailbox_rx_len;
   return 0;
 }
 
-static int mailbox_write(const struct device *dev, const void *buf, size_t len) {
+static int mailbox_write(const struct device* dev, const void* buf, size_t len) {
   ARG_UNUSED(dev);
   g1_pkt_log_add(&mailbox_tx, buf, len);
   return 0;
@@ -55,7 +55,7 @@ FUNC_NORETURN void sys_reboot(int type) {
 /* only compared, never read */
 static struct device nfc_dev = {.name = "g1_unit_st25dv"};
 
-static void pt_before(void *fixture) {
+static void pt_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   RESET_FAKE(eeprom_st25dv_read_i2c_mb_mailbox_ram);
@@ -80,14 +80,14 @@ ZTEST_SUITE(production_test, NULL, NULL, pt_before, NULL, NULL);
 #define CASE_BATTERY_QUERY "13 01 02 00"
 
 /* the lens gets the request over NFC; returns process_pt_data() */
-static int nfc_request(const char *hex) {
+static int nfc_request(const char* hex) {
   setNFCDevice(&nfc_dev);
   mailbox_rx_len = g1_hex(hex, mailbox_rx, sizeof(mailbox_rx));
   return process_pt_data(NULL);
 }
 
 /* nfc_request() that has to end in sys_reboot(); returns when it does */
-static void nfc_request_reboots(const char *hex) {
+static void nfc_request_reboots(const char* hex) {
   reboot_expected = true;
   if (setjmp(reboot_jmp) == 0) {
     nfc_request(hex);
@@ -146,7 +146,7 @@ ZTEST(production_test, test_comm_write_unknown_transport_sends_nothing) {
 
 ZTEST(production_test, test_comm_read_rejects_bad_arguments) {
   uint8_t buf[256];
-  uint8_t *dest = buf;
+  uint8_t* dest = buf;
   uint32_t len;
 
   zassert_equal(comm_read(PT_COMM_NFC, NULL, &dest, &len), -1);
@@ -158,7 +158,7 @@ ZTEST(production_test, test_comm_read_rejects_bad_arguments) {
 
 ZTEST(production_test, test_comm_read_nfc_takes_message_from_mailbox) {
   uint8_t buf[256];
-  uint8_t *dest = buf;
+  uint8_t* dest = buf;
   uint32_t len = 0;
 
   mailbox_rx_len = g1_hex(CASE_BATTERY_QUERY, mailbox_rx, sizeof(mailbox_rx));
@@ -170,7 +170,7 @@ ZTEST(production_test, test_comm_read_nfc_takes_message_from_mailbox) {
 
 ZTEST(production_test, test_comm_read_uart_takes_payload_of_serial_frame) {
   uint8_t buf[256];
-  uint8_t *dest = buf;
+  uint8_t* dest = buf;
   uint32_t len = 0;
 
   pt_test_uart_receive("5a a5 7f 04 24 01 01 00 a8", 0);

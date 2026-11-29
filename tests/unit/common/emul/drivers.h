@@ -15,7 +15,7 @@
 #define G1_I2C1 DEVICE_DT_GET(DT_NODELABEL(i2c1))
 
 /* sets what device_is_ready() answers; every device is ready again after the test */
-void g1_device_set_ready(const struct device *dev, bool ready);
+void g1_device_set_ready(const struct device* dev, bool ready);
 
 /*
  * GPIO ports are never reset automatically: in before(), g1_gpio_remove_callback() each firmware
@@ -26,16 +26,15 @@ void g1_device_set_ready(const struct device *dev, bool ready);
 #define G1_GPIO1 DEVICE_DT_GET(DT_NODELABEL(gpio1))
 
 /* interrupt bits as gpio_emul stores them */
-#define G1_GPIO_INT_FLAGS                                                                          \
-  (GPIO_INT_DISABLE | GPIO_INT_ENABLE | GPIO_INT_LEVELS_LOGICAL | GPIO_INT_EDGE |            \
-   GPIO_INT_LOW_0 | GPIO_INT_HIGH_1)
+#define G1_GPIO_INT_FLAGS                                                                                              \
+  (GPIO_INT_DISABLE | GPIO_INT_ENABLE | GPIO_INT_LEVELS_LOGICAL | GPIO_INT_EDGE | GPIO_INT_LOW_0 | GPIO_INT_HIGH_1)
 
-void g1_gpio_port_reset(const struct device *port);
+void g1_gpio_port_reset(const struct device* port);
 /* safe on a never-initialised callback */
-void g1_gpio_remove_callback(const struct device *port, struct gpio_callback *callback);
-gpio_flags_t g1_gpio_flags(const struct device *port, gpio_pin_t pin);
+void g1_gpio_remove_callback(const struct device* port, struct gpio_callback* callback);
+gpio_flags_t g1_gpio_flags(const struct device* port, gpio_pin_t pin);
 /* one bit per pin */
-gpio_port_value_t g1_gpio_outputs(const struct device *port);
+gpio_port_value_t g1_gpio_outputs(const struct device* port);
 
 /* nPM1300 MFD API fakes; reads return zeroes */
 #define G1_NPM1300_DEV          DEVICE_DT_GET(DT_NODELABEL(pmic))
@@ -43,11 +42,9 @@ gpio_port_value_t g1_gpio_outputs(const struct device *port);
 #define G1_NPM1300_LDSW1_EN_SET 0x00
 #define G1_NPM1300_LDSW1_EN_CLR 0x01
 
-DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_read, const struct device *, uint8_t, uint8_t,
-      uint8_t *);
-DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_write, const struct device *, uint8_t, uint8_t,
-      uint8_t);
-DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_set_timer, const struct device *, uint32_t);
+DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_read, const struct device*, uint8_t, uint8_t, uint8_t*);
+DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_reg_write, const struct device*, uint8_t, uint8_t, uint8_t);
+DECLARE_FAKE_VALUE_FUNC(int, mfd_npm1300_set_timer, const struct device*, uint32_t);
 
 /*
  * Fake sensor drivers: a fetch latches the scripted values and channel_get reports the last
@@ -74,8 +71,7 @@ struct fake_imu_attr_call {
   int ret;
 };
 
-void fake_imu_set(double accel_x, double accel_y, double accel_z, double gyro_x, double gyro_y,
-      double gyro_z);
+void fake_imu_set(double accel_x, double accel_y, double accel_z, double gyro_x, double gyro_y, double gyro_z);
 int fake_imu_attr_count(void);
 struct fake_imu_attr_call fake_imu_attr(int index);
 int32_t fake_imu_odr(enum sensor_channel chan);
@@ -106,8 +102,8 @@ struct g1_nor_stats {
   size_t last_len[G1_NOR_OPS];
 };
 
-uint8_t *g1_nor_mem(uint32_t addr, size_t len);
+uint8_t* g1_nor_mem(uint32_t addr, size_t len);
 void g1_nor_fail(enum g1_nor_op op, int count, int err);
-const struct g1_nor_stats *g1_nor_stats(void);
+const struct g1_nor_stats* g1_nor_stats(void);
 
 #endif /* G1_UNIT_DRIVERS_H_ */

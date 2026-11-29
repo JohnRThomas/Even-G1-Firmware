@@ -12,18 +12,18 @@
 /* Event passed to the callback given to app_esb_init(). */
 struct app_esb_evt {
   uint8_t type;           /* 0 = TX success, 1 = TX failed, 2 = RX received */
-  uint8_t *data;
+  uint8_t* data;
   uint32_t len;
   int8_t rssi;
 };
 
-typedef void (*app_esb_cb_t)(struct app_esb_evt *evt);
+typedef void (*app_esb_cb_t)(struct app_esb_evt* evt);
 
 extern uint8_t base_addr_0[4];
 extern uint8_t base_addr_1[4];
 extern uint8_t addr_prefix[2];
 
-void esb_ops_init(struct esb_ops *ops);
+void esb_ops_init(struct esb_ops* ops);
 int app_esb_init(uint8_t prx, app_esb_cb_t cb);
 int on_timeslot_start_stop(int op);
 
@@ -34,6 +34,6 @@ int esb_link_state_get(void);
 int esb_tx_busy_get(void);
 
 /* Radio ISR of the ESB library with CONFIG_ESB_DYNAMIC_INTERRUPTS; esb.h does not declare it. */
-void RADIO_IRQHandler(const void *args);
+void RADIO_IRQHandler(const void* args);
 
 #endif /* NET_APP_ESB_H_ */

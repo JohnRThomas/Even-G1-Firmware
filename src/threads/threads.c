@@ -126,7 +126,7 @@ static void check_not_disturb_sync(void) {
   }
 }
 
-void exit_running_task(struct GlassesState *state, int notify) {
+void exit_running_task(struct GlassesState* state, int notify) {
   uint8_t changed = 0;
 
   if (!is_task_running(state)) {
@@ -218,10 +218,10 @@ static void unlock_screen_payload_mutex(void) {
   k_mutex_unlock(&screen_payload_mutex);
 }
 
-static void ble_msg_dispatch_thread(void *p1, void *p2, void *p3) {
+static void ble_msg_dispatch_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
 
   G1_LOG_WRN("enter\n");
   memset(state->task_status, 0, sizeof(struct msg_status));
@@ -244,10 +244,10 @@ static void ble_msg_dispatch_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void low_speed_peripheral_dispatch_thread_for_test(void *p1, void *p2, void *p3) {
+static void low_speed_peripheral_dispatch_thread_for_test(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   int dfu_count = 0;
 
   G1_LOG_WRN("#enter\n");
@@ -607,7 +607,7 @@ static void check_disp_quicknote(void) {
   }
 }
 
-static void check_bind_status(struct GlassesState *state, int touched, int bonded) {
+static void check_bind_status(struct GlassesState* state, int touched, int bonded) {
   if (touched != 0) {
     if (bonded != 0) {
       state->force_bind = 0;
@@ -630,8 +630,8 @@ static void check_bind_status(struct GlassesState *state, int touched, int bonde
 }
 
 uint8_t get_glasses_ble_status(void) {
-  struct GlassesState *s1 = get_dashboard_state();
-  struct GlassesState *s2 = get_dashboard_state();
+  struct GlassesState* s1 = get_dashboard_state();
+  struct GlassesState* s2 = get_dashboard_state();
   bool connected = get_current_conn() != NULL;
 
   if ((ble_conn_hold_count == 15) && connected) {
@@ -646,7 +646,7 @@ uint8_t get_glasses_ble_status(void) {
   return (s1->sync_flags & 3U) == 3;
 }
 
-const struct device *get_charger_device(void) {
+const struct device* get_charger_device(void) {
   return CHARGER_DEV;
 }
 
@@ -739,7 +739,7 @@ void system_reboot_delayed(void) {
   config_watchdog_wait_reset();
 }
 
-int sync_to_slave(struct GlassesState *state, enum sync_cmd cmd, const void *data, size_t len) {
+int sync_to_slave(struct GlassesState* state, enum sync_cmd cmd, const void* data, size_t len) {
   uint8_t buf[0xfc] = {0};
   uint32_t date = state->dashboard_ts->ts;
   uint16_t wait = 0;
@@ -909,10 +909,10 @@ int sync_to_slave(struct GlassesState *state, enum sync_cmd cmd, const void *dat
   return wait;
 }
 
-unsigned int sync_to_master(struct GlassesState *state, enum slave_cmd cmd, const void *data, size_t len) {
+unsigned int sync_to_master(struct GlassesState* state, enum slave_cmd cmd, const void* data, size_t len) {
   uint16_t wait = 0;
   int skip = 0;
-  const struct fw_ver *ver = &state->fw_ver;
+  const struct fw_ver* ver = &state->fw_ver;
 
   if (get_pt_test_mode() == 1) {
     esb_tx_busy = 0;
@@ -979,7 +979,7 @@ unsigned int sync_to_master(struct GlassesState *state, enum slave_cmd cmd, cons
 }
 
 static void sync_push_message(void) {
-  struct notif_msg *item;
+  struct notif_msg* item;
 
   if (get_dashboard_state()->sync_flags & BIT(2)) {
     return;
@@ -1022,7 +1022,7 @@ static void sync_push_message(void) {
           set_msg_sync_state(item->pos, 0);
           push_msg_syncing = 0;
         } else {
-          sync_to_master(get_dashboard_state(), SLAVE_CMD_NOTIFY_END, (uint8_t *)item + NOTIF_MSG_HALF, NOTIF_MSG_HALF);
+          sync_to_master(get_dashboard_state(), SLAVE_CMD_NOTIFY_END, (uint8_t*)item + NOTIF_MSG_HALF, NOTIF_MSG_HALF);
         }
         break;
       default:
@@ -1034,7 +1034,7 @@ static void sync_push_message(void) {
 }
 
 void report_event_to_phone(enum ble_event cmd) {
-  struct ble_context *ctx = get_ble_context();
+  struct ble_context* ctx = get_ble_context();
 
   if ((cmd >= BLE_EVT_ACK_TRANSLATE_SRC_TEXT) && (cmd <= BLE_EVT_ACK_TEXT_SET) && (last_ble_cmd != BLE_EVT_NONE)) {
     return;
@@ -1056,7 +1056,7 @@ void report_event_to_phone(enum ble_event cmd) {
   }
 }
 
-void exit_running_task_keep_status(struct GlassesState *state, int notify) {
+void exit_running_task_keep_status(struct GlassesState* state, int notify) {
   uint8_t changed = 0;
 
   if (!is_task_running(state)) {
@@ -1140,7 +1140,7 @@ void exit_running_task_keep_status(struct GlassesState *state, int notify) {
   memset(state->ui.buf, 0, sizeof(state->ui.buf));
 }
 
-void exit_temp_task(struct GlassesState *state, int flag) {
+void exit_temp_task(struct GlassesState* state, int flag) {
   if (!is_task_running(state)) {
     return;
   }
@@ -1159,10 +1159,10 @@ void exit_temp_task(struct GlassesState *state, int flag) {
   memset(state->ui.buf, 0, sizeof(state->ui.buf));
 }
 
-static void slave_display_thread(void *p1, void *p2, void *p3) {
+static void slave_display_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
 
   state->panel_on = 1;
   state->dashboard_mode = SCREEN_IDLE;
@@ -1233,7 +1233,7 @@ static void slave_display_thread(void *p1, void *p2, void *p3) {
             get_dashboard_state()->panel.canvas_distance_gear = state->sync_data[1];
             get_dashboard_state()->panel.raster_height_offset = state->sync_data[2];
             cal_panel_canvas_coord(&get_dashboard_state()->panel.y_offset,
-                                   (int *)&get_dashboard_state()->panel.current_column);
+                                   (int*)&get_dashboard_state()->panel.current_column);
           }
         }
         screen_switch_busy = 1;
@@ -1524,10 +1524,10 @@ static void slave_display_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void msg_sync_thread(void *p1, void *p2, void *p3) {
+static void msg_sync_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   uint8_t data[4];
   int64_t now;
 
@@ -1679,10 +1679,10 @@ void enter_silent_mode(void) {
   normal_mode = 0;
 }
 
-static void product_test_touch_key_thread(void *p1, void *p2, void *p3) {
+static void product_test_touch_key_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   uint32_t press_t = 0;
   uint32_t release_t = 0;
   uint32_t now;
@@ -1786,14 +1786,14 @@ static void product_test_touch_key_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void display_dispatch_thread(void *p1, void *p2, void *p3) {
+static void display_dispatch_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   enum imu_attitude last_attitude = IMU_ATTITUDE_BOW_HEAD;
   int bright_cnt = 0;
   uint8_t changed = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
   size_t len = 0;
   uint8_t prev_changed;
   enum screen_id screen;
@@ -1804,7 +1804,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
   G1_LOG_ERR("raster_height_gear:%d, canvas_distance_gear:%d\n", state->panel.raster_height_offset,
              state->panel.canvas_distance_gear);
   state->panel.current_row = 0;
-  cal_panel_canvas_coord(&get_dashboard_state()->panel.y_offset, (int *)&get_dashboard_state()->panel.current_column);
+  cal_panel_canvas_coord(&get_dashboard_state()->panel.y_offset, (int*)&get_dashboard_state()->panel.current_column);
   state->sync_canvas_x = state->panel.current_row + state->canvas_x;
   state->sync_canvas_y = state->panel.current_column + state->canvas_y;
   state->imu.on = 0;
@@ -1931,7 +1931,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
           while ((state->esb_screen_id != state->dashboard_mode) && --retry) {
             k_msleep(10);
           }
-          data = (uint8_t *)get_message_by_index(get_cur_show_msg_idx());
+          data = (uint8_t*)get_message_by_index(get_cur_show_msg_idx());
           len = sizeof(struct notif_msg);
           if (take_msg_timeout_flag() || (get_dashboard_state()->unread_msg_num != last_msg_screen)) {
             last_msg_screen = get_dashboard_state()->unread_msg_num;
@@ -1946,15 +1946,15 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
         case SCREEN_COUNTDOWN:
           countdown_tick(state->countdown_ts);
           len = sizeof(struct countdown_ts_context);
-          data = (uint8_t *)state->countdown_ts;
+          data = (uint8_t*)state->countdown_ts;
           break;
         case SCREEN_TELEPROMPTER:
           len = sizeof(struct teleprompter_info);
-          data = (uint8_t *)state->teleprompter;
+          data = (uint8_t*)state->teleprompter;
           break;
         case SCREEN_QUICKNOTE:
           len = sizeof(struct quicknote_show_info);
-          data = (uint8_t *)state->quicknote_show_info;
+          data = (uint8_t*)state->quicknote_show_info;
           break;
         case SCREEN_NAVIGATION: {
           enum imu_attitude att = state->imu.mode;
@@ -1971,25 +1971,25 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
             /* nothing to do */
           }
           len = sizeof(struct nav_info);
-          data = (uint8_t *)state->nav;
+          data = (uint8_t*)state->nav;
           break;
         }
         case SCREEN_TRANSLATE: {
-          struct translate_buf *dst = state->translate_dst;
-          struct translate_buf *src = state->translate_src;
+          struct translate_buf* dst = state->translate_dst;
+          struct translate_buf* src = state->translate_src;
           if ((dst->screen_status == 5) || (dst->screen_status == 6)) {
             if ((state->is_master == 2) && (state->esb_up_id != state->esb_up_seq) &&
                 (state->esb_up_snapshot[ESB_SNAPSHOT_SEQ] == state->esb_up_seq)) {
               data = state->esb_up_snapshot;
             } else {
-              data = (uint8_t *)dst;
+              data = (uint8_t*)dst;
             }
           } else if ((src->screen_status == 5) || (src->screen_status == 6)) {
             if ((state->is_master == 2) && (state->esb_down_id != state->esb_down_seq) &&
                 (state->esb_down_snapshot[ESB_SNAPSHOT_SEQ] == state->esb_down_seq)) {
               data = state->esb_down_snapshot;
             } else {
-              data = (uint8_t *)src;
+              data = (uint8_t*)src;
             }
           } else {
             enum imu_attitude att;
@@ -2008,7 +2008,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
                   (state->esb_up_snapshot[ESB_SNAPSHOT_SEQ] == state->esb_up_seq)) {
                 data = state->esb_up_snapshot;
               } else {
-                data = (uint8_t *)dst;
+                data = (uint8_t*)dst;
               }
             } else {
               if (att != last_attitude) {
@@ -2018,7 +2018,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
                   (state->esb_down_snapshot[ESB_SNAPSHOT_SEQ] == state->esb_down_seq)) {
                 data = state->esb_down_snapshot;
               } else {
-                data = (uint8_t *)src;
+                data = (uint8_t*)src;
               }
             }
           }
@@ -2027,25 +2027,25 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
         }
         case SCREEN_SCHEDULE:
           len = sizeof(struct user_schedule_context);
-          data = (uint8_t *)state->user_sched_info;
+          data = (uint8_t*)state->user_sched_info;
           break;
         case SCREEN_BITMAP:
           len = sizeof(struct bitmap_show_info);
-          data = (uint8_t *)state->bitmap_info;
+          data = (uint8_t*)state->bitmap_info;
           break;
         case SCREEN_ONBOARDING:
           get_dashboard_state()->panel.panel_brightness_level = 0x2a;
           len = sizeof(struct onboarding_ctx);
-          data = (uint8_t *)state->onboarding;
+          data = (uint8_t*)state->onboarding;
           break;
         case SCREEN_NEW_MESSAGE:
         case SCREEN_DASHBOARD:
         case SCREEN_RASTER_HEIGHT:
           len = sizeof(struct dashboard_ts_context);
-          data = (uint8_t *)state->dashboard_ts;
+          data = (uint8_t*)state->dashboard_ts;
           break;
         case SCREEN_EVEN_AI: {
-          struct dash_data_buf *blk = state->dash_buf;
+          struct dash_data_buf* blk = state->dash_buf;
 
           if ((blk->type == 13) || (blk->type == 15)) {
             refresh = false;
@@ -2057,7 +2057,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
             blk->seq = state->esb_up_snapshot[ESB_SNAPSHOT_SEQ];
           } else {
             state->dash_buf->seq = get_dashboard_state()->esb_up_id;
-            data = (uint8_t *)blk;
+            data = (uint8_t*)blk;
           }
           if (state->dash_buf->type == 7) {
             state->dash_buf->screen_status = 3;
@@ -2067,7 +2067,7 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
         }
         case SCREEN_EVEN_AI_V2_INFO:
           len = sizeof(struct evenai_buf);
-          data = (uint8_t *)state->evenai_buf;
+          data = (uint8_t*)state->evenai_buf;
           break;
         case SCREEN_SET_IMU_PITCH:
           len = HORIZ_PITCH_CFG_SIZE;
@@ -2075,11 +2075,11 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
           break;
         case SCREEN_PROMPT_INFO:
           len = sizeof(struct prompt_info);
-          data = (uint8_t *)state->ts_info;
+          data = (uint8_t*)state->ts_info;
           break;
         case SCREEN_TRANSCRIBE_INFO:
           len = sizeof(struct transcribe_buf);
-          data = (uint8_t *)state->transcribe_buf;
+          data = (uint8_t*)state->transcribe_buf;
           break;
         case SCREEN_DEMO_IMAGE: {
           uint32_t now = k_uptime_get();
@@ -2197,10 +2197,10 @@ static void display_dispatch_thread(void *p1, void *p2, void *p3) {
 
 static void trigger_key_event(void);
 
-static void key_event_thread(void *p1, void *p2, void *p3) {
+static void key_event_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   uint8_t data[2];
   enum dashboard_pane mode;
   uint8_t n;
@@ -2550,10 +2550,10 @@ static void key_event_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static void touch_key_thread(void *p1, void *p2, void *p3) {
+static void touch_key_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
+  struct GlassesState* state = p1;
   uint32_t now;
   uint32_t t1;
   int press_t = 0;
@@ -2716,7 +2716,7 @@ static bool nfc_timeout(uint32_t ms) {
   return ((uint64_t)nfc_deadline < (uint64_t)k_uptime_get()) && (elapsed > ms);
 }
 
-static void nfc_related(void *p1, void *p2, void *p3) {
+static void nfc_related(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
@@ -2810,11 +2810,11 @@ void update_activity_time(void) {
   last_activity_ms = k_uptime_get();
 }
 
-static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3) {
+static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *state = p1;
-  struct bt_conn *conn;
+  struct GlassesState* state = p1;
+  struct bt_conn* conn;
   int8_t sec_retry = 0;
   uint8_t cnt = 0;
 
@@ -2909,7 +2909,7 @@ static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3) {
         }
         watchdog_disable();
         if (state->is_master == 1) {
-          update_dashboard_clock(state, (uint32_t *)state->dashboard_ts);
+          update_dashboard_clock(state, (uint32_t*)state->dashboard_ts);
         }
         G1_LOG_ERR("********************DFU MODE********************\n");
         check_work_mode(in_box, lid_closed, connected);
@@ -2923,7 +2923,7 @@ static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3) {
         watchdog_disable();
       }
       if (state->is_master == 1) {
-        update_dashboard_clock(state, (uint32_t *)state->dashboard_ts);
+        update_dashboard_clock(state, (uint32_t*)state->dashboard_ts);
       }
       if (getEraseDFU() && (k_uptime_get() >= 60000)) {
         erase_dfu_flash();
@@ -2955,7 +2955,7 @@ static void low_speed_peripheral_dispatch_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-void init_threads(struct GlassesState *state) {
+void init_threads(struct GlassesState* state) {
   k_mutex_init(&screen_payload_mutex);
   start_flash_storage_threads(state);
   init_watchdog();

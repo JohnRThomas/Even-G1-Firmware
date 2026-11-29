@@ -25,8 +25,8 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/util_macro.h>
 
-struct bt_conn *__wrap_bt_conn_add_le(uint8_t id, const bt_addr_le_t *peer) {
-  struct bt_conn *conn = __real_bt_conn_add_le(id, peer);
+struct bt_conn* __wrap_bt_conn_add_le(uint8_t id, const bt_addr_le_t* peer) {
+  struct bt_conn* conn = __real_bt_conn_add_le(id, peer);
 
   if (conn != NULL) {
     conn->sec_level = BT_SECURITY_L2;
@@ -37,7 +37,7 @@ struct bt_conn *__wrap_bt_conn_add_le(uint8_t id, const bt_addr_le_t *peer) {
 
 /* Zephyr's bt_conn_set_security() for an LE-only host, without its
  * "nothing to do" early return. */
-int __wrap_bt_conn_set_security(struct bt_conn *conn, bt_security_t sec) {
+int __wrap_bt_conn_set_security(struct bt_conn* conn, bt_security_t sec) {
   int err;
   bt_security_t level = sec;
 

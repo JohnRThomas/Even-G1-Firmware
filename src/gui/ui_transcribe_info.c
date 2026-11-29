@@ -27,8 +27,8 @@ void transcribe_info_timeout_reset(void) {
 }
 
 /* event == UI_EVT_ENTER: also redraw the text (it is always drawn before the page runs) */
-static int transcribe_info_reflash(uint8_t **fb, enum ui_event event) {
-  struct GlassesState *gs = get_dashboard_state();
+static int transcribe_info_reflash(uint8_t** fb, enum ui_event event) {
+  struct GlassesState* gs = get_dashboard_state();
 
   if (gs->ui.gui.show_clock == 1) {
     gui_clock_draw(get_date(), gui_screen_x_offset(), gui_screen_y_offset() + 2, gui_screen_x_offset() + 80,
@@ -52,7 +52,7 @@ static int transcribe_info_reflash(uint8_t **fb, enum ui_event event) {
   return 0;
 }
 
-int ui_transcribe_info_task(struct jbd_panel_context *ctx, void *arg, enum ui_event event) {
+int ui_transcribe_info_task(struct jbd_panel_context* ctx, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   get_dashboard_state();
   set_frame_buffer(ctx->panel_buffer);

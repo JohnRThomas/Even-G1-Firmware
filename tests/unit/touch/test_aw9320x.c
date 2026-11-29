@@ -18,7 +18,7 @@
 #define UPDATE_XFERS  28
 #define UPDATE_CMDS   (3 + UPDATE_ERASES + UPDATE_XFERS)
 
-static void touch_before(void *fixture) {
+static void touch_before(void* fixture) {
   ARG_UNUSED(fixture);
   aw9320x_Global_var_rst_def_val();
   g_aw9320x_func = &aw9320x_func;
@@ -35,7 +35,7 @@ static int init_ok(void) {
 }
 
 static void expect_write(int index, uint32_t reg, uint32_t val) {
-  struct aw9320x_emul_data *chip = aw9320x_emul();
+  struct aw9320x_emul_data* chip = aw9320x_emul();
 
   zassert_true(index >= 0 && index < MIN(chip->writes, AW9320X_EMUL_WRITE_LOG), "write %d missing (%d writes)", index,
                chip->writes);
@@ -81,7 +81,7 @@ static void expect_update_cleanup(int cmds) {
 }
 
 static void expect_image_installed(void) {
-  const uint8_t *flash = aw9320x_emul()->flash;
+  const uint8_t* flash = aw9320x_emul()->flash;
 
   zassert_mem_equal(&flash[0x2000], IMG_DATA, IMG_LEN, "image in flash differs");
   expect_fill(&flash[0x2000 + IMG_LEN], 0x3f80 - 0x2000 - IMG_LEN, 0xff, "after the image");
@@ -336,7 +336,7 @@ ZTEST(touch, test_pack_parse_rejects_a_non_zero_status) {
 }
 
 static int heap_blocks(void) {
-  static void *blocks[4096];
+  static void* blocks[4096];
   int count = 0;
 
   while (count < (int)ARRAY_SIZE(blocks) && (blocks[count] = malloc(64)) != NULL) {
@@ -457,7 +457,7 @@ ZTEST(touch, test_fw_update_stops_the_boot_loader_and_waits_for_init) {
 static uint16_t unreadable_reg;
 
 /* the port's read, failing for unreadable_reg */
-static int32_t i2c_read_unless_unreadable(uint8_t *addr, uint8_t addr_len, uint8_t *r_data, uint32_t r_len) {
+static int32_t i2c_read_unless_unreadable(uint8_t* addr, uint8_t addr_len, uint8_t* r_data, uint32_t r_len) {
   if (sys_get_be16(addr) == unreadable_reg) {
     return -1;
   }

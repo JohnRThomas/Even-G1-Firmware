@@ -22,10 +22,10 @@ static int JBD_CUR_REG_VAL;
 /* the SPI interface of the GlassesState holding the panel context */
 #define PANEL_SPI(c) (&CONTAINER_OF(c, struct GlassesState, panel)->spi)
 
-static int panel_off(struct jbd_panel_context *c);
-static int panel_on(struct jbd_panel_context *c);
+static int panel_off(struct jbd_panel_context* c);
+static int panel_on(struct jbd_panel_context* c);
 
-static int panel_set_brightness_level(struct jbd_panel_context *c, uint8_t level) {
+static int panel_set_brightness_level(struct jbd_panel_context* c, uint8_t level) {
   if (c->panel_brightness_level != level) {
     c->panel_brightness_level = level;
     G1_LOG_INF("new: %d\n", level);
@@ -80,7 +80,7 @@ void set_brightness_to_panel_reg_in_running(uint8_t level) {
   delay_ms(1);
 }
 
-static int panel_suspend(struct jbd_panel_context *c) {
+static int panel_suspend(struct jbd_panel_context* c) {
   c->spi_callbacks = PANEL_SPI(c);
   G1_LOG_INF("panel_suspend enter!\n");
   jbd_panel_suspend();
@@ -89,7 +89,7 @@ static int panel_suspend(struct jbd_panel_context *c) {
   return 0;
 }
 
-static int panel_off(struct jbd_panel_context *c) {
+static int panel_off(struct jbd_panel_context* c) {
   c->spi_callbacks = PANEL_SPI(c);
   if (PANEL_SPI(c)->is_initialized) {
     c->init_done = 0;
@@ -103,7 +103,7 @@ static int panel_off(struct jbd_panel_context *c) {
   return 0;
 }
 
-static int panel_resume(struct jbd_panel_context *c) {
+static int panel_resume(struct jbd_panel_context* c) {
   c->spi_callbacks = PANEL_SPI(c);
   if (!(CONTAINER_OF(c, struct GlassesState, panel)->module_mask & (uint16_t)WORK_MODULE_PANEL)) {
     G1_LOG_ERR("panel_resume exit due to LP_JBD_BIT\n");
@@ -127,7 +127,7 @@ static int panel_resume(struct jbd_panel_context *c) {
   return 0;
 }
 
-static int panel_on(struct jbd_panel_context *c) {
+static int panel_on(struct jbd_panel_context* c) {
   c->spi_callbacks = PANEL_SPI(c);
   if (!PANEL_SPI(c)->is_initialized) {
     G1_LOG_INF("panel_on enter!\n");
@@ -142,7 +142,7 @@ static int panel_on(struct jbd_panel_context *c) {
   return 0;
 }
 
-static int jdb_panel_init(struct jbd_panel_context *c) {
+static int jdb_panel_init(struct jbd_panel_context* c) {
   c->spi_callbacks = PANEL_SPI(c);
   panel_init();
   set_brightness_to_panel_reg(c->panel_brightness_level);
@@ -156,8 +156,8 @@ static int jdb_panel_init(struct jbd_panel_context *c) {
   return 0;
 }
 
-void register_jdb_panel_context(struct jbd_panel_context *c) {
-  uint8_t *buf;
+void register_jdb_panel_context(struct jbd_panel_context* c) {
+  uint8_t* buf;
   int i;
 
   k_mutex_init(&lcd_mutex);

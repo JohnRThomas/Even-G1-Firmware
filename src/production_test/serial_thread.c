@@ -13,7 +13,7 @@
 static uint8_t lpuart_ready;
 
 static int init_serial_port(void) {
-  const struct device *lpuart = DEVICE_DT_GET(DT_NODELABEL(uart0));
+  const struct device* lpuart = DEVICE_DT_GET(DT_NODELABEL(uart0));
 
   if (lpuart_ready) {
     return 0;

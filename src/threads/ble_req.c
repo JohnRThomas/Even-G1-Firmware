@@ -38,7 +38,7 @@ struct ble_req {
 
 #define BLE_HEAD_UP_ANGLE_MAX 60
 
-static int read_fw_pack_from_nor_flash_by_qspi(uint32_t addr, uint8_t *buf, uint32_t len) {
+static int read_fw_pack_from_nor_flash_by_qspi(uint32_t addr, uint8_t* buf, uint32_t len) {
   int ret;
 
   if (get_dashboard_state()->flash_read == NULL) {
@@ -52,18 +52,18 @@ static int read_fw_pack_from_nor_flash_by_qspi(uint32_t addr, uint8_t *buf, uint
   return (int)len;
 }
 
-static int process_recv_ble_req(struct ble_req *head, uint8_t *out) {
+static int process_recv_ble_req(struct ble_req* head, uint8_t* out) {
   G1_LOG_ERR("tx error req_type head->req_type %d.\n\n", head->req_type);
   memcpy(out, "error", 6);
   return 6;
 }
 
-static void notify_dashboard(struct GlassesState *state, const struct ble_req *head) {
+static void notify_dashboard(struct GlassesState* state, const struct ble_req* head) {
   state->dashboard_cmd = head->req_type;
   k_sem_give(&state->dashboard_position_sem);
 }
 
-static int battery_left(struct GlassesState *state) {
+static int battery_left(struct GlassesState* state) {
   int l;
 
   if (state->battery_info[0] == 93) {
@@ -82,7 +82,7 @@ static int battery_left(struct GlassesState *state) {
   return l;
 }
 
-static bool process_fw_read(uint32_t addr, uint32_t total, uint8_t *out) {
+static bool process_fw_read(uint32_t addr, uint32_t total, uint8_t* out) {
   uint32_t n = total - 0x12U;
 
   if (((total - 0x13U) > 0x800cU) || (n != (uint32_t)read_fw_pack_from_nor_flash_by_qspi(addr, out + 0x12, n))) {
@@ -90,7 +90,7 @@ static bool process_fw_read(uint32_t addr, uint32_t total, uint8_t *out) {
     out[1] = 'o';
     return false;
   }
-  uint8_t *md5 = out + 2;
+  uint8_t* md5 = out + 2;
 
   out[0] = 'o';
   out[1] = 'k';
@@ -99,8 +99,8 @@ static bool process_fw_read(uint32_t addr, uint32_t total, uint8_t *out) {
   return true;
 }
 
-int master_process_put_req(struct GlassesState *state, struct ble_req *head, uint8_t *out, uint32_t len) {
-  uint8_t *data = head->data;
+int master_process_put_req(struct GlassesState* state, struct ble_req* head, uint8_t* out, uint32_t len) {
+  uint8_t* data = head->data;
   enum ble_cmd req;
   uint8_t v;
 
@@ -239,8 +239,8 @@ int master_process_put_req(struct GlassesState *state, struct ble_req *head, uin
         return 1;
       case BLE_CMD_HEAD_UP_ACTION_SET:
         memcpy(state->user_sched_info, data, sizeof(struct user_schedule_context));
-        *(uint32_t *)state->dashboard_ts = state->user_sched_info->ts;
-        accumulate_elapsed_seconds((uint32_t *)state->dashboard_ts, 0, 1);
+        *(uint32_t*)state->dashboard_ts = state->user_sched_info->ts;
+        accumulate_elapsed_seconds((uint32_t*)state->dashboard_ts, 0, 1);
         notify_dashboard(state, head);
         break;
       case BLE_CMD_HEAD_UP_ANGLE_SET:
@@ -355,8 +355,8 @@ int master_process_put_req(struct GlassesState *state, struct ble_req *head, uin
   } else if ((req >= BLE_CMD_POST_FIRST) && (req <= BLE_CMD_POST_LAST)) {
     switch (req) {
       case BLE_CMD_NOTIFICATION_SEND:
-        return post_notification_cmd_response(state, (uint8_t *)head, (uint8_t *)&state->sync, (uint8_t *)head, data,
-                                              out, len);
+        return post_notification_cmd_response(state, (uint8_t*)head, (uint8_t*)&state->sync, (uint8_t*)head, data, out,
+                                              len);
       case BLE_CMD_SYNC_DISPLAY:
         v = data[0];
         if (v & 2U) {

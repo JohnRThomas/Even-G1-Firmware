@@ -44,7 +44,7 @@ static struct k_thread flash_ops_thread_data;
 static K_THREAD_STACK_DEFINE(storage_commit_stack, 0x1400);
 static K_THREAD_STACK_DEFINE(flash_ops_stack, 0x800);
 
-static void flash_ops_thread(void *p1, void *p2, void *p3) {
+static void flash_ops_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
@@ -75,7 +75,7 @@ int file_init(void) {
   return ret;
 }
 
-int enqueue_file(const void *data, size_t len) {
+int enqueue_file(const void* data, size_t len) {
   struct file_msg msg;
   int ret;
 
@@ -96,7 +96,7 @@ int enqueue_file(const void *data, size_t len) {
   return ret;
 }
 
-int dequeue_file(struct file_msg *out) {
+int dequeue_file(struct file_msg* out) {
   struct file_msg msg;
   int ret;
 
@@ -127,9 +127,9 @@ void crc32_init(void) {
   }
 }
 
-uint32_t crc32(uint32_t crc, const uint8_t *buf, int len) {
-  const uint8_t *end = buf + len;
-  const uint8_t *cur = buf;
+uint32_t crc32(uint32_t crc, const uint8_t* buf, int len) {
+  const uint8_t* end = buf + len;
+  const uint8_t* cur = buf;
   uint32_t value = ~crc;
 
   while (cur != end) {
@@ -139,7 +139,7 @@ uint32_t crc32(uint32_t crc, const uint8_t *buf, int len) {
   return ~value;
 }
 
-void try_to_save_file(struct GlassesState *gs) {
+void try_to_save_file(struct GlassesState* gs) {
   struct file_msg msg;
   uint8_t len;
   bool end = false;
@@ -194,10 +194,10 @@ void try_to_save_file(struct GlassesState *gs) {
   }
 }
 
-static void storage_commit_thread(void *p1, void *p2, void *p3) {
+static void storage_commit_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  struct GlassesState *gs = p1;
+  struct GlassesState* gs = p1;
   int force_sys = 0;
   uint32_t start;
 
@@ -286,7 +286,7 @@ void storage_commit_request(int cmd, uint8_t sys_dirty) {
   k_sem_give(&get_dashboard_state()->dashboard_position_sem);
 }
 
-void start_flash_storage_threads(struct GlassesState *gs) {
+void start_flash_storage_threads(struct GlassesState* gs) {
   k_sem_init(&flash_ops_sem, 0, 20);
   k_thread_create(&flash_ops_thread_data, flash_ops_stack, K_THREAD_STACK_SIZEOF(flash_ops_stack), flash_ops_thread, gs,
                   NULL, NULL, K_PRIO_COOP(4), 0, K_NO_WAIT);

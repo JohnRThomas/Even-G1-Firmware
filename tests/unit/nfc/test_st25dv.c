@@ -7,9 +7,9 @@
 
 #include "nfc/st25dv.h"
 
-static const struct device *dev;
+static const struct device* dev;
 
-static void st25dv_before(void *fixture) {
+static void st25dv_before(void* fixture) {
   ARG_UNUSED(fixture);
   dev = eeprom_st25dv_init();
   zassert_not_null(dev);
@@ -24,13 +24,13 @@ static void open_session(void) {
   zassert_true(st25dv_emul_session_open());
 }
 
-static const struct st25dv_emul_xfer *last_xfer(void) {
+static const struct st25dv_emul_xfer* last_xfer(void) {
   zassert_true(st25dv_emul_xfers() > 0, "no transfer");
   return st25dv_emul_xfer(st25dv_emul_xfers() - 1);
 }
 
 /* the transfer went to I2C address addr and wrote exactly the bytes of hex (40 are logged) */
-static void expect_wr(const struct st25dv_emul_xfer *xfer, uint8_t addr, const char *hex) {
+static void expect_wr(const struct st25dv_emul_xfer* xfer, uint8_t addr, const char* hex) {
   zassert_equal(xfer->addr, addr, "device address 0x%02x", xfer->addr);
   expect_bytes(xfer->wr, MIN(xfer->wr_len, sizeof(xfer->wr)), hex);
 }
@@ -38,7 +38,7 @@ static void expect_wr(const struct st25dv_emul_xfer *xfer, uint8_t addr, const c
 /* ---- device ---- */
 
 ZTEST(nfc_st25dv, test_init_returns_the_tag_device_on_i2c1) {
-  const struct eeprom_st25dv_config *cfg = dev->config;
+  const struct eeprom_st25dv_config* cfg = dev->config;
 
   zassert_equal_ptr(dev, &global_st25dv_context);
   zassert_equal_ptr(cfg->bus, G1_I2C1);
@@ -200,7 +200,7 @@ ZTEST(nfc_st25dv, test_ic_revision_is_read_from_0020h) {
 /* MEM_SIZE = blocks - 1, BLK_SIZE = bytes per block - 1; the 64KC's 07FFh shows the byte order */
 ZTEST(nfc_st25dv, test_memory_size_is_read_lsb_first_as_blocks_and_block_bytes_minus_1) {
   static const struct {
-    const char *chip;
+    const char* chip;
     uint16_t mem_size;
     uint8_t blk_size;
   } rows[] = {
@@ -329,7 +329,7 @@ ZTEST(nfc_st25dv, test_energy_harvesting_enable_is_written_to_eh_ctrl_dyn) {
 ZTEST(nfc_st25dv, test_mailbox_read_returns_the_case_message_and_its_length_minus_1) {
   static const uint8_t msg[] = {0x13, 0x01, 0x02, 0x02, 0x32, 0x06, 0x50};
   uint8_t buf[256];
-  uint8_t *out = buf;
+  uint8_t* out = buf;
   uint32_t len = 0;
   int first;
 
@@ -351,7 +351,7 @@ ZTEST(nfc_st25dv, test_mailbox_read_returns_the_case_message_and_its_length_minu
 
 ZTEST(nfc_st25dv, test_mailbox_read_without_a_case_message_returns_minus_3) {
   uint8_t buf[256];
-  uint8_t *out = buf;
+  uint8_t* out = buf;
   uint32_t len = 0;
 
   zassert_equal(eeprom_st25dv_read_i2c_mb_mailbox_ram(dev, &out, &len), -3, "FTM off");
@@ -361,7 +361,7 @@ ZTEST(nfc_st25dv, test_mailbox_read_without_a_case_message_returns_minus_3) {
 
 ZTEST(nfc_st25dv, test_mailbox_read_from_a_silent_chip_returns_minus_2) {
   uint8_t buf[256];
-  uint8_t *out = buf;
+  uint8_t* out = buf;
   uint32_t len = 0;
 
   st25dv_emul_set_nak(true);
@@ -370,7 +370,7 @@ ZTEST(nfc_st25dv, test_mailbox_read_from_a_silent_chip_returns_minus_2) {
 
 ZTEST(nfc_st25dv, test_mailbox_helpers_reject_null_arguments) {
   uint8_t buf[4];
-  uint8_t *out = buf;
+  uint8_t* out = buf;
   uint32_t len;
 
   zassert_equal(eeprom_st25dv_read_i2c_mb_mailbox_ram(NULL, &out, &len), -1);
@@ -419,7 +419,7 @@ ZTEST(nfc_st25dv, test_mailbox_write_with_fast_transfer_mode_off_fails) {
 ZTEST(nfc_st25dv, test_a_256_byte_case_message_is_read_whole) {
   uint8_t msg[256];
   uint8_t buf[256];
-  uint8_t *out = buf;
+  uint8_t* out = buf;
   uint32_t len = 0;
 
   g1_fill_pattern(msg, sizeof(msg), 0);
@@ -435,7 +435,7 @@ ZTEST(nfc_st25dv, test_a_256_byte_case_message_is_read_whole) {
 
 /* ---- lock ---- */
 
-static void hold_lock_50_ms(void *p1, void *p2, void *p3) {
+static void hold_lock_50_ms(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);

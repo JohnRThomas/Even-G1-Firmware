@@ -1,7 +1,7 @@
 /* 0x07 countdown (07 <seconds u32 LE> <enable>), 0x1F tutorial control, 0x49 no-op POST. */
 #include "features.h"
 
-static struct countdown_ts_context *cd(void) {
+static struct countdown_ts_context* cd(void) {
   return g1_state()->countdown_ts;
 }
 
@@ -77,7 +77,7 @@ ZTEST(features, test_0x07_stop_clears_enabled_without_opening_the_screen) {
 
 /* #5@<min>@<enable> builds min * 60 + 3610 s */
 ZTEST(features, test_0x07_debug_string_5_starts_a_countdown) {
-  g1_send((const uint8_t *)"#5@2@1", 6);
+  g1_send((const uint8_t*)"#5@2@1", 6);
 
   zassert_equal(cd()->seconds, 3730, "seconds %u", cd()->seconds);
   zassert_equal(cd()->enabled, 1);
@@ -87,7 +87,7 @@ ZTEST(features, test_0x07_debug_string_5_starts_a_countdown) {
 
 /* four digits and no second '@' fill the minutes buffer; they are the minutes, enable stays 0 */
 ZTEST(features, test_0x07_debug_string_5_takes_four_minute_digits_and_no_more) {
-  g1_send((const uint8_t *)"#5@1234", 7);
+  g1_send((const uint8_t*)"#5@1234", 7);
 
   zassert_equal(cd()->seconds, 1234 * 60 + 3610, "seconds %u", cd()->seconds);
   zassert_equal(cd()->enabled, 0);
@@ -136,14 +136,14 @@ ZTEST(features, test_0x49_changes_no_state) {
   static struct GlassesState before;
   const size_t ctx_at = offsetof(struct GlassesState, ble_context);
   const size_t ctx_end = ctx_at + sizeof(struct ble_context);
-  const uint8_t *now = (const uint8_t *)g1_state();
+  const uint8_t* now = (const uint8_t*)g1_state();
 
   memcpy(&before, g1_state(), sizeof(before));
 
   g1_send_hex("49 06 00 01 02 03");
 
   zassert_mem_equal(now, &before, ctx_at, "GlassesState changed before ble_context");
-  zassert_mem_equal(now + ctx_end, (const uint8_t *)&before + ctx_end, sizeof(before) - ctx_end,
+  zassert_mem_equal(now + ctx_end, (const uint8_t*)&before + ctx_end, sizeof(before) - ctx_end,
                     "GlassesState changed after ble_context");
   zassert_equal(update_persist_task_status_fake.call_count, 0);
   zassert_equal(g1_fake_ipc_send_fake.call_count, 0);

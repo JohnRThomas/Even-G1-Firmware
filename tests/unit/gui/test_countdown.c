@@ -15,7 +15,7 @@
 static int running_status_calls;
 
 /* ui_quicknote.c is not in this suite */
-void draw_countdown_running_status(uint8_t **fb, void *arg, int a, int b, int c) {
+void draw_countdown_running_status(uint8_t** fb, void* arg, int a, int b, int c) {
   ARG_UNUSED(fb);
   ARG_UNUSED(arg);
   ARG_UNUSED(a);
@@ -25,7 +25,7 @@ void draw_countdown_running_status(uint8_t **fb, void *arg, int a, int b, int c)
 }
 
 static void draw_countdown(uint32_t seconds) {
-  struct GlassesState *state = get_dashboard_state();
+  struct GlassesState* state = get_dashboard_state();
 
   for (size_t row = 0; row < MIN(ARRAY_SIZE(state->panel.panel_buffer), GUI_FB_ROWS); row++) {
     state->panel.panel_buffer[row] = gui_test_rows[row];
@@ -39,17 +39,17 @@ static void draw_countdown(uint32_t seconds) {
 }
 
 /* the cells at the byte columns x[] hold the glyphs of text */
-static void expect_cells(const char *text, const int *x) {
+static void expect_cells(const char* text, const int* x) {
   uint8_t want[CELL_W * CELL_H];
 
   for (size_t index = 0; text[index] != '\0'; index++) {
     memcpy(want, find_chinese_bitmap_by_unicode(text[index], CELL_W, CELL_H), sizeof(want));
     for (int row = 0; row < CELL_H; row++) {
-      zassert_mem_equal(gui_test_rows[CELL_ROW + row] + x[index], want + row * CELL_W, CELL_W,
-            "'%c' (cell %zu) row %d", text[index], index, row);
+      zassert_mem_equal(gui_test_rows[CELL_ROW + row] + x[index], want + row * CELL_W, CELL_W, "'%c' (cell %zu) row %d",
+                        text[index], index, row);
     }
     zassert_true(gui_test_lit(x[index] * 2, CELL_ROW, (x[index] + CELL_W) * 2, CELL_ROW + CELL_H) > 0,
-           "'%c' (cell %zu) is blank", text[index], index);
+                 "'%c' (cell %zu) is blank", text[index], index);
   }
 }
 

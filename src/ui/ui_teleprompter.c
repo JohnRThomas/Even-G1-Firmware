@@ -56,11 +56,11 @@ void teleprompter_state_reset(void) {
   memset(&tpm_thread_prv, 0, sizeof(tpm_thread_prv));
 }
 
-int ui_teleprompter_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+int ui_teleprompter_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
-  struct GlassesState *gs = get_dashboard_state();
-  struct tpm_thread_prv_data *tp = &tpm_thread_prv;
-  uint8_t **fb = panel->panel_buffer;
+  struct GlassesState* gs = get_dashboard_state();
+  struct tpm_thread_prv_data* tp = &tpm_thread_prv;
+  uint8_t** fb = panel->panel_buffer;
 
   set_frame_buffer(fb);
   set_showing_notification_on_gui();
@@ -459,7 +459,7 @@ int ui_teleprompter_task(struct jbd_panel_context *panel, void *arg, enum ui_eve
 }
 
 /* ui_task_table no-op draw (task) callback of the teleprompter screen (id 9) */
-int draw_template_teleprompter_page(struct jbd_panel_context *panel, void *arg) {
+int draw_template_teleprompter_page(struct jbd_panel_context* panel, void* arg) {
   ARG_UNUSED(panel);
   ARG_UNUSED(arg);
   return 0;

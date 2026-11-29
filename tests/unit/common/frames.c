@@ -22,8 +22,8 @@ static int frame_count;
 static int frames_dropped;
 int g1_write_ret;
 
-int g1_frame_capture(const uint8_t *data, uint16_t len) {
-  struct g1_frame *frame;
+int g1_frame_capture(const uint8_t* data, uint16_t len) {
+  struct g1_frame* frame;
 
   if (frame_count == G1_FRAME_MAX) {
     frames_dropped++;
@@ -41,8 +41,8 @@ int g1_frame_count(void) {
   return frame_count;
 }
 
-int g1_frame_pop(uint8_t *buf, size_t cap) {
-  struct g1_frame *frame;
+int g1_frame_pop(uint8_t* buf, size_t cap) {
+  struct g1_frame* frame;
 
   if (frame_count == 0) {
     return -ENOMSG;
@@ -54,8 +54,8 @@ int g1_frame_pop(uint8_t *buf, size_t cap) {
   return frame->len;
 }
 
-const uint8_t *g1_frame_peek(int index, size_t *len) {
-  struct g1_frame *frame;
+const uint8_t* g1_frame_peek(int index, size_t* len) {
+  struct g1_frame* frame;
 
   if (index < 0 || index >= frame_count) {
     return NULL;
@@ -86,7 +86,7 @@ static int hex_value(char digit) {
   return -1;
 }
 
-static int hex_parse_range(const char *text, const char *end, uint8_t *buf, size_t cap) {
+static int hex_parse_range(const char* text, const char* end, uint8_t* buf, size_t cap) {
   size_t count = 0;
 
   while (text < end) {
@@ -115,18 +115,18 @@ static int hex_parse_range(const char *text, const char *end, uint8_t *buf, size
   return (int)count;
 }
 
-int g1_hex_parse(const char *text, uint8_t *buf, size_t cap) {
+int g1_hex_parse(const char* text, uint8_t* buf, size_t cap) {
   return hex_parse_range(text, text + strlen(text), buf, cap);
 }
 
-int g1_hex(const char *hex, uint8_t *buf, size_t cap) {
+int g1_hex(const char* hex, uint8_t* buf, size_t cap) {
   int len = g1_hex_parse(hex, buf, cap);
 
   zassert_true(len >= 0, "bad hex \"%s\" (%d)", hex, len);
   return len;
 }
 
-void g1_hex_format(const uint8_t *buf, size_t len, char *out, size_t out_size) {
+void g1_hex_format(const uint8_t* buf, size_t len, char* out, size_t out_size) {
   size_t used = 0;
 
   if (out_size == 0) {
@@ -144,14 +144,14 @@ void g1_hex_format(const uint8_t *buf, size_t len, char *out, size_t out_size) {
 
 extern const struct g1_unit_file g1_vectors[];
 
-static const char *next_line(const char *text) {
-  const char *newline = strchr(text, '\n');
+static const char* next_line(const char* text) {
+  const char* newline = strchr(text, '\n');
 
   return newline ? newline + 1 : text + strlen(text);
 }
 
 /* True if the line is the title "# <tag>" */
-static bool is_vector_title(const char *line, const char *tag, size_t len) {
+static bool is_vector_title(const char* line, const char* tag, size_t len) {
   if (*line++ != '#') {
     return false;
   }
@@ -172,19 +172,19 @@ static bool is_vector_title(const char *line, const char *tag, size_t len) {
  * "0x<id>_<tag>" is the packet titled "# <tag>" whose first byte is <id>. A packet is the data
  * lines between its title and the next comment line.
  */
-int g1_vector_load(const char *name, uint8_t *buf, size_t cap) {
+int g1_vector_load(const char* name, uint8_t* buf, size_t cap) {
   if (name[0] != '0' || name[1] != 'x' || hex_value(name[2]) < 0 || hex_value(name[3]) < 0 || name[4] != '_' ||
       name[5] == '\0') {
     return -ENOENT;
   }
   int id = hex_value(name[2]) << 4 | hex_value(name[3]);
-  const char *tag = name + 5;
+  const char* tag = name + 5;
   size_t len = strlen(tag);
 
-  for (const struct g1_unit_file *file = g1_vectors; file->name != NULL; file++) {
-    for (const char *line = (const char *)file->data; *line; line = next_line(line)) {
-      const char *data = next_line(line);
-      const char *end = data;
+  for (const struct g1_unit_file* file = g1_vectors; file->name != NULL; file++) {
+    for (const char* line = (const char*)file->data; *line; line = next_line(line)) {
+      const char* data = next_line(line);
+      const char* end = data;
       uint8_t first;
       int count;
 
@@ -203,7 +203,7 @@ int g1_vector_load(const char *name, uint8_t *buf, size_t cap) {
   return -ENOENT;
 }
 
-int g1_vector(const char *name, uint8_t *buf, size_t cap) {
+int g1_vector(const char* name, uint8_t* buf, size_t cap) {
   int len = g1_vector_load(name, buf, cap);
 
   zassert_true(len > 0, "vector %s: %d (tests/unit/vectors/*.hex)", name, len);
@@ -221,7 +221,7 @@ int g1_vector(const char *name, uint8_t *buf, size_t cap) {
 #define REPORT_LEAD  16
 
 /* len is a length up to max; else msg tells a negative length (an error code) from a long one */
-static bool length_ok(const char *what, size_t len, size_t max, char *msg, size_t msg_size) {
+static bool length_ok(const char* what, size_t len, size_t max, char* msg, size_t msg_size) {
   if (len <= max) {
     return true;
   }
@@ -234,7 +234,7 @@ static bool length_ok(const char *what, size_t len, size_t max, char *msg, size_
 }
 
 /* the hex of buf[start..len), cut after REPORT_BYTES; "from byte N:" first when start > 0 */
-static void report_window(const uint8_t *buf, size_t len, size_t start, char *out, size_t out_size) {
+static void report_window(const uint8_t* buf, size_t len, size_t start, char* out, size_t out_size) {
   size_t shown = MIN(len - start, REPORT_BYTES);
   size_t used = 0;
 
@@ -248,7 +248,7 @@ static void report_window(const uint8_t *buf, size_t len, size_t start, char *ou
   }
 }
 
-bool g1_bytes_check(const uint8_t *got, size_t got_len, const uint8_t *want, size_t want_len, char *msg,
+bool g1_bytes_check(const uint8_t* got, size_t got_len, const uint8_t* want, size_t want_len, char* msg,
                     size_t msg_size) {
   static char want_text[G1_MSG_SIZE / 2 - 64];
   static char got_text[G1_MSG_SIZE / 2 - 64];
@@ -275,7 +275,7 @@ bool g1_bytes_check(const uint8_t *got, size_t got_len, const uint8_t *want, siz
   return false;
 }
 
-bool g1_hex_check(const void *got, size_t len, const char *hex, char *msg, size_t msg_size) {
+bool g1_hex_check(const void* got, size_t len, const char* hex, char* msg, size_t msg_size) {
   static uint8_t want[G1_FRAME_SIZE];
   int want_len = g1_hex_parse(hex, want, sizeof(want));
 
@@ -290,8 +290,8 @@ bool g1_hex_check(const void *got, size_t len, const char *hex, char *msg, size_
   return g1_bytes_check(got, len, want, want_len, msg, msg_size);
 }
 
-bool g1_fill_check(const void *buf, size_t len, uint8_t value, const char *what, char *msg, size_t msg_size) {
-  const uint8_t *bytes = buf;
+bool g1_fill_check(const void* buf, size_t len, uint8_t value, const char* what, char* msg, size_t msg_size) {
+  const uint8_t* bytes = buf;
 
   if (!length_ok(what, len, LENGTH_MAX, msg, msg_size)) {
     return false;
@@ -306,7 +306,7 @@ bool g1_fill_check(const void *buf, size_t len, uint8_t value, const char *what,
   return true;
 }
 
-bool g1_frame_check(const char *hex, int pad_to, char *msg, size_t msg_size) {
+bool g1_frame_check(const char* hex, int pad_to, char* msg, size_t msg_size) {
   static uint8_t want[G1_FRAME_SIZE];
   int len = g1_hex_parse(hex, want, sizeof(want));
 
@@ -325,7 +325,7 @@ bool g1_frame_check(const char *hex, int pad_to, char *msg, size_t msg_size) {
   return g1_frame_check_bytes(want, len, msg, msg_size);
 }
 
-bool g1_frame_check_bytes(const uint8_t *want, size_t len, char *msg, size_t msg_size) {
+bool g1_frame_check_bytes(const uint8_t* want, size_t len, char* msg, size_t msg_size) {
   static char want_text[G1_MSG_SIZE / 2 - 64];
   static char diff[G1_MSG_SIZE];
   uint8_t got[G1_FRAME_SIZE];
@@ -355,10 +355,10 @@ bool g1_frame_check_bytes(const uint8_t *want, size_t len, char *msg, size_t msg
   return false;
 }
 
-bool g1_frame_check_none(char *msg, size_t msg_size) {
+bool g1_frame_check_none(char* msg, size_t msg_size) {
   char text[256];
   size_t len;
-  const uint8_t *frame;
+  const uint8_t* frame;
 
   if (frame_count == 0 && frames_dropped == 0) {
     return true;
@@ -373,7 +373,7 @@ bool g1_frame_check_none(char *msg, size_t msg_size) {
   return false;
 }
 
-void g1_pkt_log_add(struct g1_pkt_log *log, const void *data, size_t len) {
+void g1_pkt_log_add(struct g1_pkt_log* log, const void* data, size_t len) {
   if (log->count == G1_PKT_LOG_MAX) {
     log->dropped++;
     return;
@@ -383,12 +383,12 @@ void g1_pkt_log_add(struct g1_pkt_log *log, const void *data, size_t len) {
   log->count++;
 }
 
-void g1_pkt_log_clear(struct g1_pkt_log *log) {
+void g1_pkt_log_clear(struct g1_pkt_log* log) {
   log->count = 0;
   log->dropped = 0;
 }
 
-bool g1_pkt_check(const struct g1_pkt_log *log, int index, const char *hex, char *msg, size_t msg_size) {
+bool g1_pkt_check(const struct g1_pkt_log* log, int index, const char* hex, char* msg, size_t msg_size) {
   static char diff[G1_MSG_SIZE];
 
   if (index < 0 || index >= log->count) {
@@ -407,8 +407,8 @@ bool g1_pkt_check(const struct g1_pkt_log *log, int index, const char *hex, char
   return false;
 }
 
-void g1_send(const uint8_t *buf, size_t len) {
-  struct ble_context *ctx = g1_ble();
+void g1_send(const uint8_t* buf, size_t len) {
+  struct ble_context* ctx = g1_ble();
 
   zassert_not_null(ble_handle_rx_data, "g1_send() needs ble/ble_proto.c in FIRMWARE");
   /* As ble_work_thread(): short packets reuse small_buf without clearing it. */
@@ -429,19 +429,19 @@ void g1_send(const uint8_t *buf, size_t len) {
   ctx->rx_pending = 0;
 }
 
-void g1_send_hex(const char *hex) {
+void g1_send_hex(const char* hex) {
   uint8_t buf[256];
 
   g1_send(buf, g1_hex(hex, buf, sizeof(buf)));
 }
 
-void g1_send_vector(const char *name) {
+void g1_send_vector(const char* name) {
   uint8_t buf[256];
 
   g1_send(buf, g1_vector(name, buf, sizeof(buf)));
 }
 
-int g1_send_vector_with(const char *name, int offset, uint8_t value) {
+int g1_send_vector_with(const char* name, int offset, uint8_t value) {
   uint8_t buf[256];
   int len = g1_vector(name, buf, sizeof(buf));
 
@@ -451,8 +451,8 @@ int g1_send_vector_with(const char *name, int offset, uint8_t value) {
   return len;
 }
 
-size_t g1_put_chunk(uint8_t *pkt, uint8_t cmd, uint8_t seq, uint8_t sub, uint16_t total, uint16_t index,
-                    const void *payload, size_t payload_len) {
+size_t g1_put_chunk(uint8_t* pkt, uint8_t cmd, uint8_t seq, uint8_t sub, uint16_t total, uint16_t index,
+                    const void* payload, size_t payload_len) {
   size_t len = G1_CHUNK_HDR_LEN + payload_len;
 
   memmove(&pkt[G1_CHUNK_HDR_LEN], payload, payload_len);
@@ -465,13 +465,13 @@ size_t g1_put_chunk(uint8_t *pkt, uint8_t cmd, uint8_t seq, uint8_t sub, uint16_
   return len;
 }
 
-void g1_fill_pattern(uint8_t *buf, size_t len, size_t start) {
+void g1_fill_pattern(uint8_t* buf, size_t len, size_t start) {
   for (size_t offset = 0; offset < len; offset++) {
     buf[offset] = (start + offset) & 0xff;
   }
 }
 
-uint8_t g1_sum8(const uint8_t *buf, size_t len) {
+uint8_t g1_sum8(const uint8_t* buf, size_t len) {
   uint8_t sum = 0;
 
   for (size_t offset = 0; offset < len; offset++) {

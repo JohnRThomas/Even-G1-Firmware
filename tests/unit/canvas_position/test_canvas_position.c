@@ -32,7 +32,7 @@ static const int depth_shift[DEPTH_MAX + 1] = {
   [1] = 22, [2] = 8, [3] = 0, [4] = -4, [5] = -8, [6] = -10, [7] = -12, [8] = -14, [9] = -16,
 };
 
-FAKE_VALUE_FUNC(int, ui_DashBoard_task, struct jbd_panel_context *, void *, enum ui_event);
+FAKE_VALUE_FUNC(int, ui_DashBoard_task, struct jbd_panel_context*, void*, enum ui_event);
 FAKE_VOID_FUNC(set_screen_cleared);
 
 /* 5 command-header bytes before, 3 spare after */
@@ -46,7 +46,7 @@ struct box {
   int lit;
 };
 
-static const char *role_name(int role) {
+static const char* role_name(int role) {
   return role == G1_ROLE_MASTER ? "master" : "slave";
 }
 
@@ -67,7 +67,7 @@ static void panel_put(int col, int row, uint8_t level) {
 }
 
 /* cache write 02H: {ROW[8:0], COL[9:0]}, dummy, 4-bit pixels high nibble first */
-static int panel_bus_xfer(struct spi_master_ctx *ctx, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len) {
+static int panel_bus_xfer(struct spi_master_ctx* ctx, const uint8_t* tx, size_t tx_len, uint8_t* rx, size_t rx_len) {
   uint32_t addr;
   int col, row;
 
@@ -123,18 +123,18 @@ static struct box lit_box(void) {
                  (area).y0, (area).x1, (area).y1, (left), (top), (left) + CANVAS_W - 1, (top) + CANVAS_H - 1);         \
   } while (0)
 
-static void draw_canvas(struct jbd_panel_context *panel) {
+static void draw_canvas(struct jbd_panel_context* panel) {
   int x0 = gui_screen_x_offset();
   int y0 = gui_screen_y_offset();
   uint8_t lit = (CANVAS_LEVEL << 4) | CANVAS_LEVEL;
 
   zassert_true(clean_fb_data(panel->panel_buffer, lit, x0, y0, x0 + CANVAS_W - 1, y0 + CANVAS_H - 1) > 0,
                "canvas (%d, %d) does not fit the frame", x0, y0);
-  zassert_equal(
-    reflash_fb_data_to_lcd(panel->current_row, panel->current_column, 0, 0, PANEL_WIDTH, PANEL_FB_ROWS - 1), 0);
+  zassert_equal(reflash_fb_data_to_lcd(panel->current_row, panel->current_column, 0, 0, PANEL_WIDTH, PANEL_FB_ROWS - 1),
+                0);
 }
 
-static int dashboard_draws_canvas(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
+static int dashboard_draws_canvas(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
 
   if (event == UI_EVT_ENTER) {
@@ -144,12 +144,12 @@ static int dashboard_draws_canvas(struct jbd_panel_context *panel, void *arg, en
 }
 
 static struct box show(int role, int height, int depth) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   g1_unit_set_role(role);
   gs->panel.raster_height_offset = height;
   gs->panel.canvas_distance_gear = depth;
-  cal_panel_canvas_coord((int *)&gs->panel.y_offset, (int *)&gs->panel.current_column);
+  cal_panel_canvas_coord((int*)&gs->panel.y_offset, (int*)&gs->panel.current_column);
   zassert_equal(gui_screen_clear(), 0);
   draw_canvas(&gs->panel);
   return lit_box();
@@ -157,7 +157,7 @@ static struct box show(int role, int height, int depth) {
 
 /* 0x26 sub 2 with preview 1 */
 static struct box preview(int height, int depth, enum ui_event event) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->panel.raster_height_offset = height;
   gs->panel.canvas_distance_gear = depth;
@@ -165,9 +165,9 @@ static struct box preview(int height, int depth, enum ui_event event) {
   return lit_box();
 }
 
-static void canvas_position_before(void *fixture) {
-  struct GlassesState *gs = g1_state();
-  struct jbd_panel_context *panel = &gs->panel;
+static void canvas_position_before(void* fixture) {
+  struct GlassesState* gs = g1_state();
+  struct jbd_panel_context* panel = &gs->panel;
 
   ARG_UNUSED(fixture);
 
@@ -260,7 +260,7 @@ ZTEST(canvas_position, test_canvas_stays_whole_on_the_panel_at_every_height_and_
     {CANVAS_X_MAX, CANVAS_Y_MIN},
     {CANVAS_X_MAX, CANVAS_Y_MAX},
   };
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
   struct box reach = {PANEL_WIDTH, PANEL_ROWS, -1, -1, 0};
 
   for (int role = G1_ROLE_MASTER; role <= G1_ROLE_SLAVE; role++) {

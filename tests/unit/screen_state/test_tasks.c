@@ -268,7 +268,7 @@ WAIT_BLOW_HEAD_TEST(quicknote_wait_blow_head_request_ends_screen, quicknote_setu
 WAIT_BLOW_HEAD_TEST(prompt_wait_blow_head_request_ends_screen, prompt_setup, "prompt:imu-trigger-off-imm")
 
 /* onboarding (14), raster height (15), IMU pitch (17) and transcribe (19) run until a flag drops */
-static uint8_t *task_flag(int screen) {
+static uint8_t* task_flag(int screen) {
   switch (screen) {
     case 14:
       return &gs->onboarding->active;
@@ -277,7 +277,7 @@ static uint8_t *task_flag(int screen) {
     case 17:
       return &gs->horiz_pitch_cfg[0];
     default:
-      return (uint8_t *)&gs->transcribe_buf->running;
+      return (uint8_t*)&gs->transcribe_buf->running;
   }
 }
 
@@ -287,7 +287,7 @@ static void flag_task_setup(int screen) {
 }
 
 /* the task runs while its flag is set; once it drops, the master closes it after its delay */
-static void expect_flag_cleared_closes(int screen, int master_delay_ms, const char *reason) {
+static void expect_flag_cleared_closes(int screen, int master_delay_ms, const char* reason) {
   flag_task_setup(screen);
   persist_task(screen, 2);
   expect_screen_stays(500);

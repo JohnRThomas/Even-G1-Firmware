@@ -44,7 +44,7 @@ void wr_lum_reg(uint16_t param) {
 
 /* clear the panel cache */
 void clr_cache(uint8_t val) {
-  uint8_t *buf = get_jdb_panel_context()->panel_buffer[0];
+  uint8_t* buf = get_jdb_panel_context()->panel_buffer[0];
 
   memset(buf, val, PANEL_FB_SIZE);
   spi_wr_buffer(0, 0, buf, 0xf000);
@@ -59,11 +59,11 @@ void jbd_clear_cache_sync(uint8_t val) {
 }
 
 /* display an image */
-void display_image(uint32_t col, uint32_t row, uint8_t *buf, int len) {
+void display_image(uint32_t col, uint32_t row, uint8_t* buf, int len) {
   uint16_t y = row;
   uint16_t x = col;
   int remaining = len;
-  uint8_t *cur = buf;
+  uint8_t* cur = buf;
 
   while (remaining > 0xf000) {
     spi_wr_buffer(x, y, cur, 0xf000);

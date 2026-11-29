@@ -8,7 +8,7 @@
 /* C810h with M[1:0] = 11b */
 #define CONTINUOUS_MODE_CONFIG 0xce10
 
-static void light_before(void *fixture) {
+static void light_before(void* fixture) {
   ARG_UNUSED(fixture);
   opt3007_ctx = NULL;
   opt3007_ready = false;
@@ -17,7 +17,7 @@ static void light_before(void *fixture) {
 
 ZTEST_SUITE(light, NULL, NULL, light_before, NULL, NULL);
 
-static struct opt3007_context *ctx(void) {
+static struct opt3007_context* ctx(void) {
   return &g1_state()->opt3007_context;
 }
 

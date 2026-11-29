@@ -13,10 +13,10 @@
 extern int LOG_LEVEL;
 extern int BLE_DEBUG;
 
-void ble_printk(const char *fmt, ...);
+void ble_printk(const char* fmt, ...);
 
 /* ble_printk() when BLE_DEBUG is set, otherwise printk() */
-void g1_printk(const char *fmt, ...) __printf_like(1, 2);
+void g1_printk(const char* fmt, ...) __printf_like(1, 2);
 
 #define G1_LOG(lvl, fmt, ...)                                                                                          \
   do {                                                                                                                 \

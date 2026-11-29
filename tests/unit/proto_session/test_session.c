@@ -99,7 +99,7 @@ ZTEST(proto_session, test_0x2c_without_sub_byte_leaves_the_phone_type_unchanged)
  * version. The slave version is 1.6.5 so the two fields differ.
  */
 ZTEST(proto_session, test_0x2c_master_reply_carries_batteries_and_both_versions) {
-  struct GlassesState *state = g1_state();
+  struct GlassesState* state = g1_state();
   const uint8_t want[20] = {0x2c,           0x66, 0x50, 0x3c, 0xee, 0x84, 0x1a, APP_VERSION_MAJOR, APP_VERSION_MINOR,
                             APP_PATCHLEVEL, 0x01, 0x06, 0x05};
 
@@ -116,7 +116,7 @@ ZTEST(proto_session, test_0x2c_master_reply_carries_batteries_and_both_versions)
 }
 
 ZTEST(proto_session, test_0x2c_slave_reply_has_no_master_version_and_its_own_version) {
-  struct GlassesState *state = g1_state();
+  struct GlassesState* state = g1_state();
   const uint8_t want[20] = {
     0x2c, 0x66, 0x58, 0x00, 0xe2, 0x88, 0x1f, 0x00, 0x00, 0x00, APP_VERSION_MAJOR, APP_VERSION_MINOR, APP_PATCHLEVEL};
 
@@ -134,7 +134,7 @@ ZTEST(proto_session, test_0x2c_slave_reply_has_no_master_version_and_its_own_ver
 
 /* The other battery is scaled from its own level, not from the own battery. */
 ZTEST(proto_session, test_0x2c_other_battery_is_not_replaced_by_a_full_own_battery) {
-  const uint8_t *frame;
+  const uint8_t* frame;
 
   g1_state()->battery_left = 100;
   g1_state()->battery_right = 50;
@@ -148,7 +148,7 @@ ZTEST(proto_session, test_0x2c_other_battery_is_not_replaced_by_a_full_own_batte
 }
 
 /* factory settings record, loaded as at boot */
-static void load_settings_with(const char *sn, const char *name) {
+static void load_settings_with(const char* sn, const char* name) {
   struct sys_settings record;
 
   memset(&record, 0, sizeof(record));

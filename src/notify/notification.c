@@ -54,14 +54,14 @@ static char android_calendar_list[5][32] = {
 };
 
 struct notif_msg g_arrMsgContent[MSG_TOTAL_NUM];
-static char *ncs_buf;
+static char* ncs_buf;
 static struct notif_msg push_msg_copy;
 
 uint8_t g_msg_num_push;
 uint8_t g_curShowMsgIdx;
 static uint8_t msg_show_state;
 
-static int send_notifi_app_white_list_app(struct ble_context *ctx, const char *app_id, const char *name) {
+static int send_notifi_app_white_list_app(struct ble_context* ctx, const char* app_id, const char* name) {
   uint8_t pkt[21] = {0};
   char json[320];
   uint16_t len;
@@ -106,11 +106,11 @@ static int send_notifi_app_white_list_app(struct ble_context *ctx, const char *a
   return 0;
 }
 
-void send_whilelist_app_info_wrapper(struct notif_msg *msg) {
+void send_whilelist_app_info_wrapper(struct notif_msg* msg) {
   if (msg == NULL) {
     return;
   }
-  const char *special[] = {
+  const char* special[] = {
     "com.android.phone_missed",     "com.android.phone_incall", "com.apple.mobilephone",
     "com.apple.mobilephone_missed", "com.apple.MobileSMS",      "com.android.even_sms",
     "com.apple.mobilemail",         "com.apple.mobilecal",      "com.android.even_calendar",
@@ -126,8 +126,8 @@ void send_whilelist_app_info_wrapper(struct notif_msg *msg) {
   send_notifi_app_white_list_app(&get_dashboard_state()->ble_context, msg->app_identifier, msg->display_name);
 }
 
-int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, const uint8_t *src, uint8_t *hdr,
-                                   const uint8_t *arg, uint8_t *out, uint32_t len) {
+int post_notification_cmd_response(struct GlassesState* state, uint8_t* data, const uint8_t* src, uint8_t* hdr,
+                                   const uint8_t* arg, uint8_t* out, uint32_t len) {
   ARG_UNUSED(len);
 
   if ((state == NULL) || (data == NULL) || (src == NULL) || (hdr == NULL) || (arg == NULL) || (out == NULL)) {
@@ -136,8 +136,8 @@ int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, co
   }
   G1_LOG_INF("BLE_REQ_POST_NOTIFICATION_MSG source:%d\n", hdr[1]);
   if (hdr[1] == 4) {
-    strncpy(state->schedule_notif->title, (char *)data + 0x54, 16);
-    strncpy(state->schedule_notif->desc, (char *)data + 0x94, 0x96);
+    strncpy(state->schedule_notif->title, (char*)data + 0x54, 16);
+    strncpy(state->schedule_notif->desc, (char*)data + 0x94, 0x96);
     state->schedule_notif->ts = 0;
     if (state->dashboard_mode == SCREEN_IDLE) {
       state->schedule_notif_pending = 1;
@@ -145,11 +145,11 @@ int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, co
     G1_LOG_INF("schedule_notif#title:%s, desc:%s, ts:%d, date:%s\n", state->schedule_notif->title,
                state->schedule_notif->desc, state->schedule_notif->ts, data + 0x194);
   } else {
-    if (*(uint16_t *)&hdr[2] != sizeof(struct notif_msg)) {
-      G1_LOG_ERR("[%s-%d] invliad  message len, data_len is %d\n\n", __FUNCTION__, __LINE__, *(uint16_t *)&hdr[2]);
+    if (*(uint16_t*)&hdr[2] != sizeof(struct notif_msg)) {
+      G1_LOG_ERR("[%s-%d] invliad  message len, data_len is %d\n\n", __FUNCTION__, __LINE__, *(uint16_t*)&hdr[2]);
       return 0;
     }
-    struct notif_msg *msg = (struct notif_msg *)(data + 4);
+    struct notif_msg* msg = (struct notif_msg*)(data + 4);
 
     if (msg->action > 1U) {
       push_message(msg);
@@ -176,25 +176,25 @@ int post_notification_cmd_response(struct GlassesState *state, uint8_t *data, co
   return 5;
 }
 
-void post_notification_cmd_process(struct ble_context *ctx, const uint8_t *req, const uint8_t *data) {
+void post_notification_cmd_process(struct ble_context* ctx, const uint8_t* req, const uint8_t* data) {
   uint8_t resp[128];
-  uint8_t *tx;
-  struct notif_msg *msg;
+  uint8_t* tx;
+  struct notif_msg* msg;
 
   if ((ctx == NULL) || (req == NULL) || (data == NULL)) {
     G1_LOG_WRN("input param invalid !\n");
     return;
   }
   tx = ctx->tx_buf;
-  msg = (struct notif_msg *)&tx[4];
+  msg = (struct notif_msg*)&tx[4];
   uint8_t rsp[20] = {0};
 
   rsp[0] = req[0];
   tx[0] = req[0];
   tx[1] = req[1];
-  ctx->tx_len = *(uint16_t *)&tx[2] + 4;
+  ctx->tx_len = *(uint16_t*)&tx[2] + 4;
   if ((tx[1] == 2) || (tx[1] == 4)) {
-    *(uint16_t *)&tx[2] = sizeof(struct notif_msg);
+    *(uint16_t*)&tx[2] = sizeof(struct notif_msg);
     memcpy(msg, data, sizeof(struct notif_msg));
     G1_LOG_INF("ANCS接收完成,封装头和数据,即将发送给master芯片,source:%d\n\n", tx[1]);
     spim_transfer(ctx, resp, 8);
@@ -209,14 +209,14 @@ void post_notification_cmd_process(struct ble_context *ctx, const uint8_t *req, 
     }
   }
   if (ncs_buf != NULL) {
-    enum ble_resp ret = parse_receiver_msg_pack_pkcs7((uint8_t *)ncs_buf, data, tx[2]);
+    enum ble_resp ret = parse_receiver_msg_pack_pkcs7((uint8_t*)ncs_buf, data, tx[2]);
 
     rsp[1] = (uint8_t)ret;
     rsp[2] = data[1];
     if (ret == BLE_RESP_OK) {
       if (parse_ncs_notification(ncs_buf, msg) == 0) {
         G1_LOG_INF("ncs data receive okay !\n\n");
-        *(uint16_t *)&tx[2] = sizeof(struct notif_msg);
+        *(uint16_t*)&tx[2] = sizeof(struct notif_msg);
         spim_transfer(ctx, resp, 8);
         rsp[1] = BLE_RESP_OK;
       } else {
@@ -229,7 +229,7 @@ void post_notification_cmd_process(struct ble_context *ctx, const uint8_t *req, 
   ctx->write(rsp, 0x14);
 }
 
-int get_notification_counts_cmd_response(const struct GlassesState *state, uint8_t *out) {
+int get_notification_counts_cmd_response(const struct GlassesState* state, uint8_t* out) {
   if ((state == NULL) || (out == NULL)) {
     G1_LOG_WRN("input param is error !\n");
     return 0;
@@ -239,7 +239,7 @@ int get_notification_counts_cmd_response(const struct GlassesState *state, uint8
   return 1;
 }
 
-void get_notification_counts_cmd_process(struct ble_context *ctx, uint8_t *buf, uint8_t *rsp) {
+void get_notification_counts_cmd_process(struct ble_context* ctx, uint8_t* buf, uint8_t* rsp) {
   spim_transfer(ctx, buf, 1);
   rsp[1] = BLE_RESP_OK;
   rsp[2] = *buf;
@@ -261,8 +261,8 @@ static void push_g_arrMsgContent(void) {
   }
 }
 
-struct notif_msg *get_push_message_copy(void) {
-  struct notif_msg *m = &g_arrMsgContent[MSG_NORMAL_NUM];
+struct notif_msg* get_push_message_copy(void) {
+  struct notif_msg* m = &g_arrMsgContent[MSG_NORMAL_NUM];
 
   if (m->app_identifier[0] == '\0') {
     return NULL;
@@ -278,8 +278,8 @@ struct notif_msg *get_push_message_copy(void) {
   return &push_msg_copy;
 }
 
-struct notif_msg *get_push_message(void) {
-  struct notif_msg *m = &g_arrMsgContent[MSG_NORMAL_NUM];
+struct notif_msg* get_push_message(void) {
+  struct notif_msg* m = &g_arrMsgContent[MSG_NORMAL_NUM];
 
   if (m->app_identifier[0] == '\0') {
     return NULL;
@@ -302,7 +302,7 @@ uint8_t get_msg_sync_state(int idx) {
   return g_arrMsgContent[idx].sync_state;
 }
 
-struct notif_msg *find_push_message_by_uid(uint32_t uid) {
+struct notif_msg* find_push_message_by_uid(uint32_t uid) {
   for (int i = MSG_NORMAL_NUM; i < MSG_TOTAL_NUM; i++) {
     if (g_arrMsgContent[i].app_identifier[0] && (g_arrMsgContent[i].busy == 0) && (g_arrMsgContent[i].uid == uid)) {
       return &g_arrMsgContent[i];
@@ -311,7 +311,7 @@ struct notif_msg *find_push_message_by_uid(uint32_t uid) {
   return NULL;
 }
 
-struct notif_msg *get_message_by_index(int idx) {
+struct notif_msg* get_message_by_index(int idx) {
   return &g_arrMsgContent[idx];
 }
 
@@ -387,7 +387,7 @@ void clear_timeout_message(int force) {
 
   msg_array_busy = 1;
   while (i != MSG_NORMAL_NUM) {
-    struct notif_msg *m = &g_arrMsgContent[i];
+    struct notif_msg* m = &g_arrMsgContent[i];
     uint32_t recv = m->recv_time;
     uint32_t show = m->start_show_time;
     int j;
@@ -441,7 +441,7 @@ static int message_uid_exists(uint8_t num, uint32_t uid) {
 }
 
 void confirm_message(uint32_t uid) {
-  struct notif_msg *pending = &g_arrMsgContent[MSG_NORMAL_NUM];
+  struct notif_msg* pending = &g_arrMsgContent[MSG_NORMAL_NUM];
   uint8_t action = pending->action;
   bool duplicate = false;
   int count;
@@ -550,7 +550,7 @@ drop_head:
   msg_array_busy = 0;
 }
 
-uint8_t push_message(struct notif_msg *msg) {
+uint8_t push_message(struct notif_msg* msg) {
   uint8_t pos;
 
   if (msg == NULL) {
@@ -620,7 +620,7 @@ uint8_t g_arrMsgContent_count(void) {
   return get_dashboard_state()->unread_msg_num;
 }
 
-uint8_t pull_message(struct notif_msg **msg) {
+uint8_t pull_message(struct notif_msg** msg) {
   if (msg == NULL) {
     G1_LOG_ERR("[%s-%d] message is NULL \n\n", __FUNCTION__, __LINE__);
     return MSG_NORMAL_NUM;
@@ -644,7 +644,7 @@ void set_cur_message_state(void) {
 }
 
 void mark_cur_message_read(void) {
-  const struct notif_msg *m = &g_arrMsgContent[g_curShowMsgIdx];
+  const struct notif_msg* m = &g_arrMsgContent[g_curShowMsgIdx];
 
   if ((m->recv_time != 0U) && !m->read) {
     uint8_t idx;
@@ -730,7 +730,7 @@ bool is_message_showing(void) {
 }
 
 uint8_t parse_message_type(int idx) {
-  const char *id = g_arrMsgContent[idx].app_identifier;
+  const char* id = g_arrMsgContent[idx].app_identifier;
   char (*list)[32];
   uint8_t len;
 

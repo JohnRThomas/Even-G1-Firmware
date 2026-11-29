@@ -8,7 +8,7 @@
  * accumulate_elapsed_seconds() slots survive the harness reset, so tests restart theirs;
  * reference 0 means never started, so no test starts at uptime 0.
  */
-static void util_before(void *fixture) {
+static void util_before(void* fixture) {
   ARG_UNUSED(fixture);
   g1_clock_advance_ms(1000);
 }
@@ -29,7 +29,7 @@ ZTEST(util, test_crc16_usb_of_empty_input_is_0) {
 
 ZTEST(util, test_crc16_generic_matches_catalogue_check_values) {
   static const struct {
-    const char *name;
+    const char* name;
     uint16_t poly, init, xorout;
     int refin;
     bool refout;
@@ -84,7 +84,7 @@ ZTEST(util, test_crc32_of_zero_bytes_leaves_the_crc_unchanged) {
 }
 
 /* rle_decode() of src[0..len) into 0xee-filled dst returns decoded_len; dst starts with want */
-static void expect_rle_decode(const uint8_t *src, uint32_t len, int decoded_len, const char *want) {
+static void expect_rle_decode(const uint8_t* src, uint32_t len, int decoded_len, const char* want) {
   uint8_t want_bytes[16];
   int want_len = g1_hex(want, want_bytes, sizeof(want_bytes));
   uint8_t dst[16];
@@ -159,8 +159,8 @@ ZTEST(util, test_date_last_day_of_2000) {
   expect_date(978307199u, 2000, 12, 31, 23, 59, 59);
 }
 
-static void expect_weekday(uint32_t ts, const char *want) {
-  const char *got = get_weekday_name(ts);
+static void expect_weekday(uint32_t ts, const char* want) {
+  const char* got = get_weekday_name(ts);
 
   zassert_not_null(got, "%u: NULL", ts);
   zassert_true(strcmp(got, want) == 0, "%u: got \"%s\", want \"%s\"", ts, got, want);
@@ -175,7 +175,7 @@ ZTEST(util, test_weekday_name_of_timestamp) {
 }
 
 ZTEST(util, test_weekday_names_of_one_week_sunday_to_saturday) {
-  static const char *const names[7] = {
+  static const char* const names[7] = {
     "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
   };
 
@@ -185,7 +185,7 @@ ZTEST(util, test_weekday_names_of_one_week_sunday_to_saturday) {
 }
 
 /* inputs are exact in binary */
-static void expect_2dp(float val, const char *want) {
+static void expect_2dp(float val, const char* want) {
   char buf[16];
   int len;
 
@@ -336,8 +336,8 @@ ZTEST(util, test_elapsed_first_call_on_a_never_used_slot_only_starts_counting) {
 
 /* RFC 1321 appendix A.5 */
 static const struct {
-  const char *msg;
-  const char *digest;
+  const char* msg;
+  const char* digest;
 } rfc1321_suite[] = {
   {"", "d4 1d 8c d9 8f 00 b2 04 e9 80 09 98 ec f8 42 7e"},
   {"a", "0c c1 75 b9 c0 f1 b6 a8 31 c3 99 e2 69 77 26 61"},
@@ -352,12 +352,12 @@ static const struct {
 
 ZTEST(util, test_md5_matches_rfc1321_vectors) {
   for (size_t row = 0; row < ARRAY_SIZE(rfc1321_suite); row++) {
-    const char *msg = rfc1321_suite[row].msg;
+    const char* msg = rfc1321_suite[row].msg;
     uint8_t out[17];
     int ret;
 
     memset(out, 0xee, sizeof(out));
-    ret = mbedtls_md5((const unsigned char *)msg, strlen(msg), out);
+    ret = mbedtls_md5((const unsigned char*)msg, strlen(msg), out);
 
     zassert_equal(ret, 0, "MD5(\"%s\") returned %d", msg, ret);
     expect_bytes(out, 16, rfc1321_suite[row].digest);
@@ -367,7 +367,7 @@ ZTEST(util, test_md5_matches_rfc1321_vectors) {
 
 /* the third piece completes the first 64-byte block */
 ZTEST(util, test_md5_incremental_updates_across_a_block_boundary_give_the_rfc_digest) {
-  const unsigned char *msg = (const unsigned char *)rfc1321_suite[6].msg;
+  const unsigned char* msg = (const unsigned char*)rfc1321_suite[6].msg;
   mbedtls_md5_context ctx;
   uint8_t out[16];
 

@@ -5,14 +5,14 @@
 #include "notify/whitelist.h"
 
 /* no prototype in whitelist.h */
-uint16_t convert_app_whitelist_to_json(char *buf);
-int is_app_name_same(const char *id, const char *name);
+uint16_t convert_app_whitelist_to_json(char* buf);
+int is_app_name_same(const char* id, const char* name);
 
 /* the four notification flags, all true */
 #define ALL_FLAGS "\"calendar_enable\":true,\"call_enable\":true,\"msg_enable\":true,\"ios_mail_enable\":true"
 
-static struct app_whitelist *wl(void) {
-  return (struct app_whitelist *)get_app_whitelist_info();
+static struct app_whitelist* wl(void) {
+  return (struct app_whitelist*)get_app_whitelist_info();
 }
 
 static const char log_json[] = "{" ALL_FLAGS ",\"app\":{\"list\":["
@@ -25,8 +25,8 @@ static const char long_names_json[] = "{" ALL_FLAGS ",\"app\":{\"list\":["
                                       "{\"id\":\"com.example.a.package.name.of.43.characters\","
                                       "\"name\":\"Notification Notes Pro\"}],\"enable\":true}}";
 
-static const char *const log_ids[] = {"nodomain.freeyourgadget.gadgetb", "com.discord", "com.google.android.gm"};
-static const char *const log_names[] = {"Gadgetbridge", "Discord", "Gmail"};
+static const char* const log_ids[] = {"nodomain.freeyourgadget.gadgetb", "com.discord", "com.google.android.gm"};
+static const char* const log_names[] = {"Gadgetbridge", "Discord", "Gmail"};
 
 static char out[0x1800];
 static char big[0x1800];
@@ -49,8 +49,8 @@ static void expect_log_record(void) {
 }
 
 /* -1 when missing or not a bool */
-static int json_bool(const cJSON *obj, const char *key) {
-  const cJSON *item = cJSON_GetObjectItem(obj, key);
+static int json_bool(const cJSON* obj, const char* key) {
+  const cJSON* item = cJSON_GetObjectItem(obj, key);
 
   if (cJSON_IsTrue(item)) {
     return 1;
@@ -61,11 +61,11 @@ static int json_bool(const cJSON *obj, const char *key) {
   return -1;
 }
 
-static void expect_whitelist_json(const char *text, int call, int msg, int ios_mail, int calendar, int app_enable,
-                                  int count, const char *const ids[], const char *const names[]) {
-  cJSON *root = cJSON_Parse(text);
-  cJSON *app;
-  cJSON *list;
+static void expect_whitelist_json(const char* text, int call, int msg, int ios_mail, int calendar, int app_enable,
+                                  int count, const char* const ids[], const char* const names[]) {
+  cJSON* root = cJSON_Parse(text);
+  cJSON* app;
+  cJSON* list;
 
   zassert_not_null(root, "not JSON: %s", text);
   zassert_equal(json_bool(root, "call_enable"), call, "%s", text);
@@ -79,7 +79,7 @@ static void expect_whitelist_json(const char *text, int call, int msg, int ios_m
   zassert_true(cJSON_IsArray(list), "%s", text);
   zassert_equal(cJSON_GetArraySize(list), count, "%s", text);
   for (int index = 0; index < count; index++) {
-    cJSON *entry = cJSON_GetArrayItem(list, index);
+    cJSON* entry = cJSON_GetArrayItem(list, index);
 
     expect_str(cJSON_GetStringValue(cJSON_GetObjectItem(entry, "id")), ids[index]);
     expect_str(cJSON_GetStringValue(cJSON_GetObjectItem(entry, "name")), names[index]);
@@ -88,7 +88,7 @@ static void expect_whitelist_json(const char *text, int call, int msg, int ios_m
 }
 
 /* the lookup gives want for each of the count ids */
-static void expect_lookup(const char *const ids[], size_t count, int want) {
+static void expect_lookup(const char* const ids[], size_t count, int want) {
   for (size_t index = 0; index < count; index++) {
     int got = is_on_whitelist_by_identifier(ids[index]);
 
@@ -134,8 +134,8 @@ ZTEST(json, test_whitelist_false_flags_and_empty_list_round_trip) {
 
 ZTEST(json, test_whitelist_without_a_required_key_is_rejected) {
   static const struct {
-    const char *missing;
-    const char *json;
+    const char* missing;
+    const char* json;
   } rows[] = {
     {"call_enable", "{\"calendar_enable\":true,\"msg_enable\":true,"
                     "\"ios_mail_enable\":true,\"app\":{\"list\":[],\"enable\":true}}"},
@@ -230,7 +230,7 @@ ZTEST(json, test_whitelist_lookup_rejects_null_and_identifiers_of_40_characters_
 }
 
 ZTEST(json, test_whitelist_lookup_call_identifiers_follow_call_enable) {
-  static const char *const ids[] = {"com.apple.mobilephone", "com.apple.mobilephone_missed", "com.android.phone_incall",
+  static const char* const ids[] = {"com.apple.mobilephone", "com.apple.mobilephone_missed", "com.android.phone_incall",
                                     "com.android.phone_missed"};
 
   expect_lookup(ids, ARRAY_SIZE(ids), 1);
@@ -239,7 +239,7 @@ ZTEST(json, test_whitelist_lookup_call_identifiers_follow_call_enable) {
 }
 
 ZTEST(json, test_whitelist_lookup_sms_identifiers_follow_msg_enable) {
-  static const char *const ids[] = {"com.apple.MobileSMS", "com.android.even_sms"};
+  static const char* const ids[] = {"com.apple.MobileSMS", "com.android.even_sms"};
 
   wl()->call_enable = 1;
   wl()->calendar_enable = 1;
@@ -249,7 +249,7 @@ ZTEST(json, test_whitelist_lookup_sms_identifiers_follow_msg_enable) {
 }
 
 ZTEST(json, test_whitelist_lookup_calendar_identifiers_follow_calendar_enable) {
-  static const char *const ids[] = {"com.apple.mobilecal", "com.android.even_calendar"};
+  static const char* const ids[] = {"com.apple.mobilecal", "com.android.even_calendar"};
 
   wl()->msg_enable = 1;
   expect_lookup(ids, ARRAY_SIZE(ids), 1);
@@ -297,7 +297,7 @@ ZTEST(json, test_whitelist_same_apps_in_another_order_is_the_same) {
 }
 
 ZTEST(json, test_whitelist_changed_flag_is_not_the_same) {
-  static const char *const changed[] = {
+  static const char* const changed[] = {
     "{\"calendar_enable\":false,\"call_enable\":true,\"msg_enable\":true,"
     "\"ios_mail_enable\":true,\"app\":{\"list\":[],\"enable\":true}}",
     "{\"calendar_enable\":true,\"call_enable\":false,\"msg_enable\":true,"
@@ -319,7 +319,7 @@ ZTEST(json, test_whitelist_changed_flag_is_not_the_same) {
 }
 
 ZTEST(json, test_whitelist_renamed_added_or_removed_app_is_not_the_same) {
-  static const char *const changed[] = {
+  static const char* const changed[] = {
     /* Discord renamed */
     "{" ALL_FLAGS ",\"app\":{\"list\":["
     "{\"id\":\"nodomain.freeyourgadget.gadgetb\",\"name\":\"Gadgetbridge\"},"

@@ -48,7 +48,7 @@ static void pages(uint8_t notes, uint8_t stocks, uint8_t news, uint8_t calendar)
   calendar_index = calendar;
 }
 
-static void events_before(void *fixture) {
+static void events_before(void* fixture) {
   ARG_UNUSED(fixture);
   send_response_data_to_ble_fake.custom_fake = forward_response;
   responses_sent = 0;
@@ -232,11 +232,11 @@ static void messages(int count, int read) {
 struct page_row {
   uint8_t mode, pane;
   uint8_t notes, stocks, news, calendar; /* page indexes */
-  const char *status;
+  const char* status;
 };
 
 /* sets up each row's dashboard and expects the status frame send_status() sends */
-static void expect_page_rows(int (*send_status)(void), const struct page_row *rows, size_t count) {
+static void expect_page_rows(int (*send_status)(void), const struct page_row* rows, size_t count) {
   for (unsigned int row = 0; row < count; row++) {
     dashboard(rows[row].mode, rows[row].pane);
     pages(rows[row].notes, rows[row].stocks, rows[row].news, rows[row].calendar);

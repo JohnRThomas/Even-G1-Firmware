@@ -38,7 +38,7 @@ struct pmic_fail {
 static struct pmic_fail write_fail;
 static struct pmic_fail timer_fail;
 
-static int injected_error(struct pmic_fail *fail) {
+static int injected_error(struct pmic_fail* fail) {
   if (fail->count == 0) {
     return 0;
   }
@@ -53,13 +53,13 @@ static void op_add(uint8_t base, uint8_t off, uint32_t val) {
   ops[op_count++] = (struct pmic_op){base, off, val};
 }
 
-static int reg_write_rec(const struct device *dev, uint8_t base, uint8_t off, uint8_t val) {
+static int reg_write_rec(const struct device* dev, uint8_t base, uint8_t off, uint8_t val) {
   zassert_equal_ptr(dev, G1_NPM1300_DEV, "the watchdog talks to its parent PMIC");
   op_add(base, off, val);
   return (base == TIME_BASE && off == write_fail.off) ? injected_error(&write_fail) : 0;
 }
 
-static int set_timer_rec(const struct device *dev, uint32_t ms) {
+static int set_timer_rec(const struct device* dev, uint32_t ms) {
   zassert_equal_ptr(dev, G1_NPM1300_DEV, NULL);
   op_add(OP_TIMER, 0, ms);
   return injected_error(&timer_fail);
@@ -88,7 +88,7 @@ static void expect_armed(int first, uint32_t ms) {
   expect_op(first + 3, TIME_BASE, TIME_START, 1);
 }
 
-static void watchdog_before(void *fixture) {
+static void watchdog_before(void* fixture) {
   ARG_UNUSED(fixture);
   /* the driver keeps its timeout across tests */
   (void)wdt_disable(WDT);

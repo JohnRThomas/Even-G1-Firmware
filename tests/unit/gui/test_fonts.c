@@ -10,10 +10,10 @@
 
 ZTEST(gui, test_utf8_decode) {
   static const struct {
-    const char *bytes;
+    const char* bytes;
     int len;
     uint16_t code;
-    const char *what;
+    const char* what;
   } decode[] = {
     {"\xc3\xa9", 2, 0x00e9, "e acute"},
     {"\xd0\xb6", 2, 0x0436, "Cyrillic zhe"},
@@ -36,15 +36,15 @@ ZTEST(gui, test_utf8_decode) {
   };
 
   for (size_t row = 0; row < ARRAY_SIZE(decode); row++) {
-    zassert_equal(utf8_decode_char((const uint8_t *)decode[row].bytes, decode[row].len), decode[row].code, "%s",
+    zassert_equal(utf8_decode_char((const uint8_t*)decode[row].bytes, decode[row].len), decode[row].code, "%s",
                   decode[row].what);
   }
 }
 
 /* utf8_to_unicode_buf() gives exactly the code units want[0..count); returns its buffer */
-static uint16_t *expect_code_units(const char *text, const uint16_t *want, uint16_t count) {
+static uint16_t* expect_code_units(const char* text, const uint16_t* want, uint16_t count) {
   uint16_t len = 0;
-  uint16_t *units = utf8_to_unicode_buf(text, &len);
+  uint16_t* units = utf8_to_unicode_buf(text, &len);
 
   zassert_equal(len, count);
   zassert_mem_equal(units, want, count * sizeof(*want));
@@ -53,7 +53,7 @@ static uint16_t *expect_code_units(const char *text, const uint16_t *want, uint1
 
 ZTEST(gui, test_utf8_to_unicode_mixed_text) {
   static const uint16_t want[] = {'A', 0x00e9, 0x4e2d, '\n'};
-  uint16_t *units = expect_code_units("A\xc3\xa9\xe4\xb8\xad\n", want, ARRAY_SIZE(want));
+  uint16_t* units = expect_code_units("A\xc3\xa9\xe4\xb8\xad\n", want, ARRAY_SIZE(want));
 
   zassert_equal(units[4], 0, "terminated");
 }
@@ -84,7 +84,7 @@ ZTEST(gui, test_utf8_to_unicode_keeps_at_most_1023_code_points) {
 
   for (size_t row = 0; row < ARRAY_SIZE(texts); row++) {
     uint16_t count = 0;
-    uint16_t *units;
+    uint16_t* units;
 
     memset(text, texts[row].fill, texts[row].len);
     text[texts[row].len] = '\0';
@@ -98,7 +98,7 @@ ZTEST(gui, test_utf8_to_unicode_keeps_at_most_1023_code_points) {
 
 ZTEST(gui, test_utf8_to_unicode_truncated_sequence_keeps_following_ascii) {
   uint16_t count = 0;
-  uint16_t *units = utf8_to_unicode_buf("\xe4\xb8"
+  uint16_t* units = utf8_to_unicode_buf("\xe4\xb8"
                                         "AB",
                                         &count);
   bool has_a = false;
@@ -152,9 +152,9 @@ ZTEST(gui, test_check_printable_code) {
 }
 
 /* resource_manger_get() returns 0 and a width x height resource; returns its data */
-static const uint8_t *expect_resource(int type, int code, int width, int height) {
+static const uint8_t* expect_resource(int type, int code, int width, int height) {
   int got_width = 0, got_height = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
 
   zassert_equal(resource_manger_get(type, code, &got_width, &got_height, &data, NULL), 0, "type %d code 0x%02x", type,
                 code);
@@ -166,20 +166,20 @@ static const uint8_t *expect_resource(int type, int code, int width, int height)
 /* the return value of resource_manger_get() */
 static int get_resource(int type, int code) {
   int width = 0, height = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
 
   return resource_manger_get(type, code, &width, &height, &data, NULL);
 }
 
 ZTEST(gui, test_resource_font0_ascii_glyph_is_built_in) {
-  const uint8_t *data = expect_resource(0, 'A', 12, 26);
+  const uint8_t* data = expect_resource(0, 'A', 12, 26);
 
   zassert_true(data >= font26_bitmap && data < font26_bitmap + 52988, "not from font26_bitmap");
   zassert_equal(g1_fake_flash_read_fake.call_count, 0, "built-in glyphs need no flash read");
 }
 
 ZTEST(gui, test_resource_font0_cjk_glyph_read_from_flash) {
-  const uint8_t *data = expect_resource(0, CJK_ZHONG, 18, 26);
+  const uint8_t* data = expect_resource(0, CJK_ZHONG, 18, 26);
 
   zassert_mem_equal(data, gui_test_cjk_glyph(CJK_ZHONG), 9 * 26);
 }
@@ -208,9 +208,9 @@ ZTEST(gui, test_resource_font3_ascii_glyph) {
 
 ZTEST(gui, test_resource_font3_missing_glyph_returns_error) {
   int width = 0, height = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
 
-  zassert_equal(resource_manger_get(3, '!', &width, &height, &data, NULL), -1, "data %p", (void *)data);
+  zassert_equal(resource_manger_get(3, '!', &width, &height, &data, NULL), -1, "data %p", (void*)data);
 }
 
 ZTEST(gui, test_resource_icon_lookup) {
@@ -228,7 +228,7 @@ ZTEST(gui, test_resource_icon_unknown_ids) {
 ZTEST(gui, test_resource_animations_frames_fill_their_tables) {
   static const struct {
     int id;
-    const uint8_t *data;
+    const uint8_t* data;
     size_t size;
   } anims[] = {
     {1, anim_listening, sizeof(anim_listening)},
@@ -248,7 +248,7 @@ ZTEST(gui, test_resource_animations_frames_fill_their_tables) {
   for (size_t row = 0; row < ARRAY_SIZE(anims); row++) {
     int id = anims[row].id;
     int width = 0, height = 0;
-    const uint8_t *data = NULL;
+    const uint8_t* data = NULL;
     uint8_t frames = 0;
 
     zassert_equal(resource_manger_get(5, id, &width, &height, &data, &frames), 0, "id %d", id);
@@ -261,7 +261,7 @@ ZTEST(gui, test_resource_animations_frames_fill_their_tables) {
 }
 
 ZTEST(gui, test_weather_icon_ids_map_to_icons_of_notes_table) {
-  static const uint8_t *const want[0x11] = {
+  static const uint8_t* const want[0x11] = {
     [0x01] = icon_weather_night,         [0x02] = icon_weather_clouds,       [0x03] = icon_weather_drizzle,
     [0x04] = icon_weather_heavy_drizzle, [0x05] = icon_weather_rain,         [0x06] = icon_weather_heavy_rain,
     [0x07] = icon_weather_thunder,       [0x08] = icon_weather_thunderstorm, [0x09] = icon_weather_snow,

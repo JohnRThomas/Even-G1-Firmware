@@ -10,11 +10,11 @@
 #define PANO_HDR      10
 #define CHUNK_DATA    185 /* map bytes per 194 / 195-byte packet */
 
-static struct nav_info *nav(void) {
+static struct nav_info* nav(void) {
   return g1_state()->nav;
 }
 
-static void send_map_chunk(uint8_t sub, uint8_t seq, uint16_t total, uint16_t index, const uint8_t *data, size_t len) {
+static void send_map_chunk(uint8_t sub, uint8_t seq, uint16_t total, uint16_t index, const uint8_t* data, size_t len) {
   uint8_t pkt[256];
   uint8_t payload[sizeof(pkt) - G1_CHUNK_HDR_LEN] = {0};
   size_t flag_len = sub == 3 ? 1 : 0; /* sub 3 starts with the panoramic flag 00 */
@@ -45,7 +45,7 @@ static size_t send_map_one_byte_over(uint8_t sub, uint8_t seq, uint16_t total, u
 }
 
 /* sends vector name and copies its map bytes (after hdr) to want[at]; returns the new end */
-static size_t send_map_vector(const char *name, size_t hdr, uint8_t *want, size_t at) {
+static size_t send_map_vector(const char* name, size_t hdr, uint8_t* want, size_t at) {
   uint8_t pkt[256];
   size_t len = g1_vector(name, pkt, sizeof(pkt));
 
@@ -55,7 +55,7 @@ static size_t send_map_vector(const char *name, size_t hdr, uint8_t *want, size_
 }
 
 /* sub 1: direction 2, x 0x10, y 0x20, then five NUL-terminated strings */
-static void send_trip(uint8_t seq, const char *const strings[5]) {
+static void send_trip(uint8_t seq, const char* const strings[5]) {
   uint8_t pkt[160];
   size_t len = 10;
 
@@ -165,7 +165,7 @@ ZTEST(features, test_0x0a_trip_status_missing_terminator_is_rejected) {
 
 ZTEST(features, test_0x0a_trip_status_road_name_of_63_chars_fits) {
   static char road[64];
-  const char *strings[5] = {"1 min", "1km", road, "10m", "5km/h"};
+  const char* strings[5] = {"1 min", "1km", road, "10m", "5km/h"};
 
   memset(road, 'R', 63);
   g1_unit_set_role(G1_ROLE_SLAVE);
@@ -178,7 +178,7 @@ ZTEST(features, test_0x0a_trip_status_road_name_of_63_chars_fits) {
 
 ZTEST(features, test_0x0a_trip_status_road_name_of_64_chars_is_rejected) {
   static char road[65];
-  const char *strings[5] = {"1 min", "1km", road, "10m", "5km/h"};
+  const char* strings[5] = {"1 min", "1km", road, "10m", "5km/h"};
 
   memset(road, 'R', 64);
   g1_unit_set_role(G1_ROLE_SLAVE);

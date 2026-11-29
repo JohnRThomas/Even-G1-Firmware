@@ -21,12 +21,12 @@ extern uint8_t esb_evt_active;
 int net_mode_get(void);
 int net_role_get(void);
 
-int esb_tx_buf_set(const uint8_t *data, size_t len);
+int esb_tx_buf_set(const uint8_t* data, size_t len);
 size_t esb_tx_buf_len_get(void);
 void esb_tx_buf_clear(void);
 
 int esb_rx_msgq_init(void);
-int esb_rx_msgq_get(uint8_t *data);
+int esb_rx_msgq_get(uint8_t* data);
 
 /* Reports the ESB link state to the application core. */
 void ipc_send_esb_status(uint8_t val);

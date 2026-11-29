@@ -29,17 +29,17 @@ typedef uint16_t ReturnCode;
 
 /* ndef_buffer.h */
 typedef struct {
-  const uint8_t *buffer;
+  const uint8_t* buffer;
   uint32_t length;
 } ndefConstBuffer;
 
 typedef struct {
-  uint8_t *buffer;
+  uint8_t* buffer;
   uint32_t length;
 } ndefBuffer;
 
 typedef struct {
-  const uint8_t *buffer;
+  const uint8_t* buffer;
   uint8_t length;
 } ndefConstBuffer8;
 
@@ -92,11 +92,11 @@ typedef struct ndefRecordStruct {
   uint8_t header;      /* MB:1 ME:1 CF:1 SR:1 IL:1 TNF:3 */
   uint8_t typeLength;
   uint8_t idLength;
-  const uint8_t *type;
-  const uint8_t *id;
+  const uint8_t* type;
+  const uint8_t* id;
   ndefConstBuffer bufPayload;
-  const ndefType *ndeftype;  /* well-known type data (payload generator) */
-  struct ndefRecordStruct *next;
+  const ndefType* ndeftype;  /* well-known type data (payload generator) */
+  struct ndefRecordStruct* next;
 } ndefRecord;
 
 /* ndef_message.h */
@@ -106,7 +106,7 @@ typedef struct {
 } ndefMessageInfo;
 
 struct ndefMessageStruct {
-  ndefRecord *record;
+  ndefRecord* record;
   ndefMessageInfo info;
 };
 
@@ -194,9 +194,9 @@ typedef enum {
 
 struct ndefTypeStruct {
   ndefTypeId id;
-  uint32_t (*getPayloadLength)(const ndefType *type);
-  const uint8_t *(*getPayloadItem)(const ndefType *type, ndefConstBuffer *item, bool begin);
-  ReturnCode (*typeToRecord)(const ndefType *type, ndefRecord *record);
+  uint32_t (*getPayloadLength)(const ndefType* type);
+  const uint8_t* (*getPayloadItem)(const ndefType* type, ndefConstBuffer* item, bool begin);
+  ReturnCode (*typeToRecord)(const ndefType* type, ndefRecord* record);
   union {
     ndefTypeRtdWlcCapability wlcCapability;
     ndefTypeRtdWlcStatusInfo wlcStatusInfo;
@@ -206,34 +206,34 @@ struct ndefTypeStruct {
 };
 
 /* ndef_record.c */
-ReturnCode ndefRecordReset(ndefRecord *record);
-uint32_t ndefRecordGetHeaderLength(const ndefRecord *record);
-uint32_t ndefRecordGetLength(const ndefRecord *record);
-ReturnCode ndefRecordSetType(ndefRecord *record, uint8_t tnf, const ndefConstBuffer8 *bufType);
-ReturnCode ndefRecordSetId(ndefRecord *record, const ndefConstBuffer8 *bufId);
-ReturnCode ndefRecordSetPayload(ndefRecord *record, const ndefConstBuffer *bufPayload);
-ReturnCode ndefRecordGetPayload(const ndefRecord *record, ndefConstBuffer *bufPayload);
-ReturnCode ndefRecordDecode(const ndefConstBuffer *bufPayload, ndefRecord *record);
-ReturnCode ndefRecordEncodeHeader(const ndefRecord *record, ndefBuffer *bufHeader);
-ReturnCode ndefRecordEncode(const ndefRecord *record, ndefBuffer *bufRecord);
-uint32_t ndefRecordGetPayloadLength(const ndefRecord *record);
-const uint8_t *ndefRecordGetPayloadItem(const ndefRecord *record, ndefConstBuffer *bufPayloadItem, bool begin);
+ReturnCode ndefRecordReset(ndefRecord* record);
+uint32_t ndefRecordGetHeaderLength(const ndefRecord* record);
+uint32_t ndefRecordGetLength(const ndefRecord* record);
+ReturnCode ndefRecordSetType(ndefRecord* record, uint8_t tnf, const ndefConstBuffer8* bufType);
+ReturnCode ndefRecordSetId(ndefRecord* record, const ndefConstBuffer8* bufId);
+ReturnCode ndefRecordSetPayload(ndefRecord* record, const ndefConstBuffer* bufPayload);
+ReturnCode ndefRecordGetPayload(const ndefRecord* record, ndefConstBuffer* bufPayload);
+ReturnCode ndefRecordDecode(const ndefConstBuffer* bufPayload, ndefRecord* record);
+ReturnCode ndefRecordEncodeHeader(const ndefRecord* record, ndefBuffer* bufHeader);
+ReturnCode ndefRecordEncode(const ndefRecord* record, ndefBuffer* bufRecord);
+uint32_t ndefRecordGetPayloadLength(const ndefRecord* record);
+const uint8_t* ndefRecordGetPayloadItem(const ndefRecord* record, ndefConstBuffer* bufPayloadItem, bool begin);
 
 /* ndef_message.c */
-ReturnCode ndefMessageGetInfo(const ndefMessage *message, ndefMessageInfo *info);
-ReturnCode ndefMessageAppend(ndefMessage *message, ndefRecord *record);
-ReturnCode ndefMessageEncode(const ndefMessage *message, ndefBuffer *bufPayload);
-ReturnCode ndefMessageDecode(const ndefConstBuffer *bufPayload, ndefMessage *message);
+ReturnCode ndefMessageGetInfo(const ndefMessage* message, ndefMessageInfo* info);
+ReturnCode ndefMessageAppend(ndefMessage* message, ndefRecord* record);
+ReturnCode ndefMessageEncode(const ndefMessage* message, ndefBuffer* bufPayload);
+ReturnCode ndefMessageDecode(const ndefConstBuffer* bufPayload, ndefMessage* message);
 
 /* ndef_types.c */
-ReturnCode ndefTypeToRecord(const ndefType *type, ndefRecord *record);
-ReturnCode ndefRecordSetNdefType(ndefRecord *record, const ndefType *type);
+ReturnCode ndefTypeToRecord(const ndefType* type, ndefRecord* record);
+ReturnCode ndefRecordSetNdefType(ndefRecord* record, const ndefType* type);
 
 /* ndef_type_wlc.c */
-ReturnCode ndefRtdWlcCapabilityInit(ndefType *type, const ndefTypeRtdWlcCapability *param);
-ReturnCode ndefRtdWlcCapabilityToRecord(const ndefType *type, ndefRecord *record);
-ReturnCode ndefRtdWlcStatusInfoInit(ndefType *type, const ndefTypeRtdWlcStatusInfo *param);
-ReturnCode ndefRtdWlcStatusInfoToRecord(const ndefType *type, ndefRecord *record);
+ReturnCode ndefRtdWlcCapabilityInit(ndefType* type, const ndefTypeRtdWlcCapability* param);
+ReturnCode ndefRtdWlcCapabilityToRecord(const ndefType* type, ndefRecord* record);
+ReturnCode ndefRtdWlcStatusInfoInit(ndefType* type, const ndefTypeRtdWlcStatusInfo* param);
+ReturnCode ndefRtdWlcStatusInfoToRecord(const ndefType* type, ndefRecord* record);
 
 /* ---- type 5 tag (lib_NDEF tagtype5_wrapper.c) ---- */
 
@@ -276,13 +276,13 @@ typedef struct {
 } TT5_TLV_t;
 
 uint32_t BSP_NFCTAG_GetByteSize(void);
-int NfcType5_ReadCCFile(uint8_t *pCCBuffer);
+int NfcType5_ReadCCFile(uint8_t* pCCBuffer);
 int NfcType5_NDEFDetection(void);
-int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t *pData);
-int NfcType5_WriteCCFile(const uint8_t *pCCBuffer);
+int NfcType5_WriteTLV(uint8_t type, uint32_t Length, const uint8_t* pData);
+int NfcType5_WriteCCFile(const uint8_t* pCCBuffer);
 int NfcType5_TT5Init(void);
-int NfcType5_WriteNDEF(uint16_t Length, const uint8_t *pData);
-int nfc_write_ndef(const uint8_t *pData, uint32_t Length);
+int NfcType5_WriteNDEF(uint16_t Length, const uint8_t* pData);
+int nfc_write_ndef(const uint8_t* pData, uint32_t Length);
 
 /* ---- WLC listener state ---- */
 
@@ -332,7 +332,7 @@ uint32_t adc_nfc_run(void);
 int nfc_i2c_session_open(int enable);
 uint32_t nfc_get_field_mv(void);
 void nfc_configure_gpo(uint32_t gpo_conf);
-int wlc_write_ndef_message(const uint8_t *cap_info, const uint8_t *stai_info, const uint8_t *fod_info);
+int wlc_write_ndef_message(const uint8_t* cap_info, const uint8_t* stai_info, const uint8_t* fod_info);
 uint8_t nfc_is_tag_type_ok(void);
 int nfc_init(void);
 /* field thresholds of the charge state, in nfc_get_field_mv() units */
@@ -343,16 +343,16 @@ void nfc_field_voltage_update(void);
 uint32_t chargerGetVdcRect(void);
 bool nfc_field_detected(void);
 int nfc_field_check(void);
-void wlc_update_field_state(struct wlc_listener *wlc, uint8_t *present);
-void nfc_charge_refresh(struct nfc_charge *chg, struct wlc_listener *wlc);
+void wlc_update_field_state(struct wlc_listener* wlc, uint8_t* present);
+void nfc_charge_refresh(struct nfc_charge* chg, struct wlc_listener* wlc);
 int nfc_wlc_process(void);
-void wlc_listener_process(struct wlc_listener *wlc);
+void wlc_listener_process(struct wlc_listener* wlc);
 uint32_t nfc_tick_elapsed(void);
 void nfc_tick_reset(void);
-void wlc_reset_info(struct wlc_listener *wlc);
-int nfc_read_field_mv(uint32_t *field_mv);
-void nfc_charge_update_state(struct nfc_charge *chg);
+void wlc_reset_info(struct wlc_listener* wlc);
+int nfc_read_field_mv(uint32_t* field_mv);
+void nfc_charge_update_state(struct nfc_charge* chg);
 int init_nfc_comm(void);
-int nfc_read_it_status(uint8_t *it_status);
+int nfc_read_it_status(uint8_t* it_status);
 
 #endif /* G1_NFC_WLC_H_ */

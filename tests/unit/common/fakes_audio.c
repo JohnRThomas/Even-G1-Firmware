@@ -13,7 +13,7 @@ DEFINE_FAKE_VALUE_FUNC(uint8_t, dmic_get_stop_state);
 DEFINE_FAKE_VALUE_FUNC(int, dmic_stream_stop);
 DEFINE_FAKE_VALUE_FUNC(int, dmic_stream_pause, int);
 DEFINE_FAKE_VALUE_FUNC(uint32_t, get_dmic_num_messages);
-DEFINE_FAKE_VALUE_FUNC(int, dequeue_dmic, void *);
+DEFINE_FAKE_VALUE_FUNC(int, dequeue_dmic, void*);
 __weak uint8_t dmic_send_pending;
 
 DEFINE_FAKE_VALUE_FUNC(int, request_dmic_stream_start);

@@ -5,7 +5,7 @@
 
 static uint8_t fb_mem[(GUI_FB_ROWS + GUI_TEST_GUARD_ROWS) * GUI_FB_ROW_BYTES];
 static uint8_t fb_saved[FRAME_BYTES];
-uint8_t *gui_test_rows[GUI_FB_ROWS + GUI_TEST_GUARD_ROWS];
+uint8_t* gui_test_rows[GUI_FB_ROWS + GUI_TEST_GUARD_ROWS];
 
 void gui_test_fb_reset(void) {
   memset(fb_mem, 0, FRAME_BYTES);
@@ -23,7 +23,7 @@ uint8_t gui_test_px(int col, int row) {
 }
 
 void gui_test_px_set(int col, int row, uint8_t level) {
-  uint8_t *pair = &gui_test_rows[row][col / 2];
+  uint8_t* pair = &gui_test_rows[row][col / 2];
 
   if (col & 1) {
     *pair = (*pair & 0xf0) | (level & 0x0f);
@@ -64,14 +64,13 @@ bool gui_test_fb_matches_saved(void) {
 extern const struct g1_unit_file gui_goldens[];
 
 /* common/host_io.c, in the native_sim runner */
-int g1_host_write_file(const char *path, const void *data, unsigned long len);
+int g1_host_write_file(const char* path, const void* data, unsigned long len);
 
 static uint8_t rendered[GUI_SCREEN_WIDTH * GUI_FB_ROWS + 64];
 
 /* the window as a P4 PBM (bit set = lit) or a P5 PGM of the levels */
 static size_t render(enum gui_golden_fmt fmt, int x0, int y0, int width, int height) {
-  size_t len =
-    (size_t)snprintf((char *)rendered, 64, fmt == GUI_PBM ? "P4\n%d %d\n" : "P5\n%d %d\n15\n", width, height);
+  size_t len = (size_t)snprintf((char*)rendered, 64, fmt == GUI_PBM ? "P4\n%d %d\n" : "P5\n%d %d\n15\n", width, height);
 
   for (int row = y0; row < y0 + height; row++) {
     if (fmt == GUI_PBM) {
@@ -94,11 +93,11 @@ static size_t render(enum gui_golden_fmt fmt, int x0, int y0, int width, int hei
 }
 
 /* goldens are renders accepted with update_goldens.py, so they are compared byte for byte */
-void gui_expect_golden(const char *name, enum gui_golden_fmt fmt, int x0, int y0, int width, int height) {
+void gui_expect_golden(const char* name, enum gui_golden_fmt fmt, int x0, int y0, int width, int height) {
   static char diff[G1_MSG_SIZE];
   char file[96];
   char path[256];
-  const struct g1_unit_file *golden = gui_goldens;
+  const struct g1_unit_file* golden = gui_goldens;
   size_t len;
 
   zassert_true(x0 >= 0 && y0 >= 0 && width > 0 && height > 0 && x0 + width <= GUI_SCREEN_WIDTH &&
@@ -154,7 +153,7 @@ static const struct {
   {CJK_KOU, {{3, 6, 12, 2}, {3, 18, 12, 2}, {3, 6, 2, 14}, {13, 6, 2, 14}}},
 };
 
-const uint8_t *gui_test_cjk_glyph(uint16_t code) {
+const uint8_t* gui_test_cjk_glyph(uint16_t code) {
   for (size_t glyph = 0; glyph < ARRAY_SIZE(cjk_font); glyph++) {
     if (cjk_font[glyph].code == code) {
       return &g1_fake_flash_image[CJK_GLYPH_ADDR + glyph * CJK_GLYPH_BYTES];
@@ -165,12 +164,12 @@ const uint8_t *gui_test_cjk_glyph(uint16_t code) {
 
 static void seed_cjk_font(void) {
   for (size_t glyph = 0; glyph < ARRAY_SIZE(cjk_font); glyph++) {
-    uint8_t *bitmap = &g1_fake_flash_image[CJK_GLYPH_ADDR + glyph * CJK_GLYPH_BYTES];
+    uint8_t* bitmap = &g1_fake_flash_image[CJK_GLYPH_ADDR + glyph * CJK_GLYPH_BYTES];
     uint32_t entry = CJK_INDEX_ADDR + (cjk_font[glyph].code - 0xa4) * 4;
 
     memset(bitmap, 0, CJK_GLYPH_BYTES);
     for (size_t index = 0; index < ARRAY_SIZE(cjk_font[glyph].strokes); index++) {
-      const struct cjk_stroke *rect = &cjk_font[glyph].strokes[index];
+      const struct cjk_stroke* rect = &cjk_font[glyph].strokes[index];
 
       for (int row = rect->row; row < rect->row + rect->height; row++) {
         for (int col = rect->col; col < rect->col + rect->width; col++) {
@@ -183,7 +182,7 @@ static void seed_cjk_font(void) {
   }
 }
 
-static void gui_before(void *fixture) {
+static void gui_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   gui_test_fb_reset();

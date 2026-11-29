@@ -4,7 +4,7 @@
  */
 #include "gui_test.h"
 
-static int draw(const char *text, int x0, int y0, int x1, int y1, uint32_t max_lines, uint32_t dark_cnt) {
+static int draw(const char* text, int x0, int y0, int x1, int y1, uint32_t max_lines, uint32_t dark_cnt) {
   return gui_utf_draw(0, text, 0, x0, y0, x1, y1, max_lines, dark_cnt, 0, NULL, 0);
 }
 
@@ -81,8 +81,8 @@ ZTEST(gui, test_utf_draw_while_notification_showing_clears_box_and_refreshes_pan
 }
 
 static int effect_cb_calls;
-static const char *effect_cb_str;
-static int effect_cb(int arg, const char *str, int font, int x0, int y0) {
+static const char* effect_cb_str;
+static int effect_cb(int arg, const char* str, int font, int x0, int y0) {
   effect_cb_calls++;
   effect_cb_str = str;
   zassert_equal(arg, 0);
@@ -210,8 +210,8 @@ ZTEST(gui, test_scroll_line_high_origin_replaces_line) {
 ZTEST(gui, test_string_draw_skips_leading_control_character) {
   static const struct {
     int font;
-    const char *text;
-    const char *printable;
+    const char* text;
+    const char* printable;
     int width;
   } strings[] = {
     /* font 3 ASCII advances by the glyph width + 3 */

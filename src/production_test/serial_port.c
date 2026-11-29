@@ -26,7 +26,7 @@ static uint8_t serial_rx_buf[BUF_SIZE];
 static uint16_t serial_rx_len;
 
 /* hex dump of the rx buffer when it holds no complete frame */
-static void serial_rx_dump(struct uart_event *evt, size_t offset) {
+static void serial_rx_dump(struct uart_event* evt, size_t offset) {
   uint32_t k;
 
   printk("recv data %d bytes:", evt->data.rx.len);
@@ -37,9 +37,9 @@ static void serial_rx_dump(struct uart_event *evt, size_t offset) {
 }
 
 // cppcheck-suppress constParameterCallback
-static void uart_callback(const struct device *dev, struct uart_event *evt, void *user_data) {
+static void uart_callback(const struct device* dev, struct uart_event* evt, void* user_data) {
   ARG_UNUSED(dev);
-  uint8_t *buf;
+  uint8_t* buf;
   uint8_t sum;
   uint16_t i;
   uint32_t j;
@@ -64,7 +64,7 @@ static void uart_callback(const struct device *dev, struct uart_event *evt, void
     case UART_RX_RDY:
       offset = evt->data.rx.offset;
       for (i = offset; i < 248; i++) {
-        const uint8_t *p = &evt->data.rx.buf[i];
+        const uint8_t* p = &evt->data.rx.buf[i];
         if ((p[0] == 0x5a) && (p[1] == 0xa5) && (p[2] == 0x7f)) {
           uint16_t len = p[3] + 5;
           if (len > (BUF_SIZE - i)) {
@@ -86,11 +86,11 @@ static void uart_callback(const struct device *dev, struct uart_event *evt, void
       break;
 
     case UART_RX_BUF_REQUEST: {
-      const struct device *uart = user_data;
+      const struct device* uart = user_data;
       int err;
 
       printk("*************alloc new rx buf*************\n");
-      err = k_mem_slab_alloc(&uart_slab, (void **)&buf, K_NO_WAIT);
+      err = k_mem_slab_alloc(&uart_slab, (void**)&buf, K_NO_WAIT);
       __ASSERT(err == 0, "Failed to allocate slab");
 
       err = uart_rx_buf_rsp(uart, buf, BUF_SIZE);
@@ -101,7 +101,7 @@ static void uart_callback(const struct device *dev, struct uart_event *evt, void
     case UART_RX_BUF_RELEASED:
       printk("****************************UART_RX_BUF_RELEASED"
              "***************************************\n");
-      k_mem_slab_free(&uart_slab, (void *)evt->data.rx_buf.buf);
+      k_mem_slab_free(&uart_slab, (void*)evt->data.rx_buf.buf);
       break;
 
     default:
@@ -109,7 +109,7 @@ static void uart_callback(const struct device *dev, struct uart_event *evt, void
   }
 }
 
-int read_serial_data(const struct device *dev, uint8_t **data, uint32_t *len) {
+int read_serial_data(const struct device* dev, uint8_t** data, uint32_t* len) {
   int i;
   int j;
   int last;
@@ -135,8 +135,8 @@ int read_serial_data(const struct device *dev, uint8_t **data, uint32_t *len) {
         sum += serial_rx_buf[i + j];
       }
       if (serial_rx_buf[i + n + 4] == sum) {
-        uint8_t *d = *data;
-        const uint8_t *p = &serial_rx_buf[i + 4];
+        uint8_t* d = *data;
+        const uint8_t* p = &serial_rx_buf[i + 4];
         memcpy(d, p, n);
         *len = n;
         printk("use read_serial_data:");
@@ -159,7 +159,7 @@ int read_serial_data(const struct device *dev, uint8_t **data, uint32_t *len) {
   return 0;
 }
 
-int lpuart_async_b(const struct device *dev, const uint8_t *data, size_t len) {
+int lpuart_async_b(const struct device* dev, const uint8_t* data, size_t len) {
   int err;
 
   if ((dev == NULL) || (data == NULL) || (len == 0U)) {
@@ -179,22 +179,22 @@ int lpuart_async_b(const struct device *dev, const uint8_t *data, size_t len) {
   return err;
 }
 
-int lpuart_async_a(const struct device *dev) {
-  uint8_t *buf;
+int lpuart_async_a(const struct device* dev) {
+  uint8_t* buf;
   int err;
 
   if (dev == NULL) {
     return -1;
   }
 
-  err = k_mem_slab_alloc(&uart_slab, (void **)&buf, K_NO_WAIT);
+  err = k_mem_slab_alloc(&uart_slab, (void**)&buf, K_NO_WAIT);
   if (err != 0) {
     printk("Failed to alloc slab\n");
     return -1;
   }
 
   // cppcheck-suppress [misra-c2012-11.8] ; the UART API takes its user data as void *
-  err = uart_callback_set(dev, uart_callback, (void *)dev);
+  err = uart_callback_set(dev, uart_callback, (void*)dev);
   if (err != 0) {
     printk("Failed to set callback\n");
     return -2;

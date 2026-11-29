@@ -5,7 +5,7 @@
 
 ZTEST_SUITE(harness, NULL, NULL, NULL, NULL, NULL);
 
-static int write_frame(const char *hex) {
+static int write_frame(const char* hex) {
   uint8_t buf[64];
 
   return g1_ble()->write(buf, g1_hex(hex, buf, sizeof(buf)));
@@ -74,7 +74,7 @@ ZTEST(harness, test_clock_starts_on_whole_second_and_advances_exactly) {
 
 /* tests run in name order */
 ZTEST(harness, test_reset_1_dirty_everything) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->is_master = 2;
   gs->dashboard_ts->ts = 1234;
@@ -88,7 +88,7 @@ ZTEST(harness, test_reset_1_dirty_everything) {
 }
 
 ZTEST(harness, test_reset_2_state_is_rebuilt_like_init_context) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   zassert_equal_ptr(gs, get_dashboard_state());
   zassert_equal_ptr(g1_ble(), &gs->ble_context);
@@ -112,7 +112,7 @@ ZTEST(harness, test_reset_2_state_is_rebuilt_like_init_context) {
 }
 
 ZTEST(harness, test_set_role_slave_like_role_init) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   g1_unit_set_role(G1_ROLE_SLAVE);
   zassert_equal(gs->is_master, 2);
@@ -123,7 +123,7 @@ ZTEST(harness, test_set_role_slave_like_role_init) {
 }
 
 ZTEST(harness, test_fake_flash_is_nor_and_survives_reboot_only) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
   uint8_t byte = 0;
 
   /* NOR: writes only clear bits */

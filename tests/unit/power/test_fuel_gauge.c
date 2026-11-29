@@ -13,8 +13,8 @@
 
 #define CHARGER G1_FAKE_CHARGER_DEV
 
-FAKE_VALUE_FUNC(int, nrf_fuel_gauge_init, const struct nrf_fuel_gauge_init_parameters *, float *);
-FAKE_VALUE_FUNC(float, nrf_fuel_gauge_process, float, float, float, float, struct nrf_fuel_gauge_state_info *);
+FAKE_VALUE_FUNC(int, nrf_fuel_gauge_init, const struct nrf_fuel_gauge_init_parameters*, float*);
+FAKE_VALUE_FUNC(float, nrf_fuel_gauge_process, float, float, float, float, struct nrf_fuel_gauge_state_info*);
 FAKE_VALUE_FUNC(uint8_t, pt_comm_busy_get);
 FAKE_VALUE_FUNC(int, lock_sensor_mutex);
 FAKE_VALUE_FUNC(int, unlock_sensor_mutex);
@@ -23,13 +23,13 @@ uint8_t fuel_gauge_stuck; /* threads.c's flag; power does not build threads.c */
 /* a copy: FFF keeps only the pointer to the caller's parameters */
 static struct nrf_fuel_gauge_init_parameters init_params;
 
-static int record_init_params(const struct nrf_fuel_gauge_init_parameters *params, float *v0) {
+static int record_init_params(const struct nrf_fuel_gauge_init_parameters* params, float* v0) {
   ARG_UNUSED(v0);
   init_params = *params;
   return nrf_fuel_gauge_init_fake.return_val;
 }
 
-static void fuel_gauge_init_before(void *fixture) {
+static void fuel_gauge_init_before(void* fixture) {
   ARG_UNUSED(fixture);
   RESET_FAKE(nrf_fuel_gauge_init);
   RESET_FAKE(nrf_fuel_gauge_process);
@@ -48,7 +48,7 @@ static void fuel_gauge_init_before(void *fixture) {
 ZTEST_SUITE(fuel_gauge_init, NULL, NULL, fuel_gauge_init_before, NULL, NULL);
 
 /* the fuel_gauge cases start with the gauge initialised on 3.75 V, 0.125 A, 25.5 C */
-static void fuel_gauge_before(void *fixture) {
+static void fuel_gauge_before(void* fixture) {
   fuel_gauge_init_before(fixture);
   fake_charger_set(3750000, 125000, 25500);
   zassert_equal(fuel_gauge_init(CHARGER), 0);
@@ -291,7 +291,7 @@ ZTEST(fuel_gauge, test_temperature_is_stored_in_degrees_and_centidegrees) {
 
 ZTEST(fuel_gauge, test_old_board_is_egp0x_or_egp10_to_egp13) {
   static const struct {
-    char *name;
+    char* name;
     bool old;
   } rows[] = {
     {"S110LAAL290026", false}, {"S100demoglasses", false}, {"S110EGP0", true},   {"S110EGP05", true},
@@ -413,10 +413,10 @@ extern const char g1_battery_model_text[];
 ZTEST_SUITE(battery_model, NULL, NULL, NULL, NULL, NULL);
 
 /* the number of values in the text's ".field = {...}" initializer; -1 if absent */
-static int count_values(const char *field) {
+static int count_values(const char* field) {
   char key[32];
-  const char *cursor;
-  const char *end;
+  const char* cursor;
+  const char* end;
   int count = 0;
   bool in_value = false;
 
@@ -439,7 +439,7 @@ static int count_values(const char *field) {
 
 ZTEST(battery_model, test_every_table_has_the_length_the_library_expects) {
   static const struct {
-    const char *field;
+    const char* field;
     int len;
   } fields[] = {
     {"param_1", 201}, {"temps", 3},     {"param_2", 122}, {"param_3", 201}, {"param_4", 201},
@@ -467,7 +467,7 @@ ZTEST(battery_model, test_soc_grid_is_0_to_1_in_steps_of_0_005) {
 
 /* 4.40 V: the charger's termination voltage */
 ZTEST(battery_model, test_voltage_grid_rises_evenly_from_2_99_v_to_4_40_v) {
-  const float *volts = battery_model.param_2;
+  const float* volts = battery_model.param_2;
   const float step = (4.40f - 2.99f) / 121;
 
   expect_within(volts[0], 2.99f, 1e-6f);
@@ -479,7 +479,7 @@ ZTEST(battery_model, test_voltage_grid_rises_evenly_from_2_99_v_to_4_40_v) {
 }
 
 ZTEST(battery_model, test_every_value_is_finite) {
-  const float *values = (const float *)&battery_model;
+  const float* values = (const float*)&battery_model;
   size_t count = offsetof(struct battery_model, name) / sizeof(float);
 
   for (size_t index = 0; index < count; index++) {

@@ -22,7 +22,7 @@ uint8_t text_anim_buf[0x80];
 /* text grey level used by the gui_utf_draw* family */
 uint8_t text_grey_level = 0x55;
 
-static uint8_t **frame_buffer;
+static uint8_t** frame_buffer;
 atomic_t gui_flags;
 
 /* set while gui_utf_draw_dark_light_split() is inside a dimmed span */
@@ -37,7 +37,7 @@ atomic_val_t gui_flags_get(void) {
   return atomic_get(&gui_flags);
 }
 
-int set_frame_buffer(uint8_t **fb) {
+int set_frame_buffer(uint8_t** fb) {
   frame_buffer = fb;
   return 0;
 }
@@ -97,7 +97,7 @@ int gui_bmp_dynamic_bitmap_draw(int id, int x, int y, int a, int b, int c, uint8
 
   int w = 0;
   int h = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
   uint8_t frames;
 
   if (resource_manger_get(5, id, &w, &h, &data, &frames) < 0) {
@@ -126,7 +126,7 @@ int gui_bmp_dynamic_bitmap_draw(int id, int x, int y, int a, int b, int c, uint8
 }
 
 int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, int no_draw) {
-  const uint8_t *data;
+  const uint8_t* data;
   int w = 0;
   int h = 0;
 
@@ -161,10 +161,10 @@ int gui_bmp_bitmap_draw(int id, int x, int y, int effect, gui_effect_cb_t cb, in
   return 0;
 }
 
-int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t *buf, uint8_t level) {
+int gui_bmp_bitmap_draw_ex(int id, int x, int y, uint8_t* buf, uint8_t level) {
   int w;
   int h;
-  const uint8_t *data;
+  const uint8_t* data;
   size_t size;
 
   if (level == 0) {
@@ -200,13 +200,13 @@ int gui_text_state_reset(void) {
   return 0;
 }
 
-int gui_utf_draw(int arg, const char *str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
+int gui_utf_draw(int arg, const char* str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
                  uint32_t dark_cnt, int effect, gui_effect_cb_t cb, int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -296,14 +296,14 @@ int gui_utf_draw(int arg, const char *str, int font, int x0, int y0, int x1, int
   return 0;
 }
 
-int gui_utf_draw_dark_light_split(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
+int gui_utf_draw_dark_light_split(int arg, const char* str, int font, int x0, int y0, int x1, int y1,
                                   uint32_t max_lines, uint16_t split_code, int effect, gui_effect_cb_t cb,
                                   int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -404,13 +404,13 @@ int gui_utf_draw_dark_light_split(int arg, const char *str, int font, int x0, in
   return 0;
 }
 
-int gui_utf_draw_truncate(int arg, const char *str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
+int gui_utf_draw_truncate(int arg, const char* str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
                           uint32_t dark_cnt, int effect, gui_effect_cb_t cb, int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -447,7 +447,7 @@ int gui_utf_draw_truncate(int arg, const char *str, int font, int x0, int y0, in
           lines++;
           if (((uint32_t)lines >= max_lines) || ((uint32_t)y_off >= (uint32_t)(y1 - y0))) {
             /* last line is full: make room for an ellipsis */
-            uint16_t *p = code;
+            uint16_t* p = code;
             int k = i;
 
             while ((k != 0) && ((uint32_t)(width - x_off) <= 3U)) {
@@ -528,14 +528,14 @@ int gui_utf_draw_truncate(int arg, const char *str, int font, int x0, int y0, in
   return 0;
 }
 
-int gui_utf_draw_darkword_by_lines(int arg, const char *str, int font, int x0, int y0, int x1, int y1,
+int gui_utf_draw_darkword_by_lines(int arg, const char* str, int font, int x0, int y0, int x1, int y1,
                                    uint32_t max_lines, uint8_t dark_lines, int effect, gui_effect_cb_t cb,
                                    int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -626,13 +626,13 @@ int gui_utf_draw_darkword_by_lines(int arg, const char *str, int font, int x0, i
   return 0;
 }
 
-int gui_utf_draw_middle(int arg, const char *str, int font, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
+int gui_utf_draw_middle(int arg, const char* str, int font, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
                         uint32_t max_lines, uint32_t dark_cnt, int effect, gui_effect_cb_t cb, int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -656,7 +656,7 @@ int gui_utf_draw_middle(int arg, const char *str, int font, uint32_t x0, uint32_
       if (new_line) {
         /* measure the line up to the next CR/LF */
         int lw = 0;
-        uint16_t *p = code;
+        uint16_t* p = code;
 
         for (uint32_t j = i; j < count; j++, p++) {
           uint16_t ch = *p;
@@ -751,13 +751,13 @@ int gui_utf_draw_middle(int arg, const char *str, int font, uint32_t x0, uint32_
   return 0;
 }
 
-int gui_utf_draw_align_right(int arg, const char *str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
+int gui_utf_draw_align_right(int arg, const char* str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
                              uint32_t dark_cnt, int effect, gui_effect_cb_t cb, int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *code = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* code = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -782,7 +782,7 @@ int gui_utf_draw_align_right(int arg, const char *str, int font, int x0, int y0,
       if (new_line) {
         /* measure the line up to the next CR/LF (16-bit width) */
         uint16_t lw = 0;
-        uint16_t *p = code;
+        uint16_t* p = code;
 
         for (int j = i; j < count; j++, p++) {
           uint16_t ch = *p;
@@ -879,13 +879,13 @@ int gui_utf_draw_align_right(int arg, const char *str, int font, int x0, int y0,
   return 0;
 }
 
-int gui_utf_Wordwrap_draw(int arg, const char *str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
+int gui_utf_Wordwrap_draw(int arg, const char* str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
                           uint32_t dark_cnt, int effect, gui_effect_cb_t cb, int no_draw) {
   ARG_UNUSED(arg);
 
   uint16_t count = 0;
-  const uint8_t *data = NULL;
-  uint16_t *codes = utf8_to_unicode_buf(str, &count);
+  const uint8_t* data = NULL;
+  uint16_t* codes = utf8_to_unicode_buf(str, &count);
   int w = 0;
   int h = 0;
 
@@ -894,7 +894,7 @@ int gui_utf_Wordwrap_draw(int arg, const char *str, int font, int x0, int y0, in
     int y_off = 0;
     uint32_t line_w = 0;
     int lines = 0;
-    uint16_t *code = codes;
+    uint16_t* code = codes;
     int width;
 
     if (((unsigned long)gui_flags_get() & GUI_FLAG_NOTIFICATION_SHOWING) != 0U) {
@@ -963,8 +963,8 @@ int gui_utf_Wordwrap_draw(int arg, const char *str, int font, int x0, int y0, in
                   } else if ((wide == 0) || (((float)wide / (float)(end - i)) < 0.5f)) {
                     int gw = 0;
                     int gh = 0;
-                    const uint8_t *gdata;
-                    uint16_t *p = code;
+                    const uint8_t* gdata;
+                    uint16_t* p = code;
                     int len = (int)line_w;
 
                     for (uint32_t n = i; n <= end; n++, p++) {
@@ -1113,7 +1113,7 @@ int gui_screen_y_offset(void) {
   return get_dashboard_state()->canvas_y;
 }
 
-int gui_utf_draw_scroll_line(int arg, const char *str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
+int gui_utf_draw_scroll_line(int arg, const char* str, int font, int x0, int y0, int x1, int y1, uint32_t max_lines,
                              uint32_t dark_cnt) {
   ARG_UNUSED(arg);
   ARG_UNUSED(font);
@@ -1161,7 +1161,7 @@ int gui_utf_draw_scroll_line(int arg, const char *str, int font, int x0, int y0,
 int gui_clock_draw(uint32_t ts, int x0, int y0, int x1, int y1, int mode, bool is_24h) {
   struct g1_date date = {0};
   size_t len;
-  const uint8_t *data;
+  const uint8_t* data;
   int w;
   int h;
   int x;
@@ -1285,7 +1285,7 @@ int gui_verticalLine_process_bar(int x0, int y0, int x1, int y1, int reserved, u
   uint8_t color;
   int pct;
   int col;
-  uint8_t **fb;
+  uint8_t** fb;
 
   if ((x0 != x1) || (y0 > y1)) {
     G1_LOG_WRN("input param error,please check postion content\n");
@@ -1366,7 +1366,7 @@ int gui_horizontal_percentage_bar(int x0, int y0, int x1, int y1, uint8_t segmen
       seg_len = 0;
     }
     int col = col0 + (x / 2);
-    uint8_t **rows = frame_buffer + y0;
+    uint8_t** rows = frame_buffer + y0;
 
     if (fill != 0) {
       for (int r = 0; r < (y1 - y0); r++) {
@@ -1403,8 +1403,8 @@ int gui_horizontal_percentage_bar(int x0, int y0, int x1, int y1, uint8_t segmen
   return 0;
 }
 
-int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color) {
-  uint8_t **fb;
+int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t* bmp, uint8_t color) {
+  uint8_t** fb;
   int n;
 
   if ((x0 > x1) || (y0 > y1) || (color > 0x0f)) {
@@ -1460,9 +1460,9 @@ int gui_bitmap_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t 
   return 0;
 }
 
-int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp1, const uint8_t *bmp2, uint8_t color1,
+int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t* bmp1, const uint8_t* bmp2, uint8_t color1,
                           uint8_t color2) {
-  uint8_t **fb;
+  uint8_t** fb;
   int n;
 
   if ((x0 > x1) || (y0 > y1) || ((color1 | color2) > 0x0f)) {
@@ -1511,7 +1511,7 @@ int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp1, c
           pix = 0;
         }
       }
-      *(uint32_t *)&fb[y0 + r][x_byte + (i * 4)] = *(uint32_t *)out;
+      *(uint32_t*)&fb[y0 + r][x_byte + (i * 4)] = *(uint32_t*)out;
     }
   }
 
@@ -1522,8 +1522,8 @@ int gui_bitmps_merge_draw(int x0, int y0, int x1, int y1, const uint8_t *bmp1, c
   return 0;
 }
 
-int gui_1bit_bitmap_override(int x0, int y0, int x1, int y1, const uint8_t *bmp, uint8_t color) {
-  uint8_t **fb;
+int gui_1bit_bitmap_override(int x0, int y0, int x1, int y1, const uint8_t* bmp, uint8_t color) {
+  uint8_t** fb;
   int n;
 
   if ((x0 > x1) || (y0 > y1) || (color > 0x0f)) {
@@ -1576,7 +1576,7 @@ int gui_1bit_bitmap_override(int x0, int y0, int x1, int y1, const uint8_t *bmp,
 int gui_4bit_bitmap_override(int id, uint32_t x, uint32_t y) {
   int w = 0;
   int h = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
 
   if ((x > 640U) || (y > 480U)) {
     G1_LOG_ERR("gui_4bit_bitmap_override parampter overstep!!! stop draw bitmap !!! x= %d,y= %d\n", x, y);
@@ -1612,10 +1612,10 @@ int gui_font_kerning(uint16_t cur, uint16_t next) {
   return n;
 }
 
-int gui_string_draw(int font, const char *str, int x0, int y0, int x1, int y1, int *out_w) {
+int gui_string_draw(int font, const char* str, int x0, int y0, int x1, int y1, int* out_w) {
   int w = 0;
   int h = 0;
-  const uint8_t *data = NULL;
+  const uint8_t* data = NULL;
   size_t len = strlen(str);
   int x;
 

@@ -66,7 +66,7 @@ ZTEST(dashboard, test_0x06_time_restarts_the_dashboard_clock_reference) {
   g1_send_vector("0x06_time_weather_sunny");
   g1_clock_advance_ms(2500);
 
-  accumulate_elapsed_seconds((uint32_t *)(void *)dts(), 0, 0); /* ts is at offset 0 */
+  accumulate_elapsed_seconds((uint32_t*)(void*)dts(), 0, 0); /* ts is at offset 0 */
   zassert_equal(dts()->ts, 1762603160u + 2, "ts %u", dts()->ts);
 }
 
@@ -91,7 +91,7 @@ ZTEST(dashboard, test_0x06_time_length_field_mismatch_replies_status_1_and_store
 
 /* byte 21 is date_format */
 ZTEST(dashboard, test_0x06_time_changed_date_format_is_stored_and_committed) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->dashboard_cmd = 0x55;
   g1_send_vector_with("0x06_time_weather_sunny", 21, 1);
@@ -129,14 +129,14 @@ ZTEST(dashboard, test_0x06_time_is_saved_to_retained_memory) {
 
 /* ---- sub 3: calendar ---- */
 
-static uint8_t *put_event(uint8_t *pos, const char *title, const char *time, const char *loc) {
+static uint8_t* put_event(uint8_t* pos, const char* title, const char* time, const char* loc) {
   pos = put_tlv8(pos, 1, title, strlen(title));
   pos = put_tlv8(pos, 2, time, strlen(time));
   return put_tlv8(pos, 3, loc, strlen(loc));
 }
 
 /* body: dual mode, calendar pane, schedule mode 3, count */
-static uint8_t *put_list_header(uint8_t count) {
+static uint8_t* put_list_header(uint8_t count) {
   const uint8_t header[] = {0x01, 0x03, 0x03, count};
 
   memcpy(body, header, sizeof(header));
@@ -144,8 +144,8 @@ static uint8_t *put_list_header(uint8_t count) {
 }
 
 /* count events with the same strings; returns the body length */
-static size_t put_same_events(uint8_t count, const char *title, const char *time, const char *loc) {
-  uint8_t *pos = put_list_header(count);
+static size_t put_same_events(uint8_t count, const char* title, const char* time, const char* loc) {
+  uint8_t* pos = put_list_header(count);
 
   for (int event = 0; event < count; event++) {
     pos = put_event(pos, title, time, loc);
@@ -155,7 +155,7 @@ static size_t put_same_events(uint8_t count, const char *title, const char *time
 
 /* event 0 has strings of the field sizes + extra bytes, event 1 is short */
 static size_t put_long_strings(int extra) {
-  uint8_t *pos = put_list_header(2);
+  uint8_t* pos = put_list_header(2);
 
   pos = put_event(pos, repeat(title_text, 'T', TITLE_SIZE + extra), repeat(time_text, 'H', TIME_SIZE + extra),
                   repeat(loc_text, 'L', LOC_SIZE + extra));
@@ -181,8 +181,8 @@ static void send_calendar_chunked(uint8_t seq, size_t len) {
   }
 }
 
-static void assert_event(int slot, const char *title, const char *time, const char *loc) {
-  struct schedule_item *item = &schedule_items[slot];
+static void assert_event(int slot, const char* title, const char* time, const char* loc) {
+  struct schedule_item* item = &schedule_items[slot];
 
   zassert_equal(item->valid, 1, "event %d not valid", slot);
   zassert_true(strcmp(item->title, title) == 0, "event %d title \"%.65s\", expected \"%s\"", slot, item->title, title);
@@ -240,7 +240,7 @@ ZTEST(dashboard, test_0x06_calendar_without_event_list_stores_the_mode_and_is_ac
 }
 
 ZTEST(dashboard, test_0x06_calendar_event_with_three_empty_strings_is_stored_as_valid_and_empty) {
-  uint8_t *pos = put_list_header(2);
+  uint8_t* pos = put_list_header(2);
 
   pos = put_event(pos, "", "", "");
   pos = put_event(pos, "Next", "10:00", "Room 2");
@@ -253,8 +253,8 @@ ZTEST(dashboard, test_0x06_calendar_event_with_three_empty_strings_is_stored_as_
 }
 
 ZTEST(dashboard, test_0x06_calendar_eight_events_fill_every_slot) {
-  static const char *const titles[8] = {"E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"};
-  uint8_t *pos = put_list_header(8);
+  static const char* const titles[8] = {"E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"};
+  uint8_t* pos = put_list_header(8);
 
   for (int slot = 0; slot < 8; slot++) {
     pos = put_event(pos, titles[slot], "t", "l");
@@ -360,7 +360,7 @@ ZTEST(dashboard, test_0x06_calendar_chunked_strings_one_below_the_field_sizes_ar
 }
 
 ZTEST(dashboard, test_0x06_calendar_chunked_strings_of_the_field_sizes_are_cut_and_terminated) {
-  struct schedule_item *item = &schedule_items[0];
+  struct schedule_item* item = &schedule_items[0];
 
   send_calendar_chunked(0x24, put_long_strings(0));
 

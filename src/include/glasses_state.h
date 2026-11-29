@@ -430,8 +430,8 @@ struct quicknote_show_info {
 
 struct ipc_ep_cfg {
   uint8_t id;
-  const char *name;
-  int (*recv_cb)(struct GlassesState *gs, const uint8_t *data, size_t len);
+  const char* name;
+  int (*recv_cb)(struct GlassesState* gs, const uint8_t* data, size_t len);
 };
 
 #define IPC_RECEIVER_MAX 22
@@ -440,9 +440,9 @@ struct ipc_ep_cfg {
 struct ipc_service_context {
   uint32_t f_00;
   int count;
-  struct ipc_ep_cfg *receivers[IPC_RECEIVER_MAX];
-  int (*send)(const void *data, size_t len);
-  int (*register_recv_cb)(struct ipc_ep_cfg *ep);
+  struct ipc_ep_cfg* receivers[IPC_RECEIVER_MAX];
+  int (*send)(const void* data, size_t len);
+  int (*register_recv_cb)(struct ipc_ep_cfg* ep);
 };
 
 /* ------------------------------------------------------------------ BLE */
@@ -473,9 +473,9 @@ struct notif_msg {
 #define NOTIF_MSG_HALF (sizeof(struct notif_msg) / 2U)
 
 struct ble_context {
-  int (*init_cb)(struct ble_context *ctx);
-  int (*write)(const uint8_t *data, uint16_t len);
-  uint8_t *tx_buf;                         /* malloc(0x2b8) */
+  int (*init_cb)(struct ble_context* ctx);
+  int (*write)(const uint8_t* data, uint16_t len);
+  uint8_t* tx_buf;                         /* malloc(0x2b8) */
   uint32_t tx_len;
   uint8_t charging;
   struct notif_msg notif;
@@ -484,7 +484,7 @@ struct ble_context {
   struct k_sem rx_sem;
   struct k_sem tx_sem;
   uint8_t receiver_thd_is_running;
-  uint8_t *small_buf;                      /* packets of up to BLE_SMALL_PKT_MAX bytes */
+  uint8_t* small_buf;                      /* packets of up to BLE_SMALL_PKT_MAX bytes */
   uint8_t rx_data[0x100];
   uint32_t rx_len;
   uint32_t rx_pending;
@@ -501,9 +501,9 @@ struct ble_context {
 
 /* spi_interface_t (GlassesState->spi) */
 struct spi_master_ctx {
-  int (*init_cb)(struct spi_master_ctx *ctx);
-  int (*deinit_cb)(struct spi_master_ctx *ctx);
-  int (*xfer_cb)(struct spi_master_ctx *ctx, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len);
+  int (*init_cb)(struct spi_master_ctx* ctx);
+  int (*deinit_cb)(struct spi_master_ctx* ctx);
+  int (*xfer_cb)(struct spi_master_ctx* ctx, const uint8_t* tx, size_t tx_len, uint8_t* rx, size_t rx_len);
   nrfx_spim_t spim;
   uint32_t is_initialized;
   union {
@@ -522,13 +522,13 @@ struct spi_master_ctx {
 
 struct flash_ops {
   uint32_t f_0;
-  void (*fn)(struct flash_ops *ops);
+  void (*fn)(struct flash_ops* ops);
 };
 
 #define PANEL_FB_ROWS 200
 
 struct jbd_panel_context;
-typedef int (*panel_cb_t)(struct jbd_panel_context *c);
+typedef int (*panel_cb_t)(struct jbd_panel_context* c);
 
 /* GlassesState->panel */
 struct jbd_panel_context {
@@ -537,12 +537,12 @@ struct jbd_panel_context {
   panel_cb_t resume_cb;
   panel_cb_t off_cb;
   panel_cb_t on_cb;
-  int (*default_task)(struct jbd_panel_context *c, enum screen_id screen_id, void *ctx);
-  void (*draw_image_cb)(struct jbd_panel_context *c);
-  void *(*clear_cb)(struct jbd_panel_context *c);
-  int (*set_brightness_cb)(struct jbd_panel_context *c, uint8_t level);
-  uint8_t *panel_buffer[PANEL_FB_ROWS];    /* frame buffer row pointers */
-  uint8_t *current_buffer;
+  int (*default_task)(struct jbd_panel_context* c, enum screen_id screen_id, void* ctx);
+  void (*draw_image_cb)(struct jbd_panel_context* c);
+  void* (*clear_cb)(struct jbd_panel_context* c);
+  int (*set_brightness_cb)(struct jbd_panel_context* c, uint8_t level);
+  uint8_t* panel_buffer[PANEL_FB_ROWS];    /* frame buffer row pointers */
+  uint8_t* current_buffer;
   uint32_t current_row;
   uint32_t current_column;
   uint32_t current_buffer_size;
@@ -565,7 +565,7 @@ struct jbd_panel_context {
     };
   };
   uint8_t brightness_percent;
-  struct spi_master_ctx *spi_callbacks;
+  struct spi_master_ctx* spi_callbacks;
 };
 
 /* ------------------------------------------------------------------ IMU / light */
@@ -581,22 +581,22 @@ struct imu_ctx {
   uint8_t inited;
   uint8_t thread_running;
   uint32_t sample_period_ms;
-  const struct device *dev;
+  const struct device* dev;
   struct sensor_value odr;
   struct ahrs fusion;
   uint8_t dof3_enable;
   int ref;
   int base;                                /* user horizontal pitch */
   int div;
-  int (*init_cb)(struct imu_ctx *c);
-  int (*deinit_cb)(struct imu_ctx *c);
-  int (*get_cb)(struct imu_ctx *c);
-  void (*set_cb)(struct imu_ctx *c, uint32_t val);
+  int (*init_cb)(struct imu_ctx* c);
+  int (*deinit_cb)(struct imu_ctx* c);
+  int (*get_cb)(struct imu_ctx* c);
+  void (*set_cb)(struct imu_ctx* c, uint32_t val);
 };
 
 /* GlassesState->opt3007_context */
 struct opt3007_context {
-  int (*init_cb)(struct opt3007_context *ctx);
+  int (*init_cb)(struct opt3007_context* ctx);
   int (*read_cb)(int arg);
   int ready;
   uint32_t lux_base_max;
@@ -608,9 +608,9 @@ struct opt3007_context {
 /* settings backend (GlassesState->store) */
 struct local_store {
   int status;
-  int (*write)(const char *key, const void *val, size_t len);
+  int (*write)(const char* key, const void* val, size_t len);
   int (*load)(void);
-  void (*del)(const char *key);
+  void (*del)(const char* key);
 };
 
 struct pk7 {
@@ -929,35 +929,35 @@ struct GlassesState {
   enum display_mode display_mode;          /* 0xff after a blank user settings record */
 
   /* per-feature contexts */
-  struct dashboard_ts_context *dashboard_ts;
-  struct countdown_ts_context *countdown_ts;
-  struct user_schedule_context *user_sched_info;
-  struct schedule_notif *schedule_notif;
-  struct teleprompter_info *teleprompter;
-  struct nav_info *nav;
-  struct translate_buf *translate_src;
-  struct translate_buf *translate_dst;
-  struct dash_data_buf *dash_buf;          /* first byte: screen state */
-  struct evenai_buf *evenai_buf;           /* first byte: even-AI state */
-  struct bitmap_show_info *bitmap_info;
-  struct onboarding_ctx *onboarding;
-  uint8_t *raster_height_cfg;
-  uint8_t *horiz_pitch_cfg;                /* HORIZ_PITCH_CFG_SIZE bytes */
-  struct prompt_info *ts_info;
-  struct transcribe_buf *transcribe_buf;   /* ble_proto.h */
-  struct quicknote_ctx *quicknote;
-  struct quicknote_show_info *quicknote_show_info;
-  uint8_t *esb_up_snapshot;                /* ESB_SNAPSHOT_SIZE bytes */
-  uint8_t *esb_down_snapshot;
-  void (*switch_to_dfu_cb)(struct k_sem *sem);
-  int (*flash_read)(struct GlassesState *gs, uint32_t addr, void *buf, size_t len);
-  int (*flash_write)(struct GlassesState *gs, uint32_t addr, const void *buf, size_t len);
-  int (*flash_erase)(struct GlassesState *gs, uint32_t addr, size_t len);
+  struct dashboard_ts_context* dashboard_ts;
+  struct countdown_ts_context* countdown_ts;
+  struct user_schedule_context* user_sched_info;
+  struct schedule_notif* schedule_notif;
+  struct teleprompter_info* teleprompter;
+  struct nav_info* nav;
+  struct translate_buf* translate_src;
+  struct translate_buf* translate_dst;
+  struct dash_data_buf* dash_buf;          /* first byte: screen state */
+  struct evenai_buf* evenai_buf;           /* first byte: even-AI state */
+  struct bitmap_show_info* bitmap_info;
+  struct onboarding_ctx* onboarding;
+  uint8_t* raster_height_cfg;
+  uint8_t* horiz_pitch_cfg;                /* HORIZ_PITCH_CFG_SIZE bytes */
+  struct prompt_info* ts_info;
+  struct transcribe_buf* transcribe_buf;   /* ble_proto.h */
+  struct quicknote_ctx* quicknote;
+  struct quicknote_show_info* quicknote_show_info;
+  uint8_t* esb_up_snapshot;                /* ESB_SNAPSHOT_SIZE bytes */
+  uint8_t* esb_down_snapshot;
+  void (*switch_to_dfu_cb)(struct k_sem* sem);
+  int (*flash_read)(struct GlassesState* gs, uint32_t addr, void* buf, size_t len);
+  int (*flash_write)(struct GlassesState* gs, uint32_t addr, const void* buf, size_t len);
+  int (*flash_erase)(struct GlassesState* gs, uint32_t addr, size_t len);
   struct local_store store;
   int dashboard_cmd;                       /* what the storage commit thread saves: the enum ble_cmd that changed
                                             * the setting, 0 the user settings only, or a value of no command */
   int first_enter_flag;
-  struct msg_status *task_status;
+  struct msg_status* task_status;
   uint8_t bt_state;
   uint8_t pending;                         /* refresh flags */
   uint8_t sync_ack;
@@ -1020,6 +1020,6 @@ struct GlassesState {
   };
 } __aligned(8);
 
-struct GlassesState *get_dashboard_state(void);
+struct GlassesState* get_dashboard_state(void);
 
 #endif /* G1_GLASSES_STATE_H_ */

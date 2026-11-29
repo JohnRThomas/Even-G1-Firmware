@@ -12,24 +12,24 @@
 
 /* every page call, in order */
 static struct ui_call {
-  const char *page;
+  const char* page;
   int event;
-  void *panel;
-  void *arg;
+  void* panel;
+  void* arg;
   int64_t uptime_ms;
 } ui_calls[64];
 static int ui_call_count;
 static int page_result;
 
 /* runs on the display thread: no zassert here */
-static void ui_log(const char *page, int event, void *panel, void *arg) {
+static void ui_log(const char* page, int event, void* panel, void* arg) {
   if (ui_call_count < (int)ARRAY_SIZE(ui_calls)) {
     ui_calls[ui_call_count] = (struct ui_call){page, event, panel, arg, k_uptime_get()};
     ui_call_count++;
   }
 }
 
-static int count_ui_calls(const char *page, int event) {
+static int count_ui_calls(const char* page, int event) {
   int count = 0;
 
   for (int index = 0; index < ui_call_count; index++) {
@@ -42,7 +42,7 @@ static int count_ui_calls(const char *page, int event) {
 
 /* each page stand-in logs its call and returns page_result */
 #define UI_PAGE(page)                                                                                                  \
-  int page(struct jbd_panel_context *panel, void *arg, enum ui_event event) {                                          \
+  int page(struct jbd_panel_context* panel, void* arg, enum ui_event event) {                                          \
     ui_log(#page, (int)event, panel, arg);                                                                             \
     return page_result;                                                                                                \
   }
@@ -65,16 +65,16 @@ UI_PAGE(ui_prompt_info_task)
 UI_PAGE(ui_transcribe_info_task)
 
 /* the panel's default task gets the screen id where the pages get the event */
-static int default_task(struct jbd_panel_context *panel, enum screen_id screen_id, void *ctx) {
+static int default_task(struct jbd_panel_context* panel, enum screen_id screen_id, void* ctx) {
   ui_log("default_task", screen_id, panel, ctx);
   return 0;
 }
 
 DEFINE_FAKE_VOID_FUNC(jbd_clear_cache_sync, uint8_t);
-FAKE_VALUE_FUNC(int, set_frame_buffer, uint8_t **);
+FAKE_VALUE_FUNC(int, set_frame_buffer, uint8_t**);
 FAKE_VOID_FUNC(set_hide_icon_on_exit);
 
-static void display_before(void *fixture) {
+static void display_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   k_msgq_purge(&display_msgq);
@@ -91,7 +91,7 @@ static void display_before(void *fixture) {
   g1_state()->panel.default_task = default_task;
 }
 
-static void display_after(void *fixture) {
+static void display_after(void* fixture) {
   ARG_UNUSED(fixture);
 
   if (display_tid) {
@@ -103,16 +103,16 @@ static void display_after(void *fixture) {
 
 ZTEST_SUITE(display_thread, NULL, NULL, display_before, display_after, NULL);
 
-static struct GlassesState *display_start(void) {
-  struct GlassesState *gs = g1_state();
+static struct GlassesState* display_start(void) {
+  struct GlassesState* gs = g1_state();
 
   start_display_thread_handler(gs);
   g1_clock_advance_ms(1);
   return gs;
 }
 
-static struct GlassesState *display_start_running(uint8_t id) {
-  struct GlassesState *gs = display_start();
+static struct GlassesState* display_start_running(uint8_t id) {
+  struct GlassesState* gs = display_start();
 
   gs->sync.screen_id = id;
   display_reflash_screen(id);
@@ -122,7 +122,7 @@ static struct GlassesState *display_start_running(uint8_t id) {
   return gs;
 }
 
-static void expect_ui_call(int index, const char *page, int event) {
+static void expect_ui_call(int index, const char* page, int event) {
   zassert_true(index < ui_call_count, "call %d of %s(%d) missing (%d calls)", index, page, event, ui_call_count);
   zassert_true(strcmp(ui_calls[index].page, page) == 0 && ui_calls[index].event == event,
                "call %d: %s(%d), expected %s(%d)", index, ui_calls[index].page, ui_calls[index].event, page, event);
@@ -131,7 +131,7 @@ static void expect_ui_call(int index, const char *page, int event) {
 /* ---- open ---- */
 
 ZTEST(display_thread, test_reflash_screen_from_idle_enters_that_screen_page) {
-  struct GlassesState *gs = display_start();
+  struct GlassesState* gs = display_start();
 
   display_reflash_screen(6);
 
@@ -145,7 +145,7 @@ ZTEST(display_thread, test_reflash_screen_from_idle_enters_that_screen_page) {
 }
 
 ZTEST(display_thread, test_reflash_without_payload_enters_the_current_sync_screen) {
-  struct GlassesState *gs = display_start();
+  struct GlassesState* gs = display_start();
 
   gs->sync.screen_id = 9; /* teleprompter */
   zassert_equal(display_reflash(NULL, 0), 0);
@@ -265,7 +265,7 @@ ZTEST(display_thread, test_queue_holds_30_messages_and_rejects_the_31st) {
 }
 
 ZTEST(display_thread, test_opening_another_screen_exits_the_running_one_first) {
-  struct GlassesState *gs = display_start_running(6);
+  struct GlassesState* gs = display_start_running(6);
 
   gs->sync.screen_id = 9;
   display_reflash_screen(9);
@@ -280,7 +280,7 @@ ZTEST(display_thread, test_opening_another_screen_exits_the_running_one_first) {
 /* ---- close ---- */
 
 ZTEST(display_thread, test_close_screen_exits_the_page_and_clears_the_panel) {
-  struct GlassesState *gs = display_start_running(6);
+  struct GlassesState* gs = display_start_running(6);
 
   memset(gs->ui.buf, 0xa5, sizeof(gs->ui.buf));
   display_close_screen(6);
@@ -335,7 +335,7 @@ ZTEST(display_thread, test_closing_a_different_screen_id_exits_the_running_page)
 }
 
 ZTEST(display_thread, test_screen_id_0_while_running_closes_the_screen_without_a_page_call) {
-  struct GlassesState *gs = display_start_running(6);
+  struct GlassesState* gs = display_start_running(6);
 
   gs->sync.screen_id = 0;
   g1_clock_advance_ms(70);
@@ -394,7 +394,7 @@ ZTEST(display_thread, test_delay_close_while_idle_is_dropped) {
 
 /* work_mode 1 / 8: polls every 5 s */
 ZTEST(display_thread, test_messages_wait_while_in_dfu_mode) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->work_mode = 1;
   display_start();
@@ -472,7 +472,7 @@ ZTEST(display_thread, test_reflash_while_running_drops_the_boost_after_handling)
 }
 
 ZTEST(display_thread, test_opening_even_ai_text_clears_the_panel_cache_first) {
-  struct GlassesState *gs = display_start();
+  struct GlassesState* gs = display_start();
 
   gs->sync.screen_id = 16;
   gs->dash_buf->type = 3;
@@ -488,7 +488,7 @@ ZTEST(display_thread, test_opening_even_ai_text_clears_the_panel_cache_first) {
 ZTEST(display_thread, test_ui_task_handler_routes_each_screen_id_to_its_page) {
   static const struct {
     int id;
-    const char *page;
+    const char* page;
   } table[] = {
     {4, "ui_ancs_notificaton_task"}, {5, "ui_new_message_come_on_task"},
     {6, "ui_DashBoard_task"},        {7, "ui_bitmap_task"},
@@ -499,7 +499,7 @@ ZTEST(display_thread, test_ui_task_handler_routes_each_screen_id_to_its_page) {
     {18, "ui_prompt_info_task"},     {19, "ui_transcribe_info_task"},
     {20, "ui_even_ai_v2_info_task"},
   };
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   for (size_t row = 0; row < ARRAY_SIZE(table); row++) {
     ui_call_count = 0;
@@ -513,7 +513,7 @@ ZTEST(display_thread, test_ui_task_handler_routes_each_screen_id_to_its_page) {
 }
 
 ZTEST(display_thread, test_screen_without_a_page_goes_to_the_panel_default_task) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
   static const int ids[] = {0, 1, 2, 8, 13};
 
   for (size_t row = 0; row < ARRAY_SIZE(ids); row++) {
@@ -528,7 +528,7 @@ ZTEST(display_thread, test_screen_without_a_page_goes_to_the_panel_default_task)
 }
 
 ZTEST(display_thread, test_ui_task_handler_returns_the_page_result) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   page_result = 7;
   zassert_equal(ui_task_handler(gs, 9, &gs->sync, UI_EVT_REFRESH), 7);
@@ -536,7 +536,7 @@ ZTEST(display_thread, test_ui_task_handler_returns_the_page_result) {
 }
 
 ZTEST(display_thread, test_pt_mode_runs_only_the_demo_image_screen) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   get_pt_test_mode_fake.return_val = 1;
 

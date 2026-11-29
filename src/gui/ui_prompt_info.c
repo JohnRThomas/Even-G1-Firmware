@@ -42,7 +42,7 @@ static int prompt_info_reflash(void) {
   return 0;
 }
 
-int ui_prompt_info_task(struct jbd_panel_context *ctx, void *arg, enum ui_event event) {
+int ui_prompt_info_task(struct jbd_panel_context* ctx, void* arg, enum ui_event event) {
   ARG_UNUSED(arg);
   get_dashboard_state();
   set_frame_buffer(ctx->panel_buffer);

@@ -23,7 +23,7 @@ static uint8_t ext_glyph_buf[0x138];
 #define EXT_GLYPH24  0xa40000  /* 24 x 26 glyphs, 0x138 bytes */
 #define EXT_GLYPH16  0x520000  /* 16 x 26 glyphs, 0xd0 bytes */
 
-const uint8_t *font39_lookup(uint16_t code, int *w, int *h) {
+const uint8_t* font39_lookup(uint16_t code, int* w, int* h) {
   uint16_t off = 0;
   int n = font39_glyph_count;
 
@@ -38,7 +38,7 @@ const uint8_t *font39_lookup(uint16_t code, int *w, int *h) {
   return NULL;
 }
 
-const uint8_t *font_c_lookup(uint16_t code, int *w, int *h) {
+const uint8_t* font_c_lookup(uint16_t code, int* w, int* h) {
   uint16_t off = 0;
   int n = font_c_glyph_count;
 
@@ -53,7 +53,7 @@ const uint8_t *font_c_lookup(uint16_t code, int *w, int *h) {
   return NULL;
 }
 
-const uint8_t *font_b_lookup(uint16_t code, int *w, int *h) {
+const uint8_t* font_b_lookup(uint16_t code, int* w, int* h) {
   int off = 0;
   int n = font_b_glyph_count;
 
@@ -68,7 +68,7 @@ const uint8_t *font_b_lookup(uint16_t code, int *w, int *h) {
   return NULL;
 }
 
-const uint8_t *font26_lookup(uint16_t code, int *w, int *h) {
+const uint8_t* font26_lookup(uint16_t code, int* w, int* h) {
   uint16_t off = 0;
   int n = font26_glyph_count;
 
@@ -122,7 +122,7 @@ static inline bool ext_flash_present(void) {
 #define EXT24(idx_addr) EXT_GLYPH_LOOKUP((idx_addr), EXT_GLYPH24, 0x138, 24)
 #define EXT16(idx_addr) EXT_GLYPH_LOOKUP((idx_addr), EXT_GLYPH16, 0xd0, 16)
 
-int resource_manger_get(int type, int id, int *w, int *h, const uint8_t **data, uint8_t *frames) {
+int resource_manger_get(int type, int id, int* w, int* h, const uint8_t** data, uint8_t* frames) {
   int gw;
   int gh;
 

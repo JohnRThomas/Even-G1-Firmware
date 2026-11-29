@@ -4,11 +4,11 @@
 #include "pt_test.h"
 
 /* the UART calls of serial_port.c, renamed to these fakes */
-DEFINE_FAKE_VALUE_FUNC(int, g1_pt_uart_tx, const struct device *, const uint8_t *, size_t, int32_t);
-FAKE_VOID_FUNC(g1_pt_uart_poll_out, const struct device *, unsigned char);
-FAKE_VALUE_FUNC(int, g1_pt_uart_callback_set, const struct device *, uart_callback_t, void *);
-FAKE_VALUE_FUNC(int, g1_pt_uart_rx_enable, const struct device *, uint8_t *, size_t, int32_t);
-FAKE_VALUE_FUNC(int, g1_pt_uart_rx_buf_rsp, const struct device *, uint8_t *, size_t);
+DEFINE_FAKE_VALUE_FUNC(int, g1_pt_uart_tx, const struct device*, const uint8_t*, size_t, int32_t);
+FAKE_VOID_FUNC(g1_pt_uart_poll_out, const struct device*, unsigned char);
+FAKE_VALUE_FUNC(int, g1_pt_uart_callback_set, const struct device*, uart_callback_t, void*);
+FAKE_VALUE_FUNC(int, g1_pt_uart_rx_enable, const struct device*, uint8_t*, size_t, int32_t);
+FAKE_VALUE_FUNC(int, g1_pt_uart_rx_buf_rsp, const struct device*, uint8_t*, size_t);
 #define uart_tx           g1_pt_uart_tx
 #define uart_poll_out     g1_pt_uart_poll_out
 #define uart_callback_set g1_pt_uart_callback_set
@@ -28,14 +28,14 @@ struct device g1_pt_uart_dev = {.name = "g1_unit_lpuart"};
 static uint8_t payload[256];
 static uint32_t payload_len;
 
-static int uart_tx_log(const struct device *dev, const uint8_t *buf, size_t len, int32_t timeout) {
+static int uart_tx_log(const struct device* dev, const uint8_t* buf, size_t len, int32_t timeout) {
   ARG_UNUSED(dev);
   ARG_UNUSED(timeout);
   g1_pkt_log_add(&g1_pt_uart_tx_log, buf, len);
   return 0;
 }
 
-static void uart_poll_out_log(const struct device *dev, unsigned char byte) {
+static void uart_poll_out_log(const struct device* dev, unsigned char byte) {
   ARG_UNUSED(dev);
   g1_pkt_log_add(&g1_pt_uart_tx_log, &byte, 1);
 }
@@ -57,8 +57,8 @@ G1_UNIT_RESET_HOOK(serial_test_reset);
 /* uart_callback() may read buf[-1] */
 static uint8_t rx_area[1 + BUF_SIZE];
 
-static void receive_bytes(const uint8_t *bytes, size_t len, size_t offset) {
-  uint8_t *buf = &rx_area[1];
+static void receive_bytes(const uint8_t* bytes, size_t len, size_t offset) {
+  uint8_t* buf = &rx_area[1];
   struct uart_event evt = {.type = UART_RX_RDY};
 
   memset(rx_area, 0, sizeof(rx_area));
@@ -69,14 +69,14 @@ static void receive_bytes(const uint8_t *bytes, size_t len, size_t offset) {
   uart_callback(&g1_pt_uart_dev, &evt, &g1_pt_uart_dev);
 }
 
-void pt_test_uart_receive(const char *hex, size_t offset) {
+void pt_test_uart_receive(const char* hex, size_t offset) {
   uint8_t bytes[BUF_SIZE];
 
   receive_bytes(bytes, g1_hex(hex, bytes, sizeof(bytes)), offset);
 }
 
 /* a request frame of len bytes with the payload 00 01 02 ... */
-static void receive_pattern_frame(uint8_t *frame, size_t len) {
+static void receive_pattern_frame(uint8_t* frame, size_t len) {
   g1_hex("5a a5 7f", frame, len);
   frame[3] = len - 5;
   g1_fill_pattern(&frame[4], len - 5, 0);
@@ -86,7 +86,7 @@ static void receive_pattern_frame(uint8_t *frame, size_t len) {
 
 /* read_serial_data() into payload and payload_len */
 static int read_payload(void) {
-  uint8_t *dest = payload;
+  uint8_t* dest = payload;
 
   return read_serial_data(&g1_pt_uart_dev, &dest, &payload_len);
 }
@@ -94,7 +94,7 @@ static int read_payload(void) {
 /* ---- read_serial_data() ---- */
 
 ZTEST(production_test, test_serial_frame_payload_is_returned) {
-  uint8_t *dest = payload;
+  uint8_t* dest = payload;
 
   pt_test_uart_receive("5a a5 7f 04 24 01 01 00 a8", 0);
 
@@ -140,7 +140,7 @@ ZTEST(production_test, test_serial_frame_is_consumed_by_read) {
 }
 
 ZTEST(production_test, test_serial_read_rejects_null_arguments) {
-  uint8_t *dest = payload;
+  uint8_t* dest = payload;
 
   pt_test_uart_receive("5a a5 7f 01 07 86", 0);
 

@@ -58,19 +58,19 @@ static uint8_t audio_pkt_seq;
 static uint8_t audio_sending;
 static uint16_t response_len;
 
-#define VOICE_MGR ((struct proxy_voice_manager *)audio_file_buf)
+#define VOICE_MGR ((struct proxy_voice_manager*)audio_file_buf)
 
-int start_proxy_thread_handler(void *gs) {
+int start_proxy_thread_handler(void* gs) {
   proxy_tid = k_thread_create(&proxy_thread, proxy_stack, PROXY_STACK_SIZE, proxy_thread_handler, gs, NULL, NULL,
                               PROXY_PRIORITY, 0, K_NO_WAIT);
   return proxy_tid == NULL ? -1 : 0;
 }
 
-void proxy_thread_handler(void *p1, void *p2, void *p3) {
+void proxy_thread_handler(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
 
-  struct GlassesState *gs = p1;
+  struct GlassesState* gs = p1;
   struct proxy_msg msg;
   int ret;
   int retry;
@@ -249,7 +249,7 @@ void proxy_thread_handler(void *p1, void *p2, void *p3) {
         break;
 
       case PROXY_MSG_AUDIO_INFO: {
-        uint8_t *p;
+        uint8_t* p;
         int cnt = 0;
 
         if (!device_is_ready(FLASH_DEV)) {
@@ -422,7 +422,7 @@ void proxy_thread_handler(void *p1, void *p2, void *p3) {
   }
 }
 
-int send_response_data_to_msgqueue(const void *data, uint32_t len) {
+int send_response_data_to_msgqueue(const void* data, uint32_t len) {
   struct proxy_msg msg;
 
   if (get_dashboard_state()->is_master == 2) {

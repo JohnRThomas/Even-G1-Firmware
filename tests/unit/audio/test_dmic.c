@@ -13,7 +13,7 @@
 /* ble_nus.c's BLE queue, not linked here */
 static struct g1_pkt_log bt_queue_log;
 
-int enqueue_bt_data(const void *data, uint8_t len) {
+int enqueue_bt_data(const void* data, uint8_t len) {
   g1_pkt_log_add(&bt_queue_log, data, len);
   return 0;
 }
@@ -23,7 +23,7 @@ static volatile int mic_ret;
 
 static int16_t tone[BLOCK_SAMPLES];
 
-static void mic_entry(void *arg, void *unused1, void *unused2) {
+static void mic_entry(void* arg, void* unused1, void* unused2) {
   ARG_UNUSED(arg);
   ARG_UNUSED(unused1);
   ARG_UNUSED(unused2);
@@ -38,7 +38,7 @@ static void mic_start(void) {
   g1_clock_advance_ms(1);
 }
 
-static void mic_block(const int16_t *pcm) {
+static void mic_block(const int16_t* pcm) {
   zassert_equal(g1_fake_pdm_capture(pcm, BLOCK_SAMPLES), 0, "PDM not running");
   g1_clock_advance_ms(1);
 }
@@ -54,7 +54,7 @@ static int mic_stop(void) {
   return mic_ret;
 }
 
-static void dmic_before(void *fixture) {
+static void dmic_before(void* fixture) {
   ARG_UNUSED(fixture);
 
   /* 1 kHz tone at 16 kHz */
@@ -73,7 +73,7 @@ static void dmic_before(void *fixture) {
 }
 
 /* a stream a failed test left running ends after one more block or a read timeout */
-static void dmic_after(void *fixture) {
+static void dmic_after(void* fixture) {
   ARG_UNUSED(fixture);
 
   if (!mic_done) {
@@ -88,9 +88,9 @@ static void dmic_after(void *fixture) {
 ZTEST_SUITE(dmic, NULL, NULL, dmic_before, dmic_after, NULL);
 
 /* 10 ms frames, 16 kHz, 20 bytes, S16, fresh encoder */
-static void lc3_reference(const int16_t *pcm, uint8_t *out) {
+static void lc3_reference(const int16_t* pcm, uint8_t* out) {
   unsigned int size = lc3_encoder_size(10000, 16000);
-  void *mem = malloc(size);
+  void* mem = malloc(size);
   lc3_encoder_t enc;
 
   zassert_not_null(mem);
@@ -214,7 +214,7 @@ ZTEST(dmic, test_dmic_queue_keeps_the_newest_10_blocks) {
 
 /* Woken once through rx_sem; while that is pending, "f1 00 cc" is queued instead. */
 ZTEST(dmic, test_first_block_wakes_the_ble_thread_through_rx_sem) {
-  struct ble_context *ble = g1_ble();
+  struct ble_context* ble = g1_ble();
 
   mic_start();
   mic_block(tone);
@@ -264,7 +264,7 @@ ZTEST(dmic, test_no_audio_for_one_second_ends_the_stream_with_an_error) {
 }
 
 ZTEST(dmic, test_pause_keeps_capturing_but_sends_nothing) {
-  struct ble_context *ble = g1_ble();
+  struct ble_context* ble = g1_ble();
 
   mic_start();
   dmic_stream_pause(1);

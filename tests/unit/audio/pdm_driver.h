@@ -7,8 +7,8 @@
 #ifndef G1_UNIT_AUDIO_PDM_DRIVER_H_
 #define G1_UNIT_AUDIO_PDM_DRIVER_H_
 
-#include <zephyr/fff.h>
 #include <nrfx_pdm.h>
+#include <zephyr/fff.h>
 
 #include "harness.h"
 
@@ -17,11 +17,10 @@ int pdm_driver_queued(void);
 /* stop, and free the queued blocks to the slab */
 void pdm_driver_reset(void);
 
-DECLARE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_init, nrfx_pdm_config_t const *,
-      nrfx_pdm_event_handler_t);
+DECLARE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_init, nrfx_pdm_config_t const*, nrfx_pdm_event_handler_t);
 DECLARE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_start);
 DECLARE_FAKE_VALUE_FUNC(nrfx_err_t, nrfx_pdm_stop);
-DECLARE_FAKE_VOID_FUNC(nrf_pdm_gain_set, NRF_PDM_Type *, nrf_pdm_gain_t, nrf_pdm_gain_t);
+DECLARE_FAKE_VOID_FUNC(nrf_pdm_gain_set, NRF_PDM_Type*, nrf_pdm_gain_t, nrf_pdm_gain_t);
 
 enum g1_fake_pdm_op {
   G1_PDM_OP_INIT = 1,
@@ -46,7 +45,7 @@ struct g1_fake_pdm {
   bool powered;                   /* ENABLE + START issued */
   enum g1_fake_pdm_state op_state;
   nrfx_pdm_event_handler_t handler;
-  int16_t *buffer[2];
+  int16_t* buffer[2];
   uint16_t length[2];             /* samples */
   uint8_t active;                 /* buffer the DMA is filling */
   uint32_t gain_l_at_start;
@@ -63,7 +62,7 @@ struct g1_fake_pdm {
 extern struct g1_fake_pdm g1_fake_pdm;
 
 /* -EAGAIN unless running; NULL samples capture silence */
-int g1_fake_pdm_capture(const int16_t *samples, size_t count);
+int g1_fake_pdm_capture(const int16_t* samples, size_t count);
 /* index of the first logged op, -1 if none */
 int g1_fake_pdm_log_find(enum g1_fake_pdm_op op);
 

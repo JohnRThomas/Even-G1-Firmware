@@ -78,11 +78,11 @@ static bool charger_enable_ok = true;
 static K_THREAD_STACK_DEFINE(aging_thread_stack, 1024);
 static K_THREAD_STACK_DEFINE(mic_transm_thread_stack, 1024);
 
-static int get_mac_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_mac_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_mac_info para is NULL\n");
@@ -102,11 +102,11 @@ static int get_mac_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   return 0;
 }
 
-static int get_mac_info_2(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_mac_info_2(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_mac_info para is NULL\n");
@@ -127,11 +127,11 @@ static int get_mac_info_2(const uint8_t *req, uint32_t req_len, uint8_t **resp, 
   return 0;
 }
 
-static int get_keyboard_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_keyboard_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_keyboard_info para is NULL\n");
@@ -150,11 +150,11 @@ static int get_keyboard_info(const uint8_t *req, uint32_t req_len, uint8_t **res
   return 0;
 }
 
-static int set_battery_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_battery_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   int16_t v;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -181,12 +181,12 @@ static int set_battery_info(const uint8_t *req, uint32_t req_len, uint8_t **resp
   return 0;
 }
 
-static int set_imu_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_imu_base(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint8_t retry;
   uint32_t base;
 
@@ -215,7 +215,7 @@ static int set_imu_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
     p[4] = 0;
   }
   sprintf(buf, "base: %d", (int)imu_pitch_x100);
-  *(uint32_t *)(p + 5) = get_dashboard_state()->imu.ref;
+  *(uint32_t*)(p + 5) = get_dashboard_state()->imu.ref;
   save_sys_settings(get_dashboard_state(), 0);
 
   base = get_dashboard_state()->imu.ref;
@@ -233,11 +233,11 @@ static int set_imu_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   return 0;
 }
 
-static int set_charge_limit(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_charge_limit(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct usr_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint8_t upper;
   uint8_t lower;
   uint8_t retry;
@@ -280,11 +280,11 @@ static int set_charge_limit(const uint8_t *req, uint32_t req_len, uint8_t **resp
   return 0;
 }
 
-static int get_query_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_query_sn_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint8_t retry;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -296,7 +296,7 @@ static int get_query_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **res
     return -2;
   }
 
-  const uint8_t *sn = req + 4;
+  const uint8_t* sn = req + 4;
   p = *resp;
   save_serial_number(sn);
   printf("The string is: %s\n", sn);
@@ -321,10 +321,10 @@ static int get_query_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **res
   return 0;
 }
 
-static int set_brightness(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_brightness(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint8_t level;
   uint8_t ret = 1;
 
@@ -349,11 +349,11 @@ static int set_brightness(const uint8_t *req, uint32_t req_len, uint8_t **resp, 
   return 0;
 }
 
-static int get_keyboard_info_2(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_keyboard_info_2(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_keyboard_info para is NULL\n");
@@ -378,11 +378,11 @@ static int get_keyboard_info_2(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-static int set_restart_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_restart_mode(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("set_restart_mode para is NULL\n");
@@ -400,11 +400,11 @@ static int set_restart_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp
   return 0;
 }
 
-static int set_restart_mode_2(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_restart_mode_2(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("set_restart_mode para is NULL\n");
@@ -423,11 +423,11 @@ static int set_restart_mode_2(const uint8_t *req, uint32_t req_len, uint8_t **re
   return 0;
 }
 
-static int get_mic_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_mic_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_mic_info para is NULL\n");
@@ -453,9 +453,9 @@ static int get_mic_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   return 0;
 }
 
-static int set_panel_voltage(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_panel_voltage(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint8_t val;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 5U)) {
@@ -492,11 +492,11 @@ static int set_panel_voltage(const uint8_t *req, uint32_t req_len, uint8_t **res
   return 0;
 }
 
-static int get_flash_info_2(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_flash_info_2(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint16_t size;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -513,19 +513,19 @@ static int get_flash_info_2(const uint8_t *req, uint32_t req_len, uint8_t **resp
   size = get_dashboard_state()->flash_page_count * 4;
   p[5] = size;
   p[6] = size >> 8U;
-  *(uint32_t *)(p + 7) = 0;
+  *(uint32_t*)(p + 7) = 0;
   p[11] = 0;
-  *(int *)(p + 12) = opt3007_read(0);
+  *(int*)(p + 12) = opt3007_read(0);
   *resp_len = 0x10;
 
   return 0;
 }
 
-static int exit_mic_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int exit_mic_mode(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("exit_mic_mode para is NULL\n");
@@ -545,11 +545,11 @@ static int exit_mic_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp, u
   return 0;
 }
 
-static int get_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_sn_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   char buf[32] = {0};
-  uint8_t *p;
+  uint8_t* p;
   size_t len;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -570,11 +570,11 @@ static int get_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uin
   return 0;
 }
 
-static int set_mic_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_mic_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  const struct device *flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
-  uint8_t *p;
+  const struct device* flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
+  uint8_t* p;
   uint32_t sum;
   int i;
 
@@ -665,11 +665,11 @@ static int set_mic_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   return 0;
 }
 
-static int get_assign_channel_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_assign_channel_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint8_t retry;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -707,11 +707,11 @@ static int get_assign_channel_info(const uint8_t *req, uint32_t req_len, uint8_t
   return 0;
 }
 
-static int resume_panel(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int resume_panel(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("resume_panel para is NULL\n");
@@ -730,11 +730,11 @@ static int resume_panel(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   return 0;
 }
 
-static int get_imu_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_imu_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_imu_info para is NULL\n");
@@ -746,23 +746,23 @@ static int get_imu_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   p[1] = 1;
   p[2] = 3;
   p[3] = 0x1c;
-  *(uint32_t *)(p + 4) = imu_yaw_x100;
-  *(uint32_t *)(p + 8) = imu_pitch_x100;
-  *(uint32_t *)(p + 12) = imu_roll_x100;
-  *(uint32_t *)(p + 16) = get_dashboard_state()->accel[0];
-  *(uint32_t *)(p + 20) = get_dashboard_state()->accel[1];
-  *(uint32_t *)(p + 24) = get_dashboard_state()->accel[2];
-  *(uint32_t *)(p + 28) = get_dashboard_state()->imu.ref;
+  *(uint32_t*)(p + 4) = imu_yaw_x100;
+  *(uint32_t*)(p + 8) = imu_pitch_x100;
+  *(uint32_t*)(p + 12) = imu_roll_x100;
+  *(uint32_t*)(p + 16) = get_dashboard_state()->accel[0];
+  *(uint32_t*)(p + 20) = get_dashboard_state()->accel[1];
+  *(uint32_t*)(p + 24) = get_dashboard_state()->accel[2];
+  *(uint32_t*)(p + 28) = get_dashboard_state()->imu.ref;
   *resp_len = 0x20;
 
   return 0;
 }
 
-static int set_glasses_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_glasses_sn_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint8_t retry;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -774,7 +774,7 @@ static int set_glasses_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **r
     return -2;
   }
 
-  const uint8_t *sn = req + 4;
+  const uint8_t* sn = req + 4;
   p = *resp;
   dump_serial_number(sn);
   printf("The string is: %s\n", sn);
@@ -799,11 +799,11 @@ static int set_glasses_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-static int get_flash_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_flash_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  const struct device *flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
-  uint8_t *p;
+  const struct device* flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_flash_info para is NULL\n");
@@ -846,11 +846,11 @@ static int get_flash_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, 
   return 0;
 }
 
-static int suspend_panel(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int suspend_panel(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("suspend_panel para is NULL\n");
@@ -869,11 +869,11 @@ static int suspend_panel(const uint8_t *req, uint32_t req_len, uint8_t **resp, u
   return 0;
 }
 
-static int get_flash_burn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_flash_burn_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_flash_burn_info para is NULL\n");
@@ -891,11 +891,11 @@ static int get_flash_burn_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-static int set_lux_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_lux_base(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   int lux;
   uint8_t idx;
   uint8_t retry;
@@ -1002,17 +1002,17 @@ static int set_lux_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
     p[4] = 3;
   }
   p[5] = idx;
-  *(int *)(p + 6) = lux;
+  *(int*)(p + 6) = lux;
   *resp_len = 10;
 
   return 0;
 }
 
-static int set_brightness_lum_base(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_brightness_lum_base(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   struct sys_settings settings;
-  uint8_t *p;
+  uint8_t* p;
   uint16_t val;
   uint16_t lum;    /* raw request value (unaligned in the request) */
   uint8_t idx;
@@ -1075,11 +1075,11 @@ static int set_brightness_lum_base(const uint8_t *req, uint32_t req_len, uint8_t
   return 0;
 }
 
-static int get_esb_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_esb_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_esb_info para is NULL\n");
@@ -1094,17 +1094,17 @@ static int get_esb_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   p[4] = get_dashboard_state()->esb_channel;
   p[5] = get_dashboard_state()->esb_master_addr;
   p[6] = get_dashboard_state()->esb_slave_addr;
-  *(uint32_t *)(p + 7) = esb_signal;
+  *(uint32_t*)(p + 7) = esb_signal;
   *resp_len = 0x0f;
 
   return 0;
 }
 
-static int get_brightness_lum_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_brightness_lum_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_brightness_lum_info para is NULL\n");
@@ -1116,19 +1116,19 @@ static int get_brightness_lum_info(const uint8_t *req, uint32_t req_len, uint8_t
   p[1] = 1;
   p[2] = 3;
   p[3] = 8;
-  *(uint16_t *)(p + 4) = get_dashboard_state()->panel.brightness_lum[0];
-  *(uint16_t *)(p + 6) = get_dashboard_state()->panel.brightness_lum[1];
-  *(uint16_t *)(p + 8) = get_dashboard_state()->panel.brightness_lum[2];
-  *(uint16_t *)(p + 10) = get_dashboard_state()->panel.brightness_lum[3];
+  *(uint16_t*)(p + 4) = get_dashboard_state()->panel.brightness_lum[0];
+  *(uint16_t*)(p + 6) = get_dashboard_state()->panel.brightness_lum[1];
+  *(uint16_t*)(p + 8) = get_dashboard_state()->panel.brightness_lum[2];
+  *(uint16_t*)(p + 10) = get_dashboard_state()->panel.brightness_lum[3];
   *resp_len = 0x0c;
 
   return 0;
 }
 
-static int chnange_test_image(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int chnange_test_image(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("chnange_test_image para is NULL\n");
@@ -1147,11 +1147,11 @@ static int chnange_test_image(const uint8_t *req, uint32_t req_len, uint8_t **re
   return 0;
 }
 
-static int get_role_info_right(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_role_info_right(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_role_info_right para is NULL\n");
@@ -1175,9 +1175,9 @@ static int get_role_info_right(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-static int get_battery_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_battery_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p = *resp;
+  uint8_t* p = *resp;
   uint32_t now = k_uptime_get();
   uint32_t voltage;
 
@@ -1305,11 +1305,11 @@ static int get_battery_info(const uint8_t *req, uint32_t req_len, uint8_t **resp
   return 0;
 }
 
-static int power_on_opt3007(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int power_on_opt3007(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("power_on_opt3007 para is NULL\n");
@@ -1328,11 +1328,11 @@ static int power_on_opt3007(const uint8_t *req, uint32_t req_len, uint8_t **resp
   return 0;
 }
 
-static int power_off_opt3007(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int power_off_opt3007(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("power_off_opt3007 para is NULL\n");
@@ -1399,10 +1399,10 @@ uint8_t get_aging_charge_limit(void) {
   return 100;
 }
 
-static int set_comflag(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_comflag(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("set_comflag para is NULL\n");
@@ -1428,10 +1428,10 @@ static int set_comflag(const uint8_t *req, uint32_t req_len, uint8_t **resp, uin
   return 0;
 }
 
-static int into_long_trip_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int into_long_trip_mode(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   printk("join in into_long_trip_mode\n");
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -1457,8 +1457,8 @@ static int into_long_trip_mode(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-int pt_resp_checksum(uint8_t **resp, uint8_t *resp_len) {
-  uint8_t *p;
+int pt_resp_checksum(uint8_t** resp, uint8_t* resp_len) {
+  uint8_t* p;
   uint8_t len;
   int sum = 0;
   int i;
@@ -1478,10 +1478,10 @@ int pt_resp_checksum(uint8_t **resp, uint8_t *resp_len) {
   return 0;
 }
 
-int process_pt_protocol(enum pt_comm_type type, const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len,
-                        void *arg) {
+int process_pt_protocol(enum pt_comm_type type, const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len,
+                        void* arg) {
   uint8_t hdr[12];
-  uint8_t *p;
+  uint8_t* p;
   int i;
   int ret = 0;
 
@@ -1544,11 +1544,11 @@ int64_t set_pt_deadline(void) {
   return deadline;
 }
 
-static int get_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_canvas_pos_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_canvas_pos_info para is NULL\n");
@@ -1560,17 +1560,17 @@ static int get_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   p[1] = 1;
   p[2] = 3;
   p[3] = 4;
-  *(uint16_t *)(p + 4) = get_dashboard_state()->canvas_x;
-  *(uint16_t *)(p + 6) = get_dashboard_state()->canvas_y;
+  *(uint16_t*)(p + 4) = get_dashboard_state()->canvas_x;
+  *(uint16_t*)(p + 6) = get_dashboard_state()->canvas_y;
   *resp_len = 8;
 
   return 0;
 }
 
-static int get_mac_info_3(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_mac_info_3(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_mac_info para is NULL\n");
@@ -1594,11 +1594,11 @@ static int get_mac_info_3(const uint8_t *req, uint32_t req_len, uint8_t **resp, 
   return 0;
 }
 
-static int get_version(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_version(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_version para is NULL\n");
@@ -1667,9 +1667,9 @@ void set_test_mode(uint8_t mode) {
   pt_test_mode = mode;
 }
 
-static int enter_into_testmode(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int enter_into_testmode(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint8_t val;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 5U)) {
@@ -1702,9 +1702,9 @@ uint8_t get_aging_phase(void) {
   return aging_phase;
 }
 
-static int get_firmware_mode(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_firmware_mode(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 4U)) {
     printk("%s para is NULL\n", __func__);
@@ -1725,9 +1725,9 @@ void set_aging_mode(uint8_t v) {
   aging_mode = v;
 }
 
-static int set_mic_nocompress(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_mic_nocompress(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint8_t val;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 5U)) {
@@ -1759,9 +1759,9 @@ static int set_mic_nocompress(const uint8_t *req, uint32_t req_len, uint8_t **re
   return 0;
 }
 
-static int get_brightness_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_brightness_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 4U)) {
     printk("%s para is NULL\n", __func__);
@@ -1783,11 +1783,11 @@ uint8_t get_aging_mode(void) {
   return aging_mode;
 }
 
-static int get_glasses_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_glasses_sn_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
   char buf[32] = {0};
-  uint8_t *p;
+  uint8_t* p;
   size_t len;
 
   if ((resp == NULL) || (resp_len == NULL)) {
@@ -1808,10 +1808,10 @@ static int get_glasses_sn_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-static int get_charge_test_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_charge_test_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
-  uint16_t *q;
+  uint8_t* p;
+  uint16_t* q;
   int i;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 4U)) {
@@ -1826,10 +1826,10 @@ static int get_charge_test_info(const uint8_t *req, uint32_t req_len, uint8_t **
   p[3] = 0x1a;
   p[4] = get_dashboard_state()->aging_test_count;
   p[5] = get_dashboard_state()->aging_start_soc;
-  *(uint32_t *)(p + 6) = get_dashboard_state()->aging_elapsed_s;
-  *(uint32_t *)(p + 10) = get_dashboard_state()->aging_charge_time_s;
-  *(uint32_t *)(p + 14) = get_dashboard_state()->aging_discharge_time_s;
-  q = (uint16_t *)(p + 18);
+  *(uint32_t*)(p + 6) = get_dashboard_state()->aging_elapsed_s;
+  *(uint32_t*)(p + 10) = get_dashboard_state()->aging_charge_time_s;
+  *(uint32_t*)(p + 14) = get_dashboard_state()->aging_discharge_time_s;
+  q = (uint16_t*)(p + 18);
   for (i = 0; i < 6; i++) {
     *q = get_dashboard_state()->aging_discharge_step_s[i];
     q++;
@@ -1860,9 +1860,9 @@ void enter_aging_mode(void) {
   save_sys_settings(get_dashboard_state(), 0);
 }
 
-static int set_aging_test_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_aging_test_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint8_t val;
 
   if ((resp == NULL) || (resp_len == NULL) || (req == NULL) || (req_len < 5U)) {
@@ -2006,7 +2006,7 @@ void aging_charge_test(int interval) {
   }
 }
 
-static void aging_test_thread(void *p1, void *p2, void *p3) {
+static void aging_test_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
@@ -2084,11 +2084,11 @@ void start_aging_mode_thread(void) {
   }
 }
 
-static int get_lux_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_lux_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint32_t lux;
   float curve;
 
@@ -2103,15 +2103,15 @@ static int get_lux_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, ui
   p[2] = 3;
   p[3] = 0x20;
   lux = opt3007_read(0);
-  *(uint32_t *)(p + 4) = lux;
-  *(uint32_t *)(p + 8) = get_dashboard_state()->lux_base[0];
-  *(uint32_t *)(p + 12) = get_dashboard_state()->lux_base[1];
-  *(uint32_t *)(p + 16) = get_dashboard_state()->lux_base[2];
-  *(uint32_t *)(p + 20) = get_dashboard_state()->opt3007_context.lux_base_max;
-  *(int *)(p + 24) = get_dashboard_state()->luminance_curve;
-  *(int *)(p + 28) = get_dashboard_state()->luminance_curve_a1;
+  *(uint32_t*)(p + 4) = lux;
+  *(uint32_t*)(p + 8) = get_dashboard_state()->lux_base[0];
+  *(uint32_t*)(p + 12) = get_dashboard_state()->lux_base[1];
+  *(uint32_t*)(p + 16) = get_dashboard_state()->lux_base[2];
+  *(uint32_t*)(p + 20) = get_dashboard_state()->opt3007_context.lux_base_max;
+  *(int*)(p + 24) = get_dashboard_state()->luminance_curve;
+  *(int*)(p + 28) = get_dashboard_state()->luminance_curve_a1;
   curve = (float)get_dashboard_state()->luminance_curve;
-  *(uint32_t *)(p + 32) = (uint32_t)(curve / 1000000.0 * lux);
+  *(uint32_t*)(p + 32) = (uint32_t)(curve / 1000000.0 * lux);
   *resp_len = 0x24;
 
   return 0;
@@ -2121,10 +2121,10 @@ uint8_t get_pt_version_major(void) {
   return 0x5b;
 }
 
-static int set_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int set_canvas_pos_info(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
   uint32_t x;
   uint8_t ret;
 
@@ -2143,9 +2143,9 @@ static int set_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   p[2] = 3;
   p[3] = 1;
   ret = 1;
-  x = *(const uint16_t *)(req + 5);
+  x = *(const uint16_t*)(req + 5);
   if (x <= 0x40U) {
-    uint32_t y = *(const uint16_t *)(req + 7);
+    uint32_t y = *(const uint16_t*)(req + 7);
     if (y <= 0x40U) {
       if ((x % 2U) == 0U) {
         get_dashboard_state()->canvas_x = x;
@@ -2166,11 +2166,11 @@ static int set_canvas_pos_info(const uint8_t *req, uint32_t req_len, uint8_t **r
   return 0;
 }
 
-void mic_transm_thread(void *p1, void *p2, void *p3) {
+void mic_transm_thread(void* p1, void* p2, void* p3) {
   ARG_UNUSED(p1);
   ARG_UNUSED(p2);
   ARG_UNUSED(p3);
-  const struct device *flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
+  const struct device* flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25r64));
   uint8_t buf[MIC_TRANSM_FRAME] = {0};
   uint8_t fail = 0;
   int i;
@@ -2238,11 +2238,11 @@ void mic_transm_thread(void *p1, void *p2, void *p3) {
   }
 }
 
-static int get_role_info_left(const uint8_t *req, uint32_t req_len, uint8_t **resp, uint8_t *resp_len, void *arg) {
+static int get_role_info_left(const uint8_t* req, uint32_t req_len, uint8_t** resp, uint8_t* resp_len, void* arg) {
   ARG_UNUSED(req);
   ARG_UNUSED(req_len);
   ARG_UNUSED(arg);
-  uint8_t *p;
+  uint8_t* p;
 
   if ((resp == NULL) || (resp_len == NULL)) {
     printk("get_role_info_left para is NULL\n");

@@ -20,8 +20,8 @@ extern "C" {
 #define AW_REG_ADDR_LEN     (2)
 #define AW_TX_BUF_LEN       (AW_REG_DATA_LEN + AW_REG_ADDR_LEN)
 
-typedef int32_t (*aw9320x_i2c_w_t)(uint8_t *, uint32_t);
-typedef int32_t (*aw9320x_i2c_r_t)(uint8_t *, uint8_t, uint8_t *, uint32_t);
+typedef int32_t (*aw9320x_i2c_w_t)(uint8_t*, uint32_t);
+typedef int32_t (*aw9320x_i2c_r_t)(uint8_t*, uint8_t, uint8_t*, uint32_t);
 typedef void (*aw9320x_irq_init_t)(void (*)(void));
 typedef void (*aw9320x_delay_t)(uint32_t);
 
@@ -168,10 +168,10 @@ struct check_info {
 
 struct aw_update_common {
   enum AW9320X_UPDATE_MODE update_flag;
-  const uint8_t *w_bin_offset;
+  const uint8_t* w_bin_offset;
   uint32_t update_data_len;
   uint32_t flash_tr_start_addr;
-  struct check_info *check_info;
+  struct check_info* check_info;
 };
 
 /********aw9320x_reg_mode_update END********/
@@ -192,7 +192,7 @@ struct aw_update_common {
 /************************************************/
 struct aw_fw_load_info {
   uint32_t fw_len;
-  const uint8_t *p_fw_data;
+  const uint8_t* p_fw_data;
   uint32_t app_version;
   uint8_t load_fw_mode;
 };
@@ -409,12 +409,12 @@ typedef enum aw9320x_WEARING {
 
 extern aw9320x_WEARING aw9320x_wearing;
 
-int32_t aw9320x_init(struct aw9320x_func *hw_fun);
+int32_t aw9320x_init(struct aw9320x_func* hw_fun);
 void aw9320x_mode_operation_set(enum AW9320X_OPERAION_MODE mode);
 enum AW9320X_OPERAION_MODE aw9320x_mode_operation_get(void);
-void aw9320x_diff_get(int32_t *p_diff);
+void aw9320x_diff_get(int32_t* p_diff);
 int32_t aw9320x_read_chipid(void);
-int32_t aw9320x_flash_update(struct aw_update_common *update_info);
+int32_t aw9320x_flash_update(struct aw_update_common* update_info);
 int32_t aw9320x_update_fw_to_flash(void);
 int32_t aw9320x_fw_update(uint8_t load_fw_mode);
 void aw9320x_get_irq_stat(void);

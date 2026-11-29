@@ -12,11 +12,11 @@
 #define CHUNK_MAX (0x100 - CHUNK_HDR)
 #define TAIL      (TEXT_MAX - 2 * CHUNK_MAX)
 
-static struct transcribe_buf *tr(void) {
+static struct transcribe_buf* tr(void) {
   return g1_state()->transcribe_buf;
 }
 
-static struct evenai_buf *ai(void) {
+static struct evenai_buf* ai(void) {
   return g1_state()->evenai_buf;
 }
 
@@ -32,7 +32,7 @@ static void tr_running(uint8_t mode) {
  * scroll line, scroll %), text
  */
 static void send_chunk(uint8_t cmd, uint8_t seq, uint16_t total, uint16_t index, uint8_t status, uint8_t byte10,
-                       uint8_t byte11, const void *text, size_t len) {
+                       uint8_t byte11, const void* text, size_t len) {
   uint8_t pkt[0x100];
   uint8_t payload[sizeof(pkt) - G1_CHUNK_HDR_LEN] = {status, byte10, byte11};
   uint8_t sub = cmd == 0x52 ? 0x02 : 0x03;
@@ -42,23 +42,23 @@ static void send_chunk(uint8_t cmd, uint8_t seq, uint16_t total, uint16_t index,
 }
 
 static void send_transcribe_text(uint8_t seq, uint16_t total, uint16_t index, uint8_t status, uint8_t icon_off,
-                                 uint8_t dark_lines, const void *text, size_t len) {
+                                 uint8_t dark_lines, const void* text, size_t len) {
   send_chunk(0x52, seq, total, index, status, icon_off, dark_lines, text, len);
 }
 
 static void send_evenai_answer(uint8_t seq, uint16_t total, uint16_t index, uint8_t status, uint8_t scroll_line,
-                               uint8_t scroll_pct, const void *text, size_t len) {
+                               uint8_t scroll_pct, const void* text, size_t len) {
   send_chunk(0x54, seq, total, index, status, scroll_line, scroll_pct, text, len);
 }
 
 /* transcribe text with status, icon off and dark lines 0 */
-static void send_transcribe_str(uint8_t seq, uint16_t total, uint16_t index, const char *text) {
+static void send_transcribe_str(uint8_t seq, uint16_t total, uint16_t index, const char* text) {
   send_transcribe_text(seq, total, index, 0, 0, 0, text, strlen(text));
 }
 
 /* sends a chunk with status and bytes 10 and 11 zero and checks its reply */
-static void send_chunk_expect_reply(uint8_t cmd, uint8_t seq, uint16_t total, uint16_t index, const void *text,
-                                    size_t len, const char *reply) {
+static void send_chunk_expect_reply(uint8_t cmd, uint8_t seq, uint16_t total, uint16_t index, const void* text,
+                                    size_t len, const char* reply) {
   send_chunk(cmd, seq, total, index, 0, 0, 0, text, len);
   expect_frame(reply);
 }
@@ -286,7 +286,7 @@ ZTEST(features, test_0x52_single_text_inside_a_chunked_text_does_not_corrupt_it)
   send_transcribe_str(0x61, 1, 1, "x");
   send_transcribe_str(0x62, 2, 2, "def");
 
-  zassert_equal(strnlen((const char *)tr()->data, TEXT_MAX), tr()->len, "text has a NUL inside its length %u",
+  zassert_equal(strnlen((const char*)tr()->data, TEXT_MAX), tr()->len, "text has a NUL inside its length %u",
                 tr()->len);
 }
 

@@ -18,7 +18,7 @@ int aw93203_ready;
 
 #define SW_FLAGS (GPIO_INPUT | GPIO_PULL_UP | GPIO_ACTIVE_LOW)
 
-static void buttons_before(void *fixture) {
+static void buttons_before(void* fixture) {
   ARG_UNUSED(fixture);
   /* reconfiguring a pin fires callbacks */
   g1_gpio_remove_callback(GPIO1, &button1_irq_cb);
@@ -203,7 +203,7 @@ ZTEST(buttons_gpio, test_init_returns_the_p0_26_role_strap) {
 ZTEST(buttons_gpio, test_power_helpers_toggle_exactly_their_line) {
   static const struct power_step {
     void (*fn)(void);
-    const char *name;
+    const char* name;
     gpio_pin_t pin;
     int level;
   } steps[] = {
@@ -219,7 +219,7 @@ ZTEST(buttons_gpio, test_power_helpers_toggle_exactly_their_line) {
 
   button_init();
   for (size_t index = 0; index < ARRAY_SIZE(steps); index++) {
-    const struct power_step *step = &steps[index];
+    const struct power_step* step = &steps[index];
     gpio_port_value_t before = g1_gpio_outputs(GPIO0);
     gpio_port_value_t want = (before & ~BIT(step->pin)) | (step->level ? BIT(step->pin) : 0);
 

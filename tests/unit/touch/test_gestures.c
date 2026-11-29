@@ -11,7 +11,7 @@ void init_key_event_sem(void);
 /* threads.c and button.c dependencies that no test checks */
 FAKE_VALUE_FUNC(int, config_watchdog_wait_reset);
 FAKE_VALUE_FUNC(uint8_t, nfc_is_tag_type_ok);
-FAKE_VOID_FUNC(reset_all_usr_data, struct GlassesState *, int);
+FAKE_VOID_FUNC(reset_all_usr_data, struct GlassesState*, int);
 FAKE_VOID_FUNC(set_band_for_ESB, uint8_t);
 uint8_t even_ai_scrolling;
 
@@ -35,7 +35,7 @@ static volatile int event_count;
 static int64_t start_ms; /* script time 0, set by start(): every at_ms counts from it */
 
 /* stands in for key_event_thread() */
-static void key_consumer_entry(void *arg, void *unused1, void *unused2) {
+static void key_consumer_entry(void* arg, void* unused1, void* unused2) {
   ARG_UNUSED(arg);
   ARG_UNUSED(unused1);
   ARG_UNUSED(unused2);
@@ -50,7 +50,7 @@ static void key_consumer_entry(void *arg, void *unused1, void *unused2) {
   }
 }
 
-static void gestures_before(void *fixture) {
+static void gestures_before(void* fixture) {
   ARG_UNUSED(fixture);
   g1_gpio_remove_callback(G1_GPIO1, &button1_irq_cb);
   g1_gpio_remove_callback(G1_GPIO1, &button2_irq_cb);

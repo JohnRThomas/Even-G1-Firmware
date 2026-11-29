@@ -20,8 +20,8 @@
 #define OPT3007_EMUL_DEVICE_ID    0x3001
 
 /* AUTO_FIRST_MS: extra range assessment of the first auto-range conversion */
-#define OPT3007_EMUL_CONV_100_MS  100
-#define OPT3007_EMUL_CONV_800_MS  800
+#define OPT3007_EMUL_CONV_100_MS   100
+#define OPT3007_EMUL_CONV_800_MS   800
 #define OPT3007_EMUL_AUTO_FIRST_MS 10
 
 #define OPT3007_EMUL_WRITE_LOG 16

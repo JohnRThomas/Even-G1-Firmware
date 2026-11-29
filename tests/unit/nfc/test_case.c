@@ -32,20 +32,20 @@ extern uint32_t nfc_field_mv;
 /* what pt_comm.c, production_test.c and threads.c use that the nfc app does not link */
 DEFINE_FAKE_VALUE_FUNC(int, dmic_stream_stop);
 DEFINE_FAKE_VALUE_FUNC(int, request_dmic_stream_start);
-FAKE_VALUE_FUNC(int, lpuart_async_b, const struct device *, const uint8_t *, size_t);
-FAKE_VALUE_FUNC(int, read_serial_data, const struct device *, uint8_t **, uint32_t *);
+FAKE_VALUE_FUNC(int, lpuart_async_b, const struct device*, const uint8_t*, size_t);
+FAKE_VALUE_FUNC(int, read_serial_data, const struct device*, uint8_t**, uint32_t*);
 FAKE_VOID_FUNC(serial_rx_clear);
 FAKE_VALUE_FUNC(int, get_work_mode);
-FAKE_VALUE_FUNC(int, is_task_running, const struct GlassesState *);
-FAKE_VALUE_FUNC(int, update_persist_task_status_to_idle, struct GlassesState *);
+FAKE_VALUE_FUNC(int, is_task_running, const struct GlassesState*);
+FAKE_VALUE_FUNC(int, update_persist_task_status_to_idle, struct GlassesState*);
 FAKE_VOID_FUNC(aw93203_init);
 FAKE_VALUE_FUNC(int32_t, aw9320x_read_chipid);
 FAKE_VALUE_FUNC(int, display_reflash_screen, enum screen_id);
 FAKE_VOID_FUNC(free_demo_line_buf);
-FAKE_VALUE_FUNC(int, global_system_resume, struct GlassesState *);
-FAKE_VALUE_FUNC(int, global_system_suspend, struct GlassesState *);
+FAKE_VALUE_FUNC(int, global_system_resume, struct GlassesState*);
+FAKE_VALUE_FUNC(int, global_system_suspend, struct GlassesState*);
 FAKE_VALUE_FUNC(int, init_serial_comm);
-FAKE_VALUE_FUNC(uint8_t, opt3007_get_brightness_level, struct opt3007_context *);
+FAKE_VALUE_FUNC(uint8_t, opt3007_get_brightness_level, struct opt3007_context*);
 FAKE_VOID_FUNC(reset_dash_buf, int);
 DEFINE_FAKE_VALUE_FUNC(uint32_t, set_date, uint32_t);
 int esb_signal;
@@ -60,7 +60,7 @@ FUNC_NORETURN void sys_reboot(int type) {
 /* the F5 events threads.c sends to the phone */
 static struct g1_pkt_log events_sent;
 
-int enqueue_bt_data(const void *data, uint8_t len) {
+int enqueue_bt_data(const void* data, uint8_t len) {
   g1_pkt_log_add(&events_sent, data, len);
   return 0;
 }
@@ -84,7 +84,7 @@ G1_UNIT_RESET_HOOK(pt_reset);
 static uint8_t reply[256];
 
 /* the case puts hex and its sum into the mailbox */
-static void case_send(const char *hex) {
+static void case_send(const char* hex) {
   uint8_t msg[64];
   int len = g1_hex(hex, msg, sizeof(msg) - 1);
 
@@ -93,7 +93,7 @@ static void case_send(const char *hex) {
 }
 
 /* the case sends hex, the lens answers; returns the length of the reply the case reads */
-static int case_exchange(const char *hex) {
+static int case_exchange(const char* hex) {
   case_send(hex);
   zassert_equal(init_nfc_comm(), 0);
   return st25dv_emul_rf_get_msg(reply, sizeof(reply));
@@ -112,7 +112,7 @@ static int case_exchange(const char *hex) {
 #define REQ_NFC0_USB_OUT "13 00 01 00 28 07" /* 40 %, USB out */
 
 /* the case puts hex into the mailbox as it is: no checksum */
-static void case_put(const char *hex) {
+static void case_put(const char* hex) {
   uint8_t msg[64];
   int len = g1_hex(hex, msg, sizeof(msg));
 
@@ -120,7 +120,7 @@ static void case_put(const char *hex) {
 }
 
 /* case_put() and the lens's answer; returns the length of the reply the case reads */
-static int case_poll(const char *hex) {
+static int case_poll(const char* hex) {
   case_put(hex);
   zassert_equal(init_nfc_comm(), 0);
   return st25dv_emul_rf_get_msg(reply, sizeof(reply));
@@ -128,7 +128,7 @@ static int case_poll(const char *hex) {
 
 /* ---- the 0x13 query ---- */
 
-static void case_before(void *fixture) {
+static void case_before(void* fixture) {
   ARG_UNUSED(fixture);
   init_box_status();
   st25dv_emul_enable_mailbox();
@@ -212,7 +212,7 @@ ZTEST(nfc_case, test_request_sum_is_not_read_as_a_lid_code) {
 static uint8_t timer_reply[256];
 static int timer_reply_len;
 
-static void case_reads(struct k_timer *timer) {
+static void case_reads(struct k_timer* timer) {
   ARG_UNUSED(timer);
   timer_reply_len = st25dv_emul_rf_get_msg(timer_reply, sizeof(timer_reply));
 }
@@ -257,7 +257,7 @@ ZTEST(nfc_case, test_link_without_a_tag_fails) {
 /* ---- the real case's requests and the captured replies ---- */
 
 ZTEST(nfc_case, test_real_request_on_either_channel_gives_case_level_40_and_charging) {
-  static const char *const requests[] = {REQ_NFC0, REQ_NFC1};
+  static const char* const requests[] = {REQ_NFC0, REQ_NFC1};
 
   for (size_t req = 0; req < ARRAY_SIZE(requests); req++) {
     RESET_FAKE(set_ncs_mem_pt_level);
@@ -329,10 +329,10 @@ struct lens_reply {
   uint32_t field_mv;
   uint8_t battery;
   int8_t current_ma;
-  const char *reply; /* tag in case_mailbox.hex */
+  const char* reply; /* tag in case_mailbox.hex */
 };
 
-static void expect_lens_replies(const struct lens_reply *rows, size_t count) {
+static void expect_lens_replies(const struct lens_reply* rows, size_t count) {
   for (size_t row = 0; row < count; row++) {
     nfc_field_mv = rows[row].field_mv;
     g1_state()->battery_left = rows[row].battery;
@@ -496,12 +496,12 @@ ZTEST(nfc_case, test_128_ma_charge_current_is_reported_as_the_case_reset_request
 }
 
 /* 4th high-field reply: byte 9 = 80h, resent 1 s later */
-static void field_drops(struct k_timer *timer) {
+static void field_drops(struct k_timer* timer) {
   ARG_UNUSED(timer);
   st25dv_emul_rf_field(false);
 }
 
-static void field_returns(struct k_timer *timer) {
+static void field_returns(struct k_timer* timer) {
   ARG_UNUSED(timer);
   st25dv_emul_rf_field(true);
 }
@@ -696,12 +696,12 @@ ZTEST(nfc_case, test_redock_field_ramp_counts_high_field_polls_only_without_char
 #define STAT_IDLE 0x01
 #define STAT_CC   0x09
 
-static const uint8_t *stat_seq;
+static const uint8_t* stat_seq;
 static int stat_count;
 static int stat_reads;
 
 /* the status reads go through stat_seq, then repeat its last value */
-static int read_stat(const struct device *dev, uint8_t base, uint8_t offset, uint8_t *value) {
+static int read_stat(const struct device* dev, uint8_t base, uint8_t offset, uint8_t* value) {
   ARG_UNUSED(dev);
   zassert_equal(base, 0x03);
   zassert_equal(offset, 0x34);
@@ -710,7 +710,7 @@ static int read_stat(const struct device *dev, uint8_t base, uint8_t offset, uin
   return 0;
 }
 
-static void charger_status(const uint8_t *seq, int count) {
+static void charger_status(const uint8_t* seq, int count) {
   stat_seq = seq;
   stat_count = count;
   stat_reads = 0;
@@ -786,7 +786,7 @@ ZTEST(nfc_case, test_charger_failing_four_rounds_a_second_apart_is_marked_failed
 #define EVT_BOX_STATUS  0x0e
 #define EVT_BOX_LEVEL   0x0f
 
-static void events_before(void *fixture) {
+static void events_before(void* fixture) {
   ARG_UNUSED(fixture);
   init_box_status();
   st25dv_emul_set_write_time_ms(1);
@@ -941,7 +941,7 @@ static void case_docks(void) {
 }
 
 /* one real poll through the tag interrupt; the case reads the reply 650 ms later */
-static int case_poll_650(const char *hex) {
+static int case_poll_650(const char* hex) {
   uint8_t msg[8];
   int len = g1_hex(hex, msg, sizeof(msg));
 
@@ -952,7 +952,7 @@ static int case_poll_650(const char *hex) {
 }
 
 /* case_poll_650() then one check_work_mode() with the lens's own box flags */
-static int case_poll_event(const char *hex) {
+static int case_poll_event(const char* hex) {
   zassert_equal(case_poll_650(hex), 11);
   return poll_event(is_in_box(), is_box_lid_closed());
 }

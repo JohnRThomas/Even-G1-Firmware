@@ -7,6 +7,6 @@
 #include "net_common.h"
 
 int ipc_init(void);
-int ipc_ops_init(struct ipc_ops *ops);
+int ipc_ops_init(struct ipc_ops* ops);
 
 #endif /* NET_IPC_H_ */

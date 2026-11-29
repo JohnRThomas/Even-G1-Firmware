@@ -32,21 +32,21 @@ extern uint8_t deferred_text_ack_cmd;          /* enum ble_cmd, 0: none */
 extern uint8_t deferred_text_ack_idx;
 extern uint8_t deferred_text_ack_total;
 void update_activity_time(void);
-void exit_running_task(struct GlassesState *state, int notify);
+void exit_running_task(struct GlassesState* state, int notify);
 uint8_t get_wearing_state(void);
 enum ble_event get_wear_state_event(void);
 uint8_t get_glasses_ble_status(void);
-const struct device *get_charger_device(void);
-int sync_to_slave(struct GlassesState *state, enum sync_cmd cmd, const void *data, size_t len);
-unsigned int sync_to_master(struct GlassesState *state, enum slave_cmd cmd, const void *data, size_t len);
+const struct device* get_charger_device(void);
+int sync_to_slave(struct GlassesState* state, enum sync_cmd cmd, const void* data, size_t len);
+unsigned int sync_to_master(struct GlassesState* state, enum slave_cmd cmd, const void* data, size_t len);
 void report_event_to_phone(enum ble_event cmd);
-void exit_running_task_keep_status(struct GlassesState *state, int notify);
-void exit_temp_task(struct GlassesState *state, int flag);
+void exit_running_task_keep_status(struct GlassesState* state, int notify);
+void exit_temp_task(struct GlassesState* state, int flag);
 void exit_silent_mode(void);
 void enter_silent_mode(void);
 void trigger_nfc_event(void);
 int64_t nfc_deadline_set(uint32_t ms);
-void init_threads(struct GlassesState *state);
+void init_threads(struct GlassesState* state);
 void init_key_event_sem(void);
 void check_sw0_status(void);
 void system_reboot_delayed(void);
@@ -60,23 +60,23 @@ int watchdog_disable(void);
 
 /* ble_req.c */
 struct ble_req;
-int master_process_put_req(struct GlassesState *state, struct ble_req *head, uint8_t *out, uint32_t len);
+int master_process_put_req(struct GlassesState* state, struct ble_req* head, uint8_t* out, uint32_t len);
 
 /* system_state.c */
-int trigger_screen_state_change(const char *who, struct GlassesState *state, uint8_t on);
-int set_imu_on_state(struct GlassesState *state, uint32_t on);
-int trigger_imu_state_change(const void *dev, struct GlassesState *state, bool on);
-int global_system_suspend(struct GlassesState *state);
-int global_system_resume(struct GlassesState *state);
+int trigger_screen_state_change(const char* who, struct GlassesState* state, uint8_t on);
+int set_imu_on_state(struct GlassesState* state, uint32_t on);
+int trigger_imu_state_change(const void* dev, struct GlassesState* state, bool on);
+int global_system_suspend(struct GlassesState* state);
+int global_system_resume(struct GlassesState* state);
 
 /* task_status.c */
 extern uint8_t task_status_lock;
-uint8_t is_persist_task_active(struct GlassesState *state, enum screen_id mode);
-int is_task_running(const struct GlassesState *state);
-enum task_status update_persist_task_status(struct GlassesState *state, enum screen_id task, enum task_status status);
-enum task_status update_temp_task_status(struct GlassesState *state, enum screen_id task, enum task_status status);
-int update_persist_task_status_to_idle(struct GlassesState *state);
-int update_persist_task_status_to_wait_blow_head(struct GlassesState *state);
+uint8_t is_persist_task_active(struct GlassesState* state, enum screen_id mode);
+int is_task_running(const struct GlassesState* state);
+enum task_status update_persist_task_status(struct GlassesState* state, enum screen_id task, enum task_status status);
+enum task_status update_temp_task_status(struct GlassesState* state, enum screen_id task, enum task_status status);
+int update_persist_task_status_to_idle(struct GlassesState* state);
+int update_persist_task_status_to_wait_blow_head(struct GlassesState* state);
 bool task_uses_mic(enum screen_id task);
 bool is_idle(void);
 
@@ -88,7 +88,7 @@ uint32_t get_msg_stay_time(enum display_mode type, uint32_t def);
 int sync_message_signal_to_slave(uint8_t signal);
 int send_msg_key_to_master(void);
 void handle_msg_touch_key(void);
-int screen_task_dispatch(struct GlassesState *state, struct imu_ctx *ctx);
+int screen_task_dispatch(struct GlassesState* state, struct imu_ctx* ctx);
 void reset_dash_buf(int clear);
 
 #endif /* G1_THREADS_H_ */

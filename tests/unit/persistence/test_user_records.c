@@ -3,7 +3,7 @@
 
 #include "persistence.h"
 
-static void user_values(struct GlassesState *gs) {
+static void user_values(struct GlassesState* gs) {
   static const bt_addr_le_t phone = {.type = 1, .a = {{0x11, 0x22, 0x33, 0x44, 0x55, 0xc6}}};
 
   gs->display_mode = 10;
@@ -42,7 +42,7 @@ ZTEST(persistence, test_save_usr_settings_writes_the_record_at_0x134000_byte_by_
 }
 
 ZTEST(persistence, test_usr_settings_survive_a_reboot) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   user_values(gs);
   save_usr_settings(gs, 0);
@@ -83,7 +83,7 @@ static const char default_user_record[] =
            /* 20 */ "00 00  64 00  00 00  00 00 00 00 00 00";
 
 /* the GlassesState fields load_usr_setting() range-checks, at their defaults */
-static void expect_range_checked_defaults(struct GlassesState *gs) {
+static void expect_range_checked_defaults(struct GlassesState* gs) {
   zassert_equal(gs->imu.div, 400);
   zassert_equal(gs->panel.raster_height_offset, 3);
   zassert_equal(gs->message_mode, 0);
@@ -98,7 +98,7 @@ static void expect_range_checked_defaults(struct GlassesState *gs) {
 }
 
 ZTEST(persistence, test_erased_user_record_is_replaced_by_the_defaults) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   zassert_equal(load_usr_setting(gs), 0);
 
@@ -126,7 +126,7 @@ ZTEST(persistence, test_clear_user_settings_writes_the_default_record) {
 }
 
 ZTEST(persistence, test_out_of_range_user_values_get_their_defaults_on_load) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   put_flash(FLASH_USR_SETTINGS,
             /* 00 */ "0a 13 1e 01  00 00 00 00  01 00 01 09  ff ff ff ff"
@@ -142,7 +142,7 @@ ZTEST(persistence, test_out_of_range_user_values_get_their_defaults_on_load) {
 }
 
 ZTEST(persistence, test_user_value_limits_are_kept) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   put_flash(FLASH_USR_SETTINGS,
             /* 00 */ "0a 13 1e 01  90 01 00 00  01 00 01 08  ff ff ff ff"
@@ -164,7 +164,7 @@ ZTEST(persistence, test_user_value_limits_are_kept) {
 }
 
 ZTEST(persistence, test_stored_display_mode_11_is_rewritten_as_10) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   user_values(gs);
   gs->display_mode = 11;
@@ -189,7 +189,7 @@ static uint8_t fake_get_pt_test_mode(void) {
 }
 
 ZTEST(persistence, test_production_mode_record_restores_its_panel_settings) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   pt_test_mode = 1;
   set_test_mode_fake.custom_fake = fake_set_test_mode;
@@ -213,7 +213,7 @@ ZTEST(persistence, test_production_mode_record_restores_its_panel_settings) {
 }
 
 ZTEST(persistence, test_usr_settings_read_error_returns_minus_1_and_changes_nothing) {
-  struct GlassesState *gs = g1_state();
+  struct GlassesState* gs = g1_state();
 
   gs->message_stay_time = 30;
   G1_FAKE_RETURN(flash_settings_read, -EIO);
@@ -228,8 +228,8 @@ ZTEST(persistence, test_usr_settings_read_error_returns_minus_1_and_changes_noth
 /* reset_all_usr_data(): clears user data, keeps the factory record. */
 
 /* before each user_data_reset test: every record and store written, then a reboot */
-static void lens_in_use(void *fixture) {
-  struct GlassesState *gs = g1_state();
+static void lens_in_use(void* fixture) {
+  struct GlassesState* gs = g1_state();
 
   ARG_UNUSED(fixture);
   gs->esb_channel = 0x2a;

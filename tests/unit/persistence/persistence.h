@@ -2,8 +2,8 @@
 #ifndef PERSISTENCE_H_
 #define PERSISTENCE_H_
 
-#include "harness.h"
 #include "fakes.h"
+#include "harness.h"
 #include "storage/storage.h"
 
 #define FLASH_SYS_SETTINGS 0x130000
@@ -19,8 +19,7 @@
 #define MAX_RECORD 0x400
 
 /* the flash from addr on holds the bytes of hex */
-static inline void expect_flash(uint32_t addr, const char *hex)
-{
+static inline void expect_flash(uint32_t addr, const char* hex) {
   static uint8_t want[MAX_RECORD];
   int len = g1_hex(hex, want, sizeof(want));
 
@@ -29,17 +28,14 @@ static inline void expect_flash(uint32_t addr, const char *hex)
 }
 
 /* every byte of the flash from addr to addr + len is value */
-#define expect_flash_fill(addr, len, value)                                                        \
-  expect_fill(&g1_fake_flash_image[addr], (len), (value), "flash at " #addr)
+#define expect_flash_fill(addr, len, value) expect_fill(&g1_fake_flash_image[addr], (len), (value), "flash at " #addr)
 
-static inline void put_flash(uint32_t addr, const char *hex)
-{
+static inline void put_flash(uint32_t addr, const char* hex) {
   zassert_true(g1_hex(hex, &g1_fake_flash_image[addr], MAX_RECORD) > 0, "empty hex");
 }
 
 /* stands in for flash_ops_thread(); returns the wake-up count */
-static inline int run_flash_ops_thread(void)
-{
+static inline int run_flash_ops_thread(void) {
   int wakeups = 0;
 
   while (k_sem_take(&flash_ops_sem, K_NO_WAIT) == 0) {

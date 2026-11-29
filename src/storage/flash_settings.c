@@ -25,14 +25,14 @@
 /* the QSPI NOR driver takes write lengths above 4 only in multiples of 4 */
 #define FLASH_WRITE_ALIGN 4
 
-void local_store_delete(const char *key) {
+void local_store_delete(const char* key) {
   char path[128] = SETT_ROOT "/";
 
   strcat(path, key);
   settings_delete(path);
 }
 
-int local_store_write(const char *key, const void *val, size_t len) {
+int local_store_write(const char* key, const void* val, size_t len) {
   char path[128] = SETT_ROOT "/";
   int err;
 
@@ -50,7 +50,7 @@ int local_store_write(const char *key, const void *val, size_t len) {
   return err;
 }
 
-static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg) {
+static int sett_handler(const char* key, size_t len, settings_read_cb read_cb, void* cb_arg) {
   ARG_UNUSED(len);
   int rc;
 
@@ -71,7 +71,7 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
       G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
       return rc;
     }
-    G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->dashboard_ts);
+    G1_LOG_INF("key:%s, val=%d\n", key, *(int*)get_dashboard_state()->dashboard_ts);
     return 0;
   }
   if (!strcmp(key, "countdown_ts")) {
@@ -83,7 +83,7 @@ static int sett_handler(const char *key, size_t len, settings_read_cb read_cb, v
       G1_LOG_WRN("Failed to read %s, error: %d\n", key, rc);
       return rc;
     }
-    G1_LOG_INF("key:%s, val=%d\n", key, *(int *)get_dashboard_state()->countdown_ts);
+    G1_LOG_INF("key:%s, val=%d\n", key, *(int*)get_dashboard_state()->countdown_ts);
     return 0;
   }
   if (!strcmp(key, "first_enter_flag")) {
@@ -163,7 +163,7 @@ static int local_store_load(void) {
   return 0;
 }
 
-void sett_init(struct local_store *st) {
+void sett_init(struct local_store* st) {
   int err;
 
   err = settings_subsys_init();
@@ -183,7 +183,7 @@ void sett_init(struct local_store *st) {
   st->del = local_store_delete;
 }
 
-int flash_settings_read(uint32_t addr, void *buf, size_t len) {
+int flash_settings_read(uint32_t addr, void* buf, size_t len) {
   int retry = 0;
   int ret;
 
@@ -208,8 +208,8 @@ int flash_settings_read(uint32_t addr, void *buf, size_t len) {
   return ret;
 }
 
-int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len) {
-  uint8_t *buf;
+int flash_settings_write_and_verify(uint32_t addr, const void* data, size_t len) {
+  uint8_t* buf;
   int ret;
 
   if (len > EXT_FLASH_SECTOR_SIZE) {
@@ -259,7 +259,7 @@ int flash_settings_write_and_verify(uint32_t addr, const void *data, size_t len)
   return ret;
 }
 
-int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size) {
+int write_whitelist_to_flash(uint32_t addr, const uint8_t* data, uint32_t size) {
   int ret = 0;
   uint8_t pages;
   int16_t last;
@@ -275,7 +275,7 @@ int write_whitelist_to_flash(uint32_t addr, const uint8_t *data, uint32_t size) 
   return ret;
 }
 
-int write_font(uint32_t addr, const void *data, size_t len) {
+int write_font(uint32_t addr, const void* data, size_t len) {
   uint8_t buf[EXT_FLASH_SECTOR_SIZE] = {0};
   int retry = 0;
   int ret;
@@ -329,7 +329,7 @@ int write_font(uint32_t addr, const void *data, size_t len) {
 
 #define FLASH_CRC_CHUNK_LEN 1024
 
-int calc_flash_crc(uint16_t *crc, int addr, uint32_t size) {
+int calc_flash_crc(uint16_t* crc, int addr, uint32_t size) {
   uint16_t pages;
   int i;
 

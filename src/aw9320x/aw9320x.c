@@ -28,7 +28,7 @@
 static int32_t old_mode = 0;
 static uint32_t hostirqen = 0;
 static enum AW_UPDATE_FW_STATE prot_update_fw_flag = SEND_UPDTAE_CMD;
-static struct aw9320x_func *g_aw9320x_func = NULL;
+static struct aw9320x_func* g_aw9320x_func = NULL;
 // Interrupt mode is mutually exclusive to polling mode
 static uint8_t g_is_need_irq = 1;
 
@@ -45,15 +45,15 @@ static void AW_DELAY(uint32_t ms) {
   g_aw9320x_func->delay(ms);
 }
 
-static int32_t i2c_write_seq(uint8_t *buf, uint16_t len) {
+static int32_t i2c_write_seq(uint8_t* buf, uint16_t len) {
   return g_aw9320x_func->i2c_func.i2c_w(buf, (uint32_t)len);
 }
 
-static int32_t i2c_read_seq(uint8_t *addr, uint8_t addr_len, uint8_t *r_data, uint16_t r_len) {
+static int32_t i2c_read_seq(uint8_t* addr, uint8_t addr_len, uint8_t* r_data, uint16_t r_len) {
   return g_aw9320x_func->i2c_func.i2c_r(addr, addr_len, r_data, r_len);
 }
 
-static int32_t aw9320x_i2c_read(uint16_t reg_addr, uint32_t *reg_data) {
+static int32_t aw9320x_i2c_read(uint16_t reg_addr, uint32_t* reg_data) {
   uint8_t cnt = 0;
   uint8_t addr_buf[2] = {0};
   uint8_t reg_val[4] = {0};
@@ -157,8 +157,8 @@ enum AW9320X_OPERAION_MODE aw9320x_mode_operation_get(void) {
   return AW9320X_MODE_ERR;
 }
 
-void aw9320x_diff_get(int32_t *p_diff) {
-  aw9320x_i2c_read(REG_DIFF_CH0, (uint32_t *)p_diff);
+void aw9320x_diff_get(int32_t* p_diff) {
+  aw9320x_i2c_read(REG_DIFF_CH0, (uint32_t*)p_diff);
   // cppcheck-suppress [misra-c2012-10.1] ; arithmetic shift, the difference is signed
   /* NOLINTNEXTLINE(bugprone-signed-bitwise): as above */
   *p_diff = *p_diff >> AW_REMOVE_DECIMAL_BITS;
@@ -303,7 +303,7 @@ static int32_t aw9320x_para_loaded(void) {
   return aw9320x_en_active();
 }
 
-static int32_t aw9320x_check_sum(const uint8_t *para_data, uint32_t arr_len) {
+static int32_t aw9320x_check_sum(const uint8_t* para_data, uint32_t arr_len) {
   uint32_t i = 0;
   uint32_t arr_data_sum = 0;
   uint32_t check_sum = AW_GET_32_DATA(para_data[3], para_data[2], para_data[1], para_data[0]);
@@ -405,7 +405,7 @@ static int32_t aw9320x_reg_write_to_flash_once(uint16_t addr, uint32_t w_data) {
   return AW_OK;
 }
 
-static uint32_t aw9320x_get_bin_checksum(const uint8_t *w_bin_offset, uint32_t update_data_len, uint32_t check_len) {
+static uint32_t aw9320x_get_bin_checksum(const uint8_t* w_bin_offset, uint32_t update_data_len, uint32_t check_len) {
   uint32_t i = 0;
   uint32_t check_sum = 0;
   uint32_t tmp;
@@ -426,7 +426,7 @@ static uint32_t aw9320x_get_bin_checksum(const uint8_t *w_bin_offset, uint32_t u
   return check_sum;
 }
 
-static int32_t aw9320x_reg_write_val_to_flash(uint16_t addr, uint32_t val, const struct aw_update_common *update_info) {
+static int32_t aw9320x_reg_write_val_to_flash(uint16_t addr, uint32_t val, const struct aw_update_common* update_info) {
   int32_t ret = 0;
 
   ret = aw9320x_close_write_flash_protect(update_info->update_flag);
@@ -448,7 +448,7 @@ static int32_t aw9320x_reg_write_val_to_flash(uint16_t addr, uint32_t val, const
   return AW_OK;
 }
 
-static int32_t aw9320x_reg_read_val(uint32_t *read_data, uint16_t start_addr) {
+static int32_t aw9320x_reg_read_val(uint32_t* read_data, uint16_t start_addr) {
   int32_t ret = 0;
 
   // 3.config PMU_CFG reg
@@ -484,7 +484,7 @@ static int32_t aw9320x_reg_read_val(uint32_t *read_data, uint16_t start_addr) {
   return AW_OK;
 }
 
-static int32_t aw9320x_rd_or_wi_cmp(const struct aw_update_common *update_info, const uint8_t *w_bin_offset) {
+static int32_t aw9320x_rd_or_wi_cmp(const struct aw_update_common* update_info, const uint8_t* w_bin_offset) {
   int32_t ret = 0;
   uint32_t i = 0;
   uint32_t r_data = 0;
@@ -518,11 +518,11 @@ static int32_t aw9320x_rd_or_wi_cmp(const struct aw_update_common *update_info, 
   return AW_OK;
 }
 
-static int32_t aw9320x_reg_write_bin_to_flash(const struct aw_update_common *update_info) {
+static int32_t aw9320x_reg_write_bin_to_flash(const struct aw_update_common* update_info) {
   int32_t ret = 0;
   uint32_t i = 0;
   uint32_t index = 0;
-  const uint8_t *p_data = update_info->w_bin_offset;
+  const uint8_t* p_data = update_info->w_bin_offset;
   uint32_t len = update_info->update_data_len;
   uint16_t flash_addr = update_info->flash_tr_start_addr;
 
@@ -549,7 +549,7 @@ static int32_t aw9320x_reg_write_bin_to_flash(const struct aw_update_common *upd
   return AW_OK;
 }
 
-static int32_t aw9320x_erase_sector(struct aw_update_common *update_info) {
+static int32_t aw9320x_erase_sector(struct aw_update_common* update_info) {
   int32_t ret = 0;
   uint32_t i = 0;
   uint32_t erase_len = update_info->check_info->check_len;
@@ -615,7 +615,7 @@ static int32_t aw9320x_erase_sector(struct aw_update_common *update_info) {
   return AW_OK;
 }
 
-int32_t aw9320x_flash_update(struct aw_update_common *update_info) {
+int32_t aw9320x_flash_update(struct aw_update_common* update_info) {
   int32_t ret = 0;
   uint32_t check_sum = 0;
 
@@ -715,7 +715,7 @@ int32_t aw9320x_update_fw_to_flash(void) {
 
 /*********************protocol update frimware start****************** *****/
 
-static uint32_t get_pack_checksum(const uint8_t *data, uint16_t length, enum AW_MODULE module, uint8_t command) {
+static uint32_t get_pack_checksum(const uint8_t* data, uint16_t length, enum AW_MODULE module, uint8_t command) {
   uint32_t i = 0;
   uint32_t check_sum = 0;
 
@@ -727,10 +727,10 @@ static uint32_t get_pack_checksum(const uint8_t *data, uint16_t length, enum AW_
   return (~check_sum + 1U);
 }
 
-static int32_t dri_to_soc_pack_send(enum AW_MODULE module, uint8_t command, uint16_t length, const uint8_t *data) {
+static int32_t dri_to_soc_pack_send(enum AW_MODULE module, uint8_t command, uint16_t length, const uint8_t* data) {
   int8_t cnt = AW_RETRIES;
   uint32_t checksum = 0;
-  uint8_t *prot_pack_w = (uint8_t *)malloc(AW_PACK_FIXED_SIZE + length + SEND_ADDR_LEN);
+  uint8_t* prot_pack_w = (uint8_t*)malloc(AW_PACK_FIXED_SIZE + length + SEND_ADDR_LEN);
 
   if (prot_pack_w == NULL) {
     AWLOGE("malloc err!");
@@ -790,7 +790,7 @@ static int32_t dri_to_soc_pack_send(enum AW_MODULE module, uint8_t command, uint
   return AW_OK;
 }
 
-static int32_t soc_to_dri_pack_recv(struct aw_soc_protocol *prot_pack, uint32_t pack_len, uint8_t *addr) {
+static int32_t soc_to_dri_pack_recv(struct aw_soc_protocol* prot_pack, uint32_t pack_len, uint8_t* addr) {
   int8_t cnt = AW_RETRIES;
 
   if ((prot_pack == NULL) || (pack_len == 0U)) {
@@ -798,7 +798,7 @@ static int32_t soc_to_dri_pack_recv(struct aw_soc_protocol *prot_pack, uint32_t 
   }
 
   do {
-    int32_t ret = i2c_read_seq(addr, 2, (uint8_t *)prot_pack, pack_len);
+    int32_t ret = i2c_read_seq(addr, 2, (uint8_t*)prot_pack, pack_len);
 
     if (ret < 0) {
       AWLOGE("soc_to_dri_pack_recv err cnt = %d", cnt);
@@ -821,7 +821,7 @@ static int32_t soc_to_dri_pack_parse(uint32_t length, enum AW_MODULE module, uin
   uint8_t ack_addr[2] = {0};
   uint32_t cmd_status = 0;
 
-  struct aw_soc_protocol *prot_pack_r = (struct aw_soc_protocol *)malloc(pack_len);
+  struct aw_soc_protocol* prot_pack_r = (struct aw_soc_protocol*)malloc(pack_len);
   if (prot_pack_r == NULL) {
     AWLOGE("malloc err!");
     return -1;
@@ -857,7 +857,7 @@ static int32_t soc_to_dri_pack_parse(uint32_t length, enum AW_MODULE module, uin
   return AW_OK;
 }
 
-static int32_t aw9320x_fw_version_cmp(enum AW9320X_CMP_VAL *cmp_val, uint32_t app_version) {
+static int32_t aw9320x_fw_version_cmp(enum AW9320X_CMP_VAL* cmp_val, uint32_t app_version) {
   uint32_t firmware_version = 0;
   int32_t ret;
 
@@ -934,7 +934,7 @@ static int32_t aw9320x_read_init_comp_irq(void) {
   return AW_OK;
 }
 
-static int32_t aw9320x_send_once_cmd(enum AW_MODULE module, uint8_t command, const uint8_t *send_value,
+static int32_t aw9320x_send_once_cmd(enum AW_MODULE module, uint8_t command, const uint8_t* send_value,
                                      uint16_t send_val_len) {
   int32_t ret;
   uint8_t recv_len = 0;
@@ -1006,12 +1006,12 @@ static int32_t aw9320x_send_once_cmd(enum AW_MODULE module, uint8_t command, con
   return AW_OK;
 }
 
-static int32_t aw9320x_send_update_cmd(enum AW_UPDATE_COMMAND command, const uint8_t *send_value,
+static int32_t aw9320x_send_update_cmd(enum AW_UPDATE_COMMAND command, const uint8_t* send_value,
                                        uint16_t send_val_len) {
   return aw9320x_send_once_cmd(UPDATE_MODULE, (uint8_t)command, send_value, send_val_len);
 }
 
-static int32_t aw9320x_send_flash_cmd(enum AW_FLASH_COMMAND command, const uint8_t *send_value, uint16_t send_val_len) {
+static int32_t aw9320x_send_flash_cmd(enum AW_FLASH_COMMAND command, const uint8_t* send_value, uint16_t send_val_len) {
   return aw9320x_send_once_cmd(FLASH_MODULE, (uint8_t)command, send_value, send_val_len);
 }
 
@@ -1036,7 +1036,7 @@ static int32_t aw9320x_send_stop_cmd(void) {
   return AW_OK;
 }
 
-static int32_t aw9320x_cycle_write_firmware(const uint8_t *fw_data, uint32_t firmware_len, uint32_t flash_addr) {
+static int32_t aw9320x_cycle_write_firmware(const uint8_t* fw_data, uint32_t firmware_len, uint32_t flash_addr) {
   uint32_t total_len = firmware_len;
   uint32_t cur_addr = flash_addr;
   uint8_t value_head_len = TRANSFER_SEQ_LEN + TRANSFER_DTS_ADDR_LEN;
@@ -1047,7 +1047,7 @@ static int32_t aw9320x_cycle_write_firmware(const uint8_t *fw_data, uint32_t fir
   uint32_t word_comp_len = 0;
   uint32_t cycle_cnt = 0;
   uint32_t cycle_cnt_last_len = 0;
-  uint8_t *firmware_info = NULL;
+  uint8_t* firmware_info = NULL;
   uint16_t half_cache_len = AW_CACHE_LEN / 16; // max.4058
 
   if ((total_len % (uint32_t)WORD_LEN) != 0U) {
@@ -1062,7 +1062,7 @@ static int32_t aw9320x_cycle_write_firmware(const uint8_t *fw_data, uint32_t fir
          total_len + value_head_len);
 
   for (i = 0; i < cycle_cnt; i++) {
-    firmware_info = (uint8_t *)malloc(half_cache_len + value_head_len);
+    firmware_info = (uint8_t*)malloc(half_cache_len + value_head_len);
     if (firmware_info == NULL) {
       AWLOGE("malloc err");
       return -AW_ERR;
@@ -1092,7 +1092,7 @@ static int32_t aw9320x_cycle_write_firmware(const uint8_t *fw_data, uint32_t fir
   }
 
   if (cycle_cnt_last_len != 0U) {
-    firmware_info = (uint8_t *)malloc(cycle_cnt_last_len + value_head_len);
+    firmware_info = (uint8_t*)malloc(cycle_cnt_last_len + value_head_len);
     if (firmware_info == NULL) {
       AWLOGE("malloc err");
       goto err_hand;
@@ -1131,7 +1131,7 @@ err_hand:
   return -AW_ERR;
 }
 
-static int32_t aw9320x_write_firmware_checksum(const uint8_t *p_checksum) {
+static int32_t aw9320x_write_firmware_checksum(const uint8_t* p_checksum) {
   uint8_t i = 0;
   uint8_t j = 0;
   uint8_t transfer_value_w[AW_EN_TR_CHECK_VALUE_LEN] = {0};
@@ -1182,7 +1182,7 @@ static int32_t aw9320x_write_firmware_checksum(const uint8_t *p_checksum) {
   return -AW_ERR;
 }
 
-static int32_t aw9320x_get_fw_and_bt_info(const uint8_t *fw_data, uint32_t fw_len, uint8_t *p_fw_check_sum) {
+static int32_t aw9320x_get_fw_and_bt_info(const uint8_t* fw_data, uint32_t fw_len, uint8_t* p_fw_check_sum) {
   uint32_t fw_checksum = 0;
   int32_t ret = 0;
   uint32_t bt_version = 0;
@@ -1296,7 +1296,7 @@ static int32_t aw9320x_send_online_cmd(void) {
   return AW_OK;
 }
 
-static int32_t aw9320x_send_all_update_cmd(const uint8_t *fw_data, uint32_t fw_len, uint8_t load_fw_mode) {
+static int32_t aw9320x_send_all_update_cmd(const uint8_t* fw_data, uint32_t fw_len, uint8_t load_fw_mode) {
   int8_t update_flag = AW_TRUE;
   int32_t ret;
   uint32_t data_tmp = 0;
@@ -1491,7 +1491,7 @@ void aw9320x_get_irq_stat(void) {
   }
 }
 
-int32_t aw9320x_init(struct aw9320x_func *hw_fun) {
+int32_t aw9320x_init(struct aw9320x_func* hw_fun) {
   int32_t ret = -AW_ERR;
   uint8_t load_fw_mode = AW_COMPARE_VERSION_LOAD;
 

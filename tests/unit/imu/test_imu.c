@@ -10,8 +10,8 @@
 #include "imu/imu_fusion.c"
 
 /* what imu_fusion.c uses outside the common fakes */
-FAKE_VOID_FUNC(exit_temp_task, struct GlassesState *, int);
-FAKE_VALUE_FUNC(uint8_t, is_persist_task_active, struct GlassesState *, enum screen_id);
+FAKE_VOID_FUNC(exit_temp_task, struct GlassesState*, int);
+FAKE_VALUE_FUNC(uint8_t, is_persist_task_active, struct GlassesState*, enum screen_id);
 FAKE_VALUE_FUNC(int, get_work_mode);
 atomic_t dashboard_lock_requested;
 atomic_t dashboard_lock_reported;
@@ -23,9 +23,9 @@ uint8_t screen_switch_busy;
 #define WIN_TOP (-2000)
 #define WIN_BOT (-6500)
 
-static struct imu_ctx *imu;
+static struct imu_ctx* imu;
 
-static void imu_before(void *fixture) {
+static void imu_before(void* fixture) {
   ARG_UNUSED(fixture);
   RESET_FAKE(exit_temp_task);
   atomic_clear(&dashboard_lock_requested);
@@ -51,7 +51,7 @@ static void imu_before(void *fixture) {
 }
 
 /* imu_fusion_init() sets thread_running when it starts the fusion thread */
-static void imu_after(void *fixture) {
+static void imu_after(void* fixture) {
   ARG_UNUSED(fixture);
   if (imu->thread_running) {
     k_thread_abort(&imu_fusion_thread_data);

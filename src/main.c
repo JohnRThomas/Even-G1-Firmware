@@ -54,7 +54,7 @@ uint8_t slave_msg_key_pending;
 static uint8_t timer_count;
 static uint8_t work_mode_busy;
 static uint8_t esbm_last_seq;
-struct GlassesState *GLOBAL_STATE;
+struct GlassesState* GLOBAL_STATE;
 static int DEVICE_ROLE;
 int esb_tx_count;
 int esb_tx_fail_count;
@@ -65,8 +65,8 @@ static bool first_sync = true;
 int LOG_LEVEL = 2;
 static int rtc_sync_timer_running = 1;
 
-static void timeout_handler(struct k_timer *timer);
-static void periodic_timer_expiry(struct k_timer *timer);
+static void timeout_handler(struct k_timer* timer);
+static void periodic_timer_expiry(struct k_timer* timer);
 
 /* 60 s housekeeping timer */
 static K_TIMER_DEFINE(periodic_timer, periodic_timer_expiry, NULL);
@@ -75,19 +75,19 @@ static K_TIMER_DEFINE(rtc_sync_timer, timeout_handler, NULL);
 /* retained block shared with bootloader / net core, linked at 0x2007fc00 */
 struct ncs_mem ncs_mem __attribute__((section(".ncs_mem")));
 
-static int local_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len);
-static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len);
-static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len);
+static int local_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len);
+static int local_esbm_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len);
+static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len);
 static void update_work_module(int enable, enum work_module module);
 
-#define RTC_SYNC_WORD (*(volatile uint32_t *)0x20070000)
+#define RTC_SYNC_WORD (*(volatile uint32_t*)0x20070000)
 
 #define PMIC_LDO1  DEVICE_DT_GET(DT_NODELABEL(pmic_ldo1))
 #define PMIC_LDO2  DEVICE_DT_GET(DT_NODELABEL(pmic_ldo2))
 #define PMIC_BUCK2 DEVICE_DT_GET(DT_NODELABEL(pmic_buck2))
 #define DFU_FLASH  DEVICE_DT_GET(DT_NODELABEL(mx25r64))
 
-static void periodic_timer_expiry(struct k_timer *timer) {
+static void periodic_timer_expiry(struct k_timer* timer) {
   ARG_UNUSED(timer);
   if (get_pt_test_mode() == 1) {
     return;
@@ -101,7 +101,7 @@ static void periodic_timer_expiry(struct k_timer *timer) {
   }
 }
 
-static void switch_to_dfu_mode(struct k_sem *sem) {
+static void switch_to_dfu_mode(struct k_sem* sem) {
   int ret;
 
   runtime_mode = 1;
@@ -123,13 +123,13 @@ static void switch_to_dfu_mode(struct k_sem *sem) {
 #define ESB_DIR_UP   0x80U /* dir == IMU_ATTITUDE_LOOK_UP */
 #define ESB_DIR_DOWN 0x40U /* dir == IMU_ATTITUDE_BOW_HEAD */
 
-static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len) {
+static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len) {
   ARG_UNUSED(len);
   uint8_t buf[22] = {0};
-  struct esb_sync_pkt *new_data_pkg = (struct esb_sync_pkt *)buf;
-  struct esb_sync_pkt *data_pkg = &gs->sync;
-  struct GlassesState *g;
-  struct notif_msg *slot;
+  struct esb_sync_pkt* new_data_pkg = (struct esb_sync_pkt*)buf;
+  struct esb_sync_pkt* data_pkg = &gs->sync;
+  struct GlassesState* g;
+  struct notif_msg* slot;
   uint32_t id;
   enum sync_cmd cmd;
 
@@ -210,11 +210,11 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
   gs->esb_hdr.cmd = data[0] & ESB_CMD_MASK;
   gs->esb_arg1 = data[1];
   gs->esb_arg2 = data[2];
-  set_date(UNALIGNED_GET((const uint32_t *)&data[7]));
+  set_date(UNALIGNED_GET((const uint32_t*)&data[7]));
   new_data_pkg->screen_id = data_pkg->screen_id;
   *data_pkg = *new_data_pkg;
   gs->imu.mode = (enum imu_attitude)new_data_pkg->hdr.dir;
-  gs->dashboard_ts->ts = UNALIGNED_GET((const uint32_t *)&data[7]);
+  gs->dashboard_ts->ts = UNALIGNED_GET((const uint32_t*)&data[7]);
   if (gs->user_sched_info->ts != 0U) {
     gs->user_sched_info->ts = gs->dashboard_ts->ts;
   }
@@ -250,7 +250,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
       if (GLOBAL_STATE->esb_pkt.flags & BIT(2)) {
         return 0;
       }
-      slot = find_push_message_by_uid(UNALIGNED_GET((uint32_t *)new_data_pkg->arg));
+      slot = find_push_message_by_uid(UNALIGNED_GET((uint32_t*)new_data_pkg->arg));
       G1_LOG(0, "##########%s %d SYNC_DISPLAY_CMD_COMFIRM_NOTIFY_FIRST slave before\n", __func__, __LINE__);
       if (slot && (slot->sync_state == 0)) {
         slot->sync_state = 2;
@@ -261,7 +261,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
       if (GLOBAL_STATE->esb_pkt.flags & BIT(2)) {
         return 0;
       }
-      id = UNALIGNED_GET((uint32_t *)new_data_pkg->arg);
+      id = UNALIGNED_GET((uint32_t*)new_data_pkg->arg);
       slot = find_push_message_by_uid(id);
       G1_LOG(0, "##########%s %d SYNC_DISPLAY_CMD_COMFIRM_NOTIFY_END slave before\n", __func__, __LINE__);
       if (slot && (slot->sync_state == 2)) {
@@ -323,7 +323,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
 }
 
 int power_for_panel(void) {
-  const struct regulator_npm1300_config *config;
+  const struct regulator_npm1300_config* config;
   int ret;
 
   ret = mfd_npm1300_reg_write(NPM_MFD(PMIC_LDO1), 0x08, 0x00, 1);
@@ -431,7 +431,7 @@ static int power_down_imu_and_mic(void) {
 }
 
 static int dump_pmic_state(void) {
-  const struct regulator_npm1300_config *config = PMIC_LDO2->config;
+  const struct regulator_npm1300_config* config = PMIC_LDO2->config;
   uint8_t val = 0;
 
   mfd_npm1300_reg_write(config->mfd, 0x03, 0x10, 0xeb);
@@ -475,7 +475,7 @@ struct ipc_runtime_msg {
   } info;
 } __aligned(8);
 
-int runtime_info_sync(struct GlassesState *gs) {
+int runtime_info_sync(struct GlassesState* gs) {
   struct ipc_runtime_msg msg = {0};
   int ret;
 
@@ -504,7 +504,7 @@ enum {
   IPC_MSG_ESB_STATUS = 0x0d,
 };
 
-static void timeout_handler(struct k_timer *timer) {
+static void timeout_handler(struct k_timer* timer) {
   uint32_t ticks = sys_clock_tick_get_32();
 
   if (RTC_SYNC_WORD == 0xa5a5a5a5U) {
@@ -521,7 +521,7 @@ static void timeout_handler(struct k_timer *timer) {
   rtc_sync_timer_running = 0;
 }
 
-static int local_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len) {
+static int local_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len) {
   uint64_t uptime;
 
   switch (data[0]) {
@@ -621,7 +621,7 @@ int is_ncs_mem_initialized(void) {
 }
 
 void save_dashboard_ts_to_ncs_mem(void) {
-  const struct dashboard_ts_context *ts = GLOBAL_STATE->dashboard_ts;
+  const struct dashboard_ts_context* ts = GLOBAL_STATE->dashboard_ts;
 
   NCS_MEM->ts = ts->ts;
   NCS_MEM->weather_icon = ts->weather_icon;
@@ -636,7 +636,7 @@ void save_dashboard_ts_to_ncs_mem(void) {
 }
 
 void restore_dashboard_ts_from_ncs_mem(void) {
-  struct GlassesState *gs = GLOBAL_STATE;
+  struct GlassesState* gs = GLOBAL_STATE;
 
   gs->dashboard_ts->ts = NCS_MEM->ts + 1U;
   gs->dashboard_ts->weather_icon = NCS_MEM->weather_icon;
@@ -673,12 +673,12 @@ void deinit_ncs_memory(void) {
   NCS_MEM->magic = 0;
 }
 
-struct GlassesState *get_dashboard_state(void) {
+struct GlassesState* get_dashboard_state(void) {
   return GLOBAL_STATE;
 }
 
 int erase_dfu_flash(void) {
-  const struct device *flash = DFU_FLASH;
+  const struct device* flash = DFU_FLASH;
 
   if (!device_is_ready(flash)) {
     printk(" [%s] device not ready.\n", flash->name);
@@ -727,7 +727,7 @@ static void imu_module_set_mode(int enable) {
 }
 
 static void update_work_module(int enable, enum work_module module) {
-  struct GlassesState *gs = GLOBAL_STATE;
+  struct GlassesState* gs = GLOBAL_STATE;
 
   if (enable != 0) {
     gs->module_mask |= (uint16_t)module;
@@ -922,10 +922,10 @@ int change_work_mode(int mode) {
   return 0;
 }
 
-static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *data, size_t len) {
+static int local_esbm_ipc_service_recv(struct GlassesState* gs, const uint8_t* data, size_t len) {
   ARG_UNUSED(len);
-  const struct notif_msg *src;
-  struct notif_msg *slot;
+  const struct notif_msg* src;
+  struct notif_msg* slot;
   uint8_t cmd = data[0] & 0x3fU;
 
   if ((cmd != 0) && (cmd != (uint8_t)SLAVE_CMD_NOTIFY_FIRST) && (cmd != (uint8_t)SLAVE_CMD_NOTIFY_END)) {
@@ -943,7 +943,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
     }
   }
 
-  switch (((const struct esb_hdr *)data)->cmd) {
+  switch (((const struct esb_hdr*)data)->cmd) {
     case SLAVE_CMD_EXIT_TASK:
       if (GLOBAL_STATE->sync.screen_id == SCREEN_NOTIFICATION) {
         expire_cur_message();
@@ -997,7 +997,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
       if ((GLOBAL_STATE->sync.flags & BIT(2)) || msg_array_busy) {
         break;
       }
-      src = (const struct notif_msg *)&data[1];
+      src = (const struct notif_msg*)&data[1];
       slot = get_message_by_index(data[0xd]);
       if (slot && !slot->busy &&
           ((src->uid != slot->uid) || (src->recv_time != slot->recv_time) || (slot->sync_state != 1))) {
@@ -1011,7 +1011,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
       }
       slot = get_push_message();
       if (slot && !slot->busy && (slot->sync_state != 3)) {
-        memcpy((uint8_t *)slot + NOTIF_MSG_HALF, &data[1], NOTIF_MSG_HALF);
+        memcpy((uint8_t*)slot + NOTIF_MSG_HALF, &data[1], NOTIF_MSG_HALF);
         slot->sync_state = 3;
       }
       break;
@@ -1038,7 +1038,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
       break;
     case SLAVE_CMD_EVEN_AI_V2_ACTION:
       if (gs->esb_pkt.subcmd == (uint8_t)EVENAI_ACTION_LONG_PRESS_REQUEST) {
-        struct GlassesState *g = GLOBAL_STATE;
+        struct GlassesState* g = GLOBAL_STATE;
 
         if ((g->task_status->task == (uint32_t)SCREEN_EVEN_AI_V2_INFO) && (g->evenai_buf->state == 1) &&
             (g->evenai_buf->sub == EVENAI_ACTION_COMMAND) && (g->evenai_buf->action_status == 0x13)) {
@@ -1058,14 +1058,14 @@ static int local_esbm_ipc_service_recv(struct GlassesState *gs, const uint8_t *d
 }
 
 /* IPC endpoint callback for "cpunet-esbs-ctrl" */
-static int ipc_ep3_recv_stub(struct GlassesState *gs, const uint8_t *data, size_t len) {
+static int ipc_ep3_recv_stub(struct GlassesState* gs, const uint8_t* data, size_t len) {
   ARG_UNUSED(gs);
   ARG_UNUSED(data);
   ARG_UNUSED(len);
   return 0;
 }
 
-static void role_init(struct GlassesState *s) {
+static void role_init(struct GlassesState* s) {
   switch (DEVICE_ROLE) {
     case 0:
       s->is_master = 1;
@@ -1099,8 +1099,8 @@ static void role_init(struct GlassesState *s) {
   }
 }
 
-static struct GlassesState *init_context(void) {
-  struct GlassesState *s;
+static struct GlassesState* init_context(void) {
+  struct GlassesState* s;
 
   G1_LOG(1, "[cpuapp] global context init\n\n");
 
@@ -1268,9 +1268,9 @@ static struct GlassesState *init_context(void) {
   return s;
 }
 
-static void component_init(struct GlassesState *s) {
-  const struct device *regulators = DEVICE_DT_GET(DT_NODELABEL(pmic_regulators));
-  const struct device *charger = DEVICE_DT_GET(DT_NODELABEL(pmic_charger));
+static void component_init(struct GlassesState* s) {
+  const struct device* regulators = DEVICE_DT_GET(DT_NODELABEL(pmic_regulators));
+  const struct device* charger = DEVICE_DT_GET(DT_NODELABEL(pmic_charger));
   int ret;
 
   G1_LOG(1, "enter\n");
@@ -1332,7 +1332,7 @@ static void component_init(struct GlassesState *s) {
 }
 
 int main(void) {
-  struct GlassesState *s;
+  struct GlassesState* s;
 
   init_boot_seconds();
   module_set_state(MODULE_STATE_READY);

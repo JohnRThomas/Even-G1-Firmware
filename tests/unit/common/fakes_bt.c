@@ -9,10 +9,10 @@
 
 uint32_t g1_fake_conn_storage;
 
-DEFINE_FAKE_VALUE_FUNC(int, bt_unpair, uint8_t, const bt_addr_le_t *);
-DEFINE_FAKE_VALUE_FUNC(int, bt_conn_disconnect, struct bt_conn *, uint8_t);
+DEFINE_FAKE_VALUE_FUNC(int, bt_unpair, uint8_t, const bt_addr_le_t*);
+DEFINE_FAKE_VALUE_FUNC(int, bt_conn_disconnect, struct bt_conn*, uint8_t);
 
-DEFINE_FAKE_VALUE_FUNC(struct bt_conn *, get_current_conn);
+DEFINE_FAKE_VALUE_FUNC(struct bt_conn*, get_current_conn);
 FAKE_VALUE_FUNC(int, set_ancs_enable, int);
 DEFINE_FAKE_VOID_FUNC(ancs_delete_notification, uint32_t);
 

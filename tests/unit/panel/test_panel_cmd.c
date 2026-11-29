@@ -9,8 +9,8 @@
 static uint8_t snapshot[5 + FRAME_BYTES + 3];
 
 /* a running panel; frame rows 192..199 differ from rows 0..7 */
-static void panel_before(void *fixture) {
-  uint8_t *frame = panel_frame();
+static void panel_before(void* fixture) {
+  uint8_t* frame = panel_frame();
 
   ARG_UNUSED(fixture);
   panel_running();
@@ -27,8 +27,8 @@ ZTEST_SUITE(panel_flush, NULL, NULL, panel_before, NULL, NULL);
  * checked with >=: the dummy byte of a flush row is checked by
  * row_window_ends_with_the_dummy_clocks.
  */
-static void expect_frame_window(int index, const char *header, int frame_offset, size_t pixel_bytes) {
-  const struct g1_spim_entry *entry = expect_window(index, header);
+static void expect_frame_window(int index, const char* header, int frame_offset, size_t pixel_bytes) {
+  const struct g1_spim_entry* entry = expect_window(index, header);
 
   zassert_true(entry->len >= 5 + pixel_bytes, "transfer %d: %zu bytes", index, entry->len);
   zassert_mem_equal(entry->mosi + 5, panel_frame() + frame_offset, pixel_bytes, "transfer %d pixels", index);
@@ -98,7 +98,7 @@ ZTEST(panel_cmd, test_jbd_clear_cache_sync_clears_then_syncs) {
   expect_xfer(3, "97");
 }
 
-static void clear_entry(void *arg, void *unused1, void *unused2) {
+static void clear_entry(void* arg, void* unused1, void* unused2) {
   ARG_UNUSED(arg);
   ARG_UNUSED(unused1);
   ARG_UNUSED(unused2);
@@ -136,8 +136,8 @@ ZTEST(panel_cmd, test_display_image_writes_one_window_at_x_y_then_syncs) {
 }
 
 ZTEST(panel_cmd, test_full_frame_draw_splits_at_192_rows) {
-  struct jbd_panel_context *panel = panel_ctx();
-  const struct g1_spim_entry *entry;
+  struct jbd_panel_context* panel = panel_ctx();
+  const struct g1_spim_entry* entry;
 
   /* current_row is x, current_column y */
   panel->current_row = 0x20;
@@ -154,8 +154,8 @@ ZTEST(panel_cmd, test_full_frame_draw_splits_at_192_rows) {
 }
 
 ZTEST(panel_cmd, test_full_frame_draw_sends_rows_192_to_199_last) {
-  struct jbd_panel_context *panel = panel_ctx();
-  const struct g1_spim_entry *entry;
+  struct jbd_panel_context* panel = panel_ctx();
+  const struct g1_spim_entry* entry;
 
   panel->draw_image_cb(panel);
 
@@ -167,7 +167,7 @@ ZTEST(panel_cmd, test_full_frame_draw_sends_rows_192_to_199_last) {
 }
 
 ZTEST(panel_cmd, test_draw_needs_an_initialised_panel) {
-  struct jbd_panel_context *panel = panel_ctx();
+  struct jbd_panel_context* panel = panel_ctx();
 
   panel->init_done = 0;
   panel->draw_image_cb(panel);
@@ -210,7 +210,7 @@ ZTEST(panel_flush, test_full_frame_flush_sends_200_rows_of_320_bytes) {
 }
 
 ZTEST(panel_flush, test_flush_leaves_the_frame_buffer_as_it_was) {
-  uint8_t *start = panel_frame() - 5;
+  uint8_t* start = panel_frame() - 5;
 
   memcpy(snapshot, start, sizeof(snapshot));
 
@@ -242,7 +242,7 @@ ZTEST(panel_flush, test_flush_ex_reads_rows_shifted_by_offset) {
 }
 
 ZTEST(panel_flush, test_a_failed_row_does_not_stop_the_flush) {
-  uint8_t *start = panel_frame() - 5;
+  uint8_t* start = panel_frame() - 5;
 
   memcpy(snapshot, start, sizeof(snapshot));
   g1_fake_spim.xfer_error = NRFX_ERROR_BUSY;

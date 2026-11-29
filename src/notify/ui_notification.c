@@ -28,8 +28,8 @@
 #define SECONDS_PER_HOUR 3600
 #define SECONDS_PER_DAY  86400
 
-typedef int (*ui_task_fn)(struct jbd_panel_context *panel, void *arg);
-typedef void (*ui_pre_fn)(void *arg);
+typedef int (*ui_task_fn)(struct jbd_panel_context* panel, void* arg);
+typedef void (*ui_pre_fn)(void* arg);
 
 struct ui_task {
   enum screen_id id;
@@ -59,7 +59,7 @@ static uint8_t last_num = 0xff;
 static uint8_t hide_icon_on_exit;
 static uint8_t particle_pending;
 
-int panel_related(struct jbd_panel_context *panel, enum screen_id idx, void *arg) {
+int panel_related(struct jbd_panel_context* panel, enum screen_id idx, void* arg) {
   if (!CONTAINER_OF(panel, struct GlassesState, panel)->panel_on) {
     return -1;
   }
@@ -71,7 +71,7 @@ int panel_related(struct jbd_panel_context *panel, enum screen_id idx, void *arg
     ((void (*)(void))panel->clear_cb)();
   }
   if (((int)idx >= 1) && ((int)idx <= (int)ARRAY_SIZE(ui_task_table))) {
-    struct ui_task *t = &ui_task_table[(int)idx - 1];
+    struct ui_task* t = &ui_task_table[(int)idx - 1];
 
     if (t->has_pre && t->pre) {
       t->pre(arg);
@@ -84,8 +84,8 @@ int panel_related(struct jbd_panel_context *panel, enum screen_id idx, void *arg
   return 0;
 }
 
-static __noinline void draw_time(char *buf, uint32_t recv_time) {
-  uint8_t **fb = get_dashboard_state()->panel.panel_buffer;
+static __noinline void draw_time(char* buf, uint32_t recv_time) {
+  uint8_t** fb = get_dashboard_state()->panel.panel_buffer;
   uint32_t now = get_date();
   uint32_t diff = now - recv_time;
   uint32_t elapsed;
@@ -273,7 +273,7 @@ static __noinline void draw_time(char *buf, uint32_t recv_time) {
   BLE_PRINTK("gui_getScreenoffset_x=%d,timeDiffBuf is %s \n", gui_screen_x_offset(), buf);
 }
 
-void draw_message(uint8_t unread, struct notif_msg *msg) {
+void draw_message(uint8_t unread, struct notif_msg* msg) {
   char title[72] = {0};
   char time_str[32] = {0};
   char count[8] = {0};
@@ -369,7 +369,7 @@ void draw_message(uint8_t unread, struct notif_msg *msg) {
   }
 }
 
-static __noinline void draw_particle_effects(uint8_t **fb, uint8_t unread, struct notif_msg *msg) {
+static __noinline void draw_particle_effects(uint8_t** fb, uint8_t unread, struct notif_msg* msg) {
   if (msg == NULL) {
     BLE_PRINTK("[%s-%d]curMsg is NULL !\n", __func__, __LINE__);
     return;
@@ -406,8 +406,8 @@ void set_particle_pending(void) {
   particle_pending = 1;
 }
 
-int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, enum ui_event event) {
-  struct notif_msg *msg = NULL;
+int ui_ancs_notificaton_task(struct jbd_panel_context* panel, void* arg, enum ui_event event) {
+  struct notif_msg* msg = NULL;
   uint8_t idx;
   uint8_t num;
 
@@ -452,7 +452,7 @@ int ui_ancs_notificaton_task(struct jbd_panel_context *panel, void *arg, enum ui
     BLE_PRINTK("message has not confirm!\r\n");
     return 0;
   }
-  uint8_t **fb = panel->panel_buffer;
+  uint8_t** fb = panel->panel_buffer;
 
   if (last_idx == 0xff) {
     set_frame_buffer(fb);

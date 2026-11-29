@@ -74,7 +74,7 @@ static unsigned char PADDING[64] = {0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   }
 
 /* Encodes input (uint32_t) into output (unsigned char). len is a multiple of 4. */
-static void Encode(unsigned char *output, const uint32_t *input, unsigned int len) {
+static void Encode(unsigned char* output, const uint32_t* input, unsigned int len) {
   unsigned int i = 0;
   unsigned int j;
 
@@ -88,7 +88,7 @@ static void Encode(unsigned char *output, const uint32_t *input, unsigned int le
 }
 
 /* Decodes input (unsigned char) into output (uint32_t). len is a multiple of 4. */
-static void md5_decode(uint32_t *output, const unsigned char *input, unsigned int len) {
+static void md5_decode(uint32_t* output, const unsigned char* input, unsigned int len) {
   unsigned int i = 0;
   unsigned int j;
 
@@ -99,7 +99,7 @@ static void md5_decode(uint32_t *output, const unsigned char *input, unsigned in
   }
 }
 
-void mbedtls_md5_starts(mbedtls_md5_context *context) {
+void mbedtls_md5_starts(mbedtls_md5_context* context) {
   context->count[1] = 0;
   context->count[0] = 0;
   context->state[0] = 0x67452301U;
@@ -195,7 +195,7 @@ void mbedtls_internal_md5_process(uint32_t state[4], const unsigned char block[6
   state[3] += d;
 }
 
-void mbedtls_md5_update(mbedtls_md5_context *context, const unsigned char *input, unsigned int inputLen) {
+void mbedtls_md5_update(mbedtls_md5_context* context, const unsigned char* input, unsigned int inputLen) {
   unsigned int i;
   unsigned int index;
   unsigned int partLen;
@@ -231,7 +231,7 @@ void mbedtls_md5_update(mbedtls_md5_context *context, const unsigned char *input
   memcpy(&context->buffer[index], &input[i], inputLen - i);
 }
 
-void mbedtls_md5_finish(mbedtls_md5_context *context, unsigned char digest[16]) {
+void mbedtls_md5_finish(mbedtls_md5_context* context, unsigned char digest[16]) {
   unsigned char bits[8];
   unsigned int index;
   unsigned int padLen;
@@ -251,7 +251,7 @@ void mbedtls_md5_finish(mbedtls_md5_context *context, unsigned char digest[16]) 
   Encode(digest, context->state, 16);
 }
 
-int mbedtls_md5(const unsigned char *input, size_t ilen, unsigned char output[16]) {
+int mbedtls_md5(const unsigned char* input, size_t ilen, unsigned char output[16]) {
   mbedtls_md5_context ctx;
   unsigned char digest[16];
 

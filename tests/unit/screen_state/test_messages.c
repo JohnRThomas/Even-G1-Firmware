@@ -2,7 +2,7 @@
 #include "screen_test.h"
 
 ZTEST(screen_state, test_reset_dash_buf_clear_empties_buffer_and_esb_counters) {
-  struct dash_data_buf *buf = gs->dash_buf;
+  struct dash_data_buf* buf = gs->dash_buf;
 
   gs->esb_up_seq = 1;
   gs->esb_down_seq = 2;
@@ -28,7 +28,7 @@ ZTEST(screen_state, test_reset_dash_buf_clear_empties_buffer_and_esb_counters) {
 }
 
 ZTEST(screen_state, test_reset_dash_buf_keep_marks_first_byte_13_and_keeps_type) {
-  struct dash_data_buf *buf = gs->dash_buf;
+  struct dash_data_buf* buf = gs->dash_buf;
 
   buf->type = 3;
   memset(buf->data, 'x', sizeof(buf->data));

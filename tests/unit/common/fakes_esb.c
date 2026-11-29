@@ -10,9 +10,9 @@ DEFINE_FAKE_VALUE_FUNC(int, SendDashBoardStartupModeInfoToSlave, uint8_t);
 DEFINE_FAKE_VALUE_FUNC(int, SendDoubleTapCustomizeToSlave, uint8_t);
 DEFINE_FAKE_VALUE_FUNC(int, SendLongpressTapCustomizeToSlave, uint8_t);
 DEFINE_FAKE_VALUE_FUNC(int, SendSystemLanguageInfoToSlave, enum language);
-DEFINE_FAKE_VALUE_FUNC(int, send_response_data_to_msgqueue, const void *, uint32_t);
+DEFINE_FAKE_VALUE_FUNC(int, send_response_data_to_msgqueue, const void*, uint32_t);
 DEFINE_FAKE_VALUE_FUNC(int, send_response_data_to_ble);
-DEFINE_FAKE_VALUE_FUNC(int, g1_fake_ipc_send, const void *, size_t);
+DEFINE_FAKE_VALUE_FUNC(int, g1_fake_ipc_send, const void*, size_t);
 
 struct g1_pkt_log g1_esb_response_log;
 
@@ -21,7 +21,7 @@ __weak int esb_rx_count;
 __weak int esb_tx_count;
 __weak int esb_tx_fail_count;
 
-static int send_response_default(const void *data, uint32_t len) {
+static int send_response_default(const void* data, uint32_t len) {
   g1_pkt_log_add(&g1_esb_response_log, data, len);
   return 0;
 }

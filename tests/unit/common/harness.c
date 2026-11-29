@@ -16,22 +16,22 @@
 DEFINE_FFF_GLOBALS;
 
 /* main.c is never linked; its globals live here. */
-struct GlassesState *GLOBAL_STATE;
+struct GlassesState* GLOBAL_STATE;
 int LOG_LEVEL = 2;
 
-struct GlassesState *get_dashboard_state(void) {
+struct GlassesState* get_dashboard_state(void) {
   return GLOBAL_STATE;
 }
 
-struct ble_context *get_ble_context(void) {
+struct ble_context* get_ble_context(void) {
   return GLOBAL_STATE ? &GLOBAL_STATE->ble_context : NULL;
 }
 
-struct GlassesState *g1_state(void) {
+struct GlassesState* g1_state(void) {
   return GLOBAL_STATE;
 }
 
-struct ble_context *g1_ble(void) {
+struct ble_context* g1_ble(void) {
   return get_ble_context();
 }
 
@@ -41,7 +41,7 @@ bool g1_dashboard_notified(void) {
 
 #define DT_DRV_COMPAT vnd_g1_unit_fake_device
 
-static int g1_fake_device_init(const struct device *dev) {
+static int g1_fake_device_init(const struct device* dev) {
   ARG_UNUSED(dev);
   return 0;
 }
@@ -61,7 +61,7 @@ __weak int BLE_DEBUG;
 static char printk_lines[G1_PRINTK_LINES][G1_PRINTK_LINE_SIZE];
 static int printk_count;
 
-__weak void ble_printk(const char *fmt, ...) {
+__weak void ble_printk(const char* fmt, ...) {
   va_list args;
 
   if (printk_count == G1_PRINTK_LINES) {
@@ -76,7 +76,7 @@ int g1_printk_count(void) {
   return printk_count;
 }
 
-const char *g1_printk_line(int index) {
+const char* g1_printk_line(int index) {
   return index >= 0 && index < printk_count ? printk_lines[index] : NULL;
 }
 
@@ -105,7 +105,7 @@ void ble_proto_test_reset(void);
 #pragma weak set_wall_clock_ms
 
 /* routes like ble_proto.c's: ble_printk() when BLE_DEBUG is set, otherwise printk() */
-__weak void g1_printk(const char *fmt, ...) {
+__weak void g1_printk(const char* fmt, ...) {
   char buf[200];
   va_list ap;
 
@@ -138,7 +138,7 @@ static K_THREAD_STACK_ARRAY_DEFINE(thread_stacks, G1_THREADS_MAX, 16384);
 static struct k_thread threads[G1_THREADS_MAX];
 static bool thread_started[G1_THREADS_MAX];
 
-k_tid_t g1_thread_start(k_thread_entry_t entry, void *arg, int prio) {
+k_tid_t g1_thread_start(k_thread_entry_t entry, void* arg, int prio) {
   for (int index = 0; index < G1_THREADS_MAX; index++) {
     if (!thread_started[index]) {
       thread_started[index] = true;
@@ -176,15 +176,15 @@ static struct GlassesState state_storage;
   BLOCK(ts_info, 10)                                                                                                   \
   BLOCK(transcribe_buf, 0x208)
 
-static void *block_alloc(size_t size) {
-  void *block = malloc(size);
+static void* block_alloc(size_t size) {
+  void* block = malloc(size);
 
   __ASSERT(block != NULL, "harness: out of heap (CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE)");
   memset(block, 0, size);
   return block;
 }
 
-static void state_free(struct GlassesState *state) {
+static void state_free(struct GlassesState* state) {
 #define G1_FREE(field, size) free(state->field);
   G1_BLOCKS(G1_FREE)
 #undef G1_FREE
@@ -192,7 +192,7 @@ static void state_free(struct GlassesState *state) {
   free(state->ble_context.small_buf);
 }
 
-static void ble_context_setup(struct ble_context *ctx) {
+static void ble_context_setup(struct ble_context* ctx) {
   ctx->write = g1_frame_capture;
   k_sem_init(&ctx->rx_sem, 0, 1);
   k_sem_init(&ctx->tx_sem, 0, 2);
@@ -201,7 +201,7 @@ static void ble_context_setup(struct ble_context *ctx) {
 }
 
 /* as role_init(): the VERSION file's version and the BIT(2) flag on the side's own record */
-static void set_role(struct GlassesState *state, int role) {
+static void set_role(struct GlassesState* state, int role) {
   static const struct fw_ver version = {APP_VERSION_MAJOR, APP_VERSION_MINOR, APP_PATCHLEVEL};
   bool master = role == G1_ROLE_MASTER;
 
@@ -213,7 +213,7 @@ static void set_role(struct GlassesState *state, int role) {
 }
 
 static void state_build(void) {
-  struct GlassesState *state = &state_storage;
+  struct GlassesState* state = &state_storage;
 
   if (GLOBAL_STATE == state) {
     state_free(state);
@@ -266,7 +266,7 @@ static void state_build(void) {
 }
 
 void g1_unit_set_role(int role) {
-  struct GlassesState *state = &state_storage;
+  struct GlassesState* state = &state_storage;
   zassert_true(role == G1_ROLE_MASTER || role == G1_ROLE_SLAVE, "role %d", role);
   memset(&state->master_fw_ver, 0, sizeof(state->master_fw_ver));
   memset(&state->fw_ver, 0, sizeof(state->fw_ver));
@@ -304,7 +304,7 @@ static void run_hooks(bool keep_media) {
 
 /* no public prototype */
 void __printk_hook_install(int (*fn)(int character));
-void *__printk_get_hook(void);
+void* __printk_get_hook(void);
 
 static int quiet_char_out(int character) {
   return character;
@@ -316,7 +316,7 @@ static char glasses_name_init[32];
 static bool file_queue_ready;
 
 static void firmware_reset(void) {
-  struct GlassesState *state = GLOBAL_STATE;
+  struct GlassesState* state = GLOBAL_STATE;
 
   if (!snapshot_taken) {
     if (SERIAL_NUMBER) {
@@ -358,7 +358,7 @@ static void firmware_reset(void) {
       file_init();
       file_queue_ready = true;
     }
-    while (dequeue_file((struct file_msg *)msg) == 0) {
+    while (dequeue_file((struct file_msg*)msg) == 0) {
     }
   }
 
@@ -371,7 +371,7 @@ static void firmware_reset(void) {
   }
 
   if (&CURRENT_LANGUAGE) {
-    memset((void *)&CURRENT_LANGUAGE, 0, sizeof(CURRENT_LANGUAGE));
+    memset((void*)&CURRENT_LANGUAGE, 0, sizeof(CURRENT_LANGUAGE));
   }
   if (state->flash_read) {
     if (getDashboardStartUpModeInfofromFlash) {
@@ -405,7 +405,7 @@ static void clock_reset(void) {
 }
 
 static void reset(bool keep_media) {
-  void *hook = __printk_get_hook();
+  void* hook = __printk_get_hook();
 
   __printk_hook_install(quiet_char_out);
 
@@ -431,13 +431,13 @@ void g1_unit_reboot(void) {
   reset(true);
 }
 
-static void g1_unit_before_each(const struct ztest_unit_test *test, void *fixture) {
+static void g1_unit_before_each(const struct ztest_unit_test* test, void* fixture) {
   ARG_UNUSED(test);
   ARG_UNUSED(fixture);
   g1_unit_reset();
 }
 
-static void g1_unit_after_each(const struct ztest_unit_test *test, void *fixture) {
+static void g1_unit_after_each(const struct ztest_unit_test* test, void* fixture) {
   ARG_UNUSED(test);
   ARG_UNUSED(fixture);
   for (int index = 0; index < G1_THREADS_MAX; index++) {
