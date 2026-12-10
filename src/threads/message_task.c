@@ -226,7 +226,10 @@ static int process_for_IDLE(struct GlassesState *state, struct imu_ctx *ctx) {
     take_msg_timeout_flag();
     if (ctx->mode != IMU_ATTITUDE_LOOK_UP) {
       int i = 100;
-      while (state->suspend_state != 1) {
+      /* Wait (up to 1 s) for the suspend to finish, but not past a task the phone started meanwhile:
+       * its command resumes the system, so suspend_state may be 1 for only a few ms and the full 1 s
+       * would pass before the task is shown (the master lens alone suspends on head down). */
+      while ((state->suspend_state != 1) && !is_persist_task_active(state, state->dashboard_mode)) {
         k_msleep(10);
         if (!--i) {
           break;
