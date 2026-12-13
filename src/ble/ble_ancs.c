@@ -164,7 +164,7 @@ static void mtu_updated(struct bt_conn* conn, uint16_t tx, uint16_t rx) {
   if (tx >= 100) {
     k_sem_give(&ancs_ble_ctx->tx_sem);
     if (tx == 498) {
-      change_work_mode(1);
+      change_work_mode(WORK_MODE_DFU);
     }
   }
 }
@@ -527,7 +527,8 @@ static int enqueue_ancs(const struct notif_msg* data) {
 
 /* wait while the ESB link is busy */
 static inline void ancs_wait_esb_idle(void) {
-  while ((get_dashboard_state()->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+  while ((get_dashboard_state()->work_mode == WORK_MODE_DFU) ||
+         (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
     k_sleep(K_MSEC(5000));
   }
 }
@@ -923,7 +924,8 @@ static void ble_ancs_data_req_thread(void* p1, void* p2, void* p3) {
   k_sleep(K_MSEC(5000));
 
   while (1) {
-    while ((get_dashboard_state()->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    while ((get_dashboard_state()->work_mode == WORK_MODE_DFU) ||
+           (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
     }
     if (!(get_dashboard_state()->module_mask & (uint16_t)WORK_MODULE_BLE)) {

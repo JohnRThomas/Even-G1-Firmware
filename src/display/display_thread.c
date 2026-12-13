@@ -186,7 +186,7 @@ void display_thread_handler(struct GlassesState* gs) {
   memset(&disp_state, 0, sizeof(disp_state));
 
   for (;;) {
-    if ((gs->work_mode == 1) || (gs->work_mode == 8)) {
+    if ((gs->work_mode == WORK_MODE_DFU) || (gs->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
       continue;
     }

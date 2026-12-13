@@ -239,13 +239,13 @@ ZTEST(ipc_host, test_send_before_the_endpoint_is_bound_fails) {
 ZTEST(ipc_host, test_send_is_refused_in_the_low_power_modes) {
   ipc_up();
 
-  g1_state()->work_mode = 8;
+  g1_state()->work_mode = WORK_MODE_NETCORE_OFF;
   zassert_equal(global_ipc_service_send(packet, sizeof(packet)), -1);
-  g1_state()->work_mode = 9;
+  g1_state()->work_mode = WORK_MODE_NETCORE_WAKE;
   zassert_equal(global_ipc_service_send(packet, sizeof(packet)), -1);
   zassert_equal(ipc_service_send_fake.call_count, 0);
 
-  g1_state()->work_mode = 0;
+  g1_state()->work_mode = WORK_MODE_INIT;
   zassert_equal(global_ipc_service_send(packet, sizeof(packet)), 4);
   zassert_equal(ipc_service_send_fake.call_count, 1);
 }

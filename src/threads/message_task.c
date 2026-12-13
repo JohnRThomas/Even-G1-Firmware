@@ -176,7 +176,8 @@ static void clear_dashboard_flag(void) {
   } while (0)
 
 /* DFU in progress (local or reported by the box) */
-#define IS_DFU(state) (((state)->work_mode == 1) || (get_dashboard_state()->work_mode == 8))
+#define IS_DFU(state)                                                                                                  \
+  (((state)->work_mode == WORK_MODE_DFU) || (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF))
 
 /* stop the task on both sides */
 static void task_stop(struct GlassesState* state, const struct imu_ctx* ctx) {

@@ -533,7 +533,7 @@ static void imu_fusion_thread(void* p1, void* p2, void* p3) {
   now = 0;
 
   while (c->thread_running) {
-    while ((gs->work_mode == 1) || (gs->work_mode == 8)) {
+    while ((gs->work_mode == WORK_MODE_DFU) || (gs->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
     }
 
@@ -547,8 +547,8 @@ static void imu_fusion_thread(void* p1, void* p2, void* p3) {
         c->mode = IMU_ATTITUDE_BOW_HEAD;
         if (gs->sync.screen_id != SCREEN_BITMAP) {
           sync_to_slave(gs, SYNC_CMD_SUSPEND, NULL, 0);
-          if (get_work_mode() == 2) {
-            change_work_mode(3);
+          if (get_work_mode() == WORK_MODE_NORMAL_RUN) {
+            change_work_mode(WORK_MODE_NORMAL_STANDBY);
           }
           exit_running_task(gs, 1);
         }

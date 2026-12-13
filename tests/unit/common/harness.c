@@ -235,7 +235,7 @@ static void state_build(void) {
   k_sem_init(&state->sem_7, 0, 1);
   k_sem_init(&state->touch_sem, 0, 1);
 
-  /* change_work_mode(0) from 0xff */
+  /* change_work_mode(WORK_MODE_INIT) from WORK_MODE_UNSET */
   state->module_mask = 0x0dfb;
 
 #define G1_ALLOC(field, size) state->field = block_alloc(size);

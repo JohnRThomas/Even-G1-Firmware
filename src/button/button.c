@@ -39,7 +39,7 @@ static void button2_pressed(const struct device* dev, struct gpio_callback* cb, 
   ARG_UNUSED(pins);
 
   trigger_nfc_event();
-  if ((get_dashboard_state()->work_mode == 8) || (can_enter_low_power == 2)) {
+  if ((get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF) || (can_enter_low_power == 2)) {
     if (++button2_count > 4) {
       can_enter_low_power = 0;
       nfc_deadline_set(0);

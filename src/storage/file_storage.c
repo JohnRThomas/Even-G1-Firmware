@@ -251,7 +251,7 @@ static void storage_commit_thread(void* p1, void* p2, void* p3) {
         continue;
       case BLE_CMD_UPGRADE_CONTROL:
         exit_running_task(gs, 0);
-        change_work_mode(1);
+        change_work_mode(WORK_MODE_DFU);
         continue;
       case 0x19:
       case 0x1a:
@@ -259,7 +259,7 @@ static void storage_commit_thread(void* p1, void* p2, void* p3) {
         break;
       case BLE_CMD_SHIP_MODE:
         k_sleep(K_SECONDS(10));
-        change_work_mode(7);
+        change_work_mode(WORK_MODE_SHIPMODE);
         /* fallthrough */
       default:
         G1_LOG_INF("ignore.\n");

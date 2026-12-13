@@ -299,7 +299,7 @@ ZTEST(proxy_thread, test_forwarding_waits_until_the_app_is_connected) {
 ZTEST(proxy_thread, test_forwarding_waits_while_in_dfu_mode) {
   struct GlassesState* gs = g1_state();
 
-  gs->work_mode = 1;
+  gs->work_mode = WORK_MODE_DFU;
   proxy_start();
   SendSystemLanguageInfoToSlave(3);
   g1_clock_advance_ms(4000);

@@ -56,6 +56,29 @@ enum screen_id {
 BUILD_ASSERT(sizeof(enum screen_id) == 1);
 
 /*
+ * Operating mode (GlassesState->work_mode, settings key "runtime_mode"): what change_work_mode()
+ * keeps powered, one row of its module switch per id.  The ids 2 to 6 are the vendor's own
+ * MODE_*_ID log names; 1 is the state IS_DFU() and the DFU timeout count key on, 7 the only id
+ * that calls set_shipmode() instead of switching modules, and 8 and 9 the network core's power off
+ * in try_enter_low_power_mode() and its release.  While the mode is INIT, update_work_module()
+ * only records the module mask and does not touch the hardware.
+ */
+enum work_mode {
+  WORK_MODE_INIT = 0,                /* boot: every module on, module changes not applied */
+  WORK_MODE_DFU = 1,                 /* firmware upgrade over BLE; displays and sensors off */
+  WORK_MODE_NORMAL_RUN = 2,          /* worn, a screen task running */
+  WORK_MODE_NORMAL_STANDBY = 3,      /* worn, no task: panel off, IMU on */
+  WORK_MODE_NORMAL_LOW_POWER = 4,    /* not worn, out of the box */
+  WORK_MODE_CHARGING_RUN = 5,        /* in the box, lid open */
+  WORK_MODE_CHARGING_LOW_POWER = 6,  /* in the box, lid closed */
+  WORK_MODE_SHIPMODE = 7,            /* set_shipmode(1); no module changes */
+  WORK_MODE_NETCORE_OFF = 8,         /* deep low power: all off, the network core forced off */
+  WORK_MODE_NETCORE_WAKE = 9,        /* leaving that state; the panel stays off */
+  WORK_MODE_UNSET = 0xff,            /* written before the first change_work_mode() */
+} __packed;
+BUILD_ASSERT(sizeof(enum work_mode) == 1);
+
+/*
  * Language of the glasses' own texts (CURRENT_LANGUAGE.language): the id the phone sends with
  * Language Set (0x3D), data[5].  Translate Control (0x1C) names its two languages with the same ids.
  * Only the first seven and Italian have string tables (get_string_in_language()); the others are
@@ -817,7 +840,7 @@ enum work_module {
 
 struct GlassesState {
   uint8_t is_master;                       /* 1 master (left), 2 slave */
-  uint8_t work_mode;                       /* 1 / 8: busy / 9 */
+  enum work_mode work_mode;
   uint8_t esb_channel;
   uint8_t esb_master_addr;
   uint8_t esb_slave_addr;

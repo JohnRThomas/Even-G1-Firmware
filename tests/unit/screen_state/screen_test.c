@@ -304,8 +304,8 @@ void persist_task(int task, int status) {
   gs->sync_status.status = status;
 }
 
-void expect_dfu_exit(int work_mode, const char* reason) {
-  gs->work_mode = work_mode;
+void expect_dfu_exit(enum work_mode mode, const char* reason) {
+  gs->work_mode = mode;
   screen_start();
   expect_exit_within(10, RET_TASK_EXITED, reason);
   zassert_equal(gs->dashboard_mode, 0, "%s", reason);

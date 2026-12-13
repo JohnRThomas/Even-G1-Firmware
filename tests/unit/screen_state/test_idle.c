@@ -360,7 +360,7 @@ ZTEST(screen_state, test_idle_silent_mode_does_not_resume_other_persist_task) {
 
 ZTEST(screen_state, test_idle_dfu_returns_to_dispatcher) {
   idle_setup();
-  gs->work_mode = 1;
+  gs->work_mode = WORK_MODE_DFU;
 
   screen_start();
 
@@ -371,7 +371,7 @@ ZTEST(screen_state, test_idle_dfu_returns_to_dispatcher) {
 
 ZTEST(screen_state, test_idle_case_dfu_returns_to_dispatcher) {
   idle_setup();
-  gs->work_mode = 8;
+  gs->work_mode = WORK_MODE_NETCORE_OFF;
 
   screen_start();
 

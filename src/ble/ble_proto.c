@@ -4921,13 +4921,13 @@ static int spec_ble_command_hook(const uint8_t* data, uint32_t len) {
     printk("\n*****display mode***** %d\n", (uint8_t)val);
     if (state->display_mode == DISPLAY_MODE_ALWAYS_ON) {
       state->imu.mode = IMU_ATTITUDE_LOOK_UP;
-      change_work_mode(2);
+      change_work_mode(WORK_MODE_NORMAL_RUN);
       if (state->is_master == 2) {
         k_sem_give(&state->sem_1);
       }
     } else {
       state->imu.mode = IMU_ATTITUDE_BOW_HEAD;
-      change_work_mode(3);
+      change_work_mode(WORK_MODE_NORMAL_STANDBY);
     }
     state->dashboard_cmd = 0;
     k_sem_give(&state->dashboard_position_sem);
@@ -5089,7 +5089,7 @@ static int spec_ble_command_hook(const uint8_t* data, uint32_t len) {
   if (strncmp(buf, "#s", 2) == 0) {
     char out[20] = {0};
 
-    change_work_mode((buf[2] != '\0') ? (int)strtol(&buf[2], NULL, 10) : 7);
+    change_work_mode((buf[2] != '\0') ? (enum work_mode)strtol(&buf[2], NULL, 10) : WORK_MODE_SHIPMODE);
     ctx->write(out, sizeof(out));
     return 0;
   }

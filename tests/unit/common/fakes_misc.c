@@ -41,7 +41,7 @@ __weak uint8_t deferred_text_ack_total;
 __weak atomic_t dashboard_flags;
 
 FAKE_VALUE_FUNC(uint8_t, is_master);
-DEFINE_FAKE_VALUE_FUNC(int, change_work_mode, int);
+DEFINE_FAKE_VALUE_FUNC(int, change_work_mode, enum work_mode);
 DEFINE_FAKE_VOID_FUNC(setEraseDFU, bool);
 DEFINE_FAKE_VOID_FUNC(deinit_ncs_memory);
 DEFINE_FAKE_VOID_FUNC(save_dashboard_ts_to_ncs_mem);

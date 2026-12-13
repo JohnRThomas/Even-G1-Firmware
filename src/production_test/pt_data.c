@@ -164,7 +164,7 @@ int process_pt_data(void* arg) {
     } else {
       printk("enter into long trip \n");
       k_msleep(10000);
-      change_work_mode(7);
+      change_work_mode(WORK_MODE_SHIPMODE);
     }
   }
   if (cmd == 0x0b) {

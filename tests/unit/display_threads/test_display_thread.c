@@ -392,11 +392,11 @@ ZTEST(display_thread, test_delay_close_while_idle_is_dropped) {
 
 /* ---- DFU ---- */
 
-/* work_mode 1 / 8: polls every 5 s */
+/* work_mode DFU / NETCORE_OFF: polls every 5 s */
 ZTEST(display_thread, test_messages_wait_while_in_dfu_mode) {
   struct GlassesState* gs = g1_state();
 
-  gs->work_mode = 1;
+  gs->work_mode = WORK_MODE_DFU;
   display_start();
   display_reflash_screen(6);
   g1_clock_advance_ms(1000);
@@ -404,7 +404,7 @@ ZTEST(display_thread, test_messages_wait_while_in_dfu_mode) {
   zassert_equal(ui_call_count, 0);
   zassert_equal(k_msgq_num_used_get(&display_msgq), 1);
 
-  gs->work_mode = 0;
+  gs->work_mode = WORK_MODE_INIT;
   g1_clock_advance_ms(4100);
   zassert_equal(count_ui_calls("ui_DashBoard_task", UI_EVT_ENTER), 1);
 }

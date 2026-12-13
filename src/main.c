@@ -734,7 +734,7 @@ static void update_work_module(int enable, enum work_module module) {
   } else {
     gs->module_mask &= ~(uint32_t)module;
   }
-  if (!gs->work_mode) {
+  if (gs->work_mode == WORK_MODE_INIT) {
     return;
   }
   switch (module) {
@@ -798,11 +798,11 @@ static void update_work_module(int enable, enum work_module module) {
   }
 }
 
-int get_work_mode(void) {
+enum work_mode get_work_mode(void) {
   return GLOBAL_STATE->work_mode;
 }
 
-int change_work_mode(int mode) {
+int change_work_mode(enum work_mode mode) {
   int retry = 5000;
 
   while (work_mode_busy) {
@@ -817,7 +817,7 @@ int change_work_mode(int mode) {
     G1_LOG(0, "change_work_mode to %d\n", (uint8_t)mode);
 
     switch (GLOBAL_STATE->work_mode) {
-      case 0:
+      case WORK_MODE_INIT:
         update_work_module(1, WORK_MODULE_EXT_FLASH);
         update_work_module(1, WORK_MODULE_PANEL);
         update_work_module(1, WORK_MODULE_IMU);
@@ -829,7 +829,7 @@ int change_work_mode(int mode) {
         update_work_module(1, WORK_MODULE_NFC);
         update_work_module(1, WORK_MODULE_SHIPMODE);
         break;
-      case 1:
+      case WORK_MODE_DFU:
         update_work_module(1, WORK_MODULE_EXT_FLASH);
         update_work_module(0, WORK_MODULE_PANEL);
         update_work_module(0, WORK_MODULE_IMU);
@@ -848,7 +848,7 @@ int change_work_mode(int mode) {
           global_ipc_service_send(msg, 4);
         }
         break;
-      case 2:
+      case WORK_MODE_NORMAL_RUN:
         update_work_module(1, WORK_MODULE_EXT_FLASH);
         update_work_module(1, WORK_MODULE_PANEL);
         update_work_module(2, WORK_MODULE_IMU);
@@ -861,7 +861,7 @@ int change_work_mode(int mode) {
         update_work_module(1, WORK_MODULE_SHIPMODE);
         memset(GLOBAL_STATE->ui.buf, 0, sizeof(GLOBAL_STATE->ui.buf));
         break;
-      case 3:
+      case WORK_MODE_NORMAL_STANDBY:
         update_work_module(0, WORK_MODULE_PANEL);
         update_work_module(0, WORK_MODULE_EXT_FLASH);
         update_work_module(1, WORK_MODULE_IMU);
@@ -873,9 +873,9 @@ int change_work_mode(int mode) {
         update_work_module(1, WORK_MODULE_NFC);
         update_work_module(1, WORK_MODULE_SHIPMODE);
         break;
-      case 4:
-      case 5:
-      case 6:
+      case WORK_MODE_NORMAL_LOW_POWER:
+      case WORK_MODE_CHARGING_RUN:
+      case WORK_MODE_CHARGING_LOW_POWER:
         update_work_module(0, WORK_MODULE_EXT_FLASH);
         update_work_module(0, WORK_MODULE_PANEL);
         update_work_module(0, WORK_MODULE_IMU);
@@ -887,7 +887,7 @@ int change_work_mode(int mode) {
         update_work_module(1, WORK_MODULE_NFC);
         update_work_module(1, WORK_MODULE_SHIPMODE);
         break;
-      case 8:
+      case WORK_MODE_NETCORE_OFF:
         update_work_module(0, WORK_MODULE_PANEL);
         update_work_module(0, WORK_MODULE_EXT_FLASH);
         update_work_module(0, WORK_MODULE_IMU);
@@ -899,7 +899,7 @@ int change_work_mode(int mode) {
         update_work_module(0, WORK_MODULE_NFC);
         update_work_module(1, WORK_MODULE_SHIPMODE);
         break;
-      case 9:
+      case WORK_MODE_NETCORE_WAKE:
         update_work_module(0, WORK_MODULE_PANEL);
         update_work_module(1, WORK_MODULE_EXT_FLASH);
         update_work_module(1, WORK_MODULE_IMU);
@@ -911,7 +911,7 @@ int change_work_mode(int mode) {
         update_work_module(1, WORK_MODULE_NFC);
         update_work_module(1, WORK_MODULE_SHIPMODE);
         break;
-      case 7:
+      case WORK_MODE_SHIPMODE:
         set_shipmode(1);
         break;
       default:
@@ -962,7 +962,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
       break;
     case SLAVE_CMD_SHIPMODE:
       exit_running_task(gs, 1);
-      change_work_mode(7);
+      change_work_mode(WORK_MODE_SHIPMODE);
       break;
     case SLAVE_CMD_NOT_DISTURB_ENTER:
       exit_running_task(gs, 1);
@@ -1126,9 +1126,9 @@ static struct GlassesState* init_context(void) {
   k_sem_init(&s->sem_7, 0, 1);
   k_sem_init(&s->touch_sem, 0, 1);
 
-  s->work_mode = 0xff;
+  s->work_mode = WORK_MODE_UNSET;
   s->module_mask = 0;
-  change_work_mode(0);
+  change_work_mode(WORK_MODE_INIT);
 
   s->dashboard_ts = malloc(sizeof(struct dashboard_ts_context));
   if (s->dashboard_ts != NULL) {
@@ -1232,14 +1232,14 @@ static struct GlassesState* init_context(void) {
 
   DEVICE_ROLE = button_init();
   s->ext_flash_ok = ext_flash_api_init(&s->flash_read, &s->flash_write, &s->flash_erase);
-  s->work_mode = 0;
+  s->work_mode = WORK_MODE_INIT;
   sett_init(&s->store);
   load_settings_from_flash(s);
 
   role_init(s);
 
   k_sem_take(&s->ipc_sem, K_FOREVER);
-  if (s->work_mode == 1) {
+  if (s->work_mode == WORK_MODE_DFU) {
     return s;
   }
 

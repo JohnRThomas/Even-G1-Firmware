@@ -66,8 +66,8 @@ void deinit_ncs_memory(void);
 int erase_dfu_flash(void);
 int set_shipmode(int enable);
 void set_band_for_ESB(uint8_t band);
-int get_work_mode(void);
-int change_work_mode(int mode);
+enum work_mode get_work_mode(void);
+int change_work_mode(enum work_mode mode);
 /* power hooks of the flash module */
 void ext_flash_power_up(void);
 void ext_flash_power_down(void);

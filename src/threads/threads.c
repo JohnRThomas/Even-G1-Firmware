@@ -237,7 +237,7 @@ static void ble_msg_dispatch_thread(void* p1, void* p2, void* p3) {
       continue;
     }
     screen_task_dispatch(state, &state->imu);
-    while ((state->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    while ((state->work_mode == WORK_MODE_DFU) || (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
     }
     k_msleep(25);
@@ -256,7 +256,7 @@ static void low_speed_peripheral_dispatch_thread_for_test(void* p1, void* p2, vo
   state->battery_voltage = 0;
   state->battery_current = 0x80;
   while (1) {
-    while (state->work_mode == 1) {
+    while (state->work_mode == WORK_MODE_DFU) {
       watchdog_disable();
       set_aging_mode(0);
       dmic_stream_stop();
@@ -291,14 +291,14 @@ enum ble_event get_wear_state_event(void) {
 }
 
 static void check_work_mode(int in_box, int lid_closed, uint8_t report) {
-  uint8_t mode = get_work_mode();
+  enum work_mode mode = get_work_mode();
   uint8_t val;
   bool wearing;
 
-  if ((mode == 0) || (mode == 8)) {
+  if ((mode == WORK_MODE_INIT) || (mode == WORK_MODE_NETCORE_OFF)) {
     return;
   }
-  if (report && (mode == 1)) {
+  if (report && (mode == WORK_MODE_DFU)) {
     if ((last_bind_state == 0xff) || (get_dashboard_state()->ble_context.tx_sem.count == 2U)) {
       if (get_dashboard_state()->ble_context.tx_sem.count == 2U) {
         k_sem_take(&get_dashboard_state()->ble_context.tx_sem, K_FOREVER);
@@ -318,18 +318,18 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report) {
       sync_to_master(get_dashboard_state(), SLAVE_CMD_SHIPMODE, NULL, 0);
     }
     exit_running_task(get_dashboard_state(), 1);
-    change_work_mode(7);
+    change_work_mode(WORK_MODE_SHIPMODE);
     return;
   }
 
   if (esb_signal > 50) {
     is_wearing = 1;
-    if ((mode != 2) && (mode != 3)) {
+    if ((mode != WORK_MODE_NORMAL_RUN) && (mode != WORK_MODE_NORMAL_STANDBY)) {
       exit_running_task(get_dashboard_state(), 0);
-      change_work_mode(3);
+      change_work_mode(WORK_MODE_NORMAL_STANDBY);
       G1_LOG_ERR("MODE_NORMAL_STANBY_ID\n");
     } else if (is_task_running(get_dashboard_state()) != 0) {
-      change_work_mode(2);
+      change_work_mode(WORK_MODE_NORMAL_RUN);
       G1_LOG_ERR("MODE_NORMAL_RUN_ID\n");
     } else {
       /* nothing to do */
@@ -374,15 +374,15 @@ static void check_work_mode(int in_box, int lid_closed, uint8_t report) {
         }
         if (in_box && lid_closed) {
           exit_running_task(get_dashboard_state(), 1);
-          change_work_mode(6);
+          change_work_mode(WORK_MODE_CHARGING_LOW_POWER);
           G1_LOG_ERR("MODE_CHARGING_LOW_POWER_ID\n");
         } else if (in_box != 0) {
           exit_running_task(get_dashboard_state(), 1);
-          change_work_mode(5);
+          change_work_mode(WORK_MODE_CHARGING_RUN);
           G1_LOG_ERR("MODE_CHARGING_RUN_ID\n");
-        } else if (mode != 4) {
+        } else if (mode != WORK_MODE_NORMAL_LOW_POWER) {
           exit_running_task(get_dashboard_state(), 1);
-          change_work_mode(4);
+          change_work_mode(WORK_MODE_NORMAL_LOW_POWER);
           G1_LOG_ERR("MODE_NORMAL_LOW_POWER_ID\n");
         } else {
           /* nothing to do */
@@ -684,7 +684,7 @@ static void try_enter_low_power_mode(void) {
     if ((chargerGetVdcRect() > 1000U) || (is_box_lid_closed() != 1)) {
       if (i != 10) {
         G1_LOG_ERR("force exit low power mode becase can not enter low power mode %d\n", chargerGetVdcRect());
-        change_work_mode(9);
+        change_work_mode(WORK_MODE_NETCORE_WAKE);
       }
       continue;
     }
@@ -698,7 +698,7 @@ static void try_enter_low_power_mode(void) {
       }
       k_msleep(1000);
     }
-    change_work_mode(8);
+    change_work_mode(WORK_MODE_NETCORE_OFF);
     NRF_RESET_S->NETWORK.FORCEOFF = RESET_NETWORK_FORCEOFF_FORCEOFF_Hold;
     low_power_entered = 1;
     G1_LOG_ERR("enter low power mode\n");
@@ -713,7 +713,7 @@ static void try_enter_low_power_mode(void) {
         wait = 0;
       }
     }
-    change_work_mode(9);
+    change_work_mode(WORK_MODE_NETCORE_WAKE);
     G1_LOG_ERR("wakeup chargerGetVdcRect() %d GLOBAL->battery_info[0] %d can_enter_low_power %d\n", chargerGetVdcRect(),
                get_dashboard_state()->battery_info[0], can_enter_low_power);
     for (n = 0; (n < 40) && !can_enter_low_power; n++) {
@@ -744,8 +744,8 @@ int sync_to_slave(struct GlassesState* state, enum sync_cmd cmd, const void* dat
   uint32_t date = state->dashboard_ts->ts;
   uint16_t wait = 0;
 
-  if ((get_work_mode() != 1) && (get_dashboard_state()->work_mode != 8) && (get_pt_test_mode() != 1) &&
-      (state->is_master != 2)) {
+  if ((get_work_mode() != WORK_MODE_DFU) && (get_dashboard_state()->work_mode != WORK_MODE_NETCORE_OFF) &&
+      (get_pt_test_mode() != 1) && (state->is_master != 2)) {
     uint32_t old_date;
     uint16_t timeout;
     uint16_t n;
@@ -1168,7 +1168,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
   state->dashboard_mode = SCREEN_IDLE;
   G1_LOG_WRN("enter\n");
   if (state->display_mode == DISPLAY_MODE_ALWAYS_ON) {
-    change_work_mode(2);
+    change_work_mode(WORK_MODE_NORMAL_RUN);
   }
   for (;;) {
     if (state->display_mode != DISPLAY_MODE_ALWAYS_ON) {
@@ -1182,7 +1182,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
       }
       k_sleep(K_MSEC(1000));
     }
-    while ((state->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    while ((state->work_mode == WORK_MODE_DFU) || (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
     }
     if ((state->esb_arg2 != state->panel.applied_brightness) ||
@@ -1205,7 +1205,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
             G1_LOG_ERR("Ignore data...\n");
             break;
           }
-          change_work_mode(2);
+          change_work_mode(WORK_MODE_NORMAL_RUN);
           if ((state->dashboard_mode == SCREEN_DASHBOARD) && (state->imu.mode != IMU_ATTITUDE_LOOK_UP)) {
             state->imu.mode = IMU_ATTITUDE_LOOK_UP;
           }
@@ -1246,7 +1246,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
             (state->dashboard_mode == SCREEN_TRANSCRIBE_INFO) || (state->dashboard_mode == SCREEN_IDLE)) {
           state->imu.mode = IMU_ATTITUDE_LOOK_UP;
         }
-        change_work_mode(2);
+        change_work_mode(WORK_MODE_NORMAL_RUN);
         /*
          * TODO: the vendor guards this give with
          * "mode != 9 || mode != 10 || mode != 11 || mode != 16 || mode != 20", which is always true; "&&" was
@@ -1264,7 +1264,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
         break;
       case SYNC_CMD_SHIPMODE:
         exit_running_task(state, 1);
-        change_work_mode(7);
+        change_work_mode(WORK_MODE_SHIPMODE);
         break;
       case SYNC_CMD_SUBCMD:
         if (state->sync_data[0] == 9) {
@@ -1532,7 +1532,8 @@ static void msg_sync_thread(void* p1, void* p2, void* p3) {
   int64_t now;
 
   for (;;) {
-    if ((get_dashboard_state()->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    if ((get_dashboard_state()->work_mode == WORK_MODE_DFU) ||
+        (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
       continue;
     }
@@ -1653,7 +1654,7 @@ void exit_silent_mode(void) {
   if (demo_mode) {
     demo_mode = 0;
   }
-  change_work_mode(2);
+  change_work_mode(WORK_MODE_NORMAL_RUN);
   global_system_resume(get_dashboard_state());
   get_dashboard_state()->imu.mode = IMU_ATTITUDE_LOOK_UP;
   get_dashboard_state()->dashboard_mode = SCREEN_DEMO_IMAGE;
@@ -1694,7 +1695,7 @@ static void product_test_touch_key_thread(void* p1, void* p2, void* p3) {
 
   for (;;) {
     k_sem_take(&state->touch_sem, K_MSEC(500));
-    if ((state->work_mode == 1) || (state->work_mode == 8)) {
+    if ((state->work_mode == WORK_MODE_DFU) || (state->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_msleep(5000);
       continue;
     }
@@ -1811,7 +1812,7 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
   state->panel_on = 1;
   state->dashboard_mode = SCREEN_IDLE;
   if (state->display_mode == DISPLAY_MODE_ALWAYS_ON) {
-    change_work_mode(2);
+    change_work_mode(WORK_MODE_NORMAL_RUN);
     if (get_pt_test_mode() == 1) {
       enter_silent_mode();
     }
@@ -1821,15 +1822,15 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
     int wait;
     bool refresh;
 
-    while ((state->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    while ((state->work_mode == WORK_MODE_DFU) || (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
     }
     if (!state->screen_on && !is_task_running(state)) {
       G1_LOG_WRN("master sync display suspend.\n");
       state->esb_arg2 = state->panel.panel_brightness_level;
-      if (get_work_mode() != 3) {
+      if (get_work_mode() != WORK_MODE_NORMAL_STANDBY) {
         sync_to_slave(state, SYNC_CMD_SUSPEND, NULL, 0);
-        change_work_mode(3);
+        change_work_mode(WORK_MODE_NORMAL_STANDBY);
       }
       if (state->is_master == 2) {
         while (k_sem_count_get(&state->sem_2) != 0U) {
@@ -1857,7 +1858,7 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
       G1_LOG_WRN("thread wakeup!.\n");
       G1_LOG_WRN("sync display resume.\n");
       state->esb_arg2 = state->panel.panel_brightness_level;
-      change_work_mode(2);
+      change_work_mode(WORK_MODE_NORMAL_RUN);
       changed = 1;
     }
     /* the time already spent waiting for the slave in this round */
@@ -2209,7 +2210,8 @@ static void key_event_thread(void* p1, void* p2, void* p3) {
 
   init_key_event_sem();
   for (;;) {
-    if ((get_dashboard_state()->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    if ((get_dashboard_state()->work_mode == WORK_MODE_DFU) ||
+        (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
       continue;
     }
@@ -2568,7 +2570,7 @@ static void touch_key_thread(void* p1, void* p2, void* p3) {
 
   for (;;) {
     k_sem_take(&state->touch_sem, K_MSEC(250));
-    if ((state->work_mode == 1) || (get_dashboard_state()->work_mode == 8)) {
+    if ((state->work_mode == WORK_MODE_DFU) || (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_msleep(5000);
       continue;
     }
@@ -2728,11 +2730,11 @@ static void nfc_related(void* p1, void* p2, void* p3) {
   }
   printk("[csh_debug_nfc] g_nfcMsgSemInitOk is %d \n", nfc_sem_ready);
   for (;;) {
-    if (get_dashboard_state()->work_mode == 8) {
+    if (get_dashboard_state()->work_mode == WORK_MODE_NETCORE_OFF) {
       nfc_deadline_set(10000);
       set_pt_deadline();
       k_sleep(K_MSEC(50));
-    } else if (get_dashboard_state()->work_mode == 1) {
+    } else if (get_dashboard_state()->work_mode == WORK_MODE_DFU) {
       k_sleep(K_MSEC(5000));
     } else {
       if (get_pt_test_mode() == 1) {
@@ -2769,7 +2771,8 @@ static void nfc_related(void* p1, void* p2, void* p3) {
             }
             set_box_status(BOX_IN_BOX, 1);
             retry = 0;
-          } else if (!can_enter_low_power && (get_dashboard_state()->work_mode != 8) && nfc_timeout(3000)) {
+          } else if (!can_enter_low_power && (get_dashboard_state()->work_mode != WORK_MODE_NETCORE_OFF) &&
+                     nfc_timeout(3000)) {
             set_box_status(BOX_IN_BOX, 0);
             set_box_status(BOX_LID_CLOSED, 0);
             can_enter_low_power = 0;
@@ -2818,7 +2821,7 @@ static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
   int8_t sec_retry = 0;
   uint8_t cnt = 0;
 
-  change_work_mode(3);
+  change_work_mode(WORK_MODE_NORMAL_STANDBY);
   update_persist_task_status_to_idle(state);
   G1_LOG_WRN("#enter\n");
   state->battery_voltage = 0;
@@ -2837,7 +2840,7 @@ static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
 
       /* bt_enable() discards commands queued before it, so the controller is
        * only pinged once the host has finished enabling */
-      if ((get_dashboard_state()->work_mode != 1) && bt_is_ready()) {
+      if ((get_dashboard_state()->work_mode != WORK_MODE_DFU) && bt_is_ready()) {
         int err;
 
         err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_LOCAL_VERSION_INFO, NULL, NULL);
@@ -2900,7 +2903,7 @@ static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
         }
       }
       nfc_wlc_process();
-      while (state->work_mode == 1) {
+      while (state->work_mode == WORK_MODE_DFU) {
         if ((k_uptime_get() - state->last_sync_ts) >= 600000) {
           G1_LOG_ERR("reboot because dfu exceed time\n");
           system_reboot_delayed();
@@ -2935,7 +2938,7 @@ static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
       check_work_mode(in_box, lid_closed, connected);
       check_disp_onboarding(in_box);
       if (conn && !state->phone_is_ios && (((uint32_t)k_uptime_get() - state->ble_context.last_rx_time) > 30000U) &&
-          (state->work_mode != 1)) {
+          (state->work_mode != WORK_MODE_DFU)) {
         state->ble_context.last_rx_time = k_uptime_get();
         bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
       }

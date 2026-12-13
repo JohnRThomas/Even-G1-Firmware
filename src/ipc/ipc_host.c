@@ -31,7 +31,8 @@ static void ipc0_ept_recv(const void* data, size_t len, void* priv);
 int global_ipc_service_send(const void* data, size_t len) {
   int ret;
 
-  if ((ipc_ready == 1) && (get_dashboard_state()->work_mode != 8) && (get_dashboard_state()->work_mode != 9)) {
+  if ((ipc_ready == 1) && (get_dashboard_state()->work_mode != WORK_MODE_NETCORE_OFF) &&
+      (get_dashboard_state()->work_mode != WORK_MODE_NETCORE_WAKE)) {
     ret = ipc_service_send(&ipc0_ept, data, len);
     if (ret < 0) {
       G1_LOG_ERR("ipc_service_send data failed with ret %d %d\n", ret, ipc_send_fail_cnt);

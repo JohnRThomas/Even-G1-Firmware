@@ -79,7 +79,7 @@ void proxy_thread_handler(void* p1, void* p2, void* p3) {
 
   memset(&msg, 0, sizeof(msg));
   while (1) {
-    if ((gs->work_mode == 1) || (gs->work_mode == 8)) {
+    if ((gs->work_mode == WORK_MODE_DFU) || (gs->work_mode == WORK_MODE_NETCORE_OFF)) {
       k_sleep(K_MSEC(5000));
       continue;
     }

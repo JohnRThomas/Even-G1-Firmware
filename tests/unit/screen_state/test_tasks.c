@@ -248,10 +248,10 @@ ZTEST(screen_state, test_prompt_disabled_closes_to_idle) {
     expect_dfu_exit(work_mode, reason);                                                                                \
   }
 
-DFU_TEST(navigation_closes_on_dfu, navigation_setup, 1, "navigation:imu-trigger-off-imm")
-DFU_TEST(quicknote_closes_on_dfu, quicknote_setup, 1, "quicknote:imu-trigger-off-imm")
-DFU_TEST(not_disturb_closes_on_dfu, bitmap_setup, 1, "not_disturb:dfu")
-DFU_TEST(prompt_closes_on_dfu, prompt_setup, 8, "prompt:dfu")
+DFU_TEST(navigation_closes_on_dfu, navigation_setup, WORK_MODE_DFU, "navigation:imu-trigger-off-imm")
+DFU_TEST(quicknote_closes_on_dfu, quicknote_setup, WORK_MODE_DFU, "quicknote:imu-trigger-off-imm")
+DFU_TEST(not_disturb_closes_on_dfu, bitmap_setup, WORK_MODE_DFU, "not_disturb:dfu")
+DFU_TEST(prompt_closes_on_dfu, prompt_setup, WORK_MODE_NETCORE_OFF, "prompt:dfu")
 
 /* the task screen set up by setup ends on a wait-for-head-down request, with reason */
 #define WAIT_BLOW_HEAD_TEST(name, setup, reason)                                                                       \

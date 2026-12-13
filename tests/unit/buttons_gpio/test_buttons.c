@@ -172,9 +172,9 @@ ZTEST(buttons_gpio, test_fifth_gpo_pulse_cancels_pending_low_power) {
   zassert_equal(can_enter_low_power, 0);
 }
 
-ZTEST(buttons_gpio, test_fifth_gpo_pulse_in_work_mode_8_cancels_low_power) {
+ZTEST(buttons_gpio, test_fifth_gpo_pulse_in_netcore_off_work_mode_cancels_low_power) {
   button_init();
-  g1_state()->work_mode = 8;
+  g1_state()->work_mode = WORK_MODE_NETCORE_OFF;
   can_enter_low_power = 1;
 
   gpo_pulses(5);

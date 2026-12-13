@@ -404,7 +404,7 @@ ZTEST(screen_state, test_dashboard_closes_on_dfu) {
   dashboard_setup();
 
   start_screen_expect_running(100);
-  gs->work_mode = 1;
+  gs->work_mode = WORK_MODE_DFU;
 
   expect_exit_within(POLL_MS + 1, RET_TASK_EXITED, "dashboard:imu-trigger-off-imm");
   zassert_equal(gs->dashboard_mode, 0);

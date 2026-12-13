@@ -387,13 +387,13 @@ ZTEST(production_test, test_pt_long_trip_from_case_arms_low_power) {
   zassert_equal(change_work_mode_fake.call_count, 0);
 }
 
-ZTEST(production_test, test_pt_long_trip_from_tool_enters_work_mode_7_after_10s) {
+ZTEST(production_test, test_pt_long_trip_from_tool_enters_shipmode_after_10s) {
   int64_t start = g1_clock_uptime_ms();
 
   zassert_equal(nfc_request("06 01 01 00"), 0);
   expect_pkt(&mailbox_tx, 0, "06 01 03 01 00 0b");
   zassert_equal(change_work_mode_fake.call_count, 1);
-  zassert_equal(change_work_mode_fake.arg0_val, 7);
+  zassert_equal(change_work_mode_fake.arg0_val, WORK_MODE_SHIPMODE);
   expect_elapsed_ms(start, 10000, INT64_MAX);
   zassert_equal(can_enter_low_power, 0);
 }

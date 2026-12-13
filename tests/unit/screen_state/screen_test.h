@@ -8,7 +8,7 @@
  * 12 quicknote, 14 onboarding, 15 raster height, 16 even AI, 17 IMU pitch, 18 prompt,
  * 19 transcribe, 20 even AI v2. Task status: 1 stopped, 2 running, 3 paused.
  * suspend_state: 0 running, 1 suspended, 2 suspending, 3 resuming.
- * imu.mode 2 head up, 1 head down; display_mode 10 normal, 12 silent; work_mode 1 / 8 DFU.
+ * imu.mode 2 head up, 1 head down; display_mode 10 normal, 12 silent; work_mode DFU / NETCORE_OFF.
  * Sync 8 closes the slave's screen; the master waits 500 ms before a self exit.
  * Every test starts on the master in display mode 10 with the head down.
  */
@@ -117,8 +117,8 @@ void persist_task(int task, int status);
     zassert_equal(gs->dashboard_mode, 0);                                                                              \
   } while (0)
 
-/* sets work_mode (1 a local DFU, 8 one the case reports): the task ends at once, screen idle */
-void expect_dfu_exit(int work_mode, const char* reason);
+/* sets work_mode (WORK_MODE_DFU locally, WORK_MODE_NETCORE_OFF from the case): the task ends at once, screen idle */
+void expect_dfu_exit(enum work_mode mode, const char* reason);
 /* the app asks for the wait-for-head-down screen (1) while the task runs: the task ends */
 void expect_wait_blow_head_exit(const char* reason);
 /* the handler runs for ms and the screen stays */

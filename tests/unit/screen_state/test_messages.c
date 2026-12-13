@@ -329,7 +329,7 @@ ZTEST(screen_state, test_unread_msg_closes_on_dfu) {
   unread_setup();
 
   start_screen_expect_running(100);
-  gs->work_mode = 1;
+  gs->work_mode = WORK_MODE_DFU;
 
   expect_exit_within(1000, RET_TASK_EXITED, "imu-trigger-off-imm");
   zassert_equal(gs->dashboard_mode, 0);
@@ -457,7 +457,7 @@ ZTEST(screen_state, test_new_message_closes_on_dfu) {
 
 ZTEST(screen_state, test_new_message_closes_on_case_dfu) {
   new_message_setup();
-  gs->work_mode = 8;
+  gs->work_mode = WORK_MODE_NETCORE_OFF;
 
   screen_start();
 

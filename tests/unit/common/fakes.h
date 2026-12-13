@@ -98,7 +98,7 @@ extern uint8_t deferred_text_ack_cmd;
 extern uint8_t deferred_text_ack_idx;
 extern uint8_t deferred_text_ack_total;
 extern atomic_t dashboard_flags;
-DECLARE_FAKE_VALUE_FUNC(int, change_work_mode, int);
+DECLARE_FAKE_VALUE_FUNC(int, change_work_mode, enum work_mode);
 DECLARE_FAKE_VOID_FUNC(setEraseDFU, bool);
 DECLARE_FAKE_VOID_FUNC(deinit_ncs_memory);
 DECLARE_FAKE_VOID_FUNC(save_dashboard_ts_to_ncs_mem);

@@ -35,7 +35,7 @@ DEFINE_FAKE_VALUE_FUNC(int, request_dmic_stream_start);
 FAKE_VALUE_FUNC(int, lpuart_async_b, const struct device*, const uint8_t*, size_t);
 FAKE_VALUE_FUNC(int, read_serial_data, const struct device*, uint8_t**, uint32_t*);
 FAKE_VOID_FUNC(serial_rx_clear);
-FAKE_VALUE_FUNC(int, get_work_mode);
+FAKE_VALUE_FUNC(enum work_mode, get_work_mode);
 FAKE_VALUE_FUNC(int, is_task_running, const struct GlassesState*);
 FAKE_VALUE_FUNC(int, update_persist_task_status_to_idle, struct GlassesState*);
 FAKE_VOID_FUNC(aw93203_init);
@@ -67,7 +67,7 @@ int enqueue_bt_data(const void* data, uint8_t len) {
 
 /*
  * before every nfc test: production_test.c and pt_data.c as at boot, the link on NFC;
- * get_work_mode() returns 0 again after nfc_events set it
+ * get_work_mode() returns WORK_MODE_INIT again after nfc_events set it
  */
 static void pt_reset(bool keep_media) {
   ARG_UNUSED(keep_media);
@@ -808,7 +808,7 @@ static void events_before(void* fixture) {
   nfc_deadline = 0;
   nfc_sem_ready = 0;
 
-  get_work_mode_fake.return_val = 5; /* running, not boot / DFU */
+  get_work_mode_fake.return_val = WORK_MODE_CHARGING_RUN; /* running, not boot / DFU */
   g1_ble()->receiver_thd_is_running = 1;
   g1_state()->battery_left = 50;
   if (g1_clock_uptime_ms() < 10000) {
