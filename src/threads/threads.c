@@ -1172,7 +1172,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
   }
   for (;;) {
     if (state->display_mode != DISPLAY_MODE_ALWAYS_ON) {
-      k_sem_take(&state->sem_1, K_FOREVER);
+      k_sem_take(&state->esb_sync_sem, K_FOREVER);
     } else {
       state->sync_hdr.cmd = (uint8_t)SYNC_CMD_DATA;
       if (!get_pt_test_mode()) {
@@ -1210,7 +1210,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
             state->imu.mode = IMU_ATTITUDE_LOOK_UP;
           }
         }
-        k_sem_give(&state->sem_2);
+        k_sem_give(&state->panel_refresh_sem);
         break;
       case SYNC_CMD_SUSPEND:
         display_suspend_received = 1;
@@ -1220,7 +1220,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
           state->imu.mode = IMU_ATTITUDE_BOW_HEAD;
           state->task_status->task = (uint32_t)SCREEN_IDLE;
           trigger_screen_state_change("goto idle2", state, 0);
-          k_sem_give(&state->sem_2);
+          k_sem_give(&state->panel_refresh_sem);
         } else {
           k_sleep(K_MSEC(80));
         }
@@ -1256,10 +1256,10 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
          *
          * if (state->dashboard_mode != 9 && state->dashboard_mode != 10 && state->dashboard_mode != 11 &&
          *     state->dashboard_mode != 16 && state->dashboard_mode != 20) {
-         *   k_sem_give(&state->sem_2);
+         *   k_sem_give(&state->panel_refresh_sem);
          * }
          */
-        k_sem_give(&state->sem_2);
+        k_sem_give(&state->panel_refresh_sem);
         screen_switch_busy = 0;
         break;
       case SYNC_CMD_SHIPMODE:
@@ -1299,7 +1299,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               state->quicknote_show_info->action = 7;
               memset(get_dashboard_state()->quicknote_show_info->data, 0, 0x14a);
               set_persistent_task(state, SCREEN_QUICKNOTE, TASK_RUNNING);
-              k_sem_give(&state->sem_2);
+              k_sem_give(&state->panel_refresh_sem);
             } else {
               /* nothing to do */
             }
@@ -1428,13 +1428,13 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               /* nothing to do */
             }
             trigger_screen_state_change("IMU:wakeup:onboarding", state, 1);
-            k_sem_give(&state->sem_2);
+            k_sem_give(&state->panel_refresh_sem);
             break;
           }
           case 5:
             show_not_disturb_bitmap(state->sync_data[1]);
             trigger_screen_state_change("TOUCH:wakeup:not_disturb", state, 1);
-            k_sem_give(&state->sem_2);
+            k_sem_give(&state->panel_refresh_sem);
             break;
           case 12:
             upgradeDoubleTapCustomizeToFlash(state->sync_data[1]);
@@ -1461,7 +1461,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               get_dashboard_state()->evenai_buf->sub = EVENAI_ACTION_LONG_PRESS;
               get_dashboard_state()->evenai_buf->action_status = state->sync_data[2];
             }
-            k_sem_give(&state->sem_2);
+            k_sem_give(&state->panel_refresh_sem);
             break;
           default:
             break;
@@ -1510,13 +1510,13 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               set_msg_timeout_flag();
             }
             handle_msg_touch_key();
-            k_sem_give(&get_dashboard_state()->sem_2);
+            k_sem_give(&get_dashboard_state()->panel_refresh_sem);
             set_cur_message_state();
             break;
           default:
             break;
         }
-        k_sem_give(&state->sem_2);
+        k_sem_give(&state->panel_refresh_sem);
         break;
       default:
         break;
@@ -1833,8 +1833,8 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
         change_work_mode(WORK_MODE_NORMAL_STANDBY);
       }
       if (state->is_master == 2) {
-        while (k_sem_count_get(&state->sem_2) != 0U) {
-          k_sem_take(&state->sem_2, K_FOREVER);
+        while (k_sem_count_get(&state->panel_refresh_sem) != 0U) {
+          k_sem_take(&state->panel_refresh_sem, K_FOREVER);
         }
         while (k_sem_count_get(&state->screen_on_sem) != 0U) {
           k_sem_take(&state->screen_on_sem, K_FOREVER);
@@ -1845,8 +1845,8 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
         screen_switch_busy = 0;
         k_sem_take(&state->screen_on_sem, K_FOREVER);
         if (state->is_master == 2) {
-          while (k_sem_count_get(&state->sem_2) != 0U) {
-            k_sem_take(&state->sem_2, K_FOREVER);
+          while (k_sem_count_get(&state->panel_refresh_sem) != 0U) {
+            k_sem_take(&state->panel_refresh_sem, K_FOREVER);
           }
         }
         bright_cnt = 4;
@@ -1909,7 +1909,7 @@ static void display_dispatch_thread(void* p1, void* p2, void* p3) {
           continue;
         }
         t0 = k_uptime_get();
-        k_sem_take(&state->sem_2, K_MSEC(500));
+        k_sem_take(&state->panel_refresh_sem, K_MSEC(500));
         if ((k_uptime_get() - t0) >= 500) {
           refresh = false;
         }

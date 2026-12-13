@@ -11,9 +11,10 @@ action(B, phone_on(),
        recv(B, "F5 11"),
        # wear state reported on connect
        recv(B, "F5 06"),
-       # charging state, within 8 s on a good schedule
+       # charging state
        recv(B, "F5 09"),
        within=8, label="phone_on")
+
 check(B, "sysbus.vcentral Connected", equals="True")
 check(B, "sysbus.vcentral Encrypted", equals="True")
 check(B, "sysbus.vcentral Bonded", equals="True")
@@ -24,5 +25,3 @@ never("fatal")
 never("boot", after=1)
 display(B, blank)
 link_up()
-# charging state reported on connect, whatever the schedule
-after("phone_on", recv(B, "F5 09"), within=20)

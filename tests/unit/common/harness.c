@@ -226,13 +226,12 @@ static void state_build(void) {
   set_role(state, G1_ROLE_MASTER);
 
   k_sem_init(&state->ipc_sem, 0, 1);
-  k_sem_init(&state->sem_1, 0, 10);
-  k_sem_init(&state->sem_2, 0, 1);
+  k_sem_init(&state->esb_sync_sem, 0, 10);
+  k_sem_init(&state->panel_refresh_sem, 0, 1);
   k_sem_init(&state->screen_on_sem, 0, 1);
   k_sem_init(&state->imu_sem, 0, 1);
   k_sem_init(&state->main_sem, 0, 1);
   k_sem_init(&state->dashboard_position_sem, 0, 1);
-  k_sem_init(&state->sem_7, 0, 1);
   k_sem_init(&state->touch_sem, 0, 1);
 
   /* change_work_mode(WORK_MODE_INIT) from WORK_MODE_UNSET */

@@ -115,13 +115,13 @@ ZTEST(screen_state, test_even_ai_v2_entry_stamps_time_and_drops_exit_request) {
   zassert_equal(gs->dashboard_ts->exit_pending, 0);
 }
 
-ZTEST(screen_state, test_even_ai_v2_slave_entry_gives_sem_2) {
+ZTEST(screen_state, test_even_ai_v2_slave_entry_gives_panel_refresh) {
   g1_unit_set_role(G1_ROLE_SLAVE);
   evenai_v2_setup();
 
   start_screen_expect_running(100);
 
-  zassert_equal(k_sem_count_get(&gs->sem_2), 1);
+  zassert_equal(k_sem_count_get(&gs->panel_refresh_sem), 1);
 }
 
 ZTEST(screen_state, test_even_ai_v2_finished_closes_to_idle) {

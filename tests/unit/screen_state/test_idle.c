@@ -163,13 +163,13 @@ ZTEST(screen_state, test_idle_entry_keeps_showing_message_in_state_5) {
   zassert_equal(g1_fake_msg_show_state, 5);
 }
 
-ZTEST(screen_state, test_idle_slave_entry_gives_sem_2) {
+ZTEST(screen_state, test_idle_slave_entry_gives_panel_refresh) {
   g1_unit_set_role(G1_ROLE_SLAVE);
   idle_setup();
 
   start_screen_expect_running(100);
 
-  zassert_equal(k_sem_count_get(&gs->sem_2), 1);
+  zassert_equal(k_sem_count_get(&gs->panel_refresh_sem), 1);
 }
 
 /* the master sets the 80 ms (0x50) IMU period on every idle poll; a 10 ms wait takes 11 ms here */

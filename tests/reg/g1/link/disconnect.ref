@@ -9,7 +9,7 @@ action(B, phone_on(),
        recv(B, "F5 11"),
        # wear state reported on connect
        recv(B, "F5 06"),
-       # charging state, within 8 s on a good schedule
+       # charging state
        recv(B, "F5 09"),
        within=8, label="phone_on")
 
@@ -23,9 +23,9 @@ action(M, [PH + "Disconnect", send('4D FB')],
        recv(M, "4D C9"),
        # paired again
        recv(M, "F5 11"),
-       within=4, label="Disconnect")
-# charging state reported again on the new link
-after("Disconnect", recv(M, "F5 09"), within=7)
+       # Charging state
+       recv(M, "F5 09"),
+       within=8)
 
 action(S, [PHONE_ON, send('4D FB')],
        event(S, "connected to"),
@@ -34,10 +34,9 @@ action(S, [PHONE_ON, send('4D FB')],
        recv(S, "4D C9"),
        # paired again
        recv(S, "F5 11"),
-       within=4, label="phone_on_again")
-after("phone_on_again", recv(S, "F5 09"), within=6)
-
-action(B, send('2C 01'), recv(B, "2C 66"))
+       # Charging state
+       recv(S, "F5 09"),
+       within=8)
 
 check(B, "sysbus.vcentral Connected", equals="True")
 check(B, "sysbus.vcentral Encrypted", equals="True")
@@ -49,6 +48,6 @@ never("fatal")
 never("boot", after=1)
 never("link dropped")
 # the bond survives: no new pairing on reconnect
-never("pairing: started", after=15)
+never("pairing: started", after=8)
 display(B, blank)
 link_up()

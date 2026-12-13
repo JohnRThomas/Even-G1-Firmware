@@ -216,8 +216,9 @@ static int process_for_IDLE(struct GlassesState* state, struct imu_ctx* ctx) {
   if (!is_persistent_task_active(state)) {
     if (ctx->mode != IMU_ATTITUDE_LOOK_UP) {
       trigger_screen_state_change("goto idle1", state, 0);
-      if ((get_dashboard_state()->is_master == 2) && (k_sem_count_get(&get_dashboard_state()->sem_2) == 0U)) {
-        k_sem_give(&get_dashboard_state()->sem_2);
+      if ((get_dashboard_state()->is_master == 2) &&
+          (k_sem_count_get(&get_dashboard_state()->panel_refresh_sem) == 0U)) {
+        k_sem_give(&get_dashboard_state()->panel_refresh_sem);
       }
     }
     state->dashboard_mode = SCREEN_IDLE;
@@ -227,7 +228,7 @@ static int process_for_IDLE(struct GlassesState* state, struct imu_ctx* ctx) {
     take_msg_timeout_flag();
     if (ctx->mode != IMU_ATTITUDE_LOOK_UP) {
       int i = 100;
-      while (state->suspend_state != 1) {
+      while (state->suspend_state != 1 && is_persistent_task_active(state) == TASK_NONE) {
         k_msleep(10);
         if (!--i) {
           break;
@@ -918,8 +919,8 @@ static int process_for_evenai(struct GlassesState* state, struct imu_ctx* ctx, c
 }
 
 static int process_for_even_ai_v2_show(struct GlassesState* state, const char** reason) {
-  if ((get_dashboard_state()->is_master == 2) && (k_sem_count_get(&get_dashboard_state()->sem_2) == 0U)) {
-    k_sem_give(&get_dashboard_state()->sem_2);
+  if ((get_dashboard_state()->is_master == 2) && (k_sem_count_get(&get_dashboard_state()->panel_refresh_sem) == 0U)) {
+    k_sem_give(&get_dashboard_state()->panel_refresh_sem);
   }
   state->evenai_buf->ts = k_uptime_get();
   state->dashboard_ts->exit_pending = 0;

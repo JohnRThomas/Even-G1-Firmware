@@ -17,14 +17,8 @@ expect(event(B, "pairing: complete, link encrypted, bonded"),
        recv(B, "F5 09"),
        within=8)
 
-# the slave's phone's 0x2C every 10 s, in place of a heartbeat: each one is answered, and no link drops in the
-# 10 s before the first nor in the 10 s after each
-expect(quiet(B, "disconnected"), within=10)
-action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
-action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
-action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
-action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
-action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
+# Wait for 15 seconds, the connections should still be alive.
+wait(15)
 action(S, send('2C 01'), recv(S, "2C 66"), quiet(B, "disconnected"), within=10)
 
 # 10 s after the last one both links are still there

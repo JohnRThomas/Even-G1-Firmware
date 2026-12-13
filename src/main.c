@@ -244,7 +244,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
         get_dashboard_startup_mode();
       }
       set_persistent_task_idle(GLOBAL_STATE);
-      k_sem_give(&GLOBAL_STATE->sem_2);
+      k_sem_give(&GLOBAL_STATE->panel_refresh_sem);
       break;
     case SYNC_CMD_CONFIRM_NOTIFY_FIRST:
       if (GLOBAL_STATE->esb_pkt.flags & BIT(2)) {
@@ -312,7 +312,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
       }
       break;
     default:
-      k_sem_give(&gs->sem_1);
+      k_sem_give(&gs->esb_sync_sem);
       break;
   }
 
@@ -1117,13 +1117,12 @@ static struct GlassesState* init_context(void) {
   s->is_master = 1;
 
   k_sem_init(&s->ipc_sem, 0, 1);
-  k_sem_init(&s->sem_1, 0, 10);
-  k_sem_init(&s->sem_2, 0, 1);
+  k_sem_init(&s->esb_sync_sem, 0, 10);
+  k_sem_init(&s->panel_refresh_sem, 0, 1);
   k_sem_init(&s->screen_on_sem, 0, 1);
   k_sem_init(&s->imu_sem, 0, 1);
   k_sem_init(&s->main_sem, 0, 1);
   k_sem_init(&s->dashboard_position_sem, 0, 1);
-  k_sem_init(&s->sem_7, 0, 1);
   k_sem_init(&s->touch_sem, 0, 1);
 
   s->work_mode = WORK_MODE_UNSET;

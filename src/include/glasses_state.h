@@ -845,12 +845,13 @@ struct GlassesState {
   uint8_t esb_master_addr;
   uint8_t esb_slave_addr;
   struct k_sem ipc_sem;
-  struct k_sem sem_1;
-  struct k_sem sem_2;
+  // esb_sync_sem: a sync package from the master is waiting; the slave's display thread sleeps on it.
+  struct k_sem esb_sync_sem;
+  // panel_refresh_sem: new display data is ready;
+  struct k_sem panel_refresh_sem;
   struct k_sem screen_on_sem;
   struct k_sem main_sem;
   struct k_sem dashboard_position_sem;
-  struct k_sem sem_7;
   struct k_sem touch_sem;
 
   /* ESB link state */

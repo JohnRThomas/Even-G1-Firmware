@@ -4923,7 +4923,7 @@ static int spec_ble_command_hook(const uint8_t* data, uint32_t len) {
       state->imu.mode = IMU_ATTITUDE_LOOK_UP;
       change_work_mode(WORK_MODE_NORMAL_RUN);
       if (state->is_master == 2) {
-        k_sem_give(&state->sem_1);
+        k_sem_give(&state->esb_sync_sem);
       }
     } else {
       state->imu.mode = IMU_ATTITUDE_BOW_HEAD;
