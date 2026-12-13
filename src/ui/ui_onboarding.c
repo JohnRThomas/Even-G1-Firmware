@@ -711,7 +711,7 @@ int onboarding_ble_process(struct GlassesState* gs, const struct ble_req_hdr* hd
   }
 
   if ((req[1] != 0x12) && (get_dashboard_state()->task_status->task != (uint32_t)SCREEN_ONBOARDING) && !is_in_box()) {
-    update_persist_task_status(get_dashboard_state(), SCREEN_ONBOARDING, TASK_RUNNING);
+    set_persistent_task(get_dashboard_state(), SCREEN_ONBOARDING, TASK_RUNNING);
     get_dashboard_state()->onboarding->saved_brightness = get_dashboard_state()->panel.panel_brightness_level;
     get_dashboard_state()->panel.panel_brightness_level = 0x2a;
   }

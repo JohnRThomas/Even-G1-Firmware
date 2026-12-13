@@ -33,9 +33,9 @@ ZTEST(proto_session, test_0x26_sub_2_preview_applies_height_and_depth) {
   zassert_equal(state->raster_height_cfg[0], 1);
   zassert_equal(state->dashboard_ts->dashboard_on, 1);
   zassert_equal(state->esb_down_id, 2);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 15);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 15);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 
   g1_send_vector("0x3b_raster_config_get");
   expect_frame_padded("3b c9 05 01", 20);
@@ -45,13 +45,13 @@ ZTEST(proto_session, test_0x26_sub_2_preview_applies_height_and_depth) {
 ZTEST(proto_session, test_0x26_sub_2_commit_after_preview_keeps_the_previewed_values) {
   g1_send_vector("0x26_height_depth_preview"); /* height 5, depth 1 */
   expect_frame_padded("26 06 00 02 02 c9", 20);
-  update_persist_task_status_fake.call_count = 0;
+  set_persistent_task_fake.call_count = 0;
 
   g1_send_vector("0x26_height_depth"); /* preview 0, height 6, depth 9 */
 
   expect_frame_padded("26 06 00 00 02 c9", 20);
   zassert_equal(g1_state()->raster_height_cfg[0], 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   g1_send_vector("0x3b_raster_config_get");
   expect_frame_padded("3b c9 05 01", 20);
 }
@@ -79,7 +79,7 @@ ZTEST(proto_session, test_0x26_sub_2_height_above_8_or_depth_above_9_is_rejected
 
   zassert_equal(g1_state()->panel.raster_height_offset, 5);
   zassert_equal(g1_state()->panel.canvas_distance_gear, 1);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
 }
 
 ZTEST(proto_session, test_0x26_sub_3_gives_the_mic_semaphore_in_production_mode_only) {
@@ -335,9 +335,9 @@ ZTEST(proto_session, test_0x10_sub_2_start_enters_calibration) {
   zassert_equal(g1_state()->horiz_pitch_cfg[1], 0);
   zassert_equal(g1_state()->imu.base, 1234);
   zassert_equal(g1_state()->esb_down_id, 0x0c);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 0x11);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 0x11);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 ZTEST(proto_session, test_0x10_sub_3_is_rejected) {

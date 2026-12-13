@@ -207,7 +207,7 @@ void exit_running_task(struct GlassesState* state, int notify) {
   if (notify != 0) {
     report_event_to_phone(BLE_EVT_DOUBLE_TAP);
   }
-  update_persist_task_status_to_idle(state);
+  set_persistent_task_idle(state);
   if (get_dashboard_state()->sync_seq == 6) {
     return;
   }
@@ -531,7 +531,7 @@ static void check_disp_onboarding(int force) {
       G1_LOG_ERR("ready to show onboarding...\n");
       onboarding_request_redraw();
       get_dashboard_state()->onboarding->active = 1;
-      update_persist_task_status(get_dashboard_state(), SCREEN_ONBOARDING, TASK_RUNNING);
+      set_persistent_task(get_dashboard_state(), SCREEN_ONBOARDING, TASK_RUNNING);
       get_dashboard_state()->onboarding->saved_brightness = get_dashboard_state()->panel.panel_brightness_level;
       get_dashboard_state()->panel.panel_brightness_level = 42;
       ts = k_uptime_get();
@@ -564,7 +564,7 @@ static void check_disp_quicknote(void) {
         get_dashboard_state()->quicknote_show_info->started_by_app = 0;
         get_dashboard_state()->quicknote_show_info->action = 7;
         memset(get_dashboard_state()->quicknote_show_info->data, 0, 0x14a);
-        update_persist_task_status(get_dashboard_state(), SCREEN_QUICKNOTE, TASK_RUNNING);
+        set_persistent_task(get_dashboard_state(), SCREEN_QUICKNOTE, TASK_RUNNING);
       }
     } else if (get_dashboard_state()->quicknote_show_info->longpress_req == 2) {
       int i;
@@ -1155,7 +1155,7 @@ void exit_temp_task(struct GlassesState* state, int flag) {
   if (flag != 0) {
     report_event_to_phone(BLE_EVT_DOUBLE_TAP);
   }
-  update_persist_task_status_to_idle(state);
+  set_persistent_task_idle(state);
   memset(state->ui.buf, 0, sizeof(state->ui.buf));
 }
 
@@ -1298,7 +1298,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               state->quicknote_show_info->started_by_app = 0;
               state->quicknote_show_info->action = 7;
               memset(get_dashboard_state()->quicknote_show_info->data, 0, 0x14a);
-              update_persist_task_status(state, SCREEN_QUICKNOTE, TASK_RUNNING);
+              set_persistent_task(state, SCREEN_QUICKNOTE, TASK_RUNNING);
               k_sem_give(&state->sem_2);
             } else {
               /* nothing to do */
@@ -1411,7 +1411,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               }
               if (show == 1) {
                 state->onboarding->active = 1;
-                update_persist_task_status(state, SCREEN_ONBOARDING, TASK_RUNNING);
+                set_persistent_task(state, SCREEN_ONBOARDING, TASK_RUNNING);
                 state->onboarding->saved_brightness = state->panel.panel_brightness_level;
                 state->panel.panel_brightness_level = 0x2a;
               }
@@ -1456,7 +1456,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
               if (get_dashboard_state()->task_status->task != (uint32_t)SCREEN_EVEN_AI_V2_INFO) {
                 get_dashboard_state()->evenai_buf->state = 1;
                 memset(get_dashboard_state()->evenai_buf->data, 0, 0x200);
-                update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
+                set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
               }
               get_dashboard_state()->evenai_buf->sub = EVENAI_ACTION_LONG_PRESS;
               get_dashboard_state()->evenai_buf->action_status = state->sync_data[2];
@@ -1482,7 +1482,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
       case SYNC_CMD_MESSAGE_SIGNAL:
         switch (state->sync_data[0]) {
           case 0:
-            update_temp_task_status(state, SCREEN_NEW_MESSAGE, TASK_RUNNING);
+            set_temp_task(state, SCREEN_NEW_MESSAGE, TASK_RUNNING);
             trigger_screen_state_change("BLE:wakeup:new-unread_msg", state, 1);
             break;
           case 1:
@@ -1490,7 +1490,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
             clear_timeout_message(0);
             set_msg_timeout_flag();
             mark_cur_message_read();
-            update_temp_task_status(state, SCREEN_NOTIFICATION, TASK_RUNNING);
+            set_temp_task(state, SCREEN_NOTIFICATION, TASK_RUNNING);
             trigger_screen_state_change("IMU:wakeup:uncomplete msg", state, 1);
             break;
           case 2:
@@ -1505,7 +1505,7 @@ static void slave_display_thread(void* p1, void* p2, void* p3) {
             new_msg_signal_received = 1;
             if (get_dashboard_state()->message_mode && count_unread_messages() &&
                 (get_dashboard_state()->dashboard_mode != SCREEN_NOTIFICATION)) {
-              update_temp_task_status(get_dashboard_state(), SCREEN_NOTIFICATION, TASK_RUNNING);
+              set_temp_task(get_dashboard_state(), SCREEN_NOTIFICATION, TASK_RUNNING);
               trigger_screen_state_change("IMU:wakeup:new-notification", get_dashboard_state(), 1);
               set_msg_timeout_flag();
             }
@@ -1549,7 +1549,7 @@ static void msg_sync_thread(void* p1, void* p2, void* p3) {
               get_dashboard_state()->dash_buf->type = 3;
             }
             if (get_dashboard_state()->task_status->task != (uint32_t)SCREEN_EVEN_AI) {
-              update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI, TASK_RUNNING);
+              set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI, TASK_RUNNING);
             }
           }
           break;
@@ -1602,7 +1602,7 @@ static void msg_sync_thread(void* p1, void* p2, void* p3) {
             if (get_dashboard_state()->task_status->task != (uint32_t)SCREEN_EVEN_AI_V2_INFO) {
               get_dashboard_state()->evenai_buf->state = 1;
               memset(get_dashboard_state()->evenai_buf->data, 0, 0x200);
-              update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
+              set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
             }
             get_dashboard_state()->evenai_buf->sub = EVENAI_ACTION_LONG_PRESS;
             now = k_uptime_get();
@@ -1633,7 +1633,7 @@ static void msg_sync_thread(void* p1, void* p2, void* p3) {
       sync_message_signal_to_slave(3);
       if (get_dashboard_state()->message_mode && count_unread_messages() &&
           (get_dashboard_state()->dashboard_mode != SCREEN_NOTIFICATION)) {
-        update_temp_task_status(get_dashboard_state(), SCREEN_NOTIFICATION, TASK_RUNNING);
+        set_temp_task(get_dashboard_state(), SCREEN_NOTIFICATION, TASK_RUNNING);
         trigger_screen_state_change("IMU:wakeup:new-notification", get_dashboard_state(), 1);
         set_msg_timeout_flag();
       }
@@ -2398,7 +2398,7 @@ static void key_event_thread(void* p1, void* p2, void* p3) {
               } else {
                 sync_to_slave(state, SYNC_CMD_EXIT_TASK, data, 2);
                 exit_running_task(state, 0);
-                update_persist_task_status_to_idle(state);
+                set_persistent_task_idle(state);
               }
             } else if (state->dashboard_mode != SCREEN_DASHBOARD) {
               sync_to_master(state, SLAVE_CMD_EXIT_TASK, NULL, 0);
@@ -2422,7 +2422,7 @@ static void key_event_thread(void* p1, void* p2, void* p3) {
                 }
               }
               exit_running_task(state, 0);
-              update_persist_task_status_to_idle(state);
+              set_persistent_task_idle(state);
             }
             break;
           }
@@ -2480,7 +2480,7 @@ static void key_event_thread(void* p1, void* p2, void* p3) {
           long_press_active = 1;
           if ((state->display_mode != DISPLAY_MODE_NOT_DISTURB) &&
               (is_idle() || (state->dashboard_mode == SCREEN_DASHBOARD) ||
-               (state->dashboard_mode == SCREEN_WAIT_BLOW_HEAD))) {
+               (state->dashboard_mode == SCREEN_WAIT_BOW_HEAD))) {
             if (state->is_master == 2) {
               uint8_t ok = get_glasses_ble_status();
 
@@ -2822,7 +2822,7 @@ static void low_speed_peripheral_dispatch_thread(void* p1, void* p2, void* p3) {
   uint8_t cnt = 0;
 
   change_work_mode(WORK_MODE_NORMAL_STANDBY);
-  update_persist_task_status_to_idle(state);
+  set_persistent_task_idle(state);
   G1_LOG_WRN("#enter\n");
   state->battery_voltage = 0;
   state->battery_info[0] = 0;

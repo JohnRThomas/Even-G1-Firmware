@@ -199,7 +199,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
         notify_dashboard(state, head);
         out[0] = BLE_RESP_OK;
         if (state->countdown_ts->enabled) {
-          update_persist_task_status(state, SCREEN_COUNTDOWN, TASK_RUNNING);
+          set_persistent_task(state, SCREEN_COUNTDOWN, TASK_RUNNING);
         }
         return 1;
       case BLE_CMD_TELEPROMPTER_INFO:
@@ -208,7 +208,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
           memset(state->teleprompter, 0, sizeof(struct teleprompter_info));
         }
         if (data[1]) {
-          update_persist_task_status(state, SCREEN_TELEPROMPTER, TASK_RUNNING);
+          set_persistent_task(state, SCREEN_TELEPROMPTER, TASK_RUNNING);
         }
         return 0;
       case BLE_CMD_TRANSLATE_SRC_TEXT:
@@ -221,7 +221,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
         }
         out[0] = BLE_RESP_OK;
         if (state->task_status->task != (uint32_t)SCREEN_TRANSLATE) {
-          update_persist_task_status(state, SCREEN_TRANSLATE, TASK_RUNNING);
+          set_persistent_task(state, SCREEN_TRANSLATE, TASK_RUNNING);
         }
         return 1;
       case BLE_CMD_TRANSLATE_DST_TEXT:
@@ -234,7 +234,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
         }
         out[0] = BLE_RESP_OK;
         if (state->task_status->task != (uint32_t)SCREEN_TRANSLATE) {
-          update_persist_task_status(state, SCREEN_TRANSLATE, TASK_RUNNING);
+          set_persistent_task(state, SCREEN_TRANSLATE, TASK_RUNNING);
         }
         return 1;
       case BLE_CMD_HEAD_UP_ACTION_SET:
@@ -279,7 +279,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
         state->raster_height_cfg[0] = 1;
         state->panel.raster_height_offset = data[6];
         state->panel.canvas_distance_gear = data[7];
-        update_persist_task_status(state, SCREEN_RASTER_HEIGHT, TASK_RUNNING);
+        set_persistent_task(state, SCREEN_RASTER_HEIGHT, TASK_RUNNING);
         return 0;
       default:
         return 0;
@@ -381,7 +381,7 @@ int master_process_put_req(struct GlassesState* state, struct ble_req* head, uin
         }
         out[0] = BLE_RESP_OK;
         if (state->task_status->task != (uint32_t)SCREEN_EVEN_AI) {
-          update_persist_task_status(state, SCREEN_EVEN_AI, TASK_RUNNING);
+          set_persistent_task(state, SCREEN_EVEN_AI, TASK_RUNNING);
         }
         return 1;
       case BLE_CMD_NOTIFICATION_CLEAR:

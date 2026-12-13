@@ -245,10 +245,10 @@ ZTEST(features, test_0x0f_chunk_before_the_last_is_acked_cb_at_once) {
 ZTEST(features, test_0x4e_last_chunk_switches_to_the_text_task) {
   g1_send_vector("0x4e_text_style7");
 
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal_ptr(update_persist_task_status_fake.arg0_val, g1_state());
-  zassert_equal(update_persist_task_status_fake.arg1_val, 16);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal_ptr(set_persistent_task_fake.arg0_val, g1_state());
+  zassert_equal(set_persistent_task_fake.arg1_val, 16);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 /* task 11 = translate */
@@ -257,9 +257,9 @@ ZTEST(features, test_0x0f_last_chunk_with_the_mic_running_switches_to_the_transl
 
   g1_send_vector("0x0f_translate_src_text");
 
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 11);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 11);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 ZTEST(features, test_0x4e_style_7_text_only_sets_type_15_without_stay_time) {

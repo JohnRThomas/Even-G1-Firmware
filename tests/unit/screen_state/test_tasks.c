@@ -3,7 +3,7 @@
 
 static void teleprompter_setup(void) {
   showing(9);
-  persist_task(9, 2);
+  persistent_task(9, 2);
   gs->teleprompter->ready = 1;
 }
 
@@ -49,7 +49,7 @@ ZTEST(screen_state, test_teleprompter_closes_on_dfu) {
 
 static void navigation_setup(void) {
   showing(10);
-  persist_task(10, 2);
+  persistent_task(10, 2);
   gs->nav->running = 1;
 }
 
@@ -84,7 +84,7 @@ ZTEST(screen_state, test_navigation_exit_with_head_up_wakes_for_dashboard) {
 
 static void translate_setup(void) {
   showing(11);
-  persist_task(11, 2);
+  persistent_task(11, 2);
   gs->translate_src->data[0] = 'h';
   gs->translate_dst->data[0] = 'b';
 }
@@ -127,7 +127,7 @@ ZTEST(screen_state, test_translate_closes_on_dfu) {
 
 static void quicknote_setup(void) {
   showing(12);
-  persist_task(12, 2);
+  persistent_task(12, 2);
   gs->quicknote_show_info->enable = 1;
 }
 
@@ -162,7 +162,7 @@ ZTEST(screen_state, test_quicknote_disabled_head_up_waits_for_head_down) {
 
 static void bitmap_setup(void) {
   showing(7);
-  persist_task(7, 2);
+  persistent_task(7, 2);
   gs->bitmap_info->enable = 1;
   gs->bitmap_info->deadline = k_uptime_get();
   gs->bitmap_info->sync_pending = 1;
@@ -200,15 +200,15 @@ ZTEST(screen_state, test_not_disturb_disabled_closes_to_idle) {
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_not_disturb_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_not_disturb_wait_bow_head_request_ends_screen) {
   bitmap_setup();
   gs->bitmap_info->deadline = k_uptime_get() + 100000;
-  expect_wait_blow_head_exit("not_disturb:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("not_disturb:imu-trigger-off-imm");
 }
 
 static void prompt_setup(void) {
   showing(18);
-  persist_task(18, 2);
+  persistent_task(18, 2);
   gs->ts_info->enable = 1;
   gs->ts_info->ts = k_uptime_get();
 }
@@ -254,18 +254,17 @@ DFU_TEST(not_disturb_closes_on_dfu, bitmap_setup, WORK_MODE_DFU, "not_disturb:df
 DFU_TEST(prompt_closes_on_dfu, prompt_setup, WORK_MODE_NETCORE_OFF, "prompt:dfu")
 
 /* the task screen set up by setup ends on a wait-for-head-down request, with reason */
-#define WAIT_BLOW_HEAD_TEST(name, setup, reason)                                                                       \
+#define WAIT_BOW_HEAD_TEST(name, setup, reason)                                                                        \
   ZTEST(screen_state, test_##name) {                                                                                   \
     setup();                                                                                                           \
-    expect_wait_blow_head_exit(reason);                                                                                \
+    expect_wait_bow_head_exit(reason);                                                                                 \
   }
 
-WAIT_BLOW_HEAD_TEST(teleprompter_wait_blow_head_request_ends_screen, teleprompter_setup,
-                    "dashboard:imu-trigger-off-imm")
-WAIT_BLOW_HEAD_TEST(navigation_wait_blow_head_request_ends_screen, navigation_setup, "dashboard:imu-trigger-off-imm")
-WAIT_BLOW_HEAD_TEST(translate_wait_blow_head_request_ends_screen, translate_setup, "dashboard:imu-trigger-off-imm")
-WAIT_BLOW_HEAD_TEST(quicknote_wait_blow_head_request_ends_screen, quicknote_setup, "dashboard:imu-trigger-off-imm")
-WAIT_BLOW_HEAD_TEST(prompt_wait_blow_head_request_ends_screen, prompt_setup, "prompt:imu-trigger-off-imm")
+WAIT_BOW_HEAD_TEST(teleprompter_wait_bow_head_request_ends_screen, teleprompter_setup, "dashboard:imu-trigger-off-imm")
+WAIT_BOW_HEAD_TEST(navigation_wait_bow_head_request_ends_screen, navigation_setup, "dashboard:imu-trigger-off-imm")
+WAIT_BOW_HEAD_TEST(translate_wait_bow_head_request_ends_screen, translate_setup, "dashboard:imu-trigger-off-imm")
+WAIT_BOW_HEAD_TEST(quicknote_wait_bow_head_request_ends_screen, quicknote_setup, "dashboard:imu-trigger-off-imm")
+WAIT_BOW_HEAD_TEST(prompt_wait_bow_head_request_ends_screen, prompt_setup, "prompt:imu-trigger-off-imm")
 
 /* onboarding (14), raster height (15), IMU pitch (17) and transcribe (19) run until a flag drops */
 static uint8_t* task_flag(int screen) {
@@ -289,7 +288,7 @@ static void flag_task_setup(int screen) {
 /* the task runs while its flag is set; once it drops, the master closes it after its delay */
 static void expect_flag_cleared_closes(int screen, int master_delay_ms, const char* reason) {
   flag_task_setup(screen);
-  persist_task(screen, 2);
+  persistent_task(screen, 2);
   expect_screen_stays(500);
 
   *task_flag(screen) = 0;
@@ -308,9 +307,9 @@ ZTEST(screen_state, test_onboarding_closes_on_dfu) {
   expect_str(syncs(), "");
 }
 
-ZTEST(screen_state, test_onboarding_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_onboarding_wait_bow_head_request_ends_screen) {
   flag_task_setup(14);
-  expect_wait_blow_head_exit("onboarding:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("onboarding:imu-trigger-off-imm");
 }
 
 ZTEST(screen_state, test_raster_height_done_closes_to_idle_after_500ms) {
@@ -323,9 +322,9 @@ ZTEST(screen_state, test_raster_height_closes_on_dfu) {
   expect_str(syncs(), "");
 }
 
-ZTEST(screen_state, test_raster_height_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_raster_height_wait_bow_head_request_ends_screen) {
   flag_task_setup(15);
-  expect_wait_blow_head_exit("raster_height:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("raster_height:imu-trigger-off-imm");
 }
 
 ZTEST(screen_state, test_set_imu_pitch_done_closes_to_idle_after_500ms) {
@@ -338,9 +337,9 @@ ZTEST(screen_state, test_set_imu_pitch_closes_on_dfu) {
   expect_str(syncs(), "");
 }
 
-ZTEST(screen_state, test_set_imu_pitch_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_set_imu_pitch_wait_bow_head_request_ends_screen) {
   flag_task_setup(17);
-  expect_wait_blow_head_exit("set_imu_pitch:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("set_imu_pitch:imu-trigger-off-imm");
 }
 
 ZTEST(screen_state, test_transcribe_stopped_closes_to_idle_after_500ms) {
@@ -353,9 +352,9 @@ ZTEST(screen_state, test_transcribe_closes_on_dfu) {
   expect_str(syncs(), "");
 }
 
-ZTEST(screen_state, test_transcribe_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_transcribe_wait_bow_head_request_ends_screen) {
   flag_task_setup(19);
-  expect_wait_blow_head_exit("transcribe:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("transcribe:imu-trigger-off-imm");
 }
 
 ZTEST(screen_state, test_transcribe_slave_stopped_closes_without_delay) {

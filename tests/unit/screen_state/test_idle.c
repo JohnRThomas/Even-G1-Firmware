@@ -4,7 +4,7 @@
 /* 500 ms master exit delay + 150 ms dispatch sleep */
 ZTEST(screen_state, test_dispatch_turns_screen_off_with_handler_reason) {
   showing(2);
-  persist_task(2, 2);
+  persistent_task(2, 2);
 
   dispatch_start();
 
@@ -27,7 +27,7 @@ ZTEST(screen_state, test_dispatch_wakes_screen_for_running_task) {
 
 ZTEST(screen_state, test_dispatch_follows_screen_changes_until_a_task_exits) {
   showing(2);
-  persist_task(2, 2);
+  persistent_task(2, 2);
   gs->countdown_ts->enabled = 1;
   gs->countdown_ts->seconds = 60;
   head_up();
@@ -105,7 +105,7 @@ ZTEST(screen_state, test_dispatch_slave_leaves_expired_message_to_master) {
 /* 6 = unread icon */
 ZTEST(screen_state, test_dispatch_exit_with_new_message_shows_unread_icon) {
   showing(2);
-  persist_task(2, 2);
+  persistent_task(2, 2);
   g1_fake_msg_show_state = 1;
   gs->unread_msg_num = 2;
 
@@ -125,7 +125,7 @@ static void idle_setup(void) {
 
 ZTEST(screen_state, test_idle_entry_turns_screen_off_and_clears_task_record) {
   idle_setup();
-  persist_task(9, 1);
+  persistent_task(9, 1);
   atomic_set(&dashboard_flags, BIT(1) | BIT(0));
   gs->dash_buf->type = 5;
   gs->dash_buf->data[0] = 'A';
@@ -317,10 +317,10 @@ HEAD_UP_IGNORED_TEST(idle_head_up_ignored_during_onboarding, gs->onboarding->in_
 HEAD_UP_IGNORED_TEST(idle_head_up_ignored_while_bitmap_syncs, gs->bitmap_info->sync_pending, 1)
 
 /* 0x26 = 38 ms IMU period */
-ZTEST(screen_state, test_idle_resumes_running_persist_task) {
+ZTEST(screen_state, test_idle_resumes_running_persistent_task) {
   idle_setup();
   gs->screen_on = 0;
-  persist_task(10, 2);
+  persistent_task(10, 2);
   gs->dashboard_ts->exit_pending = 1;
   gs->evenai_buf->state = 2;
 
@@ -328,15 +328,15 @@ ZTEST(screen_state, test_idle_resumes_running_persist_task) {
 
   expect_exit_within(60, 0, NULL);
   zassert_equal(gs->dashboard_mode, 10);
-  expect_str(triggers(), "BLE:wakeup:persist_task->1");
+  expect_str(triggers(), "BLE:wakeup:persistent_task->1");
   zassert_equal(gs->dashboard_ts->exit_pending, 0);
   zassert_equal(gs->evenai_buf->state, 0);
   zassert_equal(g1_fake_imu_set_fake.arg1_val, 0x26);
 }
 
-ZTEST(screen_state, test_idle_resumes_paused_persist_task) {
+ZTEST(screen_state, test_idle_resumes_paused_persistent_task) {
   idle_setup();
-  persist_task(9, 3);
+  persistent_task(9, 3);
 
   screen_start();
 
@@ -344,17 +344,17 @@ ZTEST(screen_state, test_idle_resumes_paused_persist_task) {
   zassert_equal(gs->dashboard_mode, 9);
 }
 
-ZTEST(screen_state, test_idle_does_not_resume_persist_task_in_case) {
+ZTEST(screen_state, test_idle_does_not_resume_persistent_task_in_case) {
   idle_setup();
   is_in_box_fake.return_val = 1;
-  persist_task(10, 2);
+  persistent_task(10, 2);
   expect_screen_stays(500);
 }
 
-ZTEST(screen_state, test_idle_silent_mode_does_not_resume_other_persist_task) {
+ZTEST(screen_state, test_idle_silent_mode_does_not_resume_other_persistent_task) {
   idle_setup();
   gs->display_mode = 12;
-  persist_task(10, 2);
+  persistent_task(10, 2);
   expect_screen_stays(500);
 }
 

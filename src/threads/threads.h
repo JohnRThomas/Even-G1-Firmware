@@ -71,12 +71,12 @@ int global_system_resume(struct GlassesState* state);
 
 /* task_status.c */
 extern uint8_t task_status_lock;
-uint8_t is_persist_task_active(struct GlassesState* state, enum screen_id mode);
+uint8_t is_persistent_task_active(struct GlassesState* state);
 int is_task_running(const struct GlassesState* state);
-enum task_status update_persist_task_status(struct GlassesState* state, enum screen_id task, enum task_status status);
-enum task_status update_temp_task_status(struct GlassesState* state, enum screen_id task, enum task_status status);
-int update_persist_task_status_to_idle(struct GlassesState* state);
-int update_persist_task_status_to_wait_blow_head(struct GlassesState* state);
+enum task_status set_persistent_task(struct GlassesState* state, enum screen_id task, enum task_status status);
+enum task_status set_temp_task(struct GlassesState* state, enum screen_id task, enum task_status status);
+int set_persistent_task_idle(struct GlassesState* state);
+int set_persistent_task_wait_bow_head(struct GlassesState* state);
 bool task_uses_mic(enum screen_id task);
 bool is_idle(void);
 

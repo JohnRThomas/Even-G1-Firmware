@@ -390,12 +390,12 @@ static void imu_head_gesture(struct imu_ctx* c, int pitch, int yaw, int roll, co
         (sync->screen_id == SCREEN_RASTER_HEIGHT) || (sync->screen_id == SCREEN_EVEN_AI) ||
         (sync->screen_id == SCREEN_EVEN_AI_V2_INFO) || (sync->screen_id == SCREEN_SET_IMU_PITCH) ||
         (sync->screen_id == SCREEN_PROMPT_INFO) || (sync->screen_id == SCREEN_TRANSCRIBE_INFO) ||
-        (sync->screen_id == SCREEN_NOTIFICATION) || is_persist_task_active(gs, sync->screen_id)) {
+        (sync->screen_id == SCREEN_NOTIFICATION) || is_persistent_task_active(gs)) {
       screen_switch_busy = 0;
       return;
     }
     gs->esb_arg2 = gs->panel.panel_brightness_level;
-    if (sync->screen_id == SCREEN_WAIT_BLOW_HEAD) {
+    if (sync->screen_id == SCREEN_WAIT_BOW_HEAD) {
       sync_to_slave(gs, SYNC_CMD_EXIT_TASK, NULL, 0);
     } else if ((!gs->message_mode || cur_message_show_state() != 1) && !get_dashboard_startup_mode() &&
                !gs->dashboard_ts->dashboard_hold) {

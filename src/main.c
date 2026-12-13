@@ -243,7 +243,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
       if (GLOBAL_STATE->imu.mode == IMU_ATTITUDE_LOOK_UP) {
         get_dashboard_startup_mode();
       }
-      update_persist_task_status_to_idle(GLOBAL_STATE);
+      set_persistent_task_idle(GLOBAL_STATE);
       k_sem_give(&GLOBAL_STATE->sem_2);
       break;
     case SYNC_CMD_CONFIRM_NOTIFY_FIRST:
@@ -275,7 +275,7 @@ static int local_esbs_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
       g = GLOBAL_STATE;
       g->dash_buf->type = 2;
       if (g->task_status->task != (uint32_t)SCREEN_EVEN_AI) {
-        update_persist_task_status(g, SCREEN_EVEN_AI, TASK_RUNNING);
+        set_persistent_task(g, SCREEN_EVEN_AI, TASK_RUNNING);
       }
       break;
     case SYNC_CMD_EVEN_AI_MIC_ON:
@@ -958,7 +958,7 @@ static int local_esbm_ipc_service_recv(struct GlassesState* gs, const uint8_t* d
       if (gs->imu.mode == IMU_ATTITUDE_LOOK_UP) {
         get_dashboard_startup_mode();
       }
-      update_persist_task_status_to_idle(gs);
+      set_persistent_task_idle(gs);
       break;
     case SLAVE_CMD_SHIPMODE:
       exit_running_task(gs, 1);

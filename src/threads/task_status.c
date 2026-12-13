@@ -1,7 +1,11 @@
 /*
- * Persist / temporary task status.  The screen on/off and suspend/resume
- * part is in system_state.c, the screen / message state machine in
- * message_task.c.
+ * A Task on the glasses is sort of an "app", things like telepromper or navigation which
+ * take over control of the glasses and screen. There can only ever be one Task running, though
+ * the task can be paused temporarily to show something like notification from the phone or
+ * and interation like: "Even AI Listening". This thread keeps track of the state of the Task.
+ *
+ * Generally the task and the dashboard_mode will be the same, except when there is a temporary
+ * override of the dashboard_mode when
  */
 #include "../display/display_thread.h"
 #include "g1_log.h"
@@ -14,9 +18,7 @@
 static uint8_t saved_auto_brightness;
 uint8_t task_status_lock;
 
-uint8_t is_persist_task_active(struct GlassesState* state, enum screen_id mode) {
-  ARG_UNUSED(mode);
-
+uint8_t is_persistent_task_active(struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -27,10 +29,14 @@ int is_task_running(const struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
-  return state->dashboard_mode > SCREEN_WAIT_BLOW_HEAD;
+  return state->dashboard_mode > SCREEN_WAIT_BOW_HEAD;
 }
 
-enum task_status update_persist_task_status(struct GlassesState* state, enum screen_id task, enum task_status status) {
+/*
+ * This function persists the task status, such that if the display goes to sleep, when it is woken back up
+ * the task state will be restored.
+ */
+enum task_status set_persistent_task(struct GlassesState* state, enum screen_id task, enum task_status status) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -40,7 +46,7 @@ enum task_status update_persist_task_status(struct GlassesState* state, enum scr
     task_status_lock = 0;
     return status;
   }
-  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BLOW_HEAD)) {
+  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BOW_HEAD)) {
     if (!state->dashboard_ts->exit_pending || (state->dashboard_mode != SCREEN_DASHBOARD)) {
       if (status == TASK_RUNNING) {
         switch (task) {
@@ -72,7 +78,7 @@ enum task_status update_persist_task_status(struct GlassesState* state, enum scr
     if (state->evenai_buf->state > 1) {
       state->evenai_buf->state = 0;
     }
-  } else if (status == TASK_PAUSE) {
+  } else if (status == TASK_PAUSED) {
     G1_LOG_ERR("persist task [pause]: %d\n", task);
   } else {
     G1_LOG_ERR("persist task [stop]: %d\n", task);
@@ -83,7 +89,11 @@ enum task_status update_persist_task_status(struct GlassesState* state, enum scr
   return status;
 }
 
-enum task_status update_temp_task_status(struct GlassesState* state, enum screen_id task, enum task_status status) {
+/*
+ * This function sets the task status temporially for an ephemeral task (showing a notification). If the
+ * the display is goes to sleep, this status it not restored when it wakes back up.
+ */
+enum task_status set_temp_task(struct GlassesState* state, enum screen_id task, enum task_status status) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -94,7 +104,7 @@ enum task_status update_temp_task_status(struct GlassesState* state, enum screen
     task_status_lock = 0;
     return status;
   }
-  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BLOW_HEAD)) {
+  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BOW_HEAD)) {
     if ((status == TASK_RUNNING) && (task != SCREEN_NOTIFICATION) && (task != SCREEN_DASHBOARD)) {
       task_status_lock = 0;
       return status;
@@ -103,7 +113,7 @@ enum task_status update_temp_task_status(struct GlassesState* state, enum screen
   }
   if (status == TASK_RUNNING) {
     G1_LOG_ERR("persist task [running]: %d\n", task);
-  } else if (status == TASK_PAUSE) {
+  } else if (status == TASK_PAUSED) {
     G1_LOG_ERR("persist task [pause]: %d\n", task);
   } else {
     G1_LOG_ERR("persist task [stop]: %d\n", task);
@@ -115,7 +125,7 @@ enum task_status update_temp_task_status(struct GlassesState* state, enum screen
   return status;
 }
 
-int update_persist_task_status_to_idle(struct GlassesState* state) {
+int set_persistent_task_idle(struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
@@ -124,7 +134,7 @@ int update_persist_task_status_to_idle(struct GlassesState* state) {
     task_status_lock = 0;
     return 0;
   }
-  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BLOW_HEAD)) {
+  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BOW_HEAD)) {
     display_close_screen(state->dashboard_mode);
   }
   if (state->dashboard_mode == SCREEN_EVEN_AI) {
@@ -137,17 +147,17 @@ int update_persist_task_status_to_idle(struct GlassesState* state) {
   return 0;
 }
 
-int update_persist_task_status_to_wait_blow_head(struct GlassesState* state) {
+int set_persistent_task_wait_bow_head(struct GlassesState* state) {
   while (task_status_lock) {
     k_msleep(1);
   }
   task_status_lock = 1;
-  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BLOW_HEAD)) {
+  if ((state->dashboard_mode != SCREEN_IDLE) && (state->dashboard_mode != SCREEN_WAIT_BOW_HEAD)) {
     display_close_screen(state->dashboard_mode);
   }
-  G1_LOG_ERR("persist task [stop]: %d\n", SCREEN_WAIT_BLOW_HEAD);
-  state->dashboard_mode = SCREEN_WAIT_BLOW_HEAD;
-  state->task_status->task = (uint32_t)SCREEN_WAIT_BLOW_HEAD;
+  G1_LOG_ERR("persist task [stop]: %d\n", SCREEN_WAIT_BOW_HEAD);
+  state->dashboard_mode = SCREEN_WAIT_BOW_HEAD;
+  state->task_status->task = (uint32_t)SCREEN_WAIT_BOW_HEAD;
   state->task_status->status = TASK_STOP;
   task_status_lock = 0;
   return 0;

@@ -125,7 +125,7 @@ ZTEST(file_storage, test_save_with_an_empty_queue_starts_no_upload) {
   zassert_equal(file_buf_len, 0);
   zassert_equal(file_type, 0);
   zassert_equal(LAST_FILE_CRC, 0, "crc 0x%08x", LAST_FILE_CRC);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   expect_no_flash_access();
 }
 
@@ -155,10 +155,10 @@ ZTEST(file_storage, test_demo_image_upload_starts_the_demo_task) {
 
   zassert_equal(g1_state()->dash_buf->type, 0x0c);
   zassert_equal(g1_state()->dash_buf->data[0], 10);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal_ptr(update_persist_task_status_fake.arg0_val, g1_state());
-  zassert_equal(update_persist_task_status_fake.arg1_val, 0x10);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal_ptr(set_persistent_task_fake.arg0_val, g1_state());
+  zassert_equal(set_persistent_task_fake.arg1_val, 0x10);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 ZTEST(file_storage, test_demo_image_upload_while_the_demo_task_runs_does_not_restart_it) {
@@ -169,7 +169,7 @@ ZTEST(file_storage, test_demo_image_upload_while_the_demo_task_runs_does_not_res
 
   zassert_equal(g1_state()->dash_buf->type, 0x0c);
   zassert_equal(g1_state()->dash_buf->data[0], 3);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
 }
 
 /* the demo region ends at 0x200000 */

@@ -44,8 +44,7 @@ DECLARE_FAKE_VOID_FUNC(ancs_delete_notification, uint32_t);
 DECLARE_FAKE_VALUE_FUNC(int, display_DelayClose, int);
 DECLARE_FAKE_VOID_FUNC(exit_running_task, struct GlassesState*, int);
 DECLARE_FAKE_VOID_FUNC(exit_running_task_keep_status, struct GlassesState*, int);
-DECLARE_FAKE_VALUE_FUNC(enum task_status, update_persist_task_status, struct GlassesState*, enum screen_id,
-                        enum task_status);
+DECLARE_FAKE_VALUE_FUNC(enum task_status, set_persistent_task, struct GlassesState*, enum screen_id, enum task_status);
 DECLARE_FAKE_VALUE_FUNC(bool, is_idle);
 DECLARE_FAKE_VOID_FUNC(cleanCalenadrIndex);
 DECLARE_FAKE_VOID_FUNC(cleanNewsIndex);

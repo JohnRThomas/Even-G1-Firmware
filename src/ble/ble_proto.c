@@ -357,7 +357,7 @@ static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr
                 k_sem_give(&get_dashboard_state()->dashboard_position_sem);
               }
               globle->esb_down_id = data[3];
-              update_persist_task_status(get_dashboard_state(), SCREEN_SET_IMU_PITCH, TASK_RUNNING);
+              set_persistent_task(get_dashboard_state(), SCREEN_SET_IMU_PITCH, TASK_RUNNING);
             } else {
               get_dashboard_state()->horiz_pitch_cfg[0] = 0;
             }
@@ -1755,7 +1755,7 @@ static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr
             tp_buf.ready = 1;
             memcpy(get_dashboard_state()->teleprompter, &tp_buf, sizeof(tp_buf));
             if (tp_buf.ready) {
-              update_persist_task_status(globle, SCREEN_TELEPROMPTER, TASK_RUNNING);
+              set_persistent_task(globle, SCREEN_TELEPROMPTER, TASK_RUNNING);
             }
             G1_LOG_INF("ACTION ID = 1,Successfully assembled multiple packages "
                        "of data, and updated the complete content to the UI "
@@ -2222,7 +2222,7 @@ static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr
             globle->quicknote_show_info->started_by_app = 1;
             globle->quicknote_show_info->action = 7;
             memset(globle->quicknote_show_info->data, 0, sizeof(globle->quicknote_show_info->data));
-            update_persist_task_status(globle, SCREEN_QUICKNOTE, TASK_RUNNING);
+            set_persistent_task(globle, SCREEN_QUICKNOTE, TASK_RUNNING);
             set_esb_recv_state(data[3], 0, 0);
           } else {
             resp[5] = 1;
@@ -2362,7 +2362,7 @@ static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr
               globle->quicknote_show_info->started_by_app = 1;
               memset(get_dashboard_state()->quicknote_show_info->data, 0,
                      sizeof(get_dashboard_state()->quicknote_show_info->data));
-              update_persist_task_status(globle, SCREEN_QUICKNOTE, TASK_RUNNING);
+              set_persistent_task(globle, SCREEN_QUICKNOTE, TASK_RUNNING);
             }
             globle->quicknote_show_info->action = 10;
             globle->quicknote_show_info->result_code = data[5];
@@ -2400,7 +2400,7 @@ static void ble_process_put_req(struct ble_context* ctx, struct ble_req_hdr* hdr
           nav->sync_id = data[3];
           nav_overview_map_ready = 0;
           nav_panoramic_map_ready = 0;
-          update_persist_task_status(get_dashboard_state(), SCREEN_NAVIGATION, TASK_RUNNING);
+          set_persistent_task(get_dashboard_state(), SCREEN_NAVIGATION, TASK_RUNNING);
           memset(resp, 0, sizeof(resp));
           memcpy(resp, data, 6);
           resp[5] = 0;
@@ -4051,7 +4051,7 @@ static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr
           get_dashboard_state()->ts_info->action_cmd = data[4];
           get_dashboard_state()->ts_info->ts = k_uptime_get() + 5000;
           get_dashboard_state()->esb_down_id = data[3];
-          update_persist_task_status(get_dashboard_state(), SCREEN_PROMPT_INFO, TASK_RUNNING);
+          set_persistent_task(get_dashboard_state(), SCREEN_PROMPT_INFO, TASK_RUNNING);
         } else {
           get_dashboard_state()->ts_info->enable = 0;
         }
@@ -4099,7 +4099,7 @@ static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr
               get_dashboard_state()->transcribe_buf->flags = 0xff;
             }
             get_dashboard_state()->esb_down_id = data[3];
-            update_persist_task_status(get_dashboard_state(), SCREEN_TRANSCRIBE_INFO, TASK_RUNNING);
+            set_persistent_task(get_dashboard_state(), SCREEN_TRANSCRIBE_INFO, TASK_RUNNING);
           } else if (mode == 3) {
             dmic_stream_pause(1);
             get_dashboard_state()->transcribe_buf->flags &= ~1U;
@@ -4305,7 +4305,7 @@ static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr
             return 0;
           }
           if (get_dashboard_state()->task_status->task != (uint32_t)SCREEN_EVEN_AI_V2_INFO) {
-            update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
+            set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
           }
           set_esb_recv_state(data[3], 0, 0);
           break;
@@ -4364,7 +4364,7 @@ static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr
                     get_dashboard_state()->dashboard_ts->exit_pending = 1;
                   }
                   get_dashboard_state()->evenai_buf->state = 1;
-                  update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
+                  set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
                 }
                 get_dashboard_state()->evenai_buf->ts = k_uptime_get();
               } else {
@@ -4456,7 +4456,7 @@ static int ble_process_post_req(struct ble_context* ctx, struct ble_req_hdr* hdr
                     get_dashboard_state()->dashboard_ts->exit_pending = 1;
                   }
                   get_dashboard_state()->evenai_buf->state = 1;
-                  update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
+                  set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI_V2_INFO, TASK_RUNNING);
                 }
                 get_dashboard_state()->evenai_buf->ts = k_uptime_get();
               } else {

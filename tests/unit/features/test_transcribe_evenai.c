@@ -111,7 +111,7 @@ ZTEST(features, test_0x52_unknown_mode_changes_nothing) {
   zassert_equal(tr()->flags, 0xff);
   zassert_equal(dmic_stream_stop_fake.call_count, 0);
   zassert_equal(dmic_stream_pause_fake.call_count, 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   zassert_equal(g1_frame_count(), 1, "one reply");
 }
 
@@ -314,7 +314,7 @@ ZTEST(features, test_0x52_unknown_sub_replies_ca) {
   expect_frame("52 06 00 1d 00 ca");
   expect_only_frame("52 06 00 1e 04 ca");
   zassert_false(tr()->running);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
 }
 
 ZTEST(features, test_0x52_length_field_mismatch_replies_ca) {
@@ -322,7 +322,7 @@ ZTEST(features, test_0x52_length_field_mismatch_replies_ca) {
 
   expect_only_frame("52 06 00 1f 01 ca");
   zassert_false(tr()->running);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   zassert_equal(transcribe_info_timeout_reset_fake.call_count, 0);
 }
 

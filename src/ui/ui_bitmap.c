@@ -123,7 +123,7 @@ void show_not_disturb_bitmap(uint8_t mode) {
   get_dashboard_state()->esb_down_id = dnd_bitmap_mode;
   get_dashboard_state()->bitmap_info->enable = 1;
   get_dashboard_state()->bitmap_info->deadline = k_uptime_get() + 10000;
-  update_persist_task_status(get_dashboard_state(), SCREEN_BITMAP, TASK_RUNNING);
+  set_persistent_task(get_dashboard_state(), SCREEN_BITMAP, TASK_RUNNING);
 }
 
 int sync_not_disturb_bitmap(uint8_t mode) {

@@ -51,10 +51,10 @@ G1_UNIT_RESET_HOOK(panel_fakes_reset);
     zassert_equal(gs->task_status->status, (task_state), "status %u", gs->task_status->status);                        \
   } while (0)
 
-ZTEST(screen_state, test_persist_task_active_when_running_or_paused) {
+ZTEST(screen_state, test_persistent_task_active_when_running_or_paused) {
   for (int status = 0; status <= 3; status++) {
-    persist_task(9, status);
-    zassert_equal(is_persist_task_active(gs, 0), status >= 2, "status %d", status);
+    persistent_task(9, status);
+    zassert_equal(is_persistent_task_active(gs), status >= 2, "status %d", status);
   }
 }
 
@@ -70,17 +70,17 @@ ZTEST(screen_state, test_task_running_means_screen_above_1) {
 ZTEST(screen_state, test_persist_update_from_idle_sets_screen_and_record) {
   gs->dashboard_mode = 0;
 
-  zassert_equal(update_persist_task_status(gs, 10, 2), 2);
+  zassert_equal(set_persistent_task(gs, 10, 2), 2);
 
   zassert_equal(gs->dashboard_mode, 10);
   expect_record(10, 2);
   zassert_equal(display_close_screen_fake.call_count, 0, "screen 0 has nothing to close");
 }
 
-ZTEST(screen_state, test_persist_update_from_wait_blow_head_sets_screen) {
+ZTEST(screen_state, test_persist_update_from_wait_bow_head_sets_screen) {
   gs->dashboard_mode = 1;
 
-  update_persist_task_status(gs, 9, 2);
+  set_persistent_task(gs, 9, 2);
 
   zassert_equal(gs->dashboard_mode, 9);
   expect_record(9, 2);
@@ -107,9 +107,9 @@ ZTEST(screen_state, test_persist_update_ignored_or_refused) {
     const char* why = rows[index].why;
 
     gs->dashboard_mode = rows[index].screen;
-    persist_task(rows[index].record_task, rows[index].record_status);
+    persistent_task(rows[index].record_task, rows[index].record_status);
 
-    zassert_equal(update_persist_task_status(gs, rows[index].task, rows[index].status), rows[index].status, "%s", why);
+    zassert_equal(set_persistent_task(gs, rows[index].task, rows[index].status), rows[index].status, "%s", why);
 
     zassert_equal(display_close_screen_fake.call_count, 0, "%s", why);
     zassert_equal(gs->dashboard_mode, rows[index].screen, "%s", why);
@@ -125,9 +125,9 @@ ZTEST(screen_state, test_persist_update_running_overlay_task_replaces_screen) {
   for (size_t index = 0; index < ARRAY_SIZE(tasks); index++) {
     RESET_FAKE(display_close_screen);
     gs->dashboard_mode = 10;
-    persist_task(10, 2);
+    persistent_task(10, 2);
 
-    update_persist_task_status(gs, tasks[index], 2);
+    set_persistent_task(gs, tasks[index], 2);
 
     zassert_equal(display_close_screen_fake.call_count, 1, "task %d", tasks[index]);
     zassert_equal(display_close_screen_fake.arg0_val, 10, "task %d", tasks[index]);
@@ -138,9 +138,9 @@ ZTEST(screen_state, test_persist_update_running_overlay_task_replaces_screen) {
 
 ZTEST(screen_state, test_persist_update_pause_over_screen_switches_to_task) {
   gs->dashboard_mode = 10;
-  persist_task(2, 2);
+  persistent_task(2, 2);
 
-  zassert_equal(update_persist_task_status(gs, 2, 3), 3);
+  zassert_equal(set_persistent_task(gs, 2, 3), 3);
 
   zassert_equal(display_close_screen_fake.arg0_val, 10);
   zassert_equal(gs->dashboard_mode, 2);
@@ -150,9 +150,9 @@ ZTEST(screen_state, test_persist_update_pause_over_screen_switches_to_task) {
 ZTEST(screen_state, test_persist_update_during_dashboard_exit_records_only) {
   gs->dashboard_mode = 6;
   gs->dashboard_ts->exit_pending = 1;
-  persist_task(0, 1);
+  persistent_task(0, 1);
 
-  update_persist_task_status(gs, 9, 2);
+  set_persistent_task(gs, 9, 2);
 
   zassert_equal(gs->dashboard_mode, 6);
   zassert_equal(display_close_screen_fake.call_count, 0);
@@ -163,14 +163,14 @@ ZTEST(screen_state, test_persist_update_during_dashboard_exit_records_only) {
 ZTEST(screen_state, test_persist_update_even_ai_suspends_auto_brightness_until_idle) {
   for (uint8_t setting = 0; setting <= 1; setting++) {
     /* as after a reset: the record task 16 stopped would make the update a no-op */
-    persist_task(0, 0);
+    persistent_task(0, 0);
     gs->dashboard_mode = 0;
     gs->opt3007_context.auto_brightness = setting;
 
-    update_persist_task_status(gs, 16, 2);
+    set_persistent_task(gs, 16, 2);
     zassert_equal(gs->opt3007_context.auto_brightness, 0, "setting %d", setting);
 
-    update_persist_task_status_to_idle(gs);
+    set_persistent_task_idle(gs);
     zassert_equal(gs->opt3007_context.auto_brightness, setting, "setting %d", setting);
   }
 }
@@ -179,19 +179,19 @@ ZTEST(screen_state, test_persist_update_running_resets_even_ai_v2_state) {
   gs->dashboard_mode = 0;
   gs->evenai_buf->state = 2;
 
-  update_persist_task_status(gs, 10, 2);
+  set_persistent_task(gs, 10, 2);
   zassert_equal(gs->evenai_buf->state, 0);
 
   gs->evenai_buf->state = 1;
-  update_persist_task_status(gs, 11, 2);
+  set_persistent_task(gs, 11, 2);
   zassert_equal(gs->evenai_buf->state, 1, "state 1 is kept");
 }
 
 ZTEST(screen_state, test_temp_update_from_idle_sets_screen_and_clears_record) {
   gs->dashboard_mode = 0;
-  persist_task(9, 1);
+  persistent_task(9, 1);
 
-  zassert_equal(update_temp_task_status(gs, 6, 2), 2);
+  zassert_equal(set_temp_task(gs, 6, 2), 2);
 
   zassert_equal(gs->dashboard_mode, 6);
   expect_record(0, 1);
@@ -200,9 +200,9 @@ ZTEST(screen_state, test_temp_update_from_idle_sets_screen_and_clears_record) {
 
 ZTEST(screen_state, test_temp_update_message_over_screen_closes_old_screen) {
   gs->dashboard_mode = 2;
-  persist_task(2, 2);
+  persistent_task(2, 2);
 
-  update_temp_task_status(gs, 4, 2);
+  set_temp_task(gs, 4, 2);
 
   zassert_equal(display_close_screen_fake.arg0_val, 2);
   zassert_equal(gs->dashboard_mode, 4);
@@ -211,9 +211,9 @@ ZTEST(screen_state, test_temp_update_message_over_screen_closes_old_screen) {
 
 ZTEST(screen_state, test_temp_update_other_task_over_screen_is_refused) {
   gs->dashboard_mode = 5;
-  persist_task(0, 1);
+  persistent_task(0, 1);
 
-  zassert_equal(update_temp_task_status(gs, 8, 2), 2);
+  zassert_equal(set_temp_task(gs, 8, 2), 2);
 
   zassert_equal(gs->dashboard_mode, 5);
   zassert_equal(display_close_screen_fake.call_count, 0);
@@ -222,9 +222,9 @@ ZTEST(screen_state, test_temp_update_other_task_over_screen_is_refused) {
 
 ZTEST(screen_state, test_temp_update_current_screen_is_ignored) {
   gs->dashboard_mode = 6;
-  persist_task(9, 2);
+  persistent_task(9, 2);
 
-  update_temp_task_status(gs, 6, 2);
+  set_temp_task(gs, 6, 2);
 
   zassert_equal(display_close_screen_fake.call_count, 0);
   expect_record(9, 2);
@@ -232,9 +232,9 @@ ZTEST(screen_state, test_temp_update_current_screen_is_ignored) {
 
 ZTEST(screen_state, test_temp_update_stop_over_screen_switches) {
   gs->dashboard_mode = 9;
-  persist_task(9, 2);
+  persistent_task(9, 2);
 
-  update_temp_task_status(gs, 5, 1);
+  set_temp_task(gs, 5, 1);
 
   zassert_equal(display_close_screen_fake.arg0_val, 9);
   zassert_equal(gs->dashboard_mode, 5);
@@ -243,9 +243,9 @@ ZTEST(screen_state, test_temp_update_stop_over_screen_switches) {
 
 ZTEST(screen_state, test_to_idle_closes_screen_and_stops_record) {
   gs->dashboard_mode = 10;
-  persist_task(10, 2);
+  persistent_task(10, 2);
 
-  zassert_equal(update_persist_task_status_to_idle(gs), 0);
+  zassert_equal(set_persistent_task_idle(gs), 0);
 
   zassert_equal(display_close_screen_fake.arg0_val, 10);
   zassert_equal(gs->dashboard_mode, 0);
@@ -254,29 +254,29 @@ ZTEST(screen_state, test_to_idle_closes_screen_and_stops_record) {
 
 ZTEST(screen_state, test_to_idle_when_idle_does_nothing) {
   gs->dashboard_mode = 0;
-  persist_task(0, 1);
+  persistent_task(0, 1);
 
-  update_persist_task_status_to_idle(gs);
+  set_persistent_task_idle(gs);
 
   zassert_equal(display_close_screen_fake.call_count, 0);
   expect_record(0, 1);
 }
 
-ZTEST(screen_state, test_to_idle_from_wait_blow_head_closes_nothing) {
+ZTEST(screen_state, test_to_idle_from_wait_bow_head_closes_nothing) {
   gs->dashboard_mode = 1;
-  persist_task(1, 1);
+  persistent_task(1, 1);
 
-  update_persist_task_status_to_idle(gs);
+  set_persistent_task_idle(gs);
 
   zassert_equal(display_close_screen_fake.call_count, 0);
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_to_wait_blow_head_closes_screen_and_records_1) {
+ZTEST(screen_state, test_to_wait_bow_head_closes_screen_and_records_1) {
   gs->dashboard_mode = 12;
-  persist_task(12, 2);
+  persistent_task(12, 2);
 
-  zassert_equal(update_persist_task_status_to_wait_blow_head(gs), 0);
+  zassert_equal(set_persistent_task_wait_bow_head(gs), 0);
 
   zassert_equal(display_close_screen_fake.arg0_val, 12);
   zassert_equal(gs->dashboard_mode, 1);
@@ -293,7 +293,7 @@ ZTEST(screen_state, test_task_uses_mic_for_voice_tasks_only) {
 }
 
 ZTEST(screen_state, test_is_idle_needs_stopped_record_screen_0_and_suspend) {
-  persist_task(0, 1);
+  persistent_task(0, 1);
   gs->dashboard_mode = 0;
   gs->suspend_state = 1;
   zassert_true(is_idle());
@@ -302,11 +302,11 @@ ZTEST(screen_state, test_is_idle_needs_stopped_record_screen_0_and_suspend) {
   zassert_false(is_idle(), "not suspended");
   gs->suspend_state = 1;
 
-  persist_task(9, 1);
+  persistent_task(9, 1);
   zassert_false(is_idle(), "task id kept");
-  persist_task(0, 2);
+  persistent_task(0, 2);
   zassert_false(is_idle(), "task running");
-  persist_task(0, 1);
+  persistent_task(0, 1);
 
   gs->dashboard_mode = 1;
   zassert_false(is_idle(), "screen 1");
@@ -333,7 +333,7 @@ ZTEST(screen_state, test_task_status_lock_makes_update_wait) {
   gs->dashboard_mode = 0;
   start_ms = hold_task_status_lock(20);
 
-  update_persist_task_status(gs, 10, 2);
+  set_persistent_task(gs, 10, 2);
 
   expect_elapsed_ms(start_ms, 20, INT64_MAX);
   zassert_equal(gs->dashboard_mode, 10);
@@ -343,29 +343,29 @@ ZTEST(screen_state, test_task_status_lock_makes_update_wait) {
 ZTEST(screen_state, test_task_status_lock_makes_readers_wait) {
   int64_t start_ms;
 
-  persist_task(9, 2);
+  persistent_task(9, 2);
   start_ms = hold_task_status_lock(15);
 
-  zassert_equal(is_persist_task_active(gs, 0), 1);
+  zassert_equal(is_persistent_task_active(gs), 1);
   expect_elapsed_ms(start_ms, 15, INT64_MAX);
 }
 
 ZTEST(screen_state, test_task_status_lock_released_on_every_path) {
   gs->dashboard_mode = 9;
-  persist_task(9, 2);
-  update_persist_task_status(gs, 9, 2); /* unchanged */
+  persistent_task(9, 2);
+  set_persistent_task(gs, 9, 2); /* unchanged */
   zassert_equal(task_status_lock, 0);
-  update_persist_task_status(gs, 10, 2); /* refused */
+  set_persistent_task(gs, 10, 2); /* refused */
   zassert_equal(task_status_lock, 0);
-  update_temp_task_status(gs, 9, 2); /* current screen */
+  set_temp_task(gs, 9, 2); /* current screen */
   zassert_equal(task_status_lock, 0);
-  update_temp_task_status(gs, 8, 2); /* refused */
+  set_temp_task(gs, 8, 2); /* refused */
   zassert_equal(task_status_lock, 0);
-  update_persist_task_status_to_idle(gs);
+  set_persistent_task_idle(gs);
   zassert_equal(task_status_lock, 0);
-  update_persist_task_status_to_idle(gs); /* already idle */
+  set_persistent_task_idle(gs); /* already idle */
   zassert_equal(task_status_lock, 0);
-  update_persist_task_status_to_wait_blow_head(gs);
+  set_persistent_task_wait_bow_head(gs);
   zassert_equal(task_status_lock, 0);
 }
 

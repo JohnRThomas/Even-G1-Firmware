@@ -229,8 +229,8 @@ ZTEST(features, test_0x51_enable_starts_the_quick_note_task) {
   zassert_equal(ts->action_cmd, 1);
   zassert_equal(ts->ts, now + 5000, "ts %lld, uptime %lld", ts->ts, now);
   zassert_equal(g1_state()->esb_down_id, 0x2a);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 0x12);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 0x12);
   expect_frame_padded("51 06 00 2a 01 c9", 20);
 }
 
@@ -239,7 +239,7 @@ ZTEST(features, test_0x51_disable_clears_enable) {
   g1_send_hex("51 06 00 2b 02 00");
 
   zassert_equal(g1_state()->ts_info->enable, 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
   expect_frame_padded("51 06 00 2a 02 c9", 20);
   expect_frame_padded("51 06 00 2b 02 c9", 20);
 }
@@ -249,7 +249,7 @@ ZTEST(features, test_0x51_sub_above_2_or_wrong_length_is_rejected) {
   g1_send_hex("51 07 00 2d 01 01");
 
   zassert_equal(g1_state()->ts_info->enable, 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   expect_frame_padded("51 06 00 2c 03 ca", 20);
   expect_frame_padded("51 06 00 2d 01 ca", 20);
 }

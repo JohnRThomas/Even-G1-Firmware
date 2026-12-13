@@ -81,7 +81,7 @@ void head_down(void);
 /* the screen is on and shows screen */
 void showing(int screen);
 /* the persist task record, also in the ESB sync package as threads.c copies it */
-void persist_task(int task, int status);
+void persistent_task(int task, int status);
 
 /* the handler returns ret, and reason with RET_TASK_EXITED, within max_ms */
 #define expect_exit_within(max_ms, ret, reason)                                                                        \
@@ -120,7 +120,7 @@ void persist_task(int task, int status);
 /* sets work_mode (WORK_MODE_DFU locally, WORK_MODE_NETCORE_OFF from the case): the task ends at once, screen idle */
 void expect_dfu_exit(enum work_mode mode, const char* reason);
 /* the app asks for the wait-for-head-down screen (1) while the task runs: the task ends */
-void expect_wait_blow_head_exit(const char* reason);
+void expect_wait_bow_head_exit(const char* reason);
 /* the handler runs for ms and the screen stays */
 void expect_screen_stays(uint32_t ms);
 

@@ -37,7 +37,7 @@ FAKE_VALUE_FUNC(int, read_serial_data, const struct device*, uint8_t**, uint32_t
 FAKE_VOID_FUNC(serial_rx_clear);
 FAKE_VALUE_FUNC(enum work_mode, get_work_mode);
 FAKE_VALUE_FUNC(int, is_task_running, const struct GlassesState*);
-FAKE_VALUE_FUNC(int, update_persist_task_status_to_idle, struct GlassesState*);
+FAKE_VALUE_FUNC(int, set_persistent_task_idle, struct GlassesState*);
 FAKE_VOID_FUNC(aw93203_init);
 FAKE_VALUE_FUNC(int32_t, aw9320x_read_chipid);
 FAKE_VALUE_FUNC(int, display_reflash_screen, enum screen_id);

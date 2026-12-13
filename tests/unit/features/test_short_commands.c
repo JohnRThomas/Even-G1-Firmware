@@ -29,10 +29,10 @@ ZTEST(features, test_0x07_replies_c9) {
 ZTEST(features, test_0x07_start_opens_the_countdown_screen) {
   g1_send_hex("07 2c 01 00 00 01");
 
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal_ptr(update_persist_task_status_fake.arg0_val, g1_state());
-  zassert_equal(update_persist_task_status_fake.arg1_val, 2);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal_ptr(set_persistent_task_fake.arg0_val, g1_state());
+  zassert_equal(set_persistent_task_fake.arg1_val, 2);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 ZTEST(features, test_0x07_tells_the_dashboard_thread) {
@@ -70,7 +70,7 @@ ZTEST(features, test_0x07_stop_clears_enabled_without_opening_the_screen) {
   g1_send_hex("07 00 00 00 00 00");
 
   zassert_equal(cd()->enabled, 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   zassert_equal(g1_state()->dashboard_cmd, 0x07);
   expect_only_frame_padded("07 c9", 20);
 }
@@ -81,7 +81,7 @@ ZTEST(features, test_0x07_debug_string_5_starts_a_countdown) {
 
   zassert_equal(cd()->seconds, 3730, "seconds %u", cd()->seconds);
   zassert_equal(cd()->enabled, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 2);
+  zassert_equal(set_persistent_task_fake.arg1_val, 2);
   expect_only_frame_padded("07 c9", 20);
 }
 
@@ -105,7 +105,7 @@ ZTEST(features, test_0x07_packet_shorter_than_6_bytes_is_refused) {
   zassert_equal(cd()->enabled, 0, "countdown enabled from stale bytes");
   zassert_equal(cd()->seconds, 0, "seconds %u from stale bytes", cd()->seconds);
   zassert_equal(cd()->reset, 0);
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
 }
 
 /* 0x1F tutorial control: the reply follows what onboarding_ble_process() returns. */
@@ -145,7 +145,7 @@ ZTEST(features, test_0x49_changes_no_state) {
   zassert_mem_equal(now, &before, ctx_at, "GlassesState changed before ble_context");
   zassert_mem_equal(now + ctx_end, (const uint8_t*)&before + ctx_end, sizeof(before) - ctx_end,
                     "GlassesState changed after ble_context");
-  zassert_equal(update_persist_task_status_fake.call_count, 0);
+  zassert_equal(set_persistent_task_fake.call_count, 0);
   zassert_equal(g1_fake_ipc_send_fake.call_count, 0);
   zassert_equal(send_response_data_to_msgqueue_fake.call_count, 0);
 }

@@ -169,7 +169,7 @@ void try_to_save_file(struct GlassesState* gs) {
         if (gs->dash_buf->data[0] == 0) {
           gs->dash_buf->data[0] = 10;
         }
-        update_persist_task_status(get_dashboard_state(), SCREEN_EVEN_AI, TASK_RUNNING);
+        set_persistent_task(get_dashboard_state(), SCREEN_EVEN_AI, TASK_RUNNING);
       }
     }
     memcpy(file_buf + file_buf_len, &msg.data[5], len - 5);

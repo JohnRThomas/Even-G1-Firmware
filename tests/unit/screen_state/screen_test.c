@@ -132,7 +132,7 @@ typedef int (*screen_fn)(struct GlassesState* state, struct imu_ctx* ctx, const 
   }
 
 RUN_WITHOUT_REASON(IDLE)
-RUN_WITHOUT_REASON(wait_blow_head)
+RUN_WITHOUT_REASON(wait_bow_head)
 RUN_WITHOUT_CTX(not_disturb)
 RUN_WITHOUT_CTX(onboarding)
 RUN_WITHOUT_CTX(raster_height)
@@ -149,7 +149,7 @@ static int run_dispatch(struct GlassesState* state, struct imu_ctx* ctx, const c
 /* each screen's handler, as screen_task_dispatch() picks it */
 static const screen_fn handlers[] = {
   [0] = run_IDLE,
-  [1] = run_wait_blow_head,
+  [1] = run_wait_bow_head,
   [2] = process_for_countdown,
   [4] = process_for_message_show,
   [5] = process_for_new_message_come_on,
@@ -297,7 +297,7 @@ void showing(int screen) {
   gs->screen_on = 1;
 }
 
-void persist_task(int task, int status) {
+void persistent_task(int task, int status) {
   gs->task_status->task = task;
   gs->task_status->status = status;
   gs->sync_status.task = task;
@@ -311,7 +311,7 @@ void expect_dfu_exit(enum work_mode mode, const char* reason) {
   zassert_equal(gs->dashboard_mode, 0, "%s", reason);
 }
 
-void expect_wait_blow_head_exit(const char* reason) {
+void expect_wait_bow_head_exit(const char* reason) {
   start_screen_expect_running(100);
   gs->dashboard_mode = 1;
   expect_exit_within(POLL_MS + 1, RET_TASK_EXITED, reason);

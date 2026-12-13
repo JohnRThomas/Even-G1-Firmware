@@ -3,7 +3,7 @@
 
 static void evenai_setup(void) {
   showing(16);
-  persist_task(16, 2);
+  persistent_task(16, 2);
   gs->dash_buf->type = 3;
   gs->dash_buf->data[0] = 'A';
   get_glasses_ble_status_fake.return_val = 1;
@@ -90,16 +90,16 @@ ZTEST(screen_state, test_evenai_closes_on_dfu) {
   expect_str(syncs(), "");
 }
 
-ZTEST(screen_state, test_evenai_wait_blow_head_request_clears_buffer) {
+ZTEST(screen_state, test_evenai_wait_bow_head_request_clears_buffer) {
   evenai_setup();
-  expect_wait_blow_head_exit("evenai:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("evenai:imu-trigger-off-imm");
   zassert_equal(gs->dash_buf->type, 0);
   zassert_equal(gs->dash_buf->data[0], 0);
 }
 
 static void evenai_v2_setup(void) {
   showing(20);
-  persist_task(20, 2);
+  persistent_task(20, 2);
   gs->evenai_buf->state = 1;
   gs->evenai_buf->sub = 3;
 }
@@ -221,7 +221,7 @@ ZTEST(screen_state, test_even_ai_v2_closes_on_dfu) {
   expect_dfu_exit(1, "evenai_v2:dfu");
 }
 
-ZTEST(screen_state, test_even_ai_v2_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_even_ai_v2_wait_bow_head_request_ends_screen) {
   evenai_v2_setup();
-  expect_wait_blow_head_exit("evenai_v2:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("evenai_v2:imu-trigger-off-imm");
 }

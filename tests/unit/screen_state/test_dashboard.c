@@ -1,17 +1,17 @@
 /* The wait for head-down (1), countdown (2) and dashboard (6) screens. */
 #include "screen_test.h"
 
-ZTEST(screen_state, test_wait_blow_head_turns_screen_off_and_waits_while_head_up) {
+ZTEST(screen_state, test_wait_bow_head_turns_screen_off_and_waits_while_head_up) {
   showing(1);
   head_up();
 
   expect_screen_stays(1000);
 
-  expect_str(triggers(), "WAIT_BLOW_HEAD->0");
+  expect_str(triggers(), "WAIT_BOW_HEAD->0");
   zassert_equal(gs->screen_on, 0);
 }
 
-ZTEST(screen_state, test_wait_blow_head_head_down_goes_idle) {
+ZTEST(screen_state, test_wait_bow_head_head_down_goes_idle) {
   showing(1);
   head_up();
 
@@ -22,7 +22,7 @@ ZTEST(screen_state, test_wait_blow_head_head_down_goes_idle) {
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_wait_blow_head_double_tap_dashboard_setting_goes_idle) {
+ZTEST(screen_state, test_wait_bow_head_double_tap_dashboard_setting_goes_idle) {
   showing(1);
   head_up();
   gs->double_tap_customize = 4;
@@ -33,22 +33,22 @@ ZTEST(screen_state, test_wait_blow_head_double_tap_dashboard_setting_goes_idle) 
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_wait_blow_head_even_ai_start_wakes_screen) {
+ZTEST(screen_state, test_wait_bow_head_even_ai_start_wakes_screen) {
   showing(1);
   head_up();
 
   start_screen_expect_running(100);
-  persist_task(16, 2);
+  persistent_task(16, 2);
 
   expect_exit_within(60, 0, NULL);
   zassert_equal(gs->dashboard_mode, 16);
-  expect_str(triggers(), "WAIT_BLOW_HEAD->0; BLE:wakeup:persist_task->1");
+  expect_str(triggers(), "WAIT_BOW_HEAD->0; BLE:wakeup:persistent_task->1");
   zassert_equal(gs->screen_on, 1);
 }
 
 static void countdown_setup(void) {
   showing(2);
-  persist_task(2, 2);
+  persistent_task(2, 2);
   gs->countdown_ts->enabled = 1;
   gs->countdown_ts->seconds = 60;
 }
@@ -152,7 +152,7 @@ ZTEST(screen_state, test_countdown_head_up_with_unread_opens_messages) {
   zassert_equal(gs->dashboard_ts->dashboard_on, 0);
 }
 
-ZTEST(screen_state, test_countdown_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_countdown_wait_bow_head_request_ends_screen) {
   countdown_setup();
 
   start_screen_expect_running(100);
@@ -239,9 +239,9 @@ ZTEST(screen_state, test_dashboard_hold_release_closes_it_even_with_head_up) {
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_dashboard_head_down_returns_to_persist_task) {
+ZTEST(screen_state, test_dashboard_head_down_returns_to_persistent_task) {
   dashboard_setup();
-  persist_task(2, 3); /* countdown: not a task the dashboard switches to */
+  persistent_task(2, 3); /* countdown: not a task the dashboard switches to */
 
   start_screen_expect_running(200);
   head_down();
@@ -256,7 +256,7 @@ ZTEST(screen_state, test_dashboard_switches_to_started_navigation) {
   dashboard_setup();
 
   start_screen_expect_running(200);
-  persist_task(10, 2);
+  persistent_task(10, 2);
 
   expect_exit_within(POLL_MS + 1, RET_SCREEN_CHANGED, NULL);
   zassert_equal(gs->dashboard_mode, 10);
@@ -265,7 +265,7 @@ ZTEST(screen_state, test_dashboard_switches_to_started_navigation) {
 
 ZTEST(screen_state, test_dashboard_switch_to_mic_task_keeps_mic) {
   dashboard_setup();
-  persist_task(9, 2);
+  persistent_task(9, 2);
 
   screen_start();
 
@@ -279,7 +279,7 @@ ZTEST(screen_state, test_dashboard_switches_to_each_known_task_id) {
 
   for (size_t index = 0; index < ARRAY_SIZE(tasks); index++) {
     dashboard_setup();
-    persist_task(tasks[index], 2);
+    persistent_task(tasks[index], 2);
     screen_start();
     expect_exit_within(10, RET_SCREEN_CHANGED, NULL);
     zassert_equal(gs->dashboard_mode, tasks[index], "task %d", tasks[index]);
@@ -290,7 +290,7 @@ ZTEST(screen_state, test_dashboard_switches_to_each_known_task_id) {
 /* polls at 0, 51, ... 459 ms */
 ZTEST(screen_state, test_dashboard_counts_unknown_synced_task) {
   dashboard_setup();
-  persist_task(2, 2);
+  persistent_task(2, 2);
   gs->unknown_task_count = 9;
 
   expect_screen_stays(490);
@@ -301,7 +301,7 @@ ZTEST(screen_state, test_dashboard_counts_unknown_synced_task) {
 /* cmd 6 {2, 9} closes the slave's dashboard */
 ZTEST(screen_state, test_dashboard_exit_request_closes_page_then_goes_to_task) {
   dashboard_setup();
-  persist_task(16, 2);
+  persistent_task(16, 2);
   gs->dashboard_ts->exit_pending = 1;
 
   start_screen_expect_running(300);
@@ -319,7 +319,7 @@ ZTEST(screen_state, test_dashboard_exit_request_closes_page_then_goes_to_task) {
 
 ZTEST(screen_state, test_dashboard_exit_request_retries_until_slave_acks) {
   dashboard_setup();
-  persist_task(16, 2);
+  persistent_task(16, 2);
   gs->dashboard_ts->exit_pending = 1;
   sync_to_slave_fake.return_val = 3000;
 
@@ -336,7 +336,7 @@ ZTEST(screen_state, test_dashboard_exit_request_retries_until_slave_acks) {
 ZTEST(screen_state, test_dashboard_slave_leaves_exit_request_to_master) {
   g1_unit_set_role(G1_ROLE_SLAVE);
   dashboard_setup();
-  persist_task(16, 2);
+  persistent_task(16, 2);
   gs->dashboard_ts->exit_pending = 1;
 
   expect_screen_stays(500);
@@ -348,7 +348,7 @@ ZTEST(screen_state, test_dashboard_slave_leaves_exit_request_to_master) {
 ZTEST(screen_state, test_dashboard_head_down_with_exit_pending_goes_idle) {
   dashboard_setup();
   g1_unit_set_role(G1_ROLE_SLAVE); /* exit_pending stays 1 */
-  persist_task(16, 2);
+  persistent_task(16, 2);
   gs->dashboard_ts->exit_pending = 1;
 
   start_screen_expect_running(100);
@@ -410,8 +410,8 @@ ZTEST(screen_state, test_dashboard_closes_on_dfu) {
   zassert_equal(gs->dashboard_mode, 0);
 }
 
-ZTEST(screen_state, test_dashboard_wait_blow_head_request_ends_screen) {
+ZTEST(screen_state, test_dashboard_wait_bow_head_request_ends_screen) {
   dashboard_setup();
-  expect_wait_blow_head_exit("dashboard:imu-trigger-off-imm");
+  expect_wait_bow_head_exit("dashboard:imu-trigger-off-imm");
   zassert_equal(gs->dashboard_mode, 1);
 }

@@ -58,9 +58,9 @@ ZTEST(features, test_0x09_set_text_splits_mode_and_mode_flag) {
 ZTEST(features, test_0x09_set_text_starts_the_teleprompter_task) {
   g1_send_vector("0x09_teleprompter_init");
 
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 9);
-  zassert_equal(update_persist_task_status_fake.arg2_val, 2);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 9);
+  zassert_equal(set_persistent_task_fake.arg2_val, 2);
 }
 
 ZTEST(features, test_0x09_set_text_reply_is_queued_on_the_master) {

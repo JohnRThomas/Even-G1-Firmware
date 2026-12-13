@@ -32,7 +32,7 @@ struct schedule_notif;
  */
 enum screen_id {
   SCREEN_IDLE = 0,
-  SCREEN_WAIT_BLOW_HEAD = 1,   /* displays off until the head comes down again */
+  SCREEN_WAIT_BOW_HEAD = 1,   /* displays off until the head comes down again */
   SCREEN_COUNTDOWN = 2,        /* countdown timer */
   SCREEN_DEMO_IMAGE = 3,       /* demo image of the production test and the silent mode */
   SCREEN_NOTIFICATION = 4,     /* a notification's text */
@@ -54,6 +54,18 @@ enum screen_id {
   SCREEN_EVEN_AI_V2_INFO = 20,
 } __packed;
 BUILD_ASSERT(sizeof(enum screen_id) == 1);
+
+/*
+ * Status of the persist task (struct msg_status.status): set_persistent_task() sets it, the master
+ * sends it to the slave in every sync package.
+ */
+enum task_status {
+  TASK_NONE = 0,    /* after boot, until the screen state machine has entered idle */
+  TASK_STOP = 1,
+  TASK_RUNNING = 2,
+  TASK_PAUSED = 3,
+} __packed;
+BUILD_ASSERT(sizeof(enum task_status) == 1);
 
 /*
  * Operating mode (GlassesState->work_mode, settings key "runtime_mode"): what change_work_mode()
@@ -185,18 +197,6 @@ struct esb_hdr {
   uint8_t cmd: 6;                          /* in a sync package: enum sync_cmd */
   uint8_t dir: 2;                          /* in a sync package: enum imu_attitude */
 };
-
-/*
- * Status of the persist task (struct msg_status.status): update_persist_task_status() sets it, the master
- * sends it to the slave in every sync package.
- */
-enum task_status {
-  TASK_NONE = 0,    /* after boot, until the screen state machine has entered idle */
-  TASK_STOP = 1,
-  TASK_RUNNING = 2,
-  TASK_PAUSE = 3,
-} __packed;
-BUILD_ASSERT(sizeof(enum task_status) == 1);
 
 struct msg_status {
   uint32_t task;                           /* enum screen_id of the persist task */

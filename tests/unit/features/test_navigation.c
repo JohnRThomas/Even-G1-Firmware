@@ -82,8 +82,8 @@ ZTEST(features, test_0x0a_init_starts_navigation) {
   zassert_equal(nav()->sync_id, 0x6d);
   zassert_equal(nav()->type, 0);
   zassert_equal(g1_state()->esb_down_id, 0x6d);
-  zassert_equal(update_persist_task_status_fake.call_count, 1);
-  zassert_equal(update_persist_task_status_fake.arg1_val, 10);
+  zassert_equal(set_persistent_task_fake.call_count, 1);
+  zassert_equal(set_persistent_task_fake.arg1_val, 10);
   feat_expect_queued_count(1);
   expect_pkt(&g1_esb_response_log, 0, "0a 06 00 6d 00 00");
   expect_no_frame();
